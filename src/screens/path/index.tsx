@@ -63,7 +63,15 @@ export function PathScreen() {
                   <>
                     <HabitIcon name={habit.icon} color={habit.color} />
                     <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
-                    <span className="truncate text-caption text-label-secondary">{levelText}</span>
+                    <span className="flex items-center gap-1 text-caption text-label-secondary">
+                      <span className="truncate">{levelText}</span>
+                      {current > 0 && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
+                          <Icon icon={Flame} size={13} />
+                          {current}
+                        </span>
+                      )}
+                    </span>
                   </>
                 }
                 back={
