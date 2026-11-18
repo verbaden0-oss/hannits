@@ -42,6 +42,8 @@ export function ProfileScreen() {
   }
 
   const signedIn = useSyncStore((s) => s.session !== null)
+  const deleteAccount = useSyncStore((s) => s.deleteAccount)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const onImport = async (file: File | undefined, mode: 'replace' | 'merge') => {
     if (!file) return
     try {
@@ -199,6 +201,22 @@ export function ProfileScreen() {
           onConfirm={() => void onImport(pendingFile ?? undefined, 'replace')}
         />
       </Card>
+      {signedIn && (
+        <>
+          <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
+            {ru.sync.deleteAccount}
+          </Button>
+          <ConfirmSheet
+            open={confirmDelete}
+            title={ru.sync.deleteTitle}
+            message={ru.sync.deleteHint}
+            confirmLabel={ru.sync.deleteAction}
+            danger
+            onClose={() => setConfirmDelete(false)}
+            onConfirm={() => void deleteAccount().then(() => toast(ru.sync.deleted)).catch(() => toast(ru.sync.errors.server))}
+          />
+        </>
+      )}
       <p className="text-center text-caption text-label-secondary">{ru.profile.version(__APP_VERSION__)}</p>
     </Screen>
   )
