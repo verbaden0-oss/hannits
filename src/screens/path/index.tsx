@@ -49,7 +49,10 @@ export function PathScreen() {
           {ru.path.habits}
         </SectionTitle>
         {habits.length === 0 ? (
-          <p className="mt-3 px-1 text-body text-label-secondary">{ru.path.habitsEmpty}</p>
+          <Card padding={2} className="mt-3 flex flex-col items-start gap-1">
+            <p className="text-body text-label-secondary">{ru.path.habitsEmptyHint}</p>
+            <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>{ru.path.habitsEmptyAction}</Button>
+          </Card>
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-1">
             {habits.map(({ habit, current, best, level, levels, levelText }) => (
