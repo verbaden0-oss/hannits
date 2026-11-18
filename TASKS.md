@@ -181,8 +181,9 @@
   Примечание: состояние со входом проверено моком сессии в панели (сервер недоступен → статус «нет сети»); ConfirmSheet удаления открывается с верными текстами.
 - [ ] **92. Профиль: идентичность и «О Stride»** (P2): сохранение имени/идентичности по Enter и при уходе со вкладки (не только blur); секция «О Stride» — версия, строка «без подписки, данные на устройстве», как установить на iPhone (тексты `ru.install` готовы).
   Файлы: `src/screens/profile/index.tsx`, `src/content/ru.ts`. Критерий: изменения не теряются; секция внизу экрана; панель 375 px.
-- [ ] **93. Тексты: чистка profile, архив — в path** (P1): удалить мёртвые `ru.profile.habits`/`habitsEmpty`; перенести `restore/restored/archived/removeTitle/removeHint/removeForever/removed` из `ru.profile` в `ru.path`, обновить ссылки на «Пути».
+- [?] **93. Тексты: чистка profile, архив — в path** (P1): удалить мёртвые `ru.profile.habits`/`habitsEmpty`; перенести `restore/restored/archived/removeTitle/removeHint/removeForever/removed` из `ru.profile` в `ru.path`, обновить ссылки на «Пути».
   Файлы: `src/content/ru.ts`, `src/screens/path/index.tsx`. Критерий: grep не находит `ru.profile.habits` и `ru.profile.restore`; аудит 0, тесты, сборка.
+  Примечание: дополнительно затронут `src/state/habits.ts` (тост архива использует `ru.profile.archived`); удалён и мёртвый `ru.profile.archive`.
 - [ ] **94. Путь: бейдж серии на лице плитки привычки** (P1): огонёк с числом текущей серии на лице плитки (как на «Сегодня»), оборот без изменений.
   Файлы: `src/screens/path/index.tsx`. Критерий: серия видна без переворота; ничего не вылезает на 375 px в обеих темах.
 - [ ] **95. Путь: пустые состояния единым паттерном** (P2): у привычек — карточка с подсказкой и кнопкой «Выбрать из базы», как у навыков.

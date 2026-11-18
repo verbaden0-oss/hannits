@@ -1,0 +1,408 @@
+import { create } from 'zustand'
+import { db } from '../db/schema'
+import type { Checkin, CheckinStatus, Habit, Weekday } from '../db/types'
+import { addDays, today } from '../engine/dates'
+import { computeStreak, computeWeeklyStreak, type CheckinEntry, type StreakResult } from '../engine/streak'
+import { computeLevelSuggestion, computeRuns, type LevelSuggestion } from '../engine/levels'
+import { rollSurprise } from '../engine/rewards'
+import { useProfileStore } from './profile'
+import { useUiStore } from './ui'
+import { categoryColor } from '../db/categoryColors'
+import { ru } from '../content/ru'
+
+export interface NewCustomHabit {
+  title: string
+  mini: string
+  full: string
+  days: Weekday[]
+  time?: string | null
+  icon: string
+  color: string
+  anchor?: string | null
+  identity?: string | null
+  place?: string | null
+  fallback?: string | null
+  allowance?: string | null
+  signature?: string | null
+  /** Привычка из каталога, настроенная в конструкторе. */
+  catalogId?: string | null
+  /** Уровни; по умолчанию [mini, full]. */
+  progression?: string[]
+  /** Стартовый уровень — индекс в progression. */
+  level?: number
+  /** Привычка-счётчик: цель за день (≥2) и единица. */
+  targetCount?: number | null
+  unit?: string | null
+  /** «N раз в неделю» (≥1) — гибкое расписание в любые дни. */
+  weeklyTarget?: number | null
+}
+
+interface HabitState {
+  loaded: boolean
+  habits: Habit[]
+  checkins: Checkin[]
+  /** Серия по каждой привычке, посчитанная на «сегодня». */
+  streaks: Record<string, StreakResult>
+  /** Предложение по уровню по каждой привычке. */
+  proposals: Record<string, Exclude<LevelSuggestion, null>>
+
+  load(): Promise<void>
+  addFromCatalog(catalogId: string, days?: Weekday[]): Promise<string>
+  addCustom(input: NewCustomHabit): Promise<string>
+  update(id: string, patch: Partial<Habit>): Promise<void>
+  /** Одно действие для экрана «Сегодня»: отметить сделано или снять отметку. */
+  toggleCheckin(habitId: string): Promise<void>
+  mark(habitId: string, status: CheckinStatus): Promise<void>
+  /** Привычка-счётчик: +1 за день (например, стакан воды). При достижении цели — «сделано». */
+  bumpCount(habitId: string): Promise<void>
+  /** «Сделал вчера, забыл отметить» — только вчерашний день, без сюрприза. */
+  markYesterday(habitId: string): Promise<void>
+  acceptProposal(habitId: string): Promise<void>
+  /** «Позже»: убрать предложение до следующего пересчёта. */
+  declineProposal(habitId: string): Promise<void>
+  /** Снять сегодняшнюю отметку (любой статус). */
+  clearToday(habitId: string): Promise<void>
+  /** В архив; тост с «Отменить». */
+  archive(habitId: string): Promise<void>
+  /** Вернуть из архива. */
+  restore(habitId: string): Promise<void>
+  /** Удалить навсегда вместе с отметками (из архива, с подтверждением). */
+  removeForever(habitId: string): Promise<void>
+}
+
+function newId(): string {
+  return crypto.randomUUID()
+}
+
+/**
+ * Id отметки детерминирован: «привычка:дата». Два устройства, отметившие один день, дают одну запись,
+ * а не две с конфликтом уникального индекса [habitId+date] (важно для синхронизации).
+ */
+export function checkinId(habitId: string, date: string): string {
+  return `${habitId}:${date}`
+}
+
+/**
+ * Записать отметку за день, сохранив id уже существующей (иначе — детерминированный `habitId:date`).
+ * Общая часть `toggleCheckin`, `mark` и `markYesterday`.
+ */
+async function writeCheckin(habitId: string, date: string, status: CheckinStatus): Promise<void> {
+  const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
+  await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status })
+}
+
+/** Добавить новую привычку в базу и в стор, пересчитать её серию. Общая часть `addFromCatalog` и `addCustom`. */
+async function commitNewHabit(habit: Habit): Promise<string> {
+  await db.habits.add(habit)
+  const { checkins, habits, streaks } = useHabitStore.getState()
+  const streak = await syncHabit(habit, checkins)
+  useHabitStore.setState({ habits: [...habits, habit], streaks: { ...streaks, [habit.id]: streak } })
+  return habit.id
+}
+
+function habitCheckins(checkins: readonly Checkin[], habitId: string): CheckinEntry[] {
+  return checkins
+    .filter((c) => c.habitId === habitId)
+    .map((c) => ({ date: c.date, status: c.status }))
+}
+
+/** С какой даты (не включая) считать серии для предложений уровня: смена уровня или «позже». */
+function proposalSince(habit: Habit): string | null {
+  const a = habit.levelChangedAt
+  const b = habit.proposalSnoozedAt ?? null
+  if (a && b) return a > b ? a : b
+  return a ?? b
+}
+
+function suggestionFor(habit: Habit, all: readonly Checkin[], streak: StreakResult, date: string): LevelSuggestion {
+  // Недельные привычки растят уровень не по дневной серии — предложения уровня им не показываем.
+  if (habit.weeklyTarget && habit.weeklyTarget >= 1) return null
+  const runs = computeRuns(habit.days, habitCheckins(all, habit.id), streak.freezeDates, date, proposalSince(habit))
+  return computeLevelSuggestion(runs, habit.progression.length, habit.level)
+}
+
+/** Серия привычки + запись заморозок пропущенных дней в базу. Возвращает серию. */
+async function syncHabit(habit: Habit, all: readonly Checkin[]): Promise<StreakResult> {
+  const date = today()
+  const entries = habitCheckins(all, habit.id)
+  // «N раз в неделю»: серия считается по неделям, заморозок/пропусков по дням нет.
+  if (habit.weeklyTarget && habit.weeklyTarget >= 1) {
+    return computeWeeklyStreak(entries, habit.weeklyTarget, date, habit.createdAt)
+  }
+  const streak = computeStreak(habit.days, entries, date, habit.createdAt)
+
+  // Архивная привычка заморозки не копит (раньше — по одной в неделю, и всё уходило на сервер).
+  // После возврата из архива дни архива тоже не «замораживаются» задним числом.
+  if (habit.archived) return streak
+  const byDate = new Map(entries.map((e) => [e.date, e.status]))
+  for (const freezeDate of streak.freezeDates) {
+    if (habit.restoredAt && freezeDate < habit.restoredAt) continue
+    if (!byDate.has(freezeDate)) {
+      await db.checkins.put({
+        id: checkinId(habit.id, freezeDate),
+        habitId: habit.id,
+        date: freezeDate,
+        status: 'freeze',
+      })
+    }
+  }
+  return streak
+}
+
+export const useHabitStore = create<HabitState>()((set, get) => ({
+  loaded: false,
+  habits: [],
+  checkins: [],
+  streaks: {},
+  proposals: {},
+
+  async load() {
+    const [habits, checkins] = await Promise.all([db.habits.toArray(), db.checkins.toArray()])
+    const streaks: Record<string, StreakResult> = {}
+    const proposals: Record<string, Exclude<LevelSuggestion, null>> = {}
+    const date = today()
+
+    for (const habit of habits) {
+      const streak = await syncHabit(habit, checkins)
+      streaks[habit.id] = streak
+      const suggestion = suggestionFor(habit, checkins, streak, date)
+      if (suggestion && !habit.archived) proposals[habit.id] = suggestion
+    }
+
+    const fresh = await db.checkins.toArray()
+    set({ habits, checkins: fresh, streaks, proposals, loaded: true })
+  },
+
+  async addFromCatalog(catalogId, days = [1, 2, 3, 4, 5, 6, 7]) {
+    const item = await db.catalog.get(catalogId)
+    if (!item) throw new Error(`catalog: no habit "${catalogId}"`)
+    const date = today()
+    const habit: Habit = {
+      id: newId(),
+      catalogId: item.id,
+      title: item.title,
+      mini: item.mini,
+      full: item.full,
+      anchor: null,
+      days,
+      time: null,
+      color: categoryColor(item.category),
+      icon: item.icon,
+      level: 0,
+      progression: [...item.progression],
+      identity: item.identity,
+      place: null,
+      fallback: null,
+      allowance: null,
+      contractSigned: null,
+      createdAt: date,
+      levelChangedAt: null,
+      archived: false,
+    }
+    return commitNewHabit(habit)
+  },
+
+  async addCustom(input) {
+    const date = today()
+    const progression = input.progression && input.progression.length > 0 ? [...input.progression] : [input.mini, input.full]
+    const habit: Habit = {
+      id: newId(),
+      catalogId: input.catalogId ?? null,
+      title: input.title,
+      mini: input.mini,
+      full: input.full,
+      anchor: input.anchor ?? null,
+      days: input.days,
+      time: input.time ?? null,
+      color: input.color,
+      icon: input.icon,
+      level: Math.min(progression.length - 1, Math.max(0, input.level ?? 0)),
+      progression,
+      identity: input.identity ?? null,
+      place: input.place ?? null,
+      fallback: input.fallback ?? null,
+      allowance: input.allowance ?? null,
+      targetCount: input.targetCount && input.targetCount >= 2 ? Math.round(input.targetCount) : null,
+      unit: input.unit?.trim() || null,
+      weeklyTarget: input.weeklyTarget && input.weeklyTarget >= 1 ? Math.round(input.weeklyTarget) : null,
+      contractSigned: input.signature ?? null,
+      createdAt: date,
+      levelChangedAt: null,
+      archived: false,
+    }
+    return commitNewHabit(habit)
+  },
+
+  async update(id, patch) {
+    const habit = get().habits.find((h) => h.id === id)
+    if (!habit) return
+    const updated = { ...habit, ...patch, id }
+    await db.habits.put(updated)
+    set({ habits: get().habits.map((h) => (h.id === id ? updated : h)) })
+  },
+
+  async toggleCheckin(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const date = today()
+    const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
+    const wasDone = existing !== undefined && (existing.status === 'done' || existing.status === 'mini')
+
+    if (wasDone) {
+      await db.checkins.delete(existing.id)
+    } else {
+      await writeCheckin(habitId, date, 'done')
+    }
+    await recompute(habit, date)
+    // Награда — только за отметку, а не за её снятие.
+    if (!wasDone) await afterCheckin(date)
+  },
+
+  async mark(habitId, status) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const date = today()
+    if (status === 'freeze' && !(get().streaks[habitId]?.freezeAvailable ?? true)) return
+    await writeCheckin(habitId, date, status)
+    await recompute(habit, date)
+    if (status === 'done' || status === 'mini') await afterCheckin(date)
+  },
+
+  async bumpCount(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    const target = habit?.targetCount ?? 0
+    if (!habit || target < 2) return
+    const date = today()
+    const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
+    const prev = existing?.count ?? (existing && (existing.status === 'done' || existing.status === 'mini') ? target : 0)
+    const next = Math.min(target, prev + 1)
+    const status: CheckinStatus = next >= target ? 'done' : 'progress'
+    await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status, count: next })
+    await recompute(habit, date)
+    // Награда — только в момент достижения цели дня, а не на каждом шаге.
+    if (next >= target && prev < target) await afterCheckin(date)
+  },
+
+  async markYesterday(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const date = today()
+    const yesterday = addDays(date, -1)
+    if (habit.createdAt > yesterday) return
+    // Заменяет автоматическую заморозку или пропуск: движок пересчитает серию, заморозка недели вернётся.
+    await writeCheckin(habitId, yesterday, 'done')
+    await recompute(habit, date)
+    await useProfileStore.getState().grantAchievements()
+  },
+
+  async acceptProposal(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    const action = get().proposals[habitId]
+    if (!habit || !action) return
+    const date = today()
+    const level = action === 'up' ? habit.level + 1 : habit.level - 1
+    const levelUps = (habit.levelUps ?? 0) + (action === 'up' ? 1 : 0)
+    const updated: Habit = { ...habit, level, levelChangedAt: date, levelUps }
+    await db.habits.put(updated)
+    const proposals = { ...get().proposals }
+    delete proposals[habitId]
+    set({ habits: get().habits.map((h) => (h.id === habitId ? updated : h)), proposals })
+
+    if (action === 'up') await useProfileStore.getState().grantAchievements()
+  },
+
+  async declineProposal(habitId) {
+    // «Позже» запоминается в базе: следующее предложение — после новых 7 «сделано» / 2 пропусков.
+    const proposals = { ...get().proposals }
+    delete proposals[habitId]
+    set({ proposals })
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const updated: Habit = { ...habit, proposalSnoozedAt: today() }
+    await db.habits.put(updated)
+    set({ habits: get().habits.map((h) => (h.id === habitId ? updated : h)) })
+  },
+
+  async clearToday(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const date = today()
+    const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
+    if (!existing) return
+    await db.checkins.delete(existing.id)
+    await recompute(habit, date)
+  },
+
+  async archive(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    const updated = { ...habit, archived: true }
+    await db.habits.put(updated)
+    const proposals = { ...get().proposals }
+    delete proposals[habitId]
+    set({ habits: get().habits.map((h) => (h.id === habitId ? updated : h)), proposals })
+    useUiStore.getState().toast(ru.path.archived, { label: ru.common.undo, run: () => void get().restore(habitId) })
+  },
+
+  async removeForever(habitId) {
+    // Привычка и все её отметки — одной транзакцией; при синхронизации удаление уйдёт на все устройства.
+    await db.transaction('rw', [db.habits, db.checkins], async () => {
+      await db.habits.delete(habitId)
+      await db.checkins.where('habitId').equals(habitId).delete()
+    })
+    const proposals = { ...get().proposals }
+    delete proposals[habitId]
+    set({
+      habits: get().habits.filter((h) => h.id !== habitId),
+      checkins: get().checkins.filter((c) => c.habitId !== habitId),
+      proposals,
+    })
+  },
+
+  async restore(habitId) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    await db.habits.put({ ...habit, archived: false, restoredAt: today() })
+    // Пока привычка была в архиве, дни могли пройти — пересчитываем серии.
+    await get().load()
+  },
+}))
+
+/** Пересчёт серии и предложения уровня одной привычки после изменения отметки. */
+async function recompute(habit: Habit, date: string): Promise<void> {
+  const checkins = await db.checkins.toArray()
+  const streak = await syncHabit(habit, checkins)
+  const suggestion = suggestionFor(habit, checkins, streak, date)
+  const store = useHabitStore.getState()
+  const proposals = { ...store.proposals }
+  if (suggestion) proposals[habit.id] = suggestion
+  else delete proposals[habit.id]
+  useHabitStore.setState({
+    checkins: await db.checkins.toArray(),
+    streaks: { ...store.streaks, [habit.id]: streak },
+    proposals,
+  })
+}
+
+/**
+ * После отметки: сюрприз и новые достижения.
+ * [решение] Сюрприз — 1 из 4, не на двух отметках подряд и не чаще раза в день:
+ * иначе вечер с пятью отметками превращается в салют.
+ */
+export async function afterCheckin(date: string): Promise<void> {
+  const profile = useProfileStore.getState()
+  const p = profile.profile
+
+  const blocked = p.lastRollWon === true || p.lastSurpriseAt === date
+  const won = rollSurprise(Math.random, blocked)
+  if (won) {
+    await profile.update({ lastSurpriseAt: date, lastRollWon: true })
+    const quotes = ru.surprise.quotes
+    useUiStore.getState().toast(quotes[Math.floor(Math.random() * quotes.length)])
+    useUiStore.getState().celebrate()
+  } else if (p.lastRollWon) {
+    await profile.update({ lastRollWon: false })
+  }
+
+  await profile.grantAchievements()
+}
