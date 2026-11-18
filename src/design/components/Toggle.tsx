@@ -1,0 +1,40 @@
+import type { ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import { useMotion } from '../motion'
+import { haptic } from '../haptics'
+
+export interface ToggleProps {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  /** Текст строки слева от тумблера — тогда вся строка становится одной кнопкой (как в iOS Settings). */
+  children?: ReactNode
+}
+
+/** Тумблер iOS (UISwitch 51×31): бегунок переезжает пружиной, зона касания ≥ 44. С текстом — строка-тумблер целиком. */
+export function Toggle({ checked, onChange, label, children }: ToggleProps) {
+  const m = useMotion()
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => {
+        haptic()
+        onChange(!checked)
+      }}
+      className={children !== undefined ? 'touch flex w-full items-center justify-between gap-2' : 'touch flex shrink-0 items-center justify-end'}
+    >
+      {children !== undefined && <span className="text-body">{children}</span>}
+      <span
+        className={[
+          'relative flex h-[var(--stride-toggle-height)] w-[var(--stride-toggle-width)] items-center rounded-full p-[var(--stride-control-inset)] transition-colors duration-200',
+          checked ? 'justify-end bg-ring-green' : 'justify-start bg-fill',
+        ].join(' ')}
+      >
+        <motion.span layout transition={m.spring} className="size-[var(--stride-toggle-knob)] rounded-full bg-knob shadow-md" />
+      </span>
+    </button>
+  )
+}
