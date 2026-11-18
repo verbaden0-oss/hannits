@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dev-dist/
+*.tar.gz
+*.zip
+.env
+.env.*
+!.env.example
+*.log
+scripts/dev_tools/.out/
+.DS_Store
+Thumbs.db
+
+# копии с сервера (данные PocketBase, бэкапы, статика) — в репозиторий не попадают
+pb_data-server/
+backups-server/
+dist-server/
