@@ -13,6 +13,26 @@ import { SyncCard } from './SyncCard'
 
 const DEFAULT_TIME = '08:00'
 
+/** Шторка с нумерованными шагами («как включить/установить»). */
+function HowSheet({ open, title, steps, note, onClose }: { open: boolean; title: string; steps: readonly string[]; note?: string; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} label={title}>
+      <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
+        <h2 className="text-title font-bold">{title}</h2>
+        <ol className="flex flex-col gap-1">
+          {steps.map((step, i) => (
+            <li key={step} className="flex items-start gap-1">
+              <span className="text-body font-semibold text-accent">{i + 1}.</span>
+              <span className="text-body">{step}</span>
+            </li>
+          ))}
+        </ol>
+        {note && <p className="text-caption text-label-secondary">{note}</p>}
+      </div>
+    </Sheet>
+  )
+}
+
 export function ProfileScreen() {
   const profile = useProfileStore((s) => s.profile)
   const update = useProfileStore((s) => s.update)
@@ -27,6 +47,7 @@ export function ProfileScreen() {
   const setTheme = useDeviceStore((s) => s.setTheme)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [showHow, setShowHow] = useState(false)
+  const [showInstall, setShowInstall] = useState(false)
 
   // Вернулся из настроек браузера — статус уведомлений мог измениться.
   useEffect(() => {
@@ -35,11 +56,22 @@ export function ProfileScreen() {
     return () => window.removeEventListener('focus', refresh)
   }, [])
 
+  const nameRef = useRef(name)
+  const identityRef = useRef(identity)
+  nameRef.current = name
+  identityRef.current = identity
+
   const saveIdentity = () => {
-    if (name !== profile.name || identity !== (profile.identity ?? '')) {
-      void update({ name: name.trim(), identity: identity.trim() || null })
+    const p = useProfileStore.getState().profile
+    const nextName = nameRef.current.trim()
+    const nextIdentity = identityRef.current.trim() || null
+    if (nextName !== p.name || nextIdentity !== (p.identity ?? '')) {
+      void useProfileStore.getState().update({ name: nextName, identity: nextIdentity })
     }
   }
+
+  // Сохранение при уходе со вкладки: смена вкладки не всегда даёт blur полю.
+  useEffect(() => () => saveIdentity(), [])
 
   const signedIn = useSyncStore((s) => s.session !== null)
   const deleteAccount = useSyncStore((s) => s.deleteAccount)
@@ -69,6 +101,9 @@ export function ProfileScreen() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={saveIdentity}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') saveIdentity()
+          }}
           placeholder={ru.profile.namePlaceholder}
           aria-label={ru.profile.namePlaceholder}
           autoComplete="given-name"
@@ -141,26 +176,15 @@ export function ProfileScreen() {
         )}
         <p className="text-caption text-label-secondary">{ru.reminders.limits}</p>
       </Card>
-      <Sheet
+      <HowSheet
         open={showHow}
+        title={ru.reminders.howTitle}
+        steps={ru.reminders.howSteps}
         onClose={() => {
           setShowHow(false)
           setNotify(notificationStatus())
         }}
-        label={ru.reminders.howTitle}
-      >
-        <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
-          <h2 className="text-title font-bold">{ru.reminders.howTitle}</h2>
-          <ol className="flex flex-col gap-1">
-            {ru.reminders.howSteps.map((step, i) => (
-              <li key={step} className="flex items-start gap-1">
-                <span className="text-body font-semibold text-accent">{i + 1}.</span>
-                <span className="text-body">{step}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </Sheet>
+      />
 
       <SectionTitle>{ru.profile.data}</SectionTitle>
       <Card className="flex flex-col gap-1">
@@ -217,7 +241,15 @@ export function ProfileScreen() {
           />
         </>
       )}
-      <p className="text-center text-caption text-label-secondary">{ru.profile.version(__APP_VERSION__)}</p>
+      <SectionTitle>{ru.profile.about}</SectionTitle>
+      <Card className="flex flex-col gap-1">
+        <p className="text-caption text-label-secondary">{ru.profile.aboutFree}</p>
+        <p className="text-caption text-label-secondary">{ru.profile.version(__APP_VERSION__)}</p>
+        <Button variant="secondary" className="bg-background" onClick={() => setShowInstall(true)}>
+          {ru.profile.aboutInstall}
+        </Button>
+      </Card>
+      <HowSheet open={showInstall} title={ru.install.iosTitle} steps={ru.install.iosSteps} note={ru.install.iosNote} onClose={() => setShowInstall(false)} />
     </Screen>
   )
 }
