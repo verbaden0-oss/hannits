@@ -68,10 +68,17 @@ interface HabitState {
   restore(habitId: string): Promise<void>
   /** Удалить навсегда вместе с отметками (из архива, с подтверждением). */
   removeForever(habitId: string): Promise<void>
+  /** Новый порядок активных привычек на «Пути» (массив id в нужном порядке). */
+  reorder(ids: string[]): Promise<void>
 }
 
 function newId(): string {
   return crypto.randomUUID()
+}
+
+/** Порядок привычек: по sortOrder (нет — в конец), при равенстве — по дате создания. */
+function byOrder(a: Habit, b: Habit): number {
+  return (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) || a.createdAt.localeCompare(b.createdAt)
 }
 
 /**
@@ -93,11 +100,15 @@ async function writeCheckin(habitId: string, date: string, status: CheckinStatus
 
 /** Добавить новую привычку в базу и в стор, пересчитать её серию. Общая часть `addFromCatalog` и `addCustom`. */
 async function commitNewHabit(habit: Habit): Promise<string> {
-  await db.habits.add(habit)
+  // Новая привычка — в конец списка: sortOrder = максимум + 1.
+  const state = useHabitStore.getState()
+  const sortOrder = state.habits.reduce((m, h) => Math.max(m, h.sortOrder ?? 0), 0) + 1
+  const withOrder: Habit = { ...habit, sortOrder }
+  await db.habits.add(withOrder)
   const { checkins, habits, streaks } = useHabitStore.getState()
-  const streak = await syncHabit(habit, checkins)
-  useHabitStore.setState({ habits: [...habits, habit], streaks: { ...streaks, [habit.id]: streak } })
-  return habit.id
+  const streak = await syncHabit(withOrder, checkins)
+  useHabitStore.setState({ habits: [...habits, withOrder], streaks: { ...streaks, [withOrder.id]: streak } })
+  return withOrder.id
 }
 
 function habitCheckins(checkins: readonly Checkin[], habitId: string): CheckinEntry[] {
@@ -158,6 +169,7 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
 
   async load() {
     const [habits, checkins] = await Promise.all([db.habits.toArray(), db.checkins.toArray()])
+    habits.sort(byOrder)
     const streaks: Record<string, StreakResult> = {}
     const proposals: Record<string, Exclude<LevelSuggestion, null>> = {}
     const date = today()
@@ -362,9 +374,23 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
   async restore(habitId) {
     const habit = get().habits.find((h) => h.id === habitId)
     if (!habit) return
-    await db.habits.put({ ...habit, archived: false, restoredAt: today() })
+    // Возвращённая привычка — в конец списка (новый порядок).
+    const sortOrder = get().habits.reduce((m, h) => Math.max(m, h.sortOrder ?? 0), 0) + 1
+    await db.habits.put({ ...habit, archived: false, restoredAt: today(), sortOrder })
     // Пока привычка была в архиве, дни могли пройти — пересчитываем серии.
     await get().load()
+  },
+
+  async reorder(ids) {
+    const order = new Map(ids.map((id, i) => [id, i]))
+    const updated = get().habits.map((h) => (order.has(h.id) ? { ...h, sortOrder: order.get(h.id) } : h))
+    // Полные записи (put) — чтобы учёт изменений и очередь синхронизации отработали в одной транзакции.
+    await db.transaction('rw', db.habits, async () => {
+      for (const h of updated) {
+        if (order.has(h.id)) await db.habits.put(h)
+      }
+    })
+    set({ habits: updated.sort(byOrder) })
   },
 }))
 

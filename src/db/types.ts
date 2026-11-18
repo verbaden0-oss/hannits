@@ -1,0 +1,197 @@
+/** Чистые типы данных Stride. Импортируются и движком, и базой; без зависимостей. */
+
+/** День недели: 1 — понедельник … 7 — воскресенье (PLAN §4, неделя начинается с пн). */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+/** Статус отметки привычки за день (SPEC: сделано / мини / пропуск / заморозка). */
+/** `progress` — счётчик начат, но цель дня не достигнута (как «ещё не сделано»: не продлевает серию). */
+export type CheckinStatus = 'done' | 'mini' | 'miss' | 'freeze' | 'progress'
+
+export type Category =
+  | 'health'
+  | 'sleep'
+  | 'mind'
+  | 'learning'
+  | 'creativity'
+  | 'productivity'
+  | 'finance'
+  | 'relationships'
+  | 'calm'
+  | 'home'
+
+/** Готовая привычка каталога (SPEC, пример записи). */
+export interface CatalogItem {
+  id: string
+  title: string
+  category: Category
+  /** Имя иконки Lucide (например, «book-open»). */
+  icon: string
+  mini: string
+  full: string
+  /** Сложность 1–5. */
+  difficulty: 1 | 2 | 3 | 4 | 5
+  identity: string
+  anchors: string[]
+  tips: string[]
+  /** Уровни от мини к цели; движок предлагает переходы по ним. */
+  progression: string[]
+}
+
+/** Привычка пользователя. Индекс уровня — в `progression`. */
+export interface Habit {
+  id: string
+  catalogId: string | null
+  title: string
+  mini: string
+  full: string
+  anchor: string | null
+  days: Weekday[]
+  /** Время напоминания «HH:MM» или null. */
+  time: string | null
+  color: string
+  icon: string
+  level: number
+  progression: string[]
+  identity: string | null
+  place: string | null
+  fallback: string | null
+  /** «Во время этого я разрешаю себе…» (SPEC: temptation bundling). */
+  allowance: string | null
+  /** Главное препятствие (WOOP): «что обычно мешает». Поле без индекса — миграция не нужна. */
+  obstacle?: string | null
+  /** Привычка-счётчик: сколько раз за день до «готово» (например, 8 стаканов). null/отсутствует — обычная. Поле без индекса. */
+  targetCount?: number | null
+  /** Гибкое расписание «N раз в неделю» (в любые дни). null/отсутствует — по дням `days`. Поле без индекса. */
+  weeklyTarget?: number | null
+  /** Единица счётчика для показа: «стакан», «мин». Поле без индекса. */
+  unit?: string | null
+  /** Порядок привычки на «Пути» (ручная перестановка). Поле без индекса — миграция не нужна. */
+  sortOrder?: number | null
+  /** Подпись контракта с собой. */
+  contractSigned: string | null
+  /** Локальная дата YYYY-MM-DD. */
+  createdAt: string
+  /** Дата последнего изменения уровня; от неё считаются 7 «сделано» / 2 пропуска. */
+  levelChangedAt: string | null
+  /** Сколько раз принято повышение уровня этой привычки (достижение «Рост»). Хранится у привычки: счётчик в профиле терялся при синхронизации. */
+  levelUps?: number
+  /** Дата возврата из архива: заморозки за дни архива не записываются. */
+  restoredAt?: string | null
+  /** «Позже» на предложение уровня: дни по эту дату не считаются (поле без индекса — миграция не нужна). */
+  proposalSnoozedAt?: string | null
+  archived: boolean
+}
+
+/** Отметка привычки за день. `[habitId+date]` уникальна. */
+export interface Checkin {
+  /** С версии 3 новые отметки — «привычка:дата». */
+  id: string
+  /** Метка изменения (мс) для синхронизации — ставит база сама (changeTracking). */
+  updatedAt?: number
+  habitId: string
+  /** Локальная дата YYYY-MM-DD (PLAN §4). */
+  date: string
+  status: CheckinStatus
+  /** Накоплено за день для привычки-счётчика (1..targetCount). Поле без индекса. */
+  count?: number
+  note?: string
+}
+
+export type SkillKind = 'skill' | 'hobby'
+
+/** Ключ этапа плана; название для показа — `ru.stages[key]` (с версии схемы 2 в базе хранятся ключи). */
+export type StageKey = 'intro' | 'basics' | 'practice' | 'confidence' | 'mastery'
+
+/** Этап плана прогрессии навыка (engine/plan.ts). */
+export interface PlanStage {
+  key: StageKey
+  /** Длина этапа в неделях: 2–4 у навыка, 3 у хобби. */
+  weeks: number
+  /** Длина сессии в минутах на этом этапе. */
+  minutes: number
+  /** Запланированных сессий на этап = дни недели × недели. */
+  targetSessions: number
+}
+
+/** Навык или хобби пользователя. */
+export interface Skill {
+  id: string
+  kind: SkillKind
+  title: string
+  goal: string
+  /** Стартовый уровень 1–5; от него зависит первый этап плана. */
+  startLevel: number
+  minutesPerSession: number
+  days: Weekday[]
+  /** Длина этапа в неделях: 2–4 у навыка, у хобби всегда 3. */
+  stageWeeks: number
+  stages: PlanStage[]
+  /** Индекс текущего этапа; равен stages.length, когда план пройден. */
+  currentStage: number
+  /** Начало текущего этапа (дата) — для отсчёта недель этапа. */
+  stageStartedAt: string | null
+  /** Когда пользователь ответил на «сбавить темп» (принял или «позже»): недели до этой даты больше не считаются. Поле без индекса — миграция не нужна. */
+  slowDownAt?: string | null
+  xp: number
+  createdAt: string
+}
+
+/** Сессия практики (SPEC). */
+export interface Session {
+  id: string
+  skillId: string
+  /** Локальная дата YYYY-MM-DD — для подсчёта выполнения по неделям (PLAN). */
+  date: string
+  minutes: number
+  /** Цель сессии: «что улучшаю сегодня». */
+  focus: string | null
+  /** Самооценка 1–10. */
+  rating: number
+}
+
+/** Карточка интервального повторения; вынесена из skills (PLAN §6). */
+export interface RepCard {
+  id: string
+  skillId: string
+  front: string
+  back: string
+  /** Текущий интервал в днях: 1, 3, 7 или 14. */
+  intervalDays: number
+  dueDate: string
+  createdAt: string
+}
+
+/** Вечерняя рефлексия — голубое кольцо и недельные итоги (PLAN §6). */
+export interface Reflection {
+  date: string
+  /** Настроение 1–5. */
+  mood: number
+  note: string | null
+}
+
+export type ThemeSetting = 'system' | 'light' | 'dark'
+
+export interface ProfileSettings {
+  reminderTime: string | null
+  /** Тема интерфейса; нет поля — как в системе (поле без индекса, миграция не нужна). */
+  theme?: ThemeSetting
+}
+
+/** Профиль — одна запись с id «me». */
+export interface Profile {
+  id: 'me'
+  name: string
+  /** Идентичность: «Я человек, который…». */
+  identity: string | null
+  /** id достижения → дата выдачи. */
+  achievements: Record<string, string>
+  /** Дата последней отметки, после которой выпал сюрприз (для «не дважды подряд»). */
+  lastSurpriseAt: string | null
+  /** Выпал ли сюрприз на прошлой отметке — правило «не дважды подряд» (поле без индекса). */
+  lastRollWon?: boolean
+  /** Сколько раз принято повышение уровня привычки (для достижения «Рост»). */
+  levelsUpped: number
+  settings: ProfileSettings
+  onboarded: boolean
+  createdAt: string
+}

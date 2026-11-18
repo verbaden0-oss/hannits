@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { Archive, ArchiveRestore, ChevronRight, Ellipsis, Flame, Layers, Pencil, Plus, Timer, Trash2 } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, FlipTile, HabitIcon, Icon, Ring, Screen, SectionTitle, Sheet, habitColor, useFlipSet } from '../../design/components'
@@ -31,6 +31,14 @@ export function PathScreen() {
   const archive = useHabitStore((s) => s.archive)
   const restore = useHabitStore((s) => s.restore)
   const removeForever = useHabitStore((s) => s.removeForever)
+  const reorderHabits = useHabitStore((s) => s.reorder)
+
+  const onReorder = (ids: string[]) => {
+    // Игнорируем «перестановку» в тот же порядок (защита от лишнего onReorder при перерисовке).
+    const current = habits.map((h) => h.habit.id)
+    if (ids.length === current.length && ids.every((id, i) => id === current[i])) return
+    void reorderHabits(ids)
+  }
   const toast = useUiStore((s) => s.toast)
 
   const [flipped, flip] = useFlipSet()
@@ -54,53 +62,60 @@ export function PathScreen() {
             <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>{ru.path.habitsEmptyAction}</Button>
           </Card>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-1">
+          <Reorder.Group
+            axis="y"
+            values={habits.map((h) => h.habit.id)}
+            onReorder={onReorder}
+            className="mt-3 grid grid-cols-2 gap-1"
+          >
             {habits.map(({ habit, current, best, level, levels, levelText }) => (
-              <FlipTile
-                key={habit.id}
-                flipped={flipped.has(habit.id)}
-                color={habitColor(habit.color)}
-                label={`${habit.title}. ${ru.path.flipHint}`}
-                onPress={() => flip(habit.id)}
-                front={
-                  <>
-                    <HabitIcon name={habit.icon} color={habit.color} />
-                    <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
-                    <span className="flex items-center gap-1 text-caption text-label-secondary">
-                      <span className="truncate">{levelText}</span>
-                      {current > 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
-                          <Icon icon={Flame} size={13} />
-                          {current}
-                        </span>
-                      )}
-                    </span>
-                  </>
-                }
-                back={
-                  <>
-                    <span className="flex items-center gap-0.5 text-title font-bold text-warning">
-                      <Icon icon={Flame} size={22} />
-                      {current}
-                    </span>
-                    <span className="mt-auto text-caption font-semibold">{ru.path.streak(current, best)}</span>
-                    <span className="truncate text-caption text-label-secondary">{ru.path.level(level, levels)}</span>
-                  </>
-                }
-                corner={
-                  <button
-                    type="button"
-                    onClick={() => setActionsId(habit.id)}
-                    aria-haspopup="dialog"
-                    aria-label={ru.today.tileMore(habit.title)}
-                    className="touch flex items-center justify-center text-label-secondary"
-                  >
-                    <Icon icon={Ellipsis} size={22} />
-                  </button>
-                }
-              />
+              <Reorder.Item key={habit.id} value={habit.id} className="list-none">
+                <FlipTile
+                  key={habit.id}
+                  flipped={flipped.has(habit.id)}
+                  color={habitColor(habit.color)}
+                  label={`${habit.title}. ${ru.path.flipHint}`}
+                  onPress={() => flip(habit.id)}
+                  front={
+                    <>
+                      <HabitIcon name={habit.icon} color={habit.color} />
+                      <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
+                      <span className="flex items-center gap-1 text-caption text-label-secondary">
+                        <span className="truncate">{levelText}</span>
+                        {current > 0 && (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
+                            <Icon icon={Flame} size={13} />
+                            {current}
+                          </span>
+                        )}
+                      </span>
+                    </>
+                  }
+                  back={
+                    <>
+                      <span className="flex items-center gap-0.5 text-title font-bold text-warning">
+                        <Icon icon={Flame} size={22} />
+                        {current}
+                      </span>
+                      <span className="mt-auto text-caption font-semibold">{ru.path.streak(current, best)}</span>
+                      <span className="truncate text-caption text-label-secondary">{ru.path.level(level, levels)}</span>
+                    </>
+                  }
+                  corner={
+                    <button
+                      type="button"
+                      onClick={() => setActionsId(habit.id)}
+                      aria-haspopup="dialog"
+                      aria-label={ru.today.tileMore(habit.title)}
+                      className="touch flex items-center justify-center text-label-secondary"
+                    >
+                      <Icon icon={Ellipsis} size={22} />
+                    </button>
+                  }
+                />
+              </Reorder.Item>
             ))}
-          </div>
+          </Reorder.Group>
         )}
       </section>
 
