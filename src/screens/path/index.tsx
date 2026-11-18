@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, ArchiveRestore, ChevronRight, Ellipsis, Flame, Layers, Pencil, Plus, Timer, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Ellipsis, Flame, Layers, Pencil, Plus, Snowflake, Timer, Trash2 } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, FlipTile, HabitIcon, Icon, Ring, Screen, SectionTitle, Sheet, habitColor, useFlipSet } from '../../design/components'
 import { useMotion } from '../../design/motion'
@@ -9,7 +9,11 @@ import { usePath } from '../../state/path'
 import { useSkillList } from '../../state/skillViews'
 import { useHabitStore } from '../../state/habits'
 import { useUiStore } from '../../state/ui'
+import { readRaw, writeRaw } from '../../state/local'
 import { HabitEditSheet } from '../today/HabitEditSheet'
+
+const HINT_KEY = 'stride:path-hint'
+const ARCHIVE_KEY = 'stride:path-archive-open'
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -45,7 +49,18 @@ export function PathScreen() {
   const [actionsId, setActionsId] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [removeId, setRemoveId] = useState<string | null>(null)
-  const [showArchive, setShowArchive] = useState(false)
+  const [showArchive, setShowArchive] = useState(() => readRaw(ARCHIVE_KEY) === '1')
+  const [showHint, setShowHint] = useState(() => readRaw(HINT_KEY) !== '1')
+
+  const toggleArchive = () => {
+    const next = !showArchive
+    setShowArchive(next)
+    writeRaw(ARCHIVE_KEY, next ? '1' : null)
+  }
+  const dismissHint = () => {
+    writeRaw(HINT_KEY, '1')
+    setShowHint(false)
+  }
 
   const actionsFor = habits.find((h) => h.habit.id === actionsId)?.habit ?? null
   const run = (fn: () => Promise<void>, done: string) => void fn().then(() => toast(done)).catch(() => toast(ru.common.saveError))
@@ -56,6 +71,14 @@ export function PathScreen() {
         <SectionTitle trailing={<AddButton label={ru.path.addHabit} onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })} />}>
           {ru.path.habits}
         </SectionTitle>
+        {showHint && habits.length > 0 && (
+          <Card padding={1} className="mt-3 flex items-center gap-1">
+            <p className="flex-1 text-caption text-label-secondary">{ru.path.hint}</p>
+            <Button variant="ghost" className="shrink-0" onClick={dismissHint}>
+              {ru.path.hintClose}
+            </Button>
+          </Card>
+        )}
         {habits.length === 0 ? (
           <Card padding={2} className="mt-3 flex flex-col items-start gap-1">
             <p className="text-body text-label-secondary">{ru.path.habitsEmptyHint}</p>
@@ -68,7 +91,7 @@ export function PathScreen() {
             onReorder={onReorder}
             className="mt-3 grid grid-cols-2 gap-1"
           >
-            {habits.map(({ habit, current, best, level, levels, levelText }) => (
+            {habits.map(({ habit, current, best, level, levels, levelText, paused, freezeAvailable }) => (
               <Reorder.Item key={habit.id} value={habit.id} className="list-none">
                 <FlipTile
                   key={habit.id}
@@ -76,9 +99,13 @@ export function PathScreen() {
                   color={habitColor(habit.color)}
                   label={`${habit.title}. ${ru.path.flipHint}`}
                   onPress={() => flip(habit.id)}
+                  muted={paused}
                   front={
                     <>
-                      <HabitIcon name={habit.icon} color={habit.color} />
+                      <div className="flex items-start">
+                        <HabitIcon name={habit.icon} color={habit.color} />
+                        {paused && <Icon icon={Snowflake} size={16} className="ml-1 mt-0.5 text-ring-blue-label" />}
+                      </div>
                       <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
                       <span className="flex items-center gap-1 text-caption text-label-secondary">
                         <span className="truncate">{levelText}</span>
@@ -99,6 +126,12 @@ export function PathScreen() {
                       </span>
                       <span className="mt-auto text-caption font-semibold">{ru.path.streak(current, best)}</span>
                       <span className="truncate text-caption text-label-secondary">{ru.path.level(level, levels)}</span>
+                      {freezeAvailable && (
+                        <span className="flex items-center gap-0.5 text-caption text-ring-blue-label">
+                          <Icon icon={Snowflake} size={13} />
+                          {ru.path.freezeAvailable}
+                        </span>
+                      )}
                     </>
                   }
                   corner={
@@ -181,7 +214,8 @@ export function PathScreen() {
 
       {archived.length > 0 && (
         <section className="flex flex-col gap-1">
-          <button type="button" onClick={() => setShowArchive((v) => !v)} className="touch self-start px-1 text-caption font-semibold text-accent">
+          <button type="button" onClick={toggleArchive} className="touch flex items-center gap-1 self-start px-1 text-body font-medium text-accent">
+            <Icon icon={ChevronRight} size={18} className={['transition-transform', showArchive ? 'rotate-90' : ''].join(' ')} />
             {showArchive ? ru.path.archiveHide : ru.path.archiveShow(archived.length)}
           </button>
           <AnimatePresence initial={false}>
