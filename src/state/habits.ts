@@ -6,6 +6,7 @@ import { computeStreak, computeWeeklyStreak, type CheckinEntry, type StreakResul
 import { computeLevelSuggestion, computeRuns, type LevelSuggestion } from '../engine/levels'
 import { rollSurprise } from '../engine/rewards'
 import { useProfileStore } from './profile'
+import { useDeviceStore } from './device'
 import { useUiStore } from './ui'
 import { categoryColor } from '../db/categoryColors'
 import { ru } from '../content/ru'
@@ -300,7 +301,9 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     if (!habit) return
     const date = today()
     const yesterday = addDays(date, -1)
-    if (habit.createdAt > yesterday) return
+    // Дни до создания привычки и до возврата из архива не считаются пропущенными (Z6).
+    const availableSince = habit.restoredAt && habit.restoredAt > habit.createdAt ? habit.restoredAt : habit.createdAt
+    if (availableSince > yesterday) return
     // Заменяет автоматическую заморозку или пропуск: движок пересчитает серию, заморозка недели вернётся.
     await writeCheckin(habitId, yesterday, 'done')
     await recompute(habit, date)
@@ -414,20 +417,22 @@ async function recompute(habit: Habit, date: string): Promise<void> {
  * После отметки: сюрприз и новые достижения.
  * [решение] Сюрприз — 1 из 4, не на двух отметках подряд и не чаще раза в день:
  * иначе вечер с пятью отметками превращается в салют.
+ * lastSurpriseAt / lastRollWon — в deviceStore (Z3 аудит 2026-11-19).
  */
 export async function afterCheckin(date: string): Promise<void> {
   const profile = useProfileStore.getState()
-  const p = profile.profile
+  const device = useDeviceStore.getState()
 
-  const blocked = p.lastRollWon === true || p.lastSurpriseAt === date
+  const blocked = device.lastRollWon === true || device.lastSurpriseAt === date
   const won = rollSurprise(Math.random, blocked)
   if (won) {
-    await profile.update({ lastSurpriseAt: date, lastRollWon: true })
+    device.setLastSurpriseAt(date)
+    device.setLastRollWon(true)
     const quotes = ru.surprise.quotes
     useUiStore.getState().toast(quotes[Math.floor(Math.random() * quotes.length)])
     useUiStore.getState().celebrate()
-  } else if (p.lastRollWon) {
-    await profile.update({ lastRollWon: false })
+  } else if (device.lastRollWon) {
+    device.setLastRollWon(false)
   }
 
   await profile.grantAchievements()

@@ -52,7 +52,7 @@ export function SyncCard() {
         </span>
         <div className="flex min-w-0 flex-col">
           <span className="text-body font-semibold">{ru.sync.status[status]}</span>
-          {sub && <span className="truncate text-caption text-label-secondary">{sub}</span>}
+          {sub && <span className="text-caption text-label-secondary">{sub}</span>}
         </div>
       </div>
       <p className="text-caption text-label-secondary">{ru.sync.signedInAs(session.email)}</p>

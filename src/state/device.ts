@@ -1,0 +1,75 @@
+/**
+ * Настройки этого устройства — не синхронизируются с аккаунтом.
+ * Тема: тёмная на iPad не должна переключать iPhone (раньше тема жила в профиле и ездила между устройствами).
+ * lastSurpriseAt / lastRollWon: "горячие" поля профиля, которые менялись после каждой отметки и затирали
+ * имя/идентичность/напоминание при слиянии с сервера (Z3 аудит 2026-11-19). Перенесены на устройство.
+ */
+
+import { create } from 'zustand'
+import type { ThemeSetting } from '../db/types'
+import { THEME_KEY, readRaw, writeRaw } from './local'
+import { useProfileStore } from './profile'
+
+const SURPRISE_KEY = 'stride:lastSurpriseAt'
+const ROLL_KEY = 'stride:lastRollWon'
+
+function isTheme(v: unknown): v is ThemeSetting {
+  return v === 'system' || v === 'light' || v === 'dark'
+}
+
+function readTheme(): ThemeSetting | null {
+  const v = readRaw(THEME_KEY)
+  return isTheme(v) ? v : null
+}
+
+function readSurprise(): string | null {
+  return readRaw(SURPRISE_KEY)
+}
+
+function writeSurprise(v: string | null): void {
+  writeRaw(SURPRISE_KEY, v)
+}
+
+function readRoll(): boolean {
+  const v = readRaw(ROLL_KEY)
+  return v === 'true'
+}
+
+function writeRoll(v: boolean): void {
+  writeRaw(ROLL_KEY, v ? 'true' : 'false')
+}
+
+interface DeviceState {
+  theme: ThemeSetting
+  setTheme(theme: ThemeSetting): void
+  /** Перенос темы из профиля (до 2026-11-18), если на устройстве её ещё нет. */
+  adoptLegacyTheme(): void
+  // Сюрприз (Z3)
+  lastSurpriseAt: string | null
+  setLastSurpriseAt(date: string | null): void
+  lastRollWon: boolean
+  setLastRollWon(v: boolean): void
+}
+
+export const useDeviceStore = create<DeviceState>()((set) => ({
+  theme: readTheme() ?? 'system',
+  setTheme(theme) {
+    writeRaw(THEME_KEY, theme)
+    set({ theme })
+  },
+  adoptLegacyTheme() {
+    if (readTheme() !== null) return
+    const legacy = useProfileStore.getState().profile.settings.theme
+    if (isTheme(legacy) && legacy !== 'system') useDeviceStore.getState().setTheme(legacy)
+  },
+  lastSurpriseAt: readSurprise(),
+  setLastSurpriseAt(date) {
+    writeSurprise(date)
+    set({ lastSurpriseAt: date })
+  },
+  lastRollWon: readRoll(),
+  setLastRollWon(v) {
+    writeRoll(v)
+    set({ lastRollWon: v })
+  },
+}))

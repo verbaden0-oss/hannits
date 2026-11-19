@@ -1,0 +1,211 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StrideDB } from '../schema'
+import { setChangeClock } from '../changeTracking'
+import type { Habit } from '../types'
+import { dataOwner, hasLocalData, setDataOwner, syncOnce, wipeLocal } from './run'
+import { shouldApplyRemote } from './merge'
+import type { RemotePut, RemoteRecord, Session, SyncApi } from './api'
+
+/** Фейковый сервер с правилами настоящего: только свои записи, обновление — если не старее, курсор `updated`. */
+function fakeServer() {
+  const rows = new Map<string, RemoteRecord & { user: string }>()
+  let tick = 0
+  const stamp = () => `2026-11-17 10:00:${String(Math.floor(tick / 1000)).padStart(2, '0')}.${String(tick++ % 1000).padStart(3, '0')}Z`
+  const api: SyncApi = {
+    login: async () => {
+      throw new Error('not used')
+    },
+    register: async () => {
+      throw new Error('not used')
+    },
+    refresh: async (s) => s,
+    deleteAccount: async () => undefined,
+    async pull(session, since, page, perPage) {
+      const all = [...rows.values()].filter((r) => r.user === session.userId && (!since || r.updated > since)).sort((a, b) => a.updated.localeCompare(b.updated))
+      return all.slice((page - 1) * perPage, page * perPage).map(({ user: _user, ...r }) => r)
+    },
+    async putMany(session, recs) {
+      const out: boolean[] = []
+      for (const r of recs) out.push(await api.put(session, r))
+      return out
+    },
+    async put(session, rec: RemotePut) {
+      const existing = rows.get(rec.id)
+      if (existing && existing.clientUpdatedAt > rec.clientUpdatedAt) return false
+      rows.set(rec.id, { ...rec, user: session.userId, updated: stamp() })
+      return true
+    },
+  }
+  return { api, rows }
+}
+
+const session: Session = { token: 't', userId: 'u1', email: 'a@b.c' }
+
+const habit = (id: string, title: string): Habit => ({
+  id, catalogId: null, title, mini: 'm', full: 'f', anchor: null, days: [1, 2, 3, 4, 5, 6, 7], time: null, color: 'blue', icon: 'sun',
+  level: 0, progression: ['m', 'f'], identity: null, place: null, fallback: null, allowance: null, contractSigned: null,
+  createdAt: '2026-11-10', levelChangedAt: null, archived: false,
+})
+
+let a: StrideDB
+let b: StrideDB
+let clock = 1000
+
+beforeEach(async () => {
+  a = new StrideDB(`sync-a-${Math.random()}`)
+  b = new StrideDB(`sync-b-${Math.random()}`)
+  await Promise.all([a.open(), b.open()])
+  clock = 1000
+  setChangeClock(() => clock)
+})
+
+afterEach(async () => {
+  setChangeClock(() => Date.now())
+  await Promise.all([a.delete(), b.delete()])
+})
+
+describe('синхронизация: два устройства', () => {
+  it('новое устройство получает данные аккаунта; профиль сервера побеждает пустой локальный', async () => {
+    const { api } = fakeServer()
+    await a.habits.put(habit('h1', 'Чтение'))
+    await a.checkins.put({ id: 'h1:2026-11-17', habitId: 'h1', date: '2026-11-17', status: 'done' })
+    await a.profile.put({ id: 'me', name: 'Аня', identity: null, achievements: {}, levelsUpped: 0, settings: { reminderTime: null }, onboarded: true, createdAt: '2026-11-10' })
+    const first = await syncOnce(a, api, session, () => clock)
+    expect(first.pushed).toBe(3)
+    expect(await a._outbox.count()).toBe(0)
+
+    clock = 5000 // у второго устройства пустой профиль «новее» по часам — но это первый вход
+    await b.profile.put({ id: 'me', name: '', identity: null, achievements: {}, levelsUpped: 0, settings: { reminderTime: null }, onboarded: false, createdAt: '2026-11-17' })
+    await syncOnce(b, api, session, () => clock)
+    expect((await b.habits.get('h1'))?.title).toBe('Чтение')
+    expect(await b.checkins.count()).toBe(1)
+    expect((await b.profile.get('me'))?.onboarded).toBe(true)
+  })
+
+  it('правка на одном устройстве доходит до другого; при конфликте побеждает более поздняя', async () => {
+    const { api } = fakeServer()
+    await a.habits.put(habit('h1', 'Чтение'))
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    clock = 2000
+    await a.habits.put(habit('h1', 'Чтение A'))
+    clock = 3000
+    await b.habits.put(habit('h1', 'Чтение B'))
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    expect((await a.habits.get('h1'))?.title).toBe('Чтение B')
+    expect((await b.habits.get('h1'))?.title).toBe('Чтение B')
+  })
+
+  it('удаление расходится по устройствам', async () => {
+    const { api } = fakeServer()
+    await a.habits.put(habit('h1', 'Чтение'))
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    clock = 2000
+    await b.habits.delete('h1')
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    expect(await a.habits.get('h1')).toBeUndefined()
+  })
+
+  it('две отметки одного дня под разными id сходятся в одну', async () => {
+    const { api } = fakeServer()
+    await a.checkins.put({ id: 'old-a', habitId: 'h1', date: '2026-11-17', status: 'done' })
+    await syncOnce(a, api, session, () => clock)
+    await b.checkins.put({ id: 'old-b', habitId: 'h1', date: '2026-11-17', status: 'mini' })
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    const ids = [...(await a.checkins.toArray()).map((c) => c.id), '|', ...(await b.checkins.toArray()).map((c) => c.id)]
+    expect(ids).toEqual(['old-a', '|', 'old-a'])
+  })
+
+  it('достижения из профилей разных устройств объединяются', async () => {
+    const { api } = fakeServer()
+    const base = { id: 'me' as const, name: 'Аня', identity: null, levelsUpped: 0, settings: { reminderTime: null }, onboarded: true, createdAt: '2026-11-10' }
+    await a.profile.put({ ...base, achievements: { 'first-checkin': '2026-11-10' } })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    clock = 2000
+    await a.profile.put({ ...base, achievements: { 'first-checkin': '2026-11-10', 'streak-7': '2026-11-16' } })
+    clock = 3000
+    await b.profile.put({ ...base, name: 'Анна', achievements: { 'first-checkin': '2026-11-10', 'first-reflection': '2026-11-17' } })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    for (const db of [a, b]) {
+      const p = await db.profile.get('me')
+      expect(p?.name).toBe('Анна')
+      expect(Object.keys(p?.achievements ?? {}).sort()).toEqual(['first-checkin', 'first-reflection', 'streak-7'])
+    }
+  })
+
+  it('стирание с устройства не удаляет данные на сервере; владелец данных запоминается', async () => {
+    const { api } = fakeServer()
+    await a.habits.put(habit('h1', 'Чтение'))
+    await syncOnce(a, api, session, () => clock)
+    await setDataOwner(a, session.userId)
+    expect(await dataOwner(a)).toBe('u1')
+    expect(await hasLocalData(a)).toBe(true)
+
+    await wipeLocal(a)
+    expect(await hasLocalData(a)).toBe(false)
+    expect(await a._outbox.count()).toBe(0)
+    expect(await dataOwner(a)).toBe(null)
+    // Сервер не получил удалений: новое устройство видит привычку.
+    await syncOnce(b, api, session, () => clock)
+    expect((await b.habits.get('h1'))?.title).toBe('Чтение')
+  })
+
+  it('битая запись с сервера не ломает базу', async () => {
+    const { api, rows } = fakeServer()
+    rows.set('x', { id: 'x', tbl: 'habits', rid: 'bad', data: { id: 'bad' }, deleted: false, clientUpdatedAt: 1, updated: '2026-11-17 09:00:00.000Z', user: 'u1' })
+    const r = await syncOnce(a, api, session, () => clock)
+    expect(r.pulled).toBe(1)
+    expect(await a.habits.count()).toBe(0)
+  })
+
+  it('правило «кто новее»: без локальных правок сервер прав; первый вход — сервер прав', () => {
+    expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: false, remoteUpdatedAt: 1, initial: false })).toBe(true)
+    expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: true, remoteUpdatedAt: 1, initial: false })).toBe(false)
+    expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: true, remoteUpdatedAt: 1, initial: true })).toBe(true)
+    expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: true, remoteUpdatedAt: 5, initial: false })).toBe(true)
+  })
+
+  it('logout ждёт завершения синхронизации и отменяет запущенный проход', async () => {
+    const { api, rows } = fakeServer()
+    // На сервере уже есть данные — синхронизация займёт время
+    rows.set('h1', { id: 'h1', tbl: 'habits', rid: 'h1', data: { ...habit('h1', 'Серверная') }, deleted: false, clientUpdatedAt: 100, updated: '2026-11-17 10:00:00.000Z', user: 'u1' })
+
+    let syncStarted = false
+    let syncResolved = false
+    const controller = new AbortController()
+    const slowApi: SyncApi = {
+      ...api,
+      async pull(sess, since, page, perPage) {
+        syncStarted = true
+        // Ждём сигнал, чтобы logout успел прийти
+        await new Promise((r) => setTimeout(r, 50))
+        syncResolved = true
+        return api.pull(sess, since, page, perPage)
+      },
+    }
+
+    const syncPromise = syncOnce(a, slowApi, session, () => clock, controller.signal)
+    // logout пришёл пока синхронизация ещё работает
+    await new Promise((r) => setTimeout(r, 10))
+    controller.abort() // симулируем logout -> abort
+    await wipeLocal(a) // симулируем logout('erase') -> wipeLocal
+
+    await syncPromise
+    // Проход завершился, но данные не должны быть применены (wipeLocal стер всё)
+    expect(syncStarted).toBe(true)
+    expect(syncResolved).toBe(true)
+    // После logout данные на устройстве пусты
+    expect(await a.habits.count()).toBe(0)
+  })
+})

@@ -185,10 +185,6 @@ export interface Profile {
   identity: string | null
   /** id достижения → дата выдачи. */
   achievements: Record<string, string>
-  /** Дата последней отметки, после которой выпал сюрприз (для «не дважды подряд»). */
-  lastSurpriseAt: string | null
-  /** Выпал ли сюрприз на прошлой отметке — правило «не дважды подряд» (поле без индекса). */
-  lastRollWon?: boolean
   /** Сколько раз принято повышение уровня привычки (для достижения «Рост»). */
   levelsUpped: number
   settings: ProfileSettings
