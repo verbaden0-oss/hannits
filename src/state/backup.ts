@@ -1,11 +1,13 @@
-import { BackupError, exportBackup, importBackup } from '../db/backup'
+import { BackupError, exportBackup, importBackup, validateBackup } from '../db/backup'
 import { today } from '../engine/dates'
 import { ru } from '../content/ru'
 import { reloadSyncedStores } from './reload'
+import { useRecoveryStore } from './recovery'
+import { importUrges, urgeLog } from './urges'
 
 /** Скачать копию всех данных одним JSON-файлом. */
 export async function exportData(): Promise<void> {
-  const backup = await exportBackup()
+  const backup = await createBackup()
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -17,6 +19,11 @@ export async function exportData(): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/** Полная копия: общие таблицы плюс личные записи, хранящиеся только на устройстве. */
+export async function createBackup() {
+  return exportBackup(urgeLog())
+}
+
 /** Загрузить копию (заменить всё или добавить к текущим) и перечитать хранилища. */
 export async function importData(file: File, mode: 'replace' | 'merge'): Promise<void> {
   const text = await file.text()
@@ -26,8 +33,21 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
   } catch {
     throw new BackupError('not-json')
   }
-  await importBackup(parsed, mode)
+  const backup = validateBackup(parsed)
+  const oldUrges = urgeLog()
+  if (backup.privateData && !importUrges(backup.privateData.urges, mode)) {
+    throw new BackupError('local-storage')
+  }
+  try {
+    await importBackup(backup, mode)
+  } catch (error) {
+    if (backup.privateData && !importUrges(oldUrges, 'replace')) {
+      throw new BackupError('local-storage')
+    }
+    throw error
+  }
   await reloadSyncedStores()
+  if (backup.privateData) await useRecoveryStore.getState().load()
 }
 
 /** Текст ошибки импорта для тоста. */

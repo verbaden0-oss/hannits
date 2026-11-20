@@ -3,6 +3,7 @@ import { importData } from './backup'
 
 const mocks = vi.hoisted(() => ({
   importBackup: vi.fn<() => Promise<void>>(),
+  validateBackup: vi.fn((value: unknown) => value as { app: string }),
   reload: vi.fn<() => Promise<void>>(),
 }))
 
@@ -10,11 +11,13 @@ vi.mock('../db/backup', () => ({
   BackupError: class extends Error {},
   exportBackup: vi.fn(),
   importBackup: mocks.importBackup,
+  validateBackup: mocks.validateBackup,
 }))
 vi.mock('./reload', () => ({ reloadSyncedStores: mocks.reload }))
 
 beforeEach(() => {
   mocks.importBackup.mockReset().mockResolvedValue(undefined)
+  mocks.validateBackup.mockReset().mockImplementation((value) => value as { app: string })
   mocks.reload.mockReset().mockResolvedValue(undefined)
 })
 

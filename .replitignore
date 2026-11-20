@@ -1,3 +1,4 @@
 .local/telegram/
 .local/deploy/
 generated-artifacts/
+.vitest/

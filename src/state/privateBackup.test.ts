@@ -1,0 +1,192 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { exportBackup, BackupError } from '../db/backup'
+import { db } from '../db/schema'
+import { importData, createBackup } from './backup'
+import { urgeLog } from './urges'
+import { useRecoveryStore } from './recovery'
+import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+
+class MemoryStorage implements Storage {
+  private values = new Map<string, string>()
+  failWrites = false
+  readonly [Symbol.toStringTag] = 'Storage'
+  get length() { return this.values.size }
+  clear() { this.values.clear() }
+  getItem(key: string) { return this.values.get(key) ?? null }
+  setItem(key: string, value: string) {
+    if (this.failWrites) throw new Error('quota')
+    this.values.set(key, value)
+  }
+  removeItem(key: string) { this.values.delete(key) }
+  key(index: number) { return [...this.values.keys()][index] ?? null }
+}
+
+const plan: RecoveryPlan = {
+  id: 'me',
+  enabled: true,
+  startedAt: '2026-11-01',
+  relapses: ['2026-11-10'],
+  dailySpend: 125,
+  currency: '₽',
+  values: ['Семья'],
+  warningSigns: ['Бессонница'],
+  triggers: ['Стресс'],
+  barriers: ['Блокировка сайтов'],
+}
+
+const review: LapseReview = {
+  id: 'review-from-file',
+  date: '2026-11-10',
+  whatHappened: 'Сложный день',
+  triggers: ['Стресс'],
+  thoughts: ['Не справлюсь'],
+  feelings: ['Тревога'],
+  whatHelped: ['Позвонил другу'],
+  nextTime: 'Выйти на прогулку',
+  createdAt: '2026-11-10',
+}
+
+const thought: ThoughtRecord = {
+  id: 'thought-from-file',
+  date: '2026-11-11',
+  situation: 'Разговор',
+  automaticThought: 'Меня осудят',
+  emotions: 'Тревога',
+  evidenceFor: '',
+  evidenceAgainst: 'Поддержали',
+  balancedThought: 'Я могу уточнить',
+  action: 'Спросить',
+  createdAt: '2026-11-11',
+}
+
+const urge: UrgeEntry = {
+  date: '2026-11-12',
+  urge: 'Открыть приложение',
+  intensity: 7,
+  emotion: 'Скука',
+  at: '2026-11-12T10:30:00.000Z',
+  hour: 12,
+}
+
+let storage: MemoryStorage
+
+function jsonFile(value: unknown) {
+  return new File([JSON.stringify(value)], 'stride-backup.json', { type: 'application/json' })
+}
+
+function privateData(urges: UrgeEntry[] = [urge]) {
+  return { version: 1 as const, recoveryPlan: [plan], lapseReviews: [review], thoughtRecords: [thought], urges }
+}
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  storage = new MemoryStorage()
+  vi.stubGlobal('localStorage', storage)
+  useRecoveryStore.setState({ loaded: false, plan: plan, reviews: [], thoughts: [], urges: [] })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('полный экспорт и импорт локальных записей', () => {
+  it('собирает план и дневники из базы вместе с журналом тяги', async () => {
+    await db.recoveryPlan.put(plan)
+    await db.lapseReviews.add(review)
+    await db.thoughtRecords.add(thought)
+    storage.setItem('stride:urges', JSON.stringify([urge]))
+
+    const backup = await createBackup()
+
+    expect(backup.privateData).toEqual(privateData())
+  })
+
+  it('заменяет локальную копию, перечитывает экран и не синхронизирует личные таблицы', async () => {
+    const backup = await exportBackup()
+    backup.privateData = privateData()
+    await db.recoveryPlan.put({ ...plan, values: ['Старая ценность'] })
+    await db.lapseReviews.add({ ...review, id: 'old-review' })
+    await db.thoughtRecords.add({ ...thought, id: 'old-thought' })
+    storage.setItem('stride:urges', JSON.stringify([{ ...urge, urge: 'Старая запись' }]))
+
+    await importData(jsonFile(backup), 'replace')
+
+    expect(await db.recoveryPlan.toArray()).toEqual([plan])
+    expect(await db.lapseReviews.toArray()).toEqual([review])
+    expect(await db.thoughtRecords.toArray()).toEqual([thought])
+    expect(urgeLog()).toEqual([urge])
+    expect(useRecoveryStore.getState().plan).toEqual(plan)
+    expect(useRecoveryStore.getState().reviews).toEqual([review])
+    expect(useRecoveryStore.getState().thoughts).toEqual([thought])
+    const synchronizedTables = (await db._outbox.toArray()).map((entry) => entry.table)
+    expect(synchronizedTables).not.toContain('recoveryPlan')
+    expect(synchronizedTables).not.toContain('lapseReviews')
+    expect(synchronizedTables).not.toContain('thoughtRecords')
+  })
+
+  it('объединяет записи без потери текущих и не дублирует одинаковую тягу', async () => {
+    await db.lapseReviews.add({ ...review, id: 'existing-review' })
+    const existingUrge = { ...urge, urge: 'Текущая запись', at: '2026-11-13T10:30:00.000Z' }
+    storage.setItem('stride:urges', JSON.stringify([existingUrge]))
+    const backup = await exportBackup()
+    backup.privateData = privateData([urge, urge])
+
+    await importData(jsonFile(backup), 'merge')
+
+    expect(await db.lapseReviews.count()).toBe(2)
+    expect(await db.thoughtRecords.count()).toBe(1)
+    expect(await db.recoveryPlan.get('me')).toEqual(plan)
+    expect(urgeLog()).toHaveLength(2)
+    expect(new Set(urgeLog().map((entry) => entry.urge))).toEqual(new Set([urge.urge, existingUrge.urge]))
+  })
+
+  it('сохраняет локальные данные при замене копией старого формата', async () => {
+    await db.recoveryPlan.put(plan)
+    await db.lapseReviews.add(review)
+    await db.thoughtRecords.add(thought)
+    storage.setItem('stride:urges', JSON.stringify([urge]))
+    const legacy = await exportBackup()
+    delete legacy.privateData
+
+    await importData(jsonFile(legacy), 'replace')
+
+    expect(await db.recoveryPlan.toArray()).toEqual([plan])
+    expect(await db.lapseReviews.toArray()).toEqual([review])
+    expect(await db.thoughtRecords.toArray()).toEqual([thought])
+    expect(urgeLog()).toEqual([urge])
+  })
+
+  it('отклоняет повреждённую копию и сохраняет все текущие локальные записи', async () => {
+    await db.recoveryPlan.put(plan)
+    storage.setItem('stride:urges', JSON.stringify([urge]))
+    const backup = await exportBackup()
+    const corrupt = { ...backup, privateData: { ...privateData(), thoughtRecords: [{}] } }
+
+    await expect(importData(jsonFile(corrupt), 'replace')).rejects.toBeInstanceOf(BackupError)
+    expect(await db.recoveryPlan.toArray()).toEqual([plan])
+    expect(urgeLog()).toEqual([urge])
+  })
+
+  it('не очищает базы, если браузер запрещает записать локальный журнал', async () => {
+    await db.recoveryPlan.put(plan)
+    const backup = await exportBackup()
+    backup.privateData = privateData()
+    storage.failWrites = true
+
+    await expect(importData(jsonFile(backup), 'replace')).rejects.toMatchObject({ code: 'local-storage' })
+    expect(await db.recoveryPlan.toArray()).toEqual([plan])
+  })
+
+  it('откатывает журнал тяги, если транзакция базы не прошла', async () => {
+    await db.recoveryPlan.put({ ...plan, values: ['Текущие записи'] })
+    const oldUrge = { ...urge, urge: 'Текущая запись' }
+    storage.setItem('stride:urges', JSON.stringify([oldUrge]))
+    const backup = await exportBackup()
+    backup.privateData = privateData([urge])
+    vi.spyOn(db.lapseReviews, 'bulkAdd').mockRejectedValueOnce(new Error('write failed'))
+
+    await expect(importData(jsonFile(backup), 'replace')).rejects.toThrow('write failed')
+
+    expect(await db.recoveryPlan.get('me')).toEqual({ ...plan, values: ['Текущие записи'] })
+    expect(urgeLog()).toEqual([oldUrge])
+  })
+})

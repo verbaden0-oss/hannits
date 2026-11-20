@@ -261,7 +261,7 @@ export type HaltKey = 'hungry' | 'angry' | 'lonely' | 'tired'
 
 /**
  * План восстановления — одна запись «me». Хранится только на устройстве:
- * таблица не входит в SYNCED_TABLES и в общий бэкап по умолчанию.
+ * таблица не входит в SYNCED_TABLES; переносится только в личном JSON-файле.
  */
 export interface RecoveryPlan {
   id: 'me'

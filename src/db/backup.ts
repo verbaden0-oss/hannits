@@ -1,7 +1,22 @@
 /** Экспорт и импорт всех данных одним JSON-файлом с версией схемы (PLAN §6). */
 
 import { db, SCHEMA_VERSION } from './schema'
-import type { CatalogItem, Checkin, Goal, Habit, Profile, Reflection, RepCard, Session, Skill, Task } from './types'
+import type {
+  CatalogItem,
+  Checkin,
+  Goal,
+  Habit,
+  LapseReview,
+  Profile,
+  RecoveryPlan,
+  Reflection,
+  RepCard,
+  Session,
+  Skill,
+  Task,
+  ThoughtRecord,
+  UrgeEntry,
+} from './types'
 import { migrateStages } from './migrations'
 
 export interface Backup {
@@ -21,11 +36,19 @@ export interface Backup {
     tasks: unknown[]
     goals: unknown[]
   }
+  /** Локальные записи восстановления для резервной копии; поле отсутствует в старых файлах. */
+  privateData?: {
+    version: 1
+    recoveryPlan: RecoveryPlan[]
+    lapseReviews: LapseReview[]
+    thoughtRecords: ThoughtRecord[]
+    urges: UrgeEntry[]
+  }
 }
 
 /** Полный снимок базы. */
-export async function exportBackup(): Promise<Backup> {
-  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals] = await Promise.all([
+export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
+  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, recoveryPlan, lapseReviews, thoughtRecords] = await Promise.all([
     db.catalog.toArray(),
     db.habits.toArray(),
     db.checkins.toArray(),
@@ -36,12 +59,16 @@ export async function exportBackup(): Promise<Backup> {
     db.profile.toArray(),
     db.tasks.toArray(),
     db.goals.toArray(),
+    db.recoveryPlan.toArray(),
+    db.lapseReviews.toArray(),
+    db.thoughtRecords.toArray(),
   ])
   return {
     app: 'stride',
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     data: { catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals },
+    privateData: { version: 1, recoveryPlan, lapseReviews, thoughtRecords, urges },
   }
 }
 
@@ -64,6 +91,38 @@ const TASK_STATUSES: readonly unknown[] = ['open', 'done', 'cancelled']
 const TASK_REPEATS: readonly unknown[] = ['none', 'daily', 'weekdays', 'weekly']
 const GOAL_STATUSES: readonly unknown[] = ['active', 'done', 'paused']
 const PRACTICES: readonly unknown[] = ['halt', 'urge', 'thought', 'lapse', 'safety']
+const stringList = (value: unknown) => Array.isArray(value) && value.every(str)
+const uniqueIds = (rows: unknown[]) => {
+  const ids = rows.map((row) => isRecord(row) && str(row.id) ? row.id : null)
+  return ids.every((id): id is string => id !== null) && new Set(ids).size === ids.length
+}
+
+function validPrivateData(value: unknown): value is NonNullable<Backup['privateData']> {
+  if (!isRecord(value) || value.version !== 1) return false
+  const { recoveryPlan, lapseReviews, thoughtRecords, urges } = value
+  if (!Array.isArray(recoveryPlan) || recoveryPlan.length > 1 ||
+      !recoveryPlan.every((row) => isRecord(row) &&
+        row.id === 'me' && typeof row.enabled === 'boolean' && dateOrNull(row.startedAt) &&
+        stringList(row.relapses) && row.relapses.every(date) &&
+        numOrNull(row.dailySpend) && str(row.currency) &&
+        stringList(row.values) && stringList(row.warningSigns) &&
+        stringList(row.triggers) && stringList(row.barriers) &&
+        (row.updatedAt === undefined || num(row.updatedAt)))) return false
+  if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
+      str(row.id) && date(row.date) && str(row.whatHappened) &&
+      stringList(row.triggers) && stringList(row.thoughts) && stringList(row.feelings) &&
+      stringList(row.whatHelped) && str(row.nextTime) && date(row.createdAt)) || !uniqueIds(lapseReviews)) return false
+  if (!Array.isArray(thoughtRecords) || !thoughtRecords.every((row) => isRecord(row) &&
+      str(row.id) && date(row.date) && str(row.situation) &&
+      str(row.automaticThought) && str(row.emotions) && str(row.evidenceFor) &&
+      str(row.evidenceAgainst) && str(row.balancedThought) && str(row.action) &&
+      date(row.createdAt)) || !uniqueIds(thoughtRecords)) return false
+  return Array.isArray(urges) && urges.length <= 30 && urges.every((row) => isRecord(row) &&
+    date(row.date) && str(row.urge) && num(row.intensity) && Number(row.intensity) >= 1 && Number(row.intensity) <= 10 &&
+    strOrNull(row.emotion) &&
+    (row.at === undefined || (str(row.at) && Number.isFinite(Date.parse(row.at)))) &&
+    (row.hour === undefined || (Number.isInteger(row.hour) && Number(row.hour) >= 0 && Number(row.hour) <= 23)))
+}
 
 /** Минимальная форма каждой записи: без этих полей экраны упадут на рендере. */
 const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
@@ -92,7 +151,7 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
 }
 
 /** Почему файл копии не подошёл. Текст для человека — `ru.profile.importErrors[code]` (слой данных не знает текстов). */
-export type BackupErrorCode = 'not-json' | 'not-object' | 'not-stride' | 'no-version' | 'newer-version' | 'no-data' | 'corrupt-table'
+export type BackupErrorCode = 'not-json' | 'not-object' | 'not-stride' | 'no-version' | 'newer-version' | 'no-data' | 'corrupt-table' | 'corrupt-private-data' | 'local-storage'
 
 export class BackupError extends Error {
   readonly code: BackupErrorCode
@@ -131,13 +190,22 @@ function parseBackup(value: unknown): Backup {
     const rows = data[key]
     if (!Array.isArray(rows) || !rows.every((r) => isRecord(r) && shape[key](r))) throw new BackupError('corrupt-table', key)
   }
+  if (value.privateData !== undefined && !validPrivateData(value.privateData)) {
+    throw new BackupError('corrupt-private-data')
+  }
   // audit-allow: double-cast — каждая запись проверена по shape выше
   return value as unknown as Backup
 }
 
+/** Проверить полный файл до изменения локальных таблиц или журнала тяги. */
+export function validateBackup(value: unknown): Backup {
+  return parseBackup(value)
+}
+
 /**
  * Импорт копии в одной транзакции (при ошибке старые данные остаются).
- * - `replace` — все данные заменяются содержимым файла (при синхронизации — на всех устройствах аккаунта);
+ * - `replace` — синхронизируемые данные заменяются содержимым файла; локальные таблицы
+ *   восстановления меняются только если файл содержит `privateData`;
  * - `merge` — записи из файла добавляются и обновляют совпадающие по id; ничего не удаляется,
  *   профиль и каталог остаются текущими.
  * Формы записей проверены в parseBackup, поэтому приведение к типам таблиц здесь обосновано.
@@ -151,7 +219,7 @@ async function mergeBackup(value: unknown): Promise<void> {
   const backup = parseBackup(value)
   // audit-allow: double-cast — формы записей проверены в parseBackup
   const data = backup.data as unknown as { habits: Habit[]; checkins: Checkin[]; skills: Skill[]; sessions: Session[]; cards: RepCard[]; reflections: Reflection[]; tasks: Task[]; goals: Goal[] }
-  await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals], async () => {
+  const apply = async () => {
     await db.habits.bulkPut(data.habits)
     // Одна отметка на привычку в день: запись из файла заменяет существующую за тот же день.
     for (const c of data.checkins) {
@@ -165,7 +233,18 @@ async function mergeBackup(value: unknown): Promise<void> {
     await db.reflections.bulkPut(data.reflections)
     await db.goals.bulkPut(data.goals)
     await db.tasks.bulkPut(data.tasks)
-  })
+    if (backup.privateData) {
+      const privateData = backup.privateData
+      await db.recoveryPlan.bulkPut(privateData.recoveryPlan)
+      await db.lapseReviews.bulkPut(privateData.lapseReviews)
+      await db.thoughtRecords.bulkPut(privateData.thoughtRecords)
+    }
+  }
+  if (backup.privateData) {
+    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords], apply)
+  } else {
+    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals], apply)
+  }
 }
 
 async function replaceBackup(value: unknown): Promise<void> {
@@ -183,9 +262,10 @@ async function replaceBackup(value: unknown): Promise<void> {
     tasks: Task[]
     goals: Goal[]
   }
+  const privateData = backup.privateData
   await db.transaction(
     'rw',
-    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals],
+    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords],
     async () => {
       await Promise.all([
         db.catalog.clear(),
@@ -198,6 +278,9 @@ async function replaceBackup(value: unknown): Promise<void> {
         db.profile.clear(),
         db.tasks.clear(),
         db.goals.clear(),
+        ...(privateData
+          ? [db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear()]
+          : []),
       ])
       await db.catalog.bulkAdd(data.catalog)
       await db.habits.bulkAdd(data.habits)
@@ -209,6 +292,11 @@ async function replaceBackup(value: unknown): Promise<void> {
       await db.profile.bulkAdd(data.profile)
       await db.goals.bulkAdd(data.goals)
       await db.tasks.bulkAdd(data.tasks)
+      if (privateData) {
+        await db.recoveryPlan.bulkAdd(privateData.recoveryPlan)
+        await db.lapseReviews.bulkAdd(privateData.lapseReviews)
+        await db.thoughtRecords.bulkAdd(privateData.thoughtRecords)
+      }
     },
   )
 }

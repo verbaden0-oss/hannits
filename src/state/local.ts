@@ -17,12 +17,14 @@ export function readRaw(key: string): string | null {
 }
 
 /** Записать строку (null удаляет ключ); ошибки приватного режима проглатываются. */
-export function writeRaw(key: string, value: string | null): void {
+export function writeRaw(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
+    return true
   } catch {
     /* приватный режим: значение живёт до закрытия вкладки */
+    return false
   }
 }
 
@@ -39,8 +41,12 @@ export function readJSON<T>(key: string, guard: (value: unknown) => value is T):
 }
 
 /** Записать значение как JSON (null удаляет ключ). */
-export function writeJSON(key: string, value: unknown): void {
-  writeRaw(key, value === null ? null : JSON.stringify(value))
+export function writeJSON(key: string, value: unknown): boolean {
+  try {
+    return writeRaw(key, value === null ? null : JSON.stringify(value))
+  } catch {
+    return false
+  }
 }
 
 /**
