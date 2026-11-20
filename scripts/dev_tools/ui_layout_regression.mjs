@@ -87,8 +87,19 @@ async function seedSyntheticData(page) {
       String(now.getMonth() + 1).padStart(2, '0'),
       String(now.getDate()).padStart(2, '0'),
     ].join('-')
+    const shiftDate = (date, offset) => {
+      const value = new Date(`${date}T12:00:00`)
+      value.setDate(value.getDate() + offset)
+      return [
+        value.getFullYear(),
+        String(value.getMonth() + 1).padStart(2, '0'),
+        String(value.getDate()).padStart(2, '0'),
+      ].join('-')
+    }
+    const habitId = 'ui-regression-habit'
+    const habitStart = shiftDate(today, -2)
 
-    await db.transaction('rw', db.profile, db.goals, db.tasks, async () => {
+    await db.transaction('rw', db.profile, db.goals, db.tasks, db.habits, db.checkins, async () => {
       await db.profile.put({
         id: 'me',
         name: '',
@@ -136,6 +147,32 @@ async function seedSyntheticData(page) {
         sortOrder: 0,
         createdAt: today,
       })
+      await db.habits.put({
+        id: habitId,
+        catalogId: null,
+        title: 'Короткая прогулка',
+        mini: 'Выйти на две минуты',
+        full: 'Пройтись десять минут',
+        anchor: null,
+        days: [1, 2, 3, 4, 5, 6, 7],
+        time: null,
+        color: 'blue',
+        icon: 'footprints',
+        level: 0,
+        progression: ['Выйти на две минуты', 'Пройтись десять минут'],
+        identity: null,
+        place: null,
+        fallback: null,
+        allowance: null,
+        contractSigned: null,
+        createdAt: habitStart,
+        levelChangedAt: null,
+        archived: false,
+      })
+      await db.checkins.bulkPut([-2, -1, 0].map((offset) => {
+        const date = shiftDate(today, offset)
+        return { id: `${habitId}:${date}`, habitId, date, status: 'done' }
+      }))
     })
   }, { goalTitle: longGoalTitle, taskTitle: longTaskTitle })
 }
@@ -431,7 +468,7 @@ async function run() {
     for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme })
       for (const textScale of ['standard', 'large']) {
-        for (const screen of ['path', 'plan']) {
+        for (const screen of ['today', 'path', 'plan', 'progress', 'profile']) {
           await page.goto(`${baseUrl}/${screen}`, { waitUntil: 'domcontentloaded' })
           await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
           await page.locator('.splash').waitFor({ state: 'detached' })
@@ -454,13 +491,46 @@ async function run() {
             assert.equal(await dialog.locator('input').first().inputValue(), longGoalTitle, 'The long goal title is missing from the edit sheet.')
             await page.keyboard.press('Escape')
             await dialog.waitFor({ state: 'hidden' })
-          } else {
+          } else if (screen === 'plan') {
             assert(await page.getByText(longTaskTitle, { exact: true }).count(), 'Long synthetic task title is missing from the Plan screen.')
             await page.getByText(longTaskTitle, { exact: true }).scrollIntoViewIfNeeded()
             await page.waitForTimeout(100)
             const taskAudit = await auditLayout(page, '.overflow-y-auto', `task row, ${theme}, ${textScale} text`)
             report.scenarios.push(taskAudit)
             console.log(`Passed ${taskAudit.label}`)
+            assert.equal(await page.getByText('Восстановление', { exact: true }).count(), 0, 'The recovery hub should not compete with Plan tasks.')
+          } else if (screen === 'today') {
+            assert(await page.getByText('Короткая прогулка', { exact: true }).count(), 'The synthetic habit is missing from Today.')
+            const secondaryToggle = page.locator('button[aria-controls="today-secondary"]')
+            assert.equal(await secondaryToggle.count(), 1, 'Today should group the secondary coach and tip content.')
+            assert.equal(await secondaryToggle.getAttribute('aria-expanded'), 'false', 'Secondary advice should start collapsed.')
+            await secondaryToggle.click()
+            assert.equal(await secondaryToggle.getAttribute('aria-expanded'), 'true', 'Secondary advice should expand on demand.')
+            await secondaryToggle.click()
+            const sosButton = page.getByRole('button', { name: 'Открыть упражнение SOS' })
+            assert.equal(await sosButton.count(), 1, 'Today should expose a direct SOS shortcut.')
+            await sosButton.click()
+            await page.waitForURL(/\/sos(?:$|[?#])/, { timeout: 5_000 })
+            await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+            await page.goBack()
+            await page.waitForURL(/\/today(?:$|[?#])/, { timeout: 5_000 })
+          } else if (screen === 'progress') {
+            const headings = await page.locator('.overflow-y-auto h2').allTextContents()
+            const weekIndex = headings.indexOf('Итоги недели')
+            const insightsIndex = headings.indexOf('Наблюдения')
+            const recordsIndex = headings.indexOf('Рекорды')
+            const heatIndex = headings.indexOf('Год привычек')
+            const awardsIndex = headings.indexOf('Достижения')
+            assert(weekIndex >= 0 && recordsIndex > weekIndex && heatIndex > recordsIndex && awardsIndex > heatIndex, 'Progress sections should follow summary, activity, heat map, and achievements order.')
+            assert(insightsIndex > weekIndex && insightsIndex < recordsIndex, 'Progress insights should appear between the weekly summary and activity.')
+          } else {
+            const recoveryButton = page.getByRole('button').filter({ hasText: 'Восстановление' }).first()
+            assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
+            await recoveryButton.click()
+            await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
+            await page.getByText('План безопасности', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+            await page.goBack()
+            await page.waitForURL(/\/profile(?:$|[?#])/, { timeout: 5_000 })
           }
         }
       }

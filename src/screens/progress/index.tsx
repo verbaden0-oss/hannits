@@ -71,34 +71,26 @@ export function ProgressScreen() {
           note={moodIndex === null ? undefined : ru.today.moodLabels[moodIndex]}
         />
       </Card>
-      <SectionTitle>{ru.progress.recordsTitle}</SectionTitle>
-      <Card padding={1} className="grid grid-cols-3">
-        <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
-        <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
-        <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
-      </Card>
 
-      {coach.cards.length > 0 && (
-        <>
-          <SectionTitle>{ru.coach.title}</SectionTitle>
-          <Card padding={1} className="flex flex-col">
-            {coach.cards.map((c, i) => (
-              <div key={c.text} className={['flex items-start gap-1.5 p-1', i > 0 ? 'row-separator' : ''].join(' ')}>
-                <span className={['mt-0.5 size-1.5 shrink-0 rounded-full', TONE_DOT[c.tone]].join(' ')} aria-hidden="true" />
-                <p className="text-body">{c.text}</p>
-              </div>
-            ))}
-          </Card>
-        </>
+      {(coach.cards.length > 0 || moodInsight || votes.length > 0) && (
+        <SectionTitle>{ru.progress.insightsTitle}</SectionTitle>
       )}
-
+      {coach.cards.length > 0 && (
+        <Card padding={1} className="flex flex-col">
+          {coach.cards.map((c, i) => (
+            <div key={c.text} className={['flex items-start gap-1.5 p-1', i > 0 ? 'row-separator' : ''].join(' ')}>
+              <span className={['mt-0.5 size-1.5 shrink-0 rounded-full', TONE_DOT[c.tone]].join(' ')} aria-hidden="true" />
+              <p className="text-body">{c.text}</p>
+            </div>
+          ))}
+        </Card>
+      )}
       {moodInsight && (
         <Card padding={2} className="flex items-start gap-1.5">
           <Icon icon={Lightbulb} size={20} className="text-warning" />
           <p className="text-body">{ru.progress.moodInsight(formatDecimal(Math.abs(moodInsight.diff)), moodInsight.diff > 0)}</p>
         </Card>
       )}
-
       {votes.length > 0 && (
         <>
           <SectionTitle>{ru.progress.votesTitle}</SectionTitle>
@@ -115,6 +107,13 @@ export function ProgressScreen() {
           </Card>
         </>
       )}
+
+      <SectionTitle>{ru.progress.recordsTitle}</SectionTitle>
+      <Card padding={1} className="grid grid-cols-3">
+        <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
+        <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
+        <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
+      </Card>
 
       <SectionTitle>{ru.progress.heatTitle}</SectionTitle>
       <Card padding={2} className="flex flex-col gap-1">

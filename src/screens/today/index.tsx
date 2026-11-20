@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   CircleSlash,
   GraduationCap,
   History,
@@ -117,6 +119,7 @@ export function TodayScreen() {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [moodOpen, setMoodOpen] = useState(false)
   const [showOthers, setShowOthers] = useState(false)
+  const [showSecondary, setShowSecondary] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
 
   const [, mo, d] = view.date.split('-').map(Number)
@@ -238,6 +241,7 @@ export function TodayScreen() {
 
   const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
   const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
+  const hasSecondary = view.proposals.length > 0 || Boolean(coach.line) || Boolean(view.tip)
 
   return (
     <Screen
@@ -256,16 +260,17 @@ export function TodayScreen() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/plan/recovery')}
-            aria-label={ru.today.recoveryOpen}
-            className="touch flex items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label"
+            onClick={() => navigate('/sos')}
+            aria-label={ru.today.sosOpen}
+            className="touch flex items-center justify-center gap-0.5 rounded-full bg-ring-blue/15 px-1 text-ring-blue-label"
           >
             <Icon icon={LifeBuoy} size={20} />
+            <span className="text-caption font-semibold">{ru.today.sosQuick}</span>
           </button>
         </div>
       }
     >
-      <InstallBanner />
+      <PlanCard />
 
       <Card padding={2} className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
@@ -297,32 +302,6 @@ export function TodayScreen() {
           </div>
         )}
       </Card>
-
-      <PlanCard />
-
-      <AnimatePresence initial={false}>
-        {view.proposals.map(({ habit, action, next }) => (
-          <motion.div key={habit.id} layout variants={m.fade} initial="initial" animate="animate" exit="exit" transition={m.spring}>
-            <Card className="flex flex-col gap-1.5 border border-accent">
-              <div className="flex items-start gap-1">
-                <Icon icon={Sparkles} className="text-accent" />
-                <p className="text-body">
-                  <span className="font-semibold">{habit.title}. </span>
-                  {action === 'up' ? ru.today.proposalUp(next) : ru.today.proposalDown(next)}
-                </p>
-              </div>
-              <div className="flex gap-1">
-                <Button className="flex-1" onClick={() => void acceptProposal(habit.id)}>
-                  {action === 'up' ? ru.today.proposalAcceptUp : ru.today.proposalAcceptDown}
-                </Button>
-                <Button variant="ghost" onClick={() => void declineProposal(habit.id)}>
-                  {ru.common.later}
-                </Button>
-              </div>
-            </Card>
-          </motion.div>
-        ))}
-      </AnimatePresence>
 
       {view.habits.length === 0 ? (
         <Card padding={3} className="flex flex-col items-start gap-1.5">
@@ -364,26 +343,6 @@ export function TodayScreen() {
             </button>
           )}
         </section>
-      )}
-
-      {coach.line && <CoachLine line={coach.line} />}
-
-      {view.tip && (
-        <Card padding={1} className="flex items-center gap-1">
-          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
-            <Icon icon={Lightbulb} size={20} />
-          </span>
-          <button
-            type="button"
-            onClick={() => setTipOpen(true)}
-            aria-label={`${ru.today.tipOpen}: ${view.tip.title}`}
-            className="touch flex min-w-0 flex-1 flex-col py-0.5 text-left"
-          >
-            <span className="text-caption font-semibold uppercase text-warning">{ru.today.tipTitle}</span>
-            <span className="truncate text-body font-semibold">{view.tip.title}</span>
-          </button>
-          <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-        </Card>
       )}
 
       {(view.practice.length > 0 || view.dueCards > 0 || showReflection) && (
@@ -444,6 +403,75 @@ export function TodayScreen() {
                   )
                 }
               />
+            )}
+          </div>
+        </section>
+      )}
+
+      <InstallBanner />
+
+      {hasSecondary && (
+        <section className="flex flex-col gap-1">
+          <button
+            type="button"
+            aria-expanded={showSecondary}
+            aria-controls="today-secondary"
+            onClick={() => setShowSecondary((open) => !open)}
+            className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
+          >
+            <span>{ru.today.secondaryTitle}</span>
+            <span className="flex shrink-0 items-center gap-0.5 text-caption font-medium text-label-secondary">
+              {view.proposals.length > 0 && ru.today.secondaryCount(view.proposals.length)}
+              <Icon icon={showSecondary ? ChevronUp : ChevronDown} size={18} />
+            </span>
+          </button>
+          <div id="today-secondary" hidden={!showSecondary} className="flex flex-col gap-1">
+            {showSecondary && (
+              <>
+              <AnimatePresence initial={false}>
+                {view.proposals.map(({ habit, action, next }) => (
+                  <motion.div key={habit.id} layout variants={m.fade} initial="initial" animate="animate" exit="exit" transition={m.spring}>
+                    <Card className="flex flex-col gap-1.5 border border-accent">
+                      <div className="flex items-start gap-1">
+                        <Icon icon={Sparkles} className="text-accent" />
+                        <p className="text-body">
+                          <span className="font-semibold">{habit.title}. </span>
+                          {action === 'up' ? ru.today.proposalUp(next) : ru.today.proposalDown(next)}
+                        </p>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button className="flex-1" onClick={() => void acceptProposal(habit.id)}>
+                          {action === 'up' ? ru.today.proposalAcceptUp : ru.today.proposalAcceptDown}
+                        </Button>
+                        <Button variant="ghost" onClick={() => void declineProposal(habit.id)}>
+                          {ru.common.later}
+                        </Button>
+                      </div>
+                    </Card>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+
+              {coach.line && <CoachLine line={coach.line} />}
+
+              {view.tip && (
+                <Card padding={1} className="flex items-center gap-1">
+                  <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+                    <Icon icon={Lightbulb} size={20} />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTipOpen(true)}
+                    aria-label={`${ru.today.tipOpen}: ${view.tip.title}`}
+                    className="touch flex min-w-0 flex-1 flex-col py-0.5 text-left"
+                  >
+                    <span className="text-caption font-semibold uppercase text-warning">{ru.today.tipTitle}</span>
+                    <span className="truncate text-body font-semibold">{view.tip.title}</span>
+                  </button>
+                  <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+                </Card>
+              )}
+              </>
             )}
           </div>
         </section>

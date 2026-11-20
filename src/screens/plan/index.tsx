@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
-import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, LifeBuoy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Goal, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
@@ -9,7 +9,6 @@ import { addDays, isValidDate, today, weekday } from '../../engine/dates'
 import type { AgendaGoalFilter } from '../../engine/agenda'
 import { useGoalView, usePlanLabels } from '../../state/planView'
 import { resolveAgendaGoalRoute, useAgendaDay, useAgendaGoalTasks, useAgendaGoals, useAgendaTaskGroups, useAgendaWeek } from '../../state/agenda'
-import { useRecoveryStore } from '../../state/recovery'
 import { useGoalStore } from '../../state/goals'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
@@ -48,7 +47,6 @@ function goalNextText(view: NonNullable<ReturnType<typeof useGoalView>>): string
 }
 
 export function PlanScreen() {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [segment, setSegment] = useState<Segment>('day')
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -88,7 +86,6 @@ export function PlanScreen() {
   const toggleTask = useTaskStore((state) => state.toggle)
   const removeTask = useTaskStore((state) => state.remove)
   const toast = useUiStore((state) => state.toast)
-  const recoveryEnabled = useRecoveryStore((state) => state.plan.enabled)
 
   // Sync inbound Path links and browser history with the selected date and goal filter.
   useEffect(() => {
@@ -392,21 +389,6 @@ export function PlanScreen() {
           <GroupLabel>{ru.plan.someday}</GroupLabel>
           <div className="surface rounded-card agenda-task-list">{dayView.someday.map(row)}</div>
         </section>
-      )}
-
-      {recoveryEnabled && (
-        <button type="button" onClick={() => navigate('/plan/recovery')} className="touch mt-1 text-left">
-          <Card padding={2} className="flex items-center gap-2">
-            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-              <Icon icon={LifeBuoy} size={22} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body font-semibold">{ru.plan.recovery.title}</span>
-              <span className="truncate text-caption text-label-secondary">{ru.plan.recovery.subtitle}</span>
-            </span>
-            <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-          </Card>
-        </button>
       )}
 
       <TaskSheet open={taskOpen} onClose={() => setTaskOpen(false)} task={editingTask} defaultDate={taskDate} defaultGoalId={taskGoalId} />

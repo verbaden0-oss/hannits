@@ -403,7 +403,10 @@ export const ru = {
     tipWhy: 'Почему это работает',
     tipHint: 'Коснись — почему это работает',
     tipOpen: 'Открыть совет дня',
-    recoveryOpen: 'Восстановление и SOS',
+    secondaryTitle: 'Советы и предложения',
+    secondaryCount: (n: number) => `${n} ${plural(n, 'новое предложение', 'новых предложения', 'новых предложений')}`,
+    sosQuick: 'SOS',
+    sosOpen: 'Открыть упражнение SOS',
     actionPlan: 'План и WOOP',
     quickMini: 'Мини',
     quickFreeze: 'Заморозка',
@@ -952,6 +955,7 @@ export const ru = {
     heatSelected: (date: string, pct: string) => `${date}: выполнено ${pct}`,
     heatSelectedNone: (date: string) => `${date}: нет запланированных дел`,
     weekTitle: 'Итоги недели',
+    insightsTitle: 'Наблюдения',
     moodInsight: (diff: string, higher: boolean) =>
       higher
         ? `За 4 недели: в дни, когда сделано 80% привычек и больше, настроение выше на ${diff}. Маленькие шаги работают.`
