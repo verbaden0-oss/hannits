@@ -8,7 +8,7 @@
     "telegram": "bun server/telegram/index.js",
     "build": "bun ./node_modules/typescript/bin/tsc -b && bun ./node_modules/vite/bin/vite.js build",
     "preview": "bun ./node_modules/vite/bin/vite.js preview",
-    "test": "bun ./node_modules/vitest/vitest.mjs run",
+    "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:ui": "bun scripts/dev_tools/ui_layout_regression.mjs"
   },
   "dependencies": {

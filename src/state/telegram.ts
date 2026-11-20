@@ -88,7 +88,7 @@ export function useTelegramNotifications(active: boolean) {
       } else {
         setStatus(result as TelegramStatus)
         setLink(null)
-        setNotice('saved')
+        setNotice(action === 'settings' ? 'saved' : null)
       }
     } catch (e) {
       if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
