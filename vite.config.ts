@@ -1,0 +1,64 @@
+import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+import pkg from './package.json' with { type: 'json' }
+
+export default defineConfig({
+  test: {
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
+  },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'prompt',
+      includeAssets: ['icons/icon.svg'],
+      manifest: {
+        name: 'Stride — тренер привычек',
+        short_name: 'Stride',
+        description: 'Маленькие шаги — большие перемены: привычки, навыки и хобби.',
+        lang: 'ru',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'portrait',
+        theme_color: '#F2F2F7',
+        background_color: '#F2F2F7',
+        categories: ['health', 'lifestyle', 'productivity'],
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Старые кэши удаляются, как только новая версия взяла управление.
+        cleanupOutdatedCaches: true,
+        // API синхронизации — всегда в сеть, не в SPA-фоллбэк и не в кэш.
+        navigateFallbackDenylist: [/^\/api\//],
+        // Клик по уведомлению и будущие push от сервера напоминаний.
+        importScripts: ['sw-notify.js'],
+      },
+    }),
+  ],
+  // Локально /api ведёт на PocketBase (как nginx на сервере): bun run dev + pocketbase serve --http=127.0.0.1:8090
+  server: { proxy: { '/api': 'http://127.0.0.1:8090' } },
+  preview: { proxy: { '/api': 'http://127.0.0.1:8090' } },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules/framer-motion')) return 'vendor-framer'
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) return 'vendor-react'
+          if (id.includes('node_modules/dexie')) return 'vendor-db'
+        },
+      },
+    },
+  },
+})

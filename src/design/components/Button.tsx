@@ -1,0 +1,40 @@
+import type { ButtonHTMLAttributes } from 'react'
+import { motion } from 'framer-motion'
+import { useMotion } from '../motion'
+import { haptic } from '../haptics'
+
+export interface ButtonProps
+  extends Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    'onAnimationStart' | 'onAnimationEnd' | 'onTransitionEnd' | 'onDragStart' | 'onDrag' | 'onDragEnd'
+  > {
+  variant?: 'primary' | 'secondary' | 'ghost'
+}
+
+const styles: Record<NonNullable<ButtonProps['variant']>, string> = {
+  primary: 'bg-accent text-on-accent',
+  secondary: 'bg-card text-accent',
+  ghost: 'text-accent',
+}
+
+/** Кнопка в стиле iOS: высота 50, зона касания ≥ 44, сжатие при нажатии. */
+export function Button({ variant = 'primary', className = '', type = 'button', ...rest }: ButtonProps) {
+  const m = useMotion()
+  return (
+    <motion.button
+      type={type}
+      whileTap={rest.disabled ? undefined : m.press.whileTap}
+      onTapStart={() => {
+        if (!rest.disabled) haptic()
+      }}
+      transition={m.spring}
+      className={[
+        'touch inline-flex h-[var(--stride-button-height)] items-center justify-center gap-1 rounded-button px-3',
+        'select-none font-semibold active:opacity-80 disabled:opacity-40 disabled:pointer-events-none',
+        styles[variant],
+        className,
+      ].join(' ')}
+      {...rest}
+    />
+  )
+}
