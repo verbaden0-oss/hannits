@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, ArchiveRestore, ChevronRight, Ellipsis, Flame, Layers, Pencil, Plus, Snowflake, Timer, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Flame, Layers, Pencil, Play, Plus, Snowflake, Timer, Trash2 } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, FlipTile, HabitIcon, Icon, Ring, Screen, SectionTitle, Sheet, habitColor, useFlipSet } from '../../design/components'
+import { Button, Card, ConfirmSheet, EntityTile, HabitIcon, Icon, Ring, Screen, SectionTitle, habitColor, useFlipSet } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { usePath } from '../../state/path'
 import { useSkillList } from '../../state/skillViews'
@@ -11,6 +11,7 @@ import { useHabitStore } from '../../state/habits'
 import { useUiStore } from '../../state/ui'
 import { readRaw, writeRaw } from '../../state/local'
 import { HabitEditSheet } from '../today/HabitEditSheet'
+import { HistoryDots } from '../today/HabitTile'
 
 const HINT_KEY = 'stride:path-hint'
 const ARCHIVE_KEY = 'stride:path-archive-open'
@@ -24,8 +25,8 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /**
- * «Путь» — всё, что я развиваю: привычки и навыки плитками, архив внизу.
- * Плитка привычки переворачивается: на обороте серия, рекорд и уровень.
+ * «Путь» — всё, что я развиваю: привычки и навыки едиными плитками EntityTile, архив внизу.
+ * Плитка переворачивается: на обороте серия, 7-дневный ритм, рекорд и уровень.
  */
 export function PathScreen() {
   const navigate = useNavigate()
@@ -46,7 +47,6 @@ export function PathScreen() {
   const toast = useUiStore((s) => s.toast)
 
   const [flipped, flip] = useFlipSet()
-  const [actionsId, setActionsId] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [removeId, setRemoveId] = useState<string | null>(null)
   const [showArchive, setShowArchive] = useState(() => readRaw(ARCHIVE_KEY) === '1')
@@ -62,7 +62,6 @@ export function PathScreen() {
     setShowHint(false)
   }
 
-  const actionsFor = habits.find((h) => h.habit.id === actionsId)?.habit ?? null
   const run = (fn: () => Promise<void>, done: string) => void fn().then(() => toast(done)).catch(() => toast(ru.common.saveError))
 
   return (
@@ -85,29 +84,26 @@ export function PathScreen() {
             <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>{ru.path.habitsEmptyAction}</Button>
           </Card>
         ) : (
-          <Reorder.Group
-            axis="y"
-            values={habits.map((h) => h.habit.id)}
-            onReorder={onReorder}
-            className="mt-3 grid grid-cols-2 gap-1"
-          >
-            {habits.map(({ habit, current, best, level, levels, levelText, paused, freezeAvailable }) => (
-              <Reorder.Item key={habit.id} value={habit.id} className="list-none">
-                <FlipTile
-                  key={habit.id}
-                  flipped={flipped.has(habit.id)}
-                  color={habitColor(habit.color)}
-                  label={`${habit.title}. ${ru.path.flipHint}`}
-                  onPress={() => flip(habit.id)}
-                  muted={paused}
-                  front={
-                    <>
-                      <div className="flex items-start">
+          <Reorder.Group axis="y" values={habits.map((h) => h.habit.id)} onReorder={onReorder} className="mt-3 grid grid-cols-2 gap-1">
+            {habits.map(({ habit, current, best, level, levels, levelText, paused, freezeAvailable, history }) => {
+              const color = habitColor(habit.color)
+              return (
+                <Reorder.Item key={habit.id} value={habit.id} className="list-none">
+                  <EntityTile
+                    flipped={flipped.has(habit.id)}
+                    color={color}
+                    label={`${habit.title}. ${ru.path.flipHint}`}
+                    onPress={() => flip(habit.id)}
+                    muted={paused}
+                    leading={
+                      <>
                         <HabitIcon name={habit.icon} color={habit.color} />
                         {paused && <Icon icon={Snowflake} size={16} className="ml-1 mt-0.5 text-ring-blue-label" />}
-                      </div>
-                      <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
-                      <span className="flex items-center gap-1 text-caption text-label-secondary">
+                      </>
+                    }
+                    title={habit.title}
+                    meta={
+                      <>
                         <span className="truncate">{levelText}</span>
                         {current > 0 && (
                           <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
@@ -115,39 +111,43 @@ export function PathScreen() {
                             {current}
                           </span>
                         )}
-                      </span>
-                    </>
-                  }
-                  back={
-                    <>
-                      <span className="flex items-center gap-0.5 text-title font-bold text-warning">
-                        <Icon icon={Flame} size={22} />
-                        {current}
-                      </span>
-                      <span className="mt-auto text-caption font-semibold">{ru.path.streak(current, best)}</span>
-                      <span className="truncate text-caption text-label-secondary">{ru.path.level(level, levels)}</span>
-                      {freezeAvailable && (
-                        <span className="flex items-center gap-0.5 text-caption text-ring-blue-label">
-                          <Icon icon={Snowflake} size={13} />
-                          {ru.path.freezeAvailable}
+                      </>
+                    }
+                    back={
+                      <>
+                        <span className="flex items-center gap-0.5 text-title font-bold text-warning">
+                          <Icon icon={Flame} size={20} />
+                          {current}
                         </span>
-                      )}
-                    </>
-                  }
-                  corner={
-                    <button
-                      type="button"
-                      onClick={() => setActionsId(habit.id)}
-                      aria-haspopup="dialog"
-                      aria-label={ru.today.tileMore(habit.title)}
-                      className="touch flex items-center justify-center text-label-secondary"
-                    >
-                      <Icon icon={Ellipsis} size={22} />
-                    </button>
-                  }
-                />
-              </Reorder.Item>
-            ))}
+                        <HistoryDots marks={history} color={color} />
+                        <span className="mt-auto truncate text-caption font-semibold">{ru.path.streak(current, best)}</span>
+                        <span className="truncate text-caption text-label-secondary">{ru.path.level(level, levels)}</span>
+                        {freezeAvailable && (
+                          <span className="flex items-center gap-0.5 text-caption text-ring-blue-label">
+                            <Icon icon={Snowflake} size={13} className="shrink-0" />
+                            <span className="truncate">{ru.path.freezeAvailable}</span>
+                          </span>
+                        )}
+                      </>
+                    }
+                    menu={{
+                      label: ru.today.tileMore(habit.title),
+                      items: [
+                        { id: 'edit', icon: Pencil, label: ru.path.actionEdit, onSelect: () => setEditId(habit.id) },
+                        {
+                          id: 'archive',
+                          icon: Archive,
+                          label: ru.today.actionArchive,
+                          danger: true,
+                          dividerBefore: true,
+                          onSelect: () => run(() => archive(habit.id), ru.path.archived),
+                        },
+                      ],
+                    }}
+                  />
+                </Reorder.Item>
+              )
+            })}
           </Reorder.Group>
         )}
       </section>
@@ -162,21 +162,25 @@ export function PathScreen() {
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-1">
             {skills.map(({ skill, stage, ratio, due, done, xp }) => (
-              <FlipTile
+              <EntityTile
                 key={skill.id}
+                wide={skills.length === 1}
                 flipped={flipped.has(`skill:${skill.id}`)}
                 color="var(--color-ring-green)"
                 label={`${skill.title}. ${ru.path.flipHint}`}
                 onPress={() => flip(`skill:${skill.id}`)}
-                corner={
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/skill/${skill.id}`)}
-                    aria-label={ru.path.openSkill(skill.title)}
-                    className="touch flex items-center justify-center text-label-secondary"
-                  >
-                    <Icon icon={ChevronRight} size={22} />
-                  </button>
+                leading={<Ring value={{ ratio, hasPlan: true, color: 'var(--color-ring-green)' }} size="var(--stride-list-icon)" stroke={18} />}
+                title={skill.title}
+                meta={
+                  <>
+                    <span className="truncate">{stage ? ru.stages[stage.key] : ru.skills.finished}</span>
+                    {due > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-accent">
+                        <Icon icon={Layers} size={13} />
+                        {due}
+                      </span>
+                    )}
+                  </>
                 }
                 back={
                   <>
@@ -191,21 +195,13 @@ export function PathScreen() {
                     {due > 0 && <span className="truncate text-caption text-accent">{ru.skills.dueCards(due)}</span>}
                   </>
                 }
-                front={
-                  <>
-                    <Ring value={{ ratio, hasPlan: true, color: 'var(--color-ring-green)' }} size="var(--stride-list-icon)" stroke={18} />
-                    <span className="mt-auto line-clamp-2 text-body font-semibold">{skill.title}</span>
-                    <span className="flex items-center gap-1 text-caption text-label-secondary">
-                      <span className="truncate">{stage ? ru.stages[stage.key] : ru.skills.finished}</span>
-                      {due > 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-accent">
-                          <Icon icon={Layers} size={13} />
-                          {due}
-                        </span>
-                      )}
-                    </span>
-                  </>
-                }
+                menu={{
+                  label: ru.today.tileMore(skill.title),
+                  items: [
+                    { id: 'start', icon: Play, label: ru.path.actionStart, onSelect: () => navigate(`/skill/${skill.id}/session`) },
+                    { id: 'open', icon: ChevronRight, label: ru.path.actionOpen, onSelect: () => navigate(`/skill/${skill.id}`) },
+                  ],
+                }}
               />
             ))}
           </div>
@@ -255,35 +251,6 @@ export function PathScreen() {
         </section>
       )}
 
-      <Sheet open={actionsFor !== null} onClose={() => setActionsId(null)} label={ru.today.actionsTitle}>
-        {actionsFor && (
-          <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
-            <h2 className="text-title font-bold">{actionsFor.title}</h2>
-            <Button
-              variant="secondary"
-              className="bg-background"
-              onClick={() => {
-                setEditId(actionsFor.id)
-                setActionsId(null)
-              }}
-            >
-              <Icon icon={Pencil} size={20} />
-              {ru.today.actionEdit}
-            </Button>
-            <Button
-              variant="secondary"
-              className="bg-background text-danger"
-              onClick={() => {
-                setActionsId(null)
-                run(() => archive(actionsFor.id), ru.path.archived)
-              }}
-            >
-              <Icon icon={Archive} size={20} />
-              {ru.today.actionArchive}
-            </Button>
-          </div>
-        )}
-      </Sheet>
       <HabitEditSheet habit={habits.find((h) => h.habit.id === editId)?.habit ?? null} onClose={() => setEditId(null)} />
       <ConfirmSheet
         open={removeId !== null}

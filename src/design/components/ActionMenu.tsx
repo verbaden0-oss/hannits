@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Ellipsis } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { useMotion } from '../motion'
+import { Icon } from './Icon'
+
+export interface ActionMenuQuickItem {
+  id: string
+  icon: LucideIcon
+  label: string
+  tone?: string
+  onSelect: () => void
+}
+
+export interface ActionMenuItem {
+  id: string
+  icon: LucideIcon
+  label: string
+  hint?: string
+  danger?: boolean
+  dividerBefore?: boolean
+  onSelect: () => void
+}
+
+export interface ActionMenuProps {
+  /** Доступная подпись кнопки «…». */
+  label: string
+  /** Короткая верхняя полоса быстрых статусов (например, Мини / Заморозка / Пропуск). */
+  quickItems?: readonly ActionMenuQuickItem[]
+  items: readonly ActionMenuItem[]
+}
+
+const MENU_WIDTH = 232
+const EDGE_GAP = 8
+const ESTIMATED_HEIGHT = 280
+
+/**
+ * Компактное выпадающее меню действий плитки: открывается по кнопке «…» (44×44),
+ * позиционируется у якоря без выхода за край 375 px, закрывается по фону и Esc.
+ */
+export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
+  const m = useMotion()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [coords, setCoords] = useState<{ x: number; y: number; up: boolean }>({ x: EDGE_GAP, y: EDGE_GAP, up: false })
+
+  const openMenu = () => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (rect) {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const x = Math.max(EDGE_GAP, Math.min(rect.right - MENU_WIDTH, vw - MENU_WIDTH - EDGE_GAP))
+      const spaceBelow = vh - rect.bottom
+      const up = spaceBelow < ESTIMATED_HEIGHT && rect.top > spaceBelow
+      const y = up ? Math.max(EDGE_GAP, rect.top - EDGE_GAP) : Math.min(rect.bottom + 4, vh - EDGE_GAP)
+      setCoords({ x, y, up })
+    }
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const onScroll = () => setOpen(false)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open])
+
+  const posStyle = {
+    '--menu-x': `${coords.x}px`,
+    '--menu-y': `${coords.y}px`,
+  } as CSSProperties
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={openMenu}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        className="touch flex items-center justify-center text-label-secondary"
+      >
+        <Icon icon={Ellipsis} size={22} />
+      </button>
+
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <div className="fixed inset-0 z-50">
+              <div className="absolute inset-0" onClick={() => setOpen(false)} aria-hidden="true" />
+              <motion.div
+                role="menu"
+                aria-label={label}
+                style={posStyle}
+                initial={{ opacity: 0, scale: m.reduced ? 1 : 0.94, y: m.reduced ? 0 : coords.up ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: m.reduced ? 1 : 0.96 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className={[
+                  'surface glass fixed left-[var(--menu-x)] top-[var(--menu-y)] z-50 w-[var(--stride-menu-width)] overflow-hidden rounded-card p-1 shadow-2xl',
+                  coords.up ? '-translate-y-full origin-bottom-right' : 'origin-top-right',
+                ].join(' ')}
+              >
+                {quickItems && quickItems.length > 0 && (
+                  <div className="mb-1 flex gap-0.5 border-b border-separator/40 pb-1">
+                    {quickItems.map((q) => (
+                      <motion.button
+                        key={q.id}
+                        type="button"
+                        role="menuitem"
+                        whileTap={m.press.whileTap}
+                        transition={m.spring}
+                        onClick={() => {
+                          setOpen(false)
+                          q.onSelect()
+                        }}
+                        className="touch flex flex-1 flex-col items-center justify-center gap-0.5 rounded-button bg-background/80 px-1 py-1 text-center"
+                      >
+                        <Icon icon={q.icon} size={18} className={q.tone ?? 'text-accent'} />
+                        <span className="truncate text-tab-label font-medium text-label">{q.label}</span>
+                      </motion.button>
+                    ))}
+                  </div>
+                )}
+
+                <ul className="flex flex-col">
+                  {items.map((item) => (
+                    <li key={item.id} className={item.dividerBefore ? 'mt-0.5 border-t border-separator/40 pt-0.5' : ''}>
+                      <motion.button
+                        type="button"
+                        role="menuitem"
+                        whileTap={m.press.whileTap}
+                        transition={m.spring}
+                        onClick={() => {
+                          setOpen(false)
+                          item.onSelect()
+                        }}
+                        className={[
+                          'touch flex w-full items-center gap-1.5 rounded-button px-1.5 py-1 text-left',
+                          item.danger ? 'text-danger' : 'text-label',
+                        ].join(' ')}
+                      >
+                        <Icon icon={item.icon} size={18} className={item.danger ? 'shrink-0 text-danger' : 'shrink-0 text-accent'} />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-body font-medium">{item.label}</span>
+                          {item.hint && <span className="truncate text-caption text-label-secondary">{item.hint}</span>}
+                        </span>
+                      </motion.button>
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  )
+}

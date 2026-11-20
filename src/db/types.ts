@@ -256,18 +256,8 @@ export interface Goal {
   updatedAt?: number
 }
 
-/** Роль контакта поддержки; текст для показа — ru.plan.recovery.roles[key]. */
-export type ContactRole = 'close' | 'specialist' | 'service'
-
 /** Быстрая проверка HALT: голод, злость, одиночество, усталость. */
 export type HaltKey = 'hungry' | 'angry' | 'lonely' | 'tired'
-
-export interface SupportContact {
-  id: string
-  name: string
-  phone: string
-  role: ContactRole
-}
 
 /**
  * План восстановления — одна запись «me». Хранится только на устройстве:
@@ -290,8 +280,6 @@ export interface RecoveryPlan {
   triggers: string[]
   /** Практические барьеры: самоблокировки, самоисключение. */
   barriers: string[]
-  supportContacts: SupportContact[]
-  emergencyNumber: string | null
   updatedAt?: number
 }
 

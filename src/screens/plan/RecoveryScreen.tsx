@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Phone, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { PracticeKey } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
@@ -28,19 +29,41 @@ function Chips({ items }: { items: readonly string[] }) {
   return (
     <div className="flex flex-wrap gap-1">
       {items.map((item, i) => (
-        <span key={`${item}-${i}`} className="rounded-full bg-background px-2 py-0.5 text-caption text-label">
-          {item}
+        <span key={`${item}-${i}`} className="text-caption text-label-secondary">
+          {i > 0 ? `· ${item}` : item}
         </span>
       ))}
     </div>
   )
 }
 
+/** Быстрый, спокойный hero-блок SOS — всегда первым на экране, даже если трекер ещё выключен. */
+function SosHeroCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Card padding={2} className="flex flex-col gap-1.5 border border-ring-blue/30">
+      <div className="flex items-start gap-1.5">
+        <span className="flex size-[var(--stride-badge)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+          <Icon icon={Waves} size={22} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className="text-title font-bold">{ru.plan.recovery.sosTitle}</h2>
+          <p className="text-caption text-label-secondary">{ru.plan.recovery.sosHint}</p>
+        </div>
+      </div>
+      <Button onClick={onOpen}>
+        <Icon icon={Waves} size={20} />
+        {ru.plan.recovery.sosAction}
+      </Button>
+    </Card>
+  )
+}
+
 /**
- * «Восстановление» — добровольный режим внутри «Плана». Данные остаются на устройстве,
- * приложение не ставит диагноз и не заменяет терапию.
+ * «Восстановление» — спокойное пространство с быстрым SOS сверху и добровольным трекером чистого пути.
+ * Данные остаются на устройстве, приложение не ставит диагноз и не заменяет терапию.
  */
 export function RecoveryScreen() {
+  const navigate = useNavigate()
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
   const addTask = useTaskStore((s) => s.add)
@@ -69,7 +92,9 @@ export function RecoveryScreen() {
 
   if (!plan.enabled) {
     return (
-      <Screen title={ru.plan.recovery.title} subtitle={ru.plan.recovery.subtitle} back="/plan">
+      <Screen title={ru.plan.recovery.title} subtitle={ru.plan.recovery.subtitle} back="/today">
+        <SosHeroCard onOpen={() => navigate('/sos')} />
+
         <Card padding={2} className="flex flex-col items-start gap-1">
           <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
             <Icon icon={LifeBuoy} size={22} />
@@ -77,6 +102,8 @@ export function RecoveryScreen() {
           <p className="text-title font-bold">{ru.plan.recovery.enableTitle}</p>
           <p className="text-body text-label-secondary">{ru.plan.recovery.intro}</p>
           <Button
+            variant="secondary"
+            className="bg-background"
             onClick={() => {
               void setEnabled(true).then(() => toast(ru.plan.recovery.enabledToast))
             }}
@@ -94,13 +121,15 @@ export function RecoveryScreen() {
     <Screen
       title={ru.plan.recovery.title}
       subtitle={ru.plan.recovery.subtitle}
-      back="/plan"
+      back="/today"
       trailing={
         <button type="button" onClick={() => setSettingsOpen(true)} aria-label={ru.plan.recovery.settingsTitle} className="touch flex items-center justify-center text-accent">
           <Icon icon={Settings} size={22} />
         </button>
       }
     >
+      <SosHeroCard onOpen={() => navigate('/sos')} />
+
       <Card padding={2} className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-caption font-semibold uppercase text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
@@ -110,14 +139,14 @@ export function RecoveryScreen() {
         </div>
         {money && (
           <div className="flex flex-col items-end text-right">
-            <span className="text-title font-bold text-ring-green-label">{money}</span>
+            <span className="text-title font-bold tabular-nums text-ring-green-label">{money}</span>
             <span className="text-caption text-label-secondary">{ru.plan.recovery.savedHint}</span>
           </div>
         )}
       </Card>
 
       <div className="flex flex-col gap-1">
-        <Button onClick={() => setSafetyOpen(true)}>
+        <Button variant="secondary" onClick={() => setSafetyOpen(true)}>
           <Icon icon={ShieldCheck} size={20} />
           {ru.plan.recovery.safetyOpen}
         </Button>
@@ -149,37 +178,6 @@ export function RecoveryScreen() {
             <Chips items={plan.barriers} />
           </>
         )}
-      </Card>
-
-      <SectionTitle>{ru.plan.recovery.contactsTitle}</SectionTitle>
-      <Card padding={1}>
-        <ul className="flex flex-col">
-          {plan.supportContacts.map((contact, i) => (
-            <li key={contact.id} className={i > 0 ? 'row-separator-icon' : ''}>
-              <a href={`tel:${contact.phone}`} className="touch flex items-center gap-1 p-1 text-body text-accent">
-                <Icon icon={Phone} size={18} />
-                <span className="flex-1">{contact.name}</span>
-                <span className="text-caption text-label-secondary">{ru.plan.recovery.roles[contact.role]}</span>
-              </a>
-            </li>
-          ))}
-          {plan.emergencyNumber && (
-            <li className={plan.supportContacts.length > 0 ? 'row-separator-icon' : ''}>
-              <a href={`tel:${plan.emergencyNumber}`} className="touch flex items-center gap-1 p-1 text-body font-semibold text-danger">
-                <Icon icon={Phone} size={18} />
-                <span className="flex-1">{ru.plan.recovery.emergency}</span>
-                <span>{plan.emergencyNumber}</span>
-              </a>
-            </li>
-          )}
-          {plan.supportContacts.length === 0 && !plan.emergencyNumber && (
-            <li className="p-1">
-              <button type="button" onClick={() => setSettingsOpen(true)} className="touch text-body text-accent">
-                {ru.plan.recovery.addContact}
-              </button>
-            </li>
-          )}
-        </ul>
       </Card>
 
       <SectionTitle>{ru.plan.recovery.practicesTitle}</SectionTitle>

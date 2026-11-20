@@ -24,7 +24,6 @@ export function OnboardingScreen() {
   const toast = useUiStore((s) => s.toast)
 
   const [step, setStep] = useState(1)
-  const [name, setName] = useState('')
   const [identity, setIdentity] = useState('')
   const [habit, setHabit] = useState<CatalogItem | null>(null)
   const [remind, setRemind] = useState(true)
@@ -62,8 +61,8 @@ export function OnboardingScreen() {
         signature,
       })
       await updateProfile({
-        name: name.trim(),
-        identity: identity || habit.identity,
+        name: '',
+        identity: null,
         onboarded: true,
         settings: { ...useProfileStore.getState().profile.settings, reminderTime: reminder },
       })
@@ -88,13 +87,6 @@ export function OnboardingScreen() {
         onNext={() => setStep(2)}
         nextDisabled={identity.trim().length === 0}
       >
-        <input
-          className="field"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={ru.onboarding.namePlaceholder}
-          autoComplete="given-name"
-        />
         <ul role="radiogroup" aria-label={ru.onboarding.identityTitle} className="flex flex-col overflow-hidden rounded-card bg-card">
           {ru.onboarding.identities.map((text, i) => {
             const on = identity === text
@@ -205,7 +197,6 @@ export function OnboardingScreen() {
           <p className="text-title font-semibold">
             {ru.onboarding.contractText(identity || habit.identity, habit.mini, habit.anchors[0] ?? null)}
           </p>
-          {name.trim() && <p className="mt-1 text-body text-label-secondary">— {name.trim()}</p>}
         </Card>
       )}
       <SignaturePad onChange={setSignature} label={ru.habitBuilder.contractLabel} />

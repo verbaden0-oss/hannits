@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Check, Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Check, ChevronDown, ChevronUp, Plus, Trash2, X } from 'lucide-react'
 import type { Goal } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Icon, Sheet } from '../../design/components'
@@ -8,17 +8,17 @@ import { useHabitStore } from '../../state/habits'
 import { useSkillStore } from '../../state/skills'
 import { useUiStore } from '../../state/ui'
 
-export interface GoalSheetProps {
-  open: boolean
-  onClose: () => void
-  /** null — новая цель. */
+export interface GoalFormProps {
+  formId: string
+  active: boolean
   goal: Goal | null
-  /** Создать задачу, связанную с целью. */
+  onDone: () => void
+  onCanSaveChange: (canSave: boolean) => void
   onAddTask?: (goal: Goal) => void
+  hideTitle?: boolean
 }
 
-/** Цель: «ради чего», срок, этапы и связь с привычкой или навыком. */
-export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
+export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddTask, hideTitle = false }: GoalFormProps) {
   const add = useGoalStore((s) => s.add)
   const update = useGoalStore((s) => s.update)
   const remove = useGoalStore((s) => s.remove)
@@ -37,10 +37,11 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
   const [skillId, setSkillId] = useState('')
   const [milestoneText, setMilestoneText] = useState('')
   const [draftMilestones, setDraftMilestones] = useState<string[]>([])
+  const [advanced, setAdvanced] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!active) return
     setTitle(goal?.title ?? '')
     setWhy(goal?.why ?? '')
     setTargetDate(goal?.targetDate ?? '')
@@ -48,10 +49,24 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
     setSkillId(goal?.skillId ?? '')
     setMilestoneText('')
     setDraftMilestones([])
+    // При редактировании существующей цели с этапами раскрываем «Дополнительно», при создании — держим форму чистой.
+    setAdvanced(Boolean(goal && (goal.milestones.length > 0 || goal.why || goal.habitId || goal.skillId)))
     setConfirmDelete(false)
-  }, [open, goal?.id])
+  }, [active, goal?.id])
 
-  const save = async () => {
+  useEffect(() => {
+    onCanSaveChange(title.trim().length > 0)
+  }, [title, onCanSaveChange])
+
+  let extraCount = 0
+  if (why.trim()) extraCount += 1
+  if (habitId) extraCount += 1
+  if (skillId) extraCount += 1
+  const milestoneCount = goal ? goal.milestones.length : draftMilestones.length
+  if (milestoneCount > 0) extraCount += 1
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
     const name = title.trim()
     if (!name) return
     try {
@@ -62,7 +77,7 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
         for (const milestone of draftMilestones) await addMilestone(id, milestone)
       }
       toast(ru.plan.goal.saved)
-      onClose()
+      onDone()
     } catch {
       toast(ru.common.saveError)
     }
@@ -77,20 +92,12 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
   }
 
   const done = goal?.status === 'done'
+  const moreLabel = advanced ? ru.plan.goal.less : extraCount > 0 ? ru.plan.goal.moreCount(extraCount) : ru.plan.goal.more
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      label={goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}
-      footer={
-        <Button onClick={() => void save()} disabled={!title.trim()}>
-          {ru.plan.goal.save}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-1.5 px-2 pb-2 pt-1">
-        <h2 className="text-title font-bold">{goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}</h2>
+    <>
+      <form id={formId} onSubmit={(e) => void save(e)} className="flex flex-col gap-1.5">
+        {!hideTitle && <h2 className="text-title font-bold">{goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}</h2>}
 
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.titleLabel}</span>
@@ -104,123 +111,155 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
           />
         </label>
 
-        <label className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.whyLabel}</span>
-          <textarea
-            className="field resize-none bg-background"
-            rows={2}
-            value={why}
-            onChange={(e) => setWhy(e.target.value)}
-            placeholder={ru.plan.goal.whyPlaceholder}
-            aria-label={ru.plan.goal.whyLabel}
-          />
-        </label>
-
-        <label className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.dateLabel}</span>
-          <input type="date" className="field bg-background" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} aria-label={ru.plan.goal.dateLabel} />
-        </label>
-        <button type="button" onClick={() => setTargetDate('')} className="touch self-start text-caption font-medium text-accent">
-          {ru.plan.goal.dateNone}
-        </button>
-
-        <div className="flex gap-1">
-          <label className="flex flex-1 flex-col gap-0.5">
-            <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedHabit}</span>
-            <select className="field bg-background" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.goal.linkedHabit}>
-              <option value="">{ru.plan.goal.none}</option>
-              {habits.map((habit) => (
-                <option key={habit.id} value={habit.id}>
-                  {habit.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-1 flex-col gap-0.5">
-            <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedSkill}</span>
-            <select className="field bg-background" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.goal.linkedSkill}>
-              <option value="">{ru.plan.goal.none}</option>
-              {skills.map((skill) => (
-                <option key={skill.id} value={skill.id}>
-                  {skill.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         <div className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.milestonesLabel}</span>
-          {goal && goal.milestones.length > 0 && (
-            <ul className="flex flex-col">
-              {goal.milestones.map((milestone) => (
-                <li key={milestone.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => void toggleMilestone(goal.id, milestone.id)}
-                    aria-pressed={milestone.done}
-                    aria-label={milestone.title}
-                    className="touch flex shrink-0 items-center justify-center"
-                  >
-                    <span
-                      className={[
-                        'flex size-6 items-center justify-center rounded-full border-2',
-                        milestone.done ? 'border-accent bg-accent text-on-accent' : 'border-separator text-transparent',
-                      ].join(' ')}
-                    >
-                      <Icon icon={Check} size={15} strokeWidth={3} />
-                    </span>
-                  </button>
-                  <span className={['flex-1 text-body', milestone.done ? 'text-label-secondary line-through' : ''].join(' ')}>{milestone.title}</span>
-                  <button
-                    type="button"
-                    onClick={() => void removeMilestone(goal.id, milestone.id)}
-                    aria-label={`${ru.plan.task.delete}: ${milestone.title}`}
-                    className="touch flex items-center justify-center text-label-secondary"
-                  >
-                    <Icon icon={X} size={18} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!goal && draftMilestones.length > 0 && (
-            <ul className="flex flex-col">
-              {draftMilestones.map((milestone, i) => (
-                <li key={`${milestone}-${i}`} className="flex items-center gap-1">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-separator text-transparent">
-                    <Icon icon={Check} size={15} strokeWidth={3} />
-                  </span>
-                  <span className="flex-1 text-body">{milestone}</span>
-                  <button
-                    type="button"
-                    onClick={() => setDraftMilestones((prev) => [...prev.slice(0, i), ...prev.slice(i + 1)])}
-                    aria-label={`${ru.plan.task.delete}: ${milestone}`}
-                    className="touch flex items-center justify-center text-label-secondary"
-                  >
-                    <Icon icon={X} size={18} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {goal && goal.milestones.length === 0 && !draftMilestones.length && <p className="text-caption text-label-secondary">{ru.plan.goal.noMilestones}</p>}
-          <div className="flex items-center gap-1">
+          <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.dateLabel}</span>
+          <div className="relative flex items-center">
             <input
-              className="field flex-1 bg-background"
-              value={milestoneText}
-              onChange={(e) => setMilestoneText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') addDraftMilestone()
-              }}
-              placeholder={ru.plan.goal.milestonePlaceholder}
-              aria-label={ru.plan.goal.addMilestone}
+              type="date"
+              className={['field bg-background', targetDate ? 'pr-5' : ''].join(' ')}
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              aria-label={ru.plan.goal.dateLabel}
             />
-            <Button variant="secondary" className="shrink-0 bg-background" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
-              <Icon icon={Plus} size={20} />
-            </Button>
+            {targetDate && (
+              <button
+                type="button"
+                onClick={() => setTargetDate('')}
+                aria-label={ru.plan.goal.clearDate}
+                className="touch absolute right-0 flex items-center justify-center text-label-secondary"
+              >
+                <Icon icon={X} size={16} />
+              </button>
+            )}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setAdvanced((v) => !v)}
+          aria-expanded={advanced}
+          className="touch flex items-center gap-1 self-start text-body font-medium text-accent"
+        >
+          <Icon icon={advanced ? ChevronUp : ChevronDown} size={18} />
+          {moreLabel}
+        </button>
+
+        {advanced && (
+          <div className="flex flex-col gap-1.5">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.whyLabel}</span>
+              <textarea
+                className="field resize-none bg-background"
+                rows={2}
+                value={why}
+                onChange={(e) => setWhy(e.target.value)}
+                placeholder={ru.plan.goal.whyPlaceholder}
+                aria-label={ru.plan.goal.whyLabel}
+              />
+            </label>
+
+            <div className="flex gap-1">
+              <label className="flex flex-1 flex-col gap-0.5">
+                <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedHabit}</span>
+                <select className="field bg-background" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.goal.linkedHabit}>
+                  <option value="">{ru.plan.goal.none}</option>
+                  {habits.map((habit) => (
+                    <option key={habit.id} value={habit.id}>
+                      {habit.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-1 flex-col gap-0.5">
+                <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedSkill}</span>
+                <select className="field bg-background" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.goal.linkedSkill}>
+                  <option value="">{ru.plan.goal.none}</option>
+                  {skills.map((skill) => (
+                    <option key={skill.id} value={skill.id}>
+                      {skill.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.milestonesLabel}</span>
+              {goal && goal.milestones.length > 0 && (
+                <ul className="flex flex-col">
+                  {goal.milestones.map((milestone) => (
+                    <li key={milestone.id} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void toggleMilestone(goal.id, milestone.id)}
+                        aria-pressed={milestone.done}
+                        aria-label={milestone.title}
+                        className="touch flex shrink-0 items-center justify-center"
+                      >
+                        <span
+                          className={[
+                            'flex size-6 items-center justify-center rounded-full border-2',
+                            milestone.done ? 'border-accent bg-accent text-on-accent' : 'border-separator text-transparent',
+                          ].join(' ')}
+                        >
+                          <Icon icon={Check} size={15} strokeWidth={3} />
+                        </span>
+                      </button>
+                      <span className={['flex-1 text-body', milestone.done ? 'text-label-secondary line-through' : ''].join(' ')}>{milestone.title}</span>
+                      <button
+                        type="button"
+                        onClick={() => void removeMilestone(goal.id, milestone.id)}
+                        aria-label={`${ru.plan.task.delete}: ${milestone.title}`}
+                        className="touch flex items-center justify-center text-label-secondary"
+                      >
+                        <Icon icon={X} size={18} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!goal && draftMilestones.length > 0 && (
+                <ul className="flex flex-col">
+                  {draftMilestones.map((milestone, i) => (
+                    <li key={`${milestone}-${i}`} className="flex items-center gap-1">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-separator text-transparent">
+                        <Icon icon={Check} size={15} strokeWidth={3} />
+                      </span>
+                      <span className="flex-1 text-body">{milestone}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDraftMilestones((prev) => [...prev.slice(0, i), ...prev.slice(i + 1)])}
+                        aria-label={`${ru.plan.task.delete}: ${milestone}`}
+                        className="touch flex items-center justify-center text-label-secondary"
+                      >
+                        <Icon icon={X} size={18} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {goal && goal.milestones.length === 0 && !draftMilestones.length && <p className="text-caption text-label-secondary">{ru.plan.goal.noMilestones}</p>}
+              <div className="flex items-center gap-1">
+                <input
+                  className="field flex-1 bg-background"
+                  value={milestoneText}
+                  onChange={(e) => setMilestoneText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addDraftMilestone()
+                    }
+                  }}
+                  placeholder={ru.plan.goal.milestonePlaceholder}
+                  aria-label={ru.plan.goal.addMilestone}
+                />
+                <Button variant="secondary" className="shrink-0 bg-background" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
+                  <Icon icon={Plus} size={20} />
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {goal && (
           <div className="row-separator mt-1 flex flex-wrap items-center gap-2 pt-1">
@@ -229,7 +268,7 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
               onClick={() => {
                 void setStatus(goal.id, done ? 'active' : 'done').then(() => {
                   toast(ru.plan.goal.saved)
-                  onClose()
+                  onDone()
                 })
               }}
               className="touch text-body font-medium text-accent"
@@ -240,7 +279,7 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
               <button
                 type="button"
                 onClick={() => {
-                  onClose()
+                  onDone()
                   onAddTask(goal)
                 }}
                 className="touch text-body font-medium text-accent"
@@ -254,7 +293,7 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
             </button>
           </div>
         )}
-      </div>
+      </form>
 
       <ConfirmSheet
         open={confirmDelete}
@@ -267,10 +306,42 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
           if (!goal) return
           void remove(goal.id).then(() => {
             toast(ru.plan.goal.deleted)
-            onClose()
+            onDone()
           })
         }}
       />
+    </>
+  )
+}
+
+export interface GoalSheetProps {
+  open: boolean
+  onClose: () => void
+  /** null — новая цель. */
+  goal: Goal | null
+  /** Создать задачу, связанную с целью. */
+  onAddTask?: (goal: Goal) => void
+}
+
+/** Цель: название и срок на первом уровне; «ради чего», связи и этапы — в «Дополнительно». */
+export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
+  const [canSave, setCanSave] = useState(false)
+  const formId = 'stride-goal-sheet-form'
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      label={goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}
+      footer={
+        <Button type="submit" form={formId} disabled={!canSave}>
+          {ru.plan.goal.save}
+        </Button>
+      }
+    >
+      <div className="px-2 pb-2 pt-1">
+        <GoalForm formId={formId} active={open} goal={goal} onDone={onClose} onCanSaveChange={setCanSave} onAddTask={onAddTask} />
+      </div>
     </Sheet>
   )
 }

@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import type { Habit } from '../db/types'
+import { today } from '../engine/dates'
+import { habitHistory, type DayMark } from '../engine/history'
 import { useHabitStore } from './habits'
 
 export interface PathHabit {
@@ -15,6 +17,8 @@ export interface PathHabit {
   levels: number
   /** Текст текущего уровня. */
   levelText: string
+  /** Последние 7 дней привычки для оборота плитки. */
+  history: DayMark[]
 }
 
 export interface PathView {
@@ -22,11 +26,13 @@ export interface PathView {
   archived: Habit[]
 }
 
-/** Данные вкладки «Путь»: активные привычки с сериями и уровнями, архив. */
+/** Данные вкладки «Путь»: активные привычки с сериями, историей и уровнями, архив. */
 export function usePath(): PathView {
   const habits = useHabitStore((s) => s.habits)
+  const checkins = useHabitStore((s) => s.checkins)
   const streaks = useHabitStore((s) => s.streaks)
   return useMemo(() => {
+    const date = today()
     const active = habits
       .filter((h) => !h.archived)
       .map((habit) => ({
@@ -38,7 +44,8 @@ export function usePath(): PathView {
         level: habit.level + 1,
         levels: habit.progression.length,
         levelText: habit.progression[habit.level] ?? habit.mini,
+        history: habitHistory(habit, checkins, date),
       }))
     return { habits: active, archived: habits.filter((h) => h.archived) }
-  }, [habits, streaks])
+  }, [habits, checkins, streaks])
 }

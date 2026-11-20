@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, ChevronLeft, ChevronRight, LifeBuoy, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Check, ChevronLeft, ChevronRight, LifeBuoy, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { Goal, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, FlipTile, Icon, Ring, Screen, SectionTitle, Segmented, useFlipSet } from '../../design/components'
+import { Button, Card, ConfirmSheet, EntityTile, Icon, Ring, Screen, SectionTitle, Segmented, useFlipSet } from '../../design/components'
+import { openAddSheet } from '../../design/navigation'
 import { addDays, startOfWeek, today, weekday } from '../../engine/dates'
 import { useGoalStore } from '../../state/goals'
 import { usePlanDay, usePlanGoals, usePlanLabels, usePlanWeek, type GoalView } from '../../state/planView'
@@ -11,8 +12,8 @@ import { useRecoveryStore } from '../../state/recovery'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { GoalSheet } from './GoalSheet'
-import { TaskList } from './TaskRow'
 import { TaskSheet } from './TaskSheet'
+import { TaskGrid } from './TaskTile'
 
 type Segment = 'day' | 'week' | 'goals'
 
@@ -55,13 +56,13 @@ function goalNextText(view: GoalView): string {
 }
 
 /**
- * «План» — пятая вкладка: задачи дня, нагрузка недели и цели.
- * Восстановление живёт отдельным экраном и открывается отсюда карточкой.
+ * «План» — третья вкладка: плитки задач дня, нагрузка недели и цели.
+ * «+» в шапке всегда открывает общий CreateHubSheet без залипания на одной форме.
  */
 export function PlanScreen() {
   const navigate = useNavigate()
-  const location = useLocation()
   const date = today()
+  const tomorrow = addDays(date, 1)
   const [segment, setSegment] = useState<Segment>('day')
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today()))
   const [selectedDay, setSelectedDay] = useState(() => today())
@@ -72,16 +73,21 @@ export function PlanScreen() {
   const [taskGoalId, setTaskGoalId] = useState<string | null>(null)
   const [goalOpen, setGoalOpen] = useState(false)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
+  const [deleteTask, setDeleteTask] = useState<Task | null>(null)
+  const [deleteGoal, setDeleteGoal] = useState<Goal | null>(null)
 
   const dayView = usePlanDay(segment === 'week' ? selectedDay : date)
   const week = usePlanWeek(weekStart)
   const { goals, completed } = usePlanGoals()
   const allGoals = useGoalStore((s) => s.goals)
+  const setGoalStatus = useGoalStore((s) => s.setStatus)
+  const removeGoal = useGoalStore((s) => s.remove)
   // Живая цель из хранилища: этапы и статус обновляются прямо в открытой шторке.
   const editingGoal = editingGoalId ? (allGoals.find((g) => g.id === editingGoalId) ?? null) : null
   const labels = usePlanLabels()
   const reschedule = useTaskStore((s) => s.reschedule)
   const toggleTask = useTaskStore((s) => s.toggle)
+  const removeTask = useTaskStore((s) => s.remove)
   const toast = useUiStore((s) => s.toast)
   const recoveryEnabled = useRecoveryStore((s) => s.plan.enabled)
   const [flipped, flip] = useFlipSet()
@@ -101,20 +107,14 @@ export function PlanScreen() {
     setGoalOpen(true)
   }
 
-  // Общая шторка «+» ведёт сюда: сразу открываем нужный лист и очищаем состояние перехода.
-  useEffect(() => {
-    const state = location.state as { create?: 'task' | 'goal'; date?: string } | null
-    if (!state?.create) return
-    if (state.create === 'goal') openGoal(null)
-    else openNewTask(state.date ?? date)
-    navigate(location.pathname, { replace: true, state: null })
-  }, [location.state, location.pathname, navigate])
-
   const onToggle = (task: Task) => {
     void toggleTask(task.id).then(() => toast(task.status === 'open' ? ru.plan.task.doneToast : ru.plan.task.reopen))
   }
-  const onReschedule = (task: Task) => {
+  const onRescheduleToday = (task: Task) => {
     void reschedule(task.id, date).then(() => toast(ru.plan.task.moved))
+  }
+  const onRescheduleTomorrow = (task: Task) => {
+    void reschedule(task.id, tomorrow).then(() => toast(ru.plan.task.moved))
   }
 
   const [, mo, d] = date.split('-').map(Number)
@@ -135,12 +135,18 @@ export function PlanScreen() {
     setSelectedDay(next)
   }
 
-  const trailing =
-    segment === 'goals' ? (
-      <AddButton label={ru.plan.addGoal} onClick={() => openGoal(null)} />
-    ) : (
-      <AddButton label={ru.plan.addTask} onClick={() => openNewTask(segment === 'week' ? selectedDay : date)} />
-    )
+  const gridProps = {
+    labels,
+    todayDate: date,
+    tomorrowDate: tomorrow,
+    onToggle,
+    onOpen: openTask,
+    onRescheduleToday,
+    onRescheduleTomorrow,
+    onDelete: (task: Task) => setDeleteTask(task),
+  }
+
+  const trailing = <AddButton label={ru.add.button} onClick={() => openAddSheet({ date: segment === 'week' ? selectedDay : date })} />
 
   return (
     <Screen title={ru.screens.plan} subtitle={`${subtitle} · ${contextLine}`} trailing={trailing} tabbed>
@@ -158,26 +164,26 @@ export function PlanScreen() {
       {segment === 'day' && (
         <>
           {emptyDay ? (
-            <EmptyPlan title={ru.plan.emptyTitle} hint={ru.plan.emptyHint} action={ru.plan.emptyAction} onAction={() => openNewTask()} />
+            <EmptyPlan title={ru.plan.emptyTitle} hint={ru.plan.emptyHint} action={ru.plan.emptyAction} onAction={() => openAddSheet({ create: 'task', date })} />
           ) : (
             <>
               {dayView.overdue.length > 0 && (
                 <section className="flex flex-col gap-1">
                   <GroupLabel>{ru.plan.overdue}</GroupLabel>
                   <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
-                  <TaskList tasks={dayView.overdue} labels={labels} onOpen={openTask} onToggle={onToggle} onReschedule={onReschedule} />
+                  <TaskGrid tasks={dayView.overdue} {...gridProps} />
                 </section>
               )}
               {dayView.timed.length > 0 && (
                 <section className="flex flex-col gap-1">
                   <GroupLabel>{ru.plan.timed}</GroupLabel>
-                  <TaskList tasks={dayView.timed} labels={labels} onOpen={openTask} onToggle={onToggle} />
+                  <TaskGrid tasks={dayView.timed} {...gridProps} />
                 </section>
               )}
               {dayView.anytime.length > 0 && (
                 <section className="flex flex-col gap-1">
                   <GroupLabel>{ru.plan.anytime}</GroupLabel>
-                  <TaskList tasks={dayView.anytime} labels={labels} onOpen={openTask} onToggle={onToggle} />
+                  <TaskGrid tasks={dayView.anytime} {...gridProps} />
                 </section>
               )}
               {dayView.done.length > 0 && (
@@ -191,7 +197,7 @@ export function PlanScreen() {
                     <Icon icon={Check} size={18} />
                     {showDone ? ru.plan.hideDone : ru.plan.showDone(dayView.done.length)}
                   </button>
-                  {showDone && <TaskList tasks={dayView.done} labels={labels} onOpen={openTask} onToggle={onToggle} />}
+                  {showDone && <TaskGrid tasks={dayView.done} {...gridProps} />}
                 </section>
               )}
             </>
@@ -199,7 +205,7 @@ export function PlanScreen() {
           {dayView.someday.length > 0 && (
             <section className="flex flex-col gap-1">
               <GroupLabel>{ru.plan.someday}</GroupLabel>
-              <TaskList tasks={dayView.someday} labels={labels} onOpen={openTask} onToggle={onToggle} />
+              <TaskGrid tasks={dayView.someday} {...gridProps} />
             </section>
           )}
         </>
@@ -248,10 +254,15 @@ export function PlanScreen() {
 
           <GroupLabel>{selectedLabel}</GroupLabel>
           {dayView.timed.length + dayView.anytime.length === 0 && dayView.overdue.length === 0 ? (
-            <EmptyPlan title={ru.plan.weekEmpty} hint={ru.plan.emptyHint} action={ru.plan.emptyAction} onAction={() => openNewTask(selectedDay)} />
+            <EmptyPlan
+              title={ru.plan.weekEmpty}
+              hint={ru.plan.emptyHint}
+              action={ru.plan.emptyAction}
+              onAction={() => openAddSheet({ create: 'task', date: selectedDay })}
+            />
           ) : (
             <>
-              <TaskList tasks={[...dayView.overdue, ...dayView.timed, ...dayView.anytime]} labels={labels} onOpen={openTask} onToggle={onToggle} />
+              <TaskGrid tasks={[...dayView.overdue, ...dayView.timed, ...dayView.anytime]} {...gridProps} />
               {dayView.overdue.length > 0 && <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>}
             </>
           )}
@@ -261,40 +272,30 @@ export function PlanScreen() {
       {segment === 'goals' && (
         <>
           {goals.length === 0 && completed.length === 0 ? (
-            <EmptyPlan title={ru.plan.emptyGoalTitle} hint={ru.plan.emptyGoalHint} action={ru.plan.emptyGoalAction} onAction={() => openGoal(null)} />
+            <EmptyPlan title={ru.plan.emptyGoalTitle} hint={ru.plan.emptyGoalHint} action={ru.plan.emptyGoalAction} onAction={() => openAddSheet({ create: 'goal' })} />
           ) : (
             <section className="flex flex-col gap-1">
               <div className="grid grid-cols-2 gap-1">
                 {goals.map((view) => (
-                  <FlipTile
+                  <EntityTile
                     key={view.goal.id}
                     wide={goals.length === 1}
                     flipped={flipped.has(view.goal.id)}
                     color="var(--color-ring-blue)"
                     label={`${view.goal.title}. ${ru.path.flipHint}`}
                     onPress={() => flip(view.goal.id)}
-                    corner={
-                      <button
-                        type="button"
-                        onClick={() => openGoal(view.goal)}
-                        aria-label={ru.plan.goal.openLabel(view.goal.title)}
-                        className="touch flex items-center justify-center text-label-secondary"
-                      >
-                        <Icon icon={ChevronRight} size={22} />
-                      </button>
+                    leading={
+                      <Ring
+                        value={{ ratio: view.progress.ratio, hasPlan: view.progress.hasPlan, color: 'var(--color-ring-blue)' }}
+                        size="var(--stride-list-icon)"
+                        stroke={18}
+                      />
                     }
-                    front={
-                      <>
-                        <Ring
-                          value={{ ratio: view.progress.ratio, hasPlan: view.progress.hasPlan, color: 'var(--color-ring-blue)' }}
-                          size="var(--stride-list-icon)"
-                          stroke={18}
-                        />
-                        <span className="mt-auto line-clamp-2 text-body font-semibold">{view.goal.title}</span>
-                        <span className="truncate text-caption text-label-secondary">
-                          {view.progress.hasPlan ? ru.plan.goal.progress(view.progress.done, view.progress.total) : ru.plan.goal.noPlan}
-                        </span>
-                      </>
+                    title={view.goal.title}
+                    meta={
+                      <span className="truncate">
+                        {view.progress.hasPlan ? ru.plan.goal.progress(view.progress.done, view.progress.total) : ru.plan.goal.noPlan}
+                      </span>
                     }
                     back={
                       <>
@@ -303,6 +304,20 @@ export function PlanScreen() {
                         <span className="line-clamp-2 text-caption text-label-secondary">{goalNextText(view)}</span>
                       </>
                     }
+                    menu={{
+                      label: ru.today.tileMore(view.goal.title),
+                      items: [
+                        { id: 'edit', icon: Pencil, label: ru.plan.goal.editAction, onSelect: () => openGoal(view.goal) },
+                        { id: 'add-task', icon: Plus, label: ru.plan.goal.addTask, onSelect: () => openNewTask(date, view.goal.id) },
+                        {
+                          id: 'done',
+                          icon: Check,
+                          label: ru.plan.goal.markDone,
+                          onSelect: () => void setGoalStatus(view.goal.id, 'done').then(() => toast(ru.plan.goal.saved)),
+                        },
+                        { id: 'delete', icon: Trash2, label: ru.plan.goal.delete, danger: true, dividerBefore: true, onSelect: () => setDeleteGoal(view.goal) },
+                      ],
+                    }}
                   />
                 ))}
               </div>
@@ -314,7 +329,7 @@ export function PlanScreen() {
               <SectionTitle>{ru.plan.goal.status.done}</SectionTitle>
               <div className="grid grid-cols-2 gap-1">
                 {completed.map((view) => (
-                  <FlipTile
+                  <EntityTile
                     key={view.goal.id}
                     wide={completed.length === 1}
                     flipped={flipped.has(view.goal.id)}
@@ -322,33 +337,36 @@ export function PlanScreen() {
                     label={`${view.goal.title}. ${ru.path.flipHint}`}
                     onPress={() => flip(view.goal.id)}
                     muted
-                    corner={
-                      <button
-                        type="button"
-                        onClick={() => openGoal(view.goal)}
-                        aria-label={ru.plan.goal.openLabel(view.goal.title)}
-                        className="touch flex items-center justify-center text-label-secondary"
-                      >
-                        <Icon icon={Check} size={20} />
-                      </button>
+                    leading={
+                      <Ring
+                        value={{ ratio: view.progress.ratio, hasPlan: view.progress.hasPlan, color: 'var(--color-ring-green)' }}
+                        size="var(--stride-list-icon)"
+                        stroke={18}
+                      />
                     }
-                    front={
-                      <>
-                        <Ring
-                          value={{ ratio: view.progress.ratio, hasPlan: view.progress.hasPlan, color: 'var(--color-ring-green)' }}
-                          size="var(--stride-list-icon)"
-                          stroke={18}
-                        />
-                        <span className="mt-auto line-clamp-2 text-body font-semibold">{view.goal.title}</span>
-                        <span className="truncate text-caption text-label-secondary">{ru.plan.goal.status.done}</span>
-                      </>
-                    }
+                    title={view.goal.title}
+                    meta={<span className="truncate">{ru.plan.goal.status.done}</span>}
                     back={
                       <>
                         <span className="line-clamp-3 text-caption">{view.goal.why || view.goal.title}</span>
-                        <span className="mt-auto text-caption text-label-secondary">{ru.plan.goal.progress(view.progress.done, Math.max(view.progress.total, 1))}</span>
+                        <span className="mt-auto text-caption text-label-secondary">
+                          {ru.plan.goal.progress(view.progress.done, Math.max(view.progress.total, 1))}
+                        </span>
                       </>
                     }
+                    menu={{
+                      label: ru.today.tileMore(view.goal.title),
+                      items: [
+                        { id: 'edit', icon: Pencil, label: ru.plan.goal.editAction, onSelect: () => openGoal(view.goal) },
+                        {
+                          id: 'reopen',
+                          icon: RotateCcw,
+                          label: ru.plan.goal.reopen,
+                          onSelect: () => void setGoalStatus(view.goal.id, 'active').then(() => toast(ru.plan.goal.saved)),
+                        },
+                        { id: 'delete', icon: Trash2, label: ru.plan.goal.delete, danger: true, dividerBefore: true, onSelect: () => setDeleteGoal(view.goal) },
+                      ],
+                    }}
                   />
                 ))}
               </div>
@@ -373,11 +391,28 @@ export function PlanScreen() {
       )}
 
       <TaskSheet open={taskOpen} onClose={() => setTaskOpen(false)} task={editingTask} defaultDate={taskDate} defaultGoalId={taskGoalId} />
-      <GoalSheet
-        open={goalOpen}
-        onClose={() => setGoalOpen(false)}
-        goal={editingGoal}
-        onAddTask={(goal) => openNewTask(date, goal.id)}
+      <GoalSheet open={goalOpen} onClose={() => setGoalOpen(false)} goal={editingGoal} onAddTask={(goal) => openNewTask(date, goal.id)} />
+      <ConfirmSheet
+        open={deleteTask !== null}
+        title={ru.plan.task.deleteTitle(deleteTask?.title ?? '')}
+        message={ru.plan.task.deleteHint}
+        confirmLabel={ru.plan.task.deleteAction}
+        danger
+        onClose={() => setDeleteTask(null)}
+        onConfirm={() => {
+          if (deleteTask) void removeTask(deleteTask.id).then(() => toast(ru.plan.task.deleted))
+        }}
+      />
+      <ConfirmSheet
+        open={deleteGoal !== null}
+        title={ru.plan.goal.deleteTitle(deleteGoal?.title ?? '')}
+        message={ru.plan.goal.deleteHint}
+        confirmLabel={ru.plan.goal.deleteAction}
+        danger
+        onClose={() => setDeleteGoal(null)}
+        onConfirm={() => {
+          if (deleteGoal) void removeGoal(deleteGoal.id).then(() => toast(ru.plan.goal.deleted))
+        }}
       />
     </Screen>
   )

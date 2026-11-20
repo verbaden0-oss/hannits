@@ -1,6 +1,8 @@
 export { Button, type ButtonProps } from './Button'
 export { Card, type CardProps } from './Card'
 export { FlipTile, type FlipTileProps } from './FlipTile'
+export { EntityTile, type EntityTileProps } from './EntityTile'
+export { ActionMenu, type ActionMenuProps, type ActionMenuItem, type ActionMenuQuickItem } from './ActionMenu'
 export { Chip, type ChipProps } from './Chip'
 export { Icon, type IconProps } from './Icon'
 export { Sheet, type SheetProps } from './Sheet'

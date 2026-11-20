@@ -1,16 +1,13 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { BookOpen, GraduationCap, ListTodo, PenLine, Target } from 'lucide-react'
-import { EdgeSwipe, Icon, Sheet, TabBar, mainTabs } from './design/components'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { EdgeSwipe, TabBar, mainTabs } from './design/components'
 import { Confetti } from './screens/shell/Confetti'
+import { CreateHubSheet } from './screens/shell/CreateHubSheet'
 import { ToastHost } from './screens/shell/ToastHost'
 import { backdropScale, useMotion } from './design/motion'
-import { OPEN_ADD_EVENT, type AddSheetOptions } from './design/navigation'
 import { SheetDepthProvider, useSheetDepth } from './design/sheetDepth'
 import { maybeApplyUpdate, setUpdateGuard } from './pwa'
-import { ru } from './content/ru'
 import { Splash, splashSeenToday } from './screens/splash'
 import { initStride } from './db/seed'
 import { useHabitStore } from './state/habits'
@@ -133,41 +130,10 @@ function useDaypart(): void {
   }, [])
 }
 
-function AddOption({ icon, title, hint, onClick }: { icon: LucideIcon; title: string; hint: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="touch flex items-center gap-2 rounded-button bg-background px-2 py-1 text-left">
-      <Icon icon={icon} className="text-accent" />
-      <span className="flex flex-col">
-        <span className="text-body font-medium">{title}</span>
-        <span className="text-caption text-label-secondary">{hint}</span>
-      </span>
-    </button>
-  )
-}
-
-/** Каркас с таб-баром и шторкой «+». Фон уменьшается, когда шторка открыта (SPEC). */
+/** Каркас с таб-баром и общей шторкой «+». Фон уменьшается, когда шторка открыта (SPEC). */
 function Shell() {
-  const [addOpen, setAddOpen] = useState(false)
-  const [addOptions, setAddOptions] = useState<AddSheetOptions>({})
-  const navigate = useNavigate()
   const onboarded = useProfileStore((s) => s.profile.onboarded)
-
-  // Шапки экранов открывают общую шторку «+» событием — без глобального хранилища.
-  useEffect(() => {
-    const open = (e: Event) => {
-      setAddOptions((e as CustomEvent<AddSheetOptions>).detail ?? {})
-      setAddOpen(true)
-    }
-    window.addEventListener(OPEN_ADD_EVENT, open)
-    return () => window.removeEventListener(OPEN_ADD_EVENT, open)
-  }, [])
-
   if (!onboarded) return <Navigate to="/onboarding" replace />
-
-  const go = (path: string, state?: unknown) => {
-    setAddOpen(false)
-    navigate(path, { state })
-  }
 
   return (
     <div className="relative h-full overflow-hidden">
@@ -175,18 +141,7 @@ function Shell() {
         <Outlet />
       </div>
       <TabBar tabs={mainTabs} />
-      <Sheet open={addOpen} onClose={() => setAddOpen(false)}>
-        <div className="px-2 pb-3 pt-1">
-          <h2 className="text-title font-bold">{ru.add.sheetTitle}</h2>
-          <div className="mt-2 flex flex-col gap-1">
-            <AddOption icon={ListTodo} title={ru.add.task} hint={ru.add.taskHint} onClick={() => go('/plan', { create: 'task', date: addOptions.date })} />
-            <AddOption icon={Target} title={ru.add.goal} hint={ru.add.goalHint} onClick={() => go('/plan', { create: 'goal', date: addOptions.date })} />
-            <AddOption icon={BookOpen} title={ru.add.fromCatalog} hint={ru.add.fromCatalogHint} onClick={() => go('/habit/new', { source: 'catalog' })} />
-            <AddOption icon={PenLine} title={ru.add.custom} hint={ru.add.customHint} onClick={() => go('/habit/new', { source: 'custom' })} />
-            <AddOption icon={GraduationCap} title={ru.add.skill} hint={ru.add.skillHint} onClick={() => go('/skill/new')} />
-          </div>
-        </div>
-      </Sheet>
+      <CreateHubSheet />
     </div>
   )
 }
@@ -217,8 +172,8 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
         <Route path="skill/new" element={<Stacked fallback="/path"><SkillBuilderScreen /></Stacked>} />
         <Route path="skill/:id" element={<Stacked fallback="/path"><SkillScreen /></Stacked>} />
         <Route path="skill/:id/session" element={<Stacked fallback="/path"><SessionScreen /></Stacked>} />
-        <Route path="sos" element={<Stacked fallback="/today"><SosScreen /></Stacked>} />
-        <Route path="plan/recovery" element={<Stacked fallback="/plan"><RecoveryScreen /></Stacked>} />
+        <Route path="sos" element={<Stacked fallback="/plan/recovery"><SosScreen /></Stacked>} />
+        <Route path="plan/recovery" element={<Stacked fallback="/today"><RecoveryScreen /></Stacked>} />
         <Route path="onboarding" element={<Stacked fallback="/onboarding"><OnboardingScreen /></Stacked>} />
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>

@@ -155,6 +155,8 @@
   --stride-text-emoji: 28px;     /* эмодзи настроения */
   --stride-text-timer: 56px;     /* цифры таймера сессии */
   --stride-textarea-min: 96px;   /* многострочное поле */
+  --stride-menu-width: 232px;    /* выпадающее меню действий плитки */
+  --stride-avatar: 52px;         /* аватарка в шапке профиля */
 
   /* Конфетти */
   --stride-confetti-w: 6px;

@@ -5,7 +5,7 @@
 
 import { create } from 'zustand'
 import { db } from '../db/schema'
-import type { LapseReview, RecoveryPlan, SupportContact, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { today } from '../engine/dates'
 import { clearUrges, urgeLog } from './urges'
 
@@ -20,8 +20,6 @@ export const defaultRecoveryPlan: RecoveryPlan = {
   warningSigns: [],
   triggers: [],
   barriers: [],
-  supportContacts: [],
-  emergencyNumber: '112',
 }
 
 interface RecoveryState {
@@ -35,8 +33,6 @@ interface RecoveryState {
   refreshUrges(): void
   update(patch: Partial<Omit<RecoveryPlan, 'id'>>): Promise<void>
   setEnabled(enabled: boolean): Promise<void>
-  addContact(contact: Omit<SupportContact, 'id'>): Promise<void>
-  removeContact(id: string): Promise<void>
   addRelapse(date: string): Promise<void>
   saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<void>
   saveThought(record: Omit<ThoughtRecord, 'id' | 'createdAt'>): Promise<void>
@@ -78,18 +74,6 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
 
   async setEnabled(enabled) {
     await get().update({ enabled, startedAt: enabled && !get().plan.startedAt ? today() : get().plan.startedAt })
-  },
-
-  async addContact(contact) {
-    const name = contact.name.trim()
-    const phone = contact.phone.trim()
-    if (!name || !phone) return
-    const next: SupportContact = { id: crypto.randomUUID(), name, phone, role: contact.role }
-    await get().update({ supportContacts: [...get().plan.supportContacts, next] })
-  },
-
-  async removeContact(id) {
-    await get().update({ supportContacts: get().plan.supportContacts.filter((c) => c.id !== id) })
   },
 
   async addRelapse(date) {

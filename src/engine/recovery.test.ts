@@ -13,8 +13,6 @@ const plan: RecoveryPlan = {
   warningSigns: [],
   triggers: [],
   barriers: [],
-  supportContacts: [],
-  emergencyNumber: '112',
 }
 
 function urge(patch: Partial<UrgeEntry>): UrgeEntry {

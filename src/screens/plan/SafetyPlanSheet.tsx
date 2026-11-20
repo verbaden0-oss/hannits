@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Phone, Waves } from 'lucide-react'
+import { Waves } from 'lucide-react'
 import type { HaltKey } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, Chip, Icon, Sheet } from '../../design/components'
 import { haltAdvice } from '../../engine/recovery'
-import { useRecoveryStore } from '../../state/recovery'
 
 const HALT_KEYS: HaltKey[] = ['hungry', 'angry', 'lonely', 'tired']
 
@@ -15,10 +14,9 @@ export interface SafetyPlanSheetProps {
   onUrge: () => void
 }
 
-/** План безопасности: HALT, шаги, контакты и экстренный номер. */
+/** План безопасности: HALT, спокойные шаги и переход в SOS. */
 export function SafetyPlanSheet({ open, onClose, onUrge }: SafetyPlanSheetProps) {
   const navigate = useNavigate()
-  const plan = useRecoveryStore((s) => s.plan)
   const [selected, setSelected] = useState<HaltKey[]>([])
 
   useEffect(() => {
@@ -71,28 +69,6 @@ export function SafetyPlanSheet({ open, onClose, onUrge }: SafetyPlanSheetProps)
             </li>
           ))}
         </ol>
-
-        {plan.supportContacts.length > 0 && (
-          <ul className="flex flex-col">
-            {plan.supportContacts.map((contact) => (
-              <li key={contact.id} className="row-separator-icon">
-                <a href={`tel:${contact.phone}`} className="touch flex items-center gap-1 py-1 text-body text-accent">
-                  <Icon icon={Phone} size={18} />
-                  <span className="flex-1">{contact.name}</span>
-                  <span className="text-caption text-label-secondary">{ru.plan.recovery.roles[contact.role]}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {plan.emergencyNumber && (
-          <a href={`tel:${plan.emergencyNumber}`} className="touch flex items-center justify-center gap-1 rounded-button bg-danger/15 py-2 text-body font-semibold text-danger">
-            <Icon icon={Phone} size={18} />
-            {ru.plan.recovery.emergency}: {plan.emergencyNumber}
-          </a>
-        )}
-        <p className="text-caption text-label-secondary">{ru.plan.recovery.crisis}</p>
 
         <Button
           onClick={() => {

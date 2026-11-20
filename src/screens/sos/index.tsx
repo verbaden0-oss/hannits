@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Waves } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Icon, Screen, Slider } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { haptic } from '../../design/haptics'
+import { useGoBack } from '../../design/navigation'
 import { today } from '../../engine/dates'
+import { useRecoveryStore } from '../../state/recovery'
 import { addUrge } from '../../state/urges'
 
 type Phase = 'name' | 'breathe' | 'rate' | 'wait' | 'done'
@@ -103,7 +104,8 @@ function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void })
 
 /** Экран «Серфинг тяги»: 4 шага — назвать импульс, подышать, оценить, переждать волну. */
 export function SosScreen() {
-  const navigate = useNavigate()
+  const goBack = useGoBack('/plan/recovery')
+  const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
   const m = useMotion()
   const [phase, setPhase] = useState<Phase>('name')
   const [urge, setUrge] = useState('')
@@ -113,11 +115,12 @@ export function SosScreen() {
 
   const finish = () => {
     addUrge({ date: today(), urge: urge.trim() || '—', intensity, emotion: emotion.trim() || null })
-    navigate('/today', { state: { dir: 'back' } })
+    refreshUrges()
+    goBack()
   }
 
   return (
-    <Screen title={ru.sos.title} back="/today">
+    <Screen title={ru.sos.title} back="/plan/recovery">
       <motion.div key={phase} variants={m.fade} initial="initial" animate="animate" className="flex flex-col gap-2">
         {phase === 'name' && (
           <>

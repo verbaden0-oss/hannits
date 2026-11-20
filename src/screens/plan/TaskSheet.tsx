@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import type { PracticeKey, Task, TaskRepeat } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Icon, Segmented, Sheet } from '../../design/components'
@@ -13,21 +13,20 @@ import { useUiStore } from '../../state/ui'
 const PRACTICES: PracticeKey[] = ['halt', 'urge', 'thought', 'lapse', 'safety']
 const REPEATS: TaskRepeat[] = ['none', 'daily', 'weekdays', 'weekly']
 
-export interface TaskSheetProps {
-  open: boolean
-  onClose: () => void
-  /** null — новая задача. */
+export interface TaskFormProps {
+  formId: string
+  /** Сброс полей при смене ключа сессии или открытии. */
+  active: boolean
   task: Task | null
-  /** Дата по умолчанию для новой задачи; null — «когда-нибудь». */
   defaultDate?: string | null
   defaultGoalId?: string | null
+  onDone: () => void
+  onCanSaveChange: (canSave: boolean) => void
+  /** Скрыть встроенный заголовок (если родитель рисует свой с кнопкой «Назад»). */
+  hideTitle?: boolean
 }
 
-/**
- * Создание и правка задачи. Первый экран — только название, дата и время;
- * заметка, повтор, важность и связи раскрываются в «Дополнительно».
- */
-export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: TaskSheetProps) {
+export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onDone, onCanSaveChange, hideTitle = false }: TaskFormProps) {
   const add = useTaskStore((s) => s.add)
   const update = useTaskStore((s) => s.update)
   const toggle = useTaskStore((s) => s.toggle)
@@ -52,10 +51,10 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!active) return
     setTitle(task?.title ?? '')
     setNote(task?.note ?? '')
-    setDate(task ? (task.date ?? '') : (defaultDate === null ? '' : (defaultDate ?? today())))
+    setDate(task ? (task.date ?? '') : defaultDate === null ? '' : (defaultDate ?? today()))
     setTime(task?.time ?? '')
     setDuration(task?.durationMin ? String(task.durationMin) : '')
     setPriority(task ? (String(task.priority) as '1' | '2' | '3') : '1')
@@ -66,9 +65,24 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
     setPracticeKey(task?.practiceKey ?? '')
     setAdvanced(false)
     setConfirmDelete(false)
-  }, [open, task, defaultDate, defaultGoalId])
+  }, [active, task, defaultDate, defaultGoalId])
 
-  const save = async () => {
+  useEffect(() => {
+    onCanSaveChange(title.trim().length > 0)
+  }, [title, onCanSaveChange])
+
+  let extraCount = 0
+  if (note.trim()) extraCount += 1
+  if (duration) extraCount += 1
+  if (priority !== '1') extraCount += 1
+  if (repeat !== 'none') extraCount += 1
+  if (goalId) extraCount += 1
+  if (habitId) extraCount += 1
+  if (skillId) extraCount += 1
+  if (practiceKey) extraCount += 1
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
     const name = title.trim()
     if (!name) return
     const payload = {
@@ -88,27 +102,19 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
       if (task) await update(task.id, payload)
       else await add(payload)
       toast(ru.plan.task.saved)
-      onClose()
+      onDone()
     } catch {
       toast(ru.common.saveError)
     }
   }
 
   const done = task?.status === 'done'
+  const moreLabel = advanced ? ru.plan.task.less : extraCount > 0 ? ru.plan.task.moreCount(extraCount) : ru.plan.task.more
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      label={task ? ru.plan.task.editTitle : ru.plan.task.newTitle}
-      footer={
-        <Button onClick={() => void save()} disabled={!title.trim()}>
-          {ru.plan.task.save}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-1.5 px-2 pb-2 pt-1">
-        <h2 className="text-title font-bold">{task ? ru.plan.task.editTitle : ru.plan.task.newTitle}</h2>
+    <>
+      <form id={formId} onSubmit={(e) => void save(e)} className="flex flex-col gap-1.5">
+        {!hideTitle && <h2 className="text-title font-bold">{task ? ru.plan.task.editTitle : ru.plan.task.newTitle}</h2>}
 
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.titleLabel}</span>
@@ -123,22 +129,51 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
         </label>
 
         <div className="flex gap-1">
-          <label className="flex flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.dateLabel}</span>
-            <input type="date" className="field bg-background" value={date} onChange={(e) => setDate(e.target.value)} aria-label={ru.plan.task.dateLabel} />
-          </label>
-          <label className="flex w-[38%] flex-col gap-0.5">
+            <div className="relative flex items-center">
+              <input
+                type="date"
+                className={['field bg-background', date ? 'pr-5' : ''].join(' ')}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                aria-label={ru.plan.task.dateLabel}
+              />
+              {date && (
+                <button
+                  type="button"
+                  onClick={() => setDate('')}
+                  aria-label={ru.plan.task.clearDate}
+                  className="touch absolute right-0 flex items-center justify-center text-label-secondary"
+                >
+                  <Icon icon={X} size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex w-[40%] flex-col gap-0.5">
             <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.timeLabel}</span>
-            <input type="time" className="field bg-background" value={time} onChange={(e) => setTime(e.target.value)} aria-label={ru.plan.task.timeLabel} />
-          </label>
-        </div>
-        <div className="flex gap-1">
-          <button type="button" onClick={() => setDate('')} className="touch flex-1 text-left text-caption font-medium text-accent">
-            {ru.plan.task.dateNone}
-          </button>
-          <button type="button" onClick={() => setTime('')} className="touch flex-1 text-right text-caption font-medium text-accent">
-            {ru.plan.task.timeNone}
-          </button>
+            <div className="relative flex items-center">
+              <input
+                type="time"
+                className={['field bg-background', time ? 'pr-5' : ''].join(' ')}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                aria-label={ru.plan.task.timeLabel}
+              />
+              {time && (
+                <button
+                  type="button"
+                  onClick={() => setTime('')}
+                  aria-label={ru.plan.task.clearTime}
+                  className="touch absolute right-0 flex items-center justify-center text-label-secondary"
+                >
+                  <Icon icon={X} size={16} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         <button
@@ -148,7 +183,7 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
           className="touch flex items-center gap-1 self-start text-body font-medium text-accent"
         >
           <Icon icon={advanced ? ChevronUp : ChevronDown} size={18} />
-          {advanced ? ru.plan.task.less : ru.plan.task.more}
+          {moreLabel}
         </button>
 
         {advanced && (
@@ -268,7 +303,7 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
               onClick={() => {
                 void toggle(task.id).then(() => {
                   toast(done ? ru.plan.task.reopen : ru.plan.task.doneToast)
-                  onClose()
+                  onDone()
                 })
               }}
               className="touch flex-1 text-left text-body font-medium text-accent"
@@ -281,7 +316,7 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
             </button>
           </div>
         )}
-      </div>
+      </form>
 
       <ConfirmSheet
         open={confirmDelete}
@@ -294,10 +329,54 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
           if (!task) return
           void remove(task.id).then(() => {
             toast(ru.plan.task.deleted)
-            onClose()
+            onDone()
           })
         }}
       />
+    </>
+  )
+}
+
+export interface TaskSheetProps {
+  open: boolean
+  onClose: () => void
+  /** null — новая задача. */
+  task: Task | null
+  /** Дата по умолчанию для новой задачи; null — «когда-нибудь». */
+  defaultDate?: string | null
+  defaultGoalId?: string | null
+}
+
+/**
+ * Создание и правка задачи. Первый экран — только название, дата и время;
+ * заметка, повтор, важность и связи раскрываются в «Дополнительно».
+ */
+export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: TaskSheetProps) {
+  const [canSave, setCanSave] = useState(false)
+  const formId = 'stride-task-sheet-form'
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      label={task ? ru.plan.task.editTitle : ru.plan.task.newTitle}
+      footer={
+        <Button type="submit" form={formId} disabled={!canSave}>
+          {ru.plan.task.save}
+        </Button>
+      }
+    >
+      <div className="px-2 pb-2 pt-1">
+        <TaskForm
+          formId={formId}
+          active={open}
+          task={task}
+          defaultDate={defaultDate}
+          defaultGoalId={defaultGoalId}
+          onDone={onClose}
+          onCanSaveChange={setCanSave}
+        />
+      </div>
     </Sheet>
   )
 }

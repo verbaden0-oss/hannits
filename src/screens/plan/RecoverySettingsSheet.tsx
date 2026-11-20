@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Trash2, X } from 'lucide-react'
-import type { ContactRole } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Icon, Sheet, Toggle } from '../../design/components'
 import { useRecoveryStore } from '../../state/recovery'
@@ -10,8 +9,6 @@ export interface RecoverySettingsSheetProps {
   open: boolean
   onClose: () => void
 }
-
-const ROLES: ContactRole[] = ['close', 'specialist', 'service']
 
 function ListEditor({
   title,
@@ -68,19 +65,14 @@ function ListEditor({
   )
 }
 
-/** Настройки восстановления: включение, деньги, дата старта, ценности, триггеры, контакты, удаление данных. */
+/** Настройки восстановления: включение, деньги, дата старта, ценности, триггеры, удаление данных. */
 export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetProps) {
   const plan = useRecoveryStore((s) => s.plan)
   const update = useRecoveryStore((s) => s.update)
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
-  const addContact = useRecoveryStore((s) => s.addContact)
-  const removeContact = useRecoveryStore((s) => s.removeContact)
   const clear = useRecoveryStore((s) => s.clear)
   const toast = useUiStore((s) => s.toast)
 
-  const [contactName, setContactName] = useState('')
-  const [contactPhone, setContactPhone] = useState('')
-  const [role, setRole] = useState<ContactRole>('close')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const addToList = (key: 'values' | 'warningSigns' | 'triggers' | 'barriers') => (value: string) => {
@@ -89,15 +81,6 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
   const removeFromList = (key: 'values' | 'warningSigns' | 'triggers' | 'barriers') => (index: number) => {
     const list = plan[key]
     void update({ [key]: [...list.slice(0, index), ...list.slice(index + 1)] } as Partial<Omit<typeof plan, 'id'>>)
-  }
-
-  const addNewContact = () => {
-    const name = contactName.trim()
-    const phone = contactPhone.trim()
-    if (!name || !phone) return
-    void addContact({ name, phone, role })
-    setContactName('')
-    setContactPhone('')
   }
 
   return (
@@ -153,18 +136,6 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
           </label>
         </div>
 
-        <label className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.emergency}</span>
-          <input
-            type="tel"
-            className="field bg-background"
-            value={plan.emergencyNumber ?? ''}
-            onChange={(e) => void update({ emergencyNumber: e.target.value || null })}
-            aria-label={ru.plan.recovery.emergency}
-          />
-          <span className="text-caption text-label-secondary">{ru.plan.recovery.emergencyHint}</span>
-        </label>
-
         <ListEditor
           title={ru.plan.recovery.valuesTitle}
           hint={ru.plan.recovery.valuesHint}
@@ -201,56 +172,6 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
           onAdd={addToList('barriers')}
           onRemove={removeFromList('barriers')}
         />
-
-        <div className="flex flex-col gap-0.5">
-          <span className="text-body font-semibold">{ru.plan.recovery.contactsTitle}</span>
-          <span className="text-caption text-label-secondary">{ru.plan.recovery.contactsHint}</span>
-          {plan.supportContacts.length > 0 && (
-            <ul className="flex flex-col">
-              {plan.supportContacts.map((contact) => (
-                <li key={contact.id} className="row-separator-icon flex items-center gap-1 py-1">
-                  <span className="flex-1 text-body">
-                    {contact.name} · {contact.phone}
-                  </span>
-                  <span className="text-caption text-label-secondary">{ru.plan.recovery.roles[contact.role]}</span>
-                  <button
-                    type="button"
-                    onClick={() => void removeContact(contact.id)}
-                    aria-label={`${ru.plan.recovery.removeContact}: ${contact.name}`}
-                    className="touch flex items-center justify-center text-label-secondary"
-                  >
-                    <Icon icon={X} size={18} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <input
-            className="field bg-background"
-            value={contactName}
-            onChange={(e) => setContactName(e.target.value)}
-            placeholder={ru.plan.recovery.contactName}
-            aria-label={ru.plan.recovery.contactName}
-          />
-          <input
-            type="tel"
-            className="field bg-background"
-            value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value)}
-            placeholder={ru.plan.recovery.contactPhone}
-            aria-label={ru.plan.recovery.contactPhone}
-          />
-          <select className="field bg-background" value={role} onChange={(e) => setRole(e.target.value as ContactRole)} aria-label={ru.plan.recovery.contactRole}>
-            {ROLES.map((key) => (
-              <option key={key} value={key}>
-                {ru.plan.recovery.roles[key]}
-              </option>
-            ))}
-          </select>
-          <Button variant="secondary" className="bg-background" onClick={addNewContact} disabled={!contactName.trim() || !contactPhone.trim()}>
-            {ru.plan.recovery.addContact}
-          </Button>
-        </div>
 
         <p className="mt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
         <Button variant="secondary" className="bg-background text-danger" onClick={() => setConfirmDelete(true)}>

@@ -1,20 +1,50 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, Check, ChevronRight, CircleSlash, GraduationCap, History, Layers, LifeBuoy, Lightbulb, MoonStar, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Waves } from 'lucide-react'
+import {
+  Archive,
+  ChevronRight,
+  CircleSlash,
+  GraduationCap,
+  History,
+  Layers,
+  LifeBuoy,
+  Lightbulb,
+  MoonStar,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Snowflake,
+  Sparkles,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, FlipTile, Icon, RingStack, Screen, SectionTitle, Sheet } from '../../design/components'
+import {
+  Button,
+  Card,
+  EntityTile,
+  FlipTile,
+  Icon,
+  RingStack,
+  Screen,
+  SectionTitle,
+  Sheet,
+  habitColor,
+  type ActionMenuItem,
+  type ActionMenuProps,
+  type ActionMenuQuickItem,
+} from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { haptic } from '../../design/haptics'
 import { openAddSheet } from '../../design/navigation'
 import { currentHour, weekday } from '../../engine/dates'
-import { useToday } from '../../state/today'
+import { useToday, type TodayHabit } from '../../state/today'
 import { useHabitStore } from '../../state/habits'
 import { useProfileStore } from '../../state/profile'
 import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
-import { HabitTile } from './HabitTile'
+import { HabitTile, HistoryDots } from './HabitTile'
 import { WeekStrip } from './WeekStrip'
 import { CoachLine } from './CoachLine'
 import { useCoach } from '../../state/coach'
@@ -35,26 +65,7 @@ function greeting(): string {
   return ru.today.greetingEvening
 }
 
-function SheetAction({ icon, label, hint, onClick, danger }: { icon: LucideIcon; label: string; hint?: string; onClick: () => void; danger?: boolean }) {
-  const m = useMotion()
-  return (
-    <motion.button
-      type="button"
-      whileTap={m.press.whileTap}
-      transition={m.spring}
-      onClick={onClick}
-      className={['touch flex items-center gap-2 rounded-button bg-background px-2 py-1 text-left', danger ? 'text-danger' : ''].join(' ')}
-    >
-      <Icon icon={icon} className={danger ? '' : 'text-accent'} />
-      <span className="flex flex-col">
-        <span className="text-body font-medium">{label}</span>
-        {hint && <span className="text-caption text-label-secondary">{hint}</span>}
-      </span>
-    </motion.button>
-  )
-}
-
-/** Содержимое стороны плитки: значок (иконка или эмодзи), название внизу и строка под ним. */
+/** Содержимое стороны плитки для повторения и вечерней рефлексии. */
 function TileFace({ icon, emoji, tone, title, meta }: { icon?: LucideIcon; emoji?: string; tone?: string; title: string; meta: string }) {
   return (
     <>
@@ -97,20 +108,19 @@ export function TodayScreen() {
   const recordReflection = useProfileStore((s) => s.recordReflection)
   const toast = useUiStore((s) => s.toast)
   const celebrate = useUiStore((s) => s.celebrate)
-  const [openId, setOpenId] = useState<string | null>(null)
+
+  const [detailsId, setDetailsId] = useState<string | null>(null)
+  const [skipHabitId, setSkipHabitId] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [woopId, setWoopId] = useState<string | null>(null)
-  // «Сегодня не получится»: сначала мягкое предложение мини-версии или плана Б, потом — пропуск.
-  const [skipAsk, setSkipAsk] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [moodOpen, setMoodOpen] = useState(false)
   const [showOthers, setShowOthers] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
-  useEffect(() => setSkipAsk(false), [openId])
 
   const [, mo, d] = view.date.split('-').map(Number)
   const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
-  const title = view.name ? `${greeting()}, ${view.name}` : greeting()
+  const title = greeting()
   const { reflection } = view
 
   // Черновик заметки живёт в ui-хранилище: написанное до выбора настроения не теряется при уходе с экрана.
@@ -133,12 +143,96 @@ export function TodayScreen() {
     wasAllRingsDone.current = view.allRingsDone
   }, [view.allHabitsDone, view.allRingsDone, celebrate, toast])
 
-  const open = view.habits.find((r) => r.habit.id === openId) ?? null
-  const act = (fn: () => Promise<void>) => {
-    setOpenId(null)
+  const detailsRow = view.habits.find((r) => r.habit.id === detailsId) ?? null
+  const skipRow = view.habits.find((r) => r.habit.id === skipHabitId) ?? null
+
+  const runAction = (fn: () => Promise<void>) => {
     void fn().catch(() => toast(ru.common.saveError))
   }
+
+  const buildHabitMenu = (row: TodayHabit): ActionMenuProps => {
+    const quickItems: ActionMenuQuickItem[] = []
+    if (row.scheduled) {
+      if (row.status !== 'mini') {
+        quickItems.push({
+          id: 'mini',
+          icon: Sparkles,
+          label: ru.today.quickMini,
+          onSelect: () => runAction(() => mark(row.habit.id, 'mini')),
+        })
+      }
+      if (row.status !== 'freeze' && row.canFreeze) {
+        quickItems.push({
+          id: 'freeze',
+          icon: Snowflake,
+          label: ru.today.quickFreeze,
+          tone: 'text-ring-blue-label',
+          onSelect: () => runAction(() => mark(row.habit.id, 'freeze')),
+        })
+      }
+      if (row.status !== 'miss') {
+        quickItems.push({
+          id: 'skip',
+          icon: CircleSlash,
+          label: ru.today.quickSkip,
+          tone: 'text-label-secondary',
+          onSelect: () => setSkipHabitId(row.habit.id),
+        })
+      }
+    }
+
+    const items: ActionMenuItem[] = []
+    if (row.yesterdayOpen) {
+      items.push({
+        id: 'yesterday',
+        icon: History,
+        label: ru.today.actionYesterday,
+        onSelect: () =>
+          runAction(async () => {
+            await markYesterday(row.habit.id)
+            toast(ru.today.yesterdayMarked)
+          }),
+      })
+    }
+    items.push({
+      id: 'plan',
+      icon: LifeBuoy,
+      label: ru.today.actionPlan,
+      hint: row.paused ? ru.woop.pausedHint : undefined,
+      onSelect: () => setDetailsId(row.habit.id),
+    })
+    items.push({
+      id: 'edit',
+      icon: Pencil,
+      label: ru.today.actionEdit,
+      onSelect: () => setEditId(row.habit.id),
+    })
+    if (row.status !== null) {
+      items.push({
+        id: 'undo',
+        icon: RotateCcw,
+        label: ru.today.actionUndo,
+        onSelect: () => runAction(() => clearToday(row.habit.id)),
+      })
+    }
+    items.push({
+      id: 'archive',
+      icon: Archive,
+      label: ru.today.actionArchive,
+      danger: true,
+      dividerBefore: true,
+      onSelect: () => runAction(() => archive(row.habit.id)),
+    })
+
+    return {
+      label: ru.today.tileMore(row.habit.title),
+      quickItems: quickItems.length > 0 ? quickItems : undefined,
+      items,
+    }
+  }
+
   const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
+  const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
 
   return (
     <Screen
@@ -147,17 +241,21 @@ export function TodayScreen() {
       tabbed
       trailing={
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => openAddSheet()} aria-label={ru.add.button} className="touch flex items-center justify-center text-accent">
+          <button
+            type="button"
+            onClick={() => openAddSheet()}
+            aria-label={ru.add.button}
+            className="touch flex items-center justify-center text-accent"
+          >
             <Icon icon={Plus} size={24} />
           </button>
           <button
             type="button"
-            onClick={() => navigate('/sos')}
-            aria-label={ru.sos.open}
-            className="touch flex items-center gap-0.5 text-ring-blue-label"
+            onClick={() => navigate('/plan/recovery')}
+            aria-label={ru.today.recoveryOpen}
+            className="touch flex items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label"
           >
-            <Icon icon={Waves} size={20} />
-            <span className="text-caption font-semibold">{ru.today.sosLabel}</span>
+            <Icon icon={LifeBuoy} size={20} />
           </button>
         </div>
       }
@@ -235,14 +333,24 @@ export function TodayScreen() {
               <HabitTile
                 key={row.habit.id}
                 row={row}
+                wide={singleScheduled}
                 onToggle={() => void view.toggle(row.habit.id)}
                 onCount={() => void view.bump(row.habit.id)}
-                onOpen={() => setOpenId(row.habit.id)}
+                onOpenDetails={() => setDetailsId(row.habit.id)}
+                menu={buildHabitMenu(row)}
               />
             ))}
             {showOthers &&
               view.others.map((row) => (
-                <HabitTile key={row.habit.id} row={row} muted onToggle={() => setOpenId(row.habit.id)} onCount={() => setOpenId(row.habit.id)} onOpen={() => setOpenId(row.habit.id)} />
+                <HabitTile
+                  key={row.habit.id}
+                  row={row}
+                  muted
+                  onToggle={() => setDetailsId(row.habit.id)}
+                  onCount={() => setDetailsId(row.habit.id)}
+                  onOpenDetails={() => setDetailsId(row.habit.id)}
+                  menu={buildHabitMenu(row)}
+                />
               ))}
           </div>
           {view.others.length > 0 && (
@@ -280,16 +388,27 @@ export function TodayScreen() {
             {view.practice.map(({ skill, stage, done }) => {
               const minutes = view.minutesBySkill[skill.id] ?? 0
               return (
-                <FlipTile
+                <EntityTile
                   key={skill.id}
                   flipped={done}
                   color="var(--color-ring-green)"
                   label={`${skill.title}: ${done ? ru.today.practiceDone : ru.today.practiceStart}`}
                   onPress={() => navigate(done ? `/skill/${skill.id}` : `/skill/${skill.id}/session`)}
-                  front={
-                    <TileFace icon={GraduationCap} tone="bg-ring-green/15 text-ring-green-label" title={skill.title} meta={`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`} />
+                  leading={
+                    <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                      <Icon icon={GraduationCap} size={20} />
+                    </span>
                   }
-                  back={<TileFace icon={Check} tone="bg-ring-green text-on-accent" title={skill.title} meta={ru.today.practiceTileDone(minutes)} />}
+                  title={skill.title}
+                  meta={<span className="truncate">{`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`}</span>}
+                  doneMeta={<span className="truncate">{ru.today.practiceTileDone(minutes)}</span>}
+                  menu={{
+                    label: ru.today.tileMore(skill.title),
+                    items: [
+                      { id: 'start', icon: Play, label: ru.path.actionStart, onSelect: () => navigate(`/skill/${skill.id}/session`) },
+                      { id: 'open', icon: ChevronRight, label: ru.path.actionOpen, onSelect: () => navigate(`/skill/${skill.id}`) },
+                    ],
+                  }}
                 />
               )
             })}
@@ -391,78 +510,61 @@ export function TodayScreen() {
         )}
       </Sheet>
 
-      <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
-      <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
-      <Sheet open={open !== null} onClose={() => setOpenId(null)} label={ru.today.actionsTitle}>
-        {open && skipAsk && (
+      <Sheet open={detailsRow !== null} onClose={() => setDetailsId(null)} label={ru.today.actionPlan}>
+        {detailsRow && (
+          <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
+            <h2 className="text-title font-bold">{detailsRow.habit.title}</h2>
+            <Card padding={1} className="flex items-center justify-between bg-background">
+              <span className="text-caption text-label-secondary">{detailsRow.historyLabel}</span>
+              <HistoryDots marks={detailsRow.history} color={habitColor(detailsRow.habit.color)} />
+            </Card>
+            <HabitPlan habit={detailsRow.habit} />
+            <Button
+              variant="secondary"
+              className="bg-background"
+              onClick={() => {
+                setWoopId(detailsRow.habit.id)
+                setDetailsId(null)
+              }}
+            >
+              <Icon icon={LifeBuoy} size={20} />
+              {ru.woop.action}
+            </Button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={skipRow !== null} onClose={() => setSkipHabitId(null)} label={ru.today.skipAskTitle}>
+        {skipRow && (
           <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
             <h2 className="text-title font-bold">{ru.today.skipAskTitle}</h2>
             <p className="text-body text-label-secondary">
-              {open.habit.fallback ? ru.today.skipAskFallback(open.habit.fallback) : ru.today.skipAskMini(open.habit.mini)}
+              {skipRow.habit.fallback ? ru.today.skipAskFallback(skipRow.habit.fallback) : ru.today.skipAskMini(skipRow.habit.mini)}
             </p>
-            <Button onClick={() => act(() => mark(open.habit.id, 'mini'))}>{ru.today.skipAskDoMini}</Button>
-            <Button variant="secondary" className="bg-background text-label" onClick={() => act(() => mark(open.habit.id, 'miss'))}>
+            <Button
+              onClick={() => {
+                setSkipHabitId(null)
+                runAction(() => mark(skipRow.habit.id, 'mini'))
+              }}
+            >
+              {ru.today.skipAskDoMini}
+            </Button>
+            <Button
+              variant="secondary"
+              className="bg-background text-label"
+              onClick={() => {
+                setSkipHabitId(null)
+                runAction(() => mark(skipRow.habit.id, 'miss'))
+              }}
+            >
               {ru.today.skipAskConfirm}
             </Button>
           </div>
         )}
-        {open && !skipAsk && (
-          <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
-            <h2 className="text-title font-bold">{open.habit.title}</h2>
-            <HabitPlan habit={open.habit} />
-            <p className="mb-1 text-caption text-label-secondary">{ru.today.actionsTitle}</p>
-            {open.scheduled && open.status !== 'done' && (
-              <SheetAction icon={Check} label={ru.today.actionDone} onClick={() => act(() => mark(open.habit.id, 'done'))} />
-            )}
-            {open.scheduled && open.status !== 'mini' && (
-              <SheetAction
-                icon={Sparkles}
-                label={ru.today.actionMini}
-                hint={`${open.habit.mini} · ${ru.today.actionMiniHint}`}
-                onClick={() => act(() => mark(open.habit.id, 'mini'))}
-              />
-            )}
-            {open.yesterdayOpen && (
-              <SheetAction
-                icon={History}
-                label={ru.today.actionYesterday}
-                hint={ru.today.actionYesterdayHint}
-                onClick={() =>
-                  act(async () => {
-                    await markYesterday(open.habit.id)
-                    toast(ru.today.yesterdayMarked)
-                  })
-                }
-              />
-            )}
-            {open.scheduled && open.status !== 'miss' && (
-              <SheetAction icon={CircleSlash} label={ru.today.actionSkip} hint={ru.today.actionSkipHint} onClick={() => setSkipAsk(true)} />
-            )}
-            {open.scheduled && open.status !== 'freeze' && open.canFreeze && (
-              <SheetAction icon={Snowflake} label={ru.today.actionFreeze} hint={ru.today.actionFreezeHint} onClick={() => act(() => mark(open.habit.id, 'freeze'))} />
-            )}
-            {open.status !== null && <SheetAction icon={RotateCcw} label={ru.today.actionUndo} onClick={() => act(() => clearToday(open.habit.id))} />}
-            <SheetAction
-              icon={LifeBuoy}
-              label={ru.woop.action}
-              hint={open.paused ? ru.woop.pausedHint : undefined}
-              onClick={() => {
-                setWoopId(open.habit.id)
-                setOpenId(null)
-              }}
-            />
-            <SheetAction
-              icon={Pencil}
-              label={ru.today.actionEdit}
-              onClick={() => {
-                setEditId(open.habit.id)
-                setOpenId(null)
-              }}
-            />
-            <SheetAction icon={Archive} label={ru.today.actionArchive} danger onClick={() => act(() => archive(open.habit.id))} />
-          </div>
-        )}
       </Sheet>
+
+      <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
     </Screen>
   )

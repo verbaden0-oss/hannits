@@ -7,6 +7,8 @@ import { useRegisterSheet } from '../sheetDepth'
 export interface SheetProps {
   open: boolean
   onClose: () => void
+  /** Вызывается после завершения анимации закрытия — для чистого сброса состояния без скачков UI. */
+  onExitComplete?: () => void
   children: ReactNode
   /** Подпись для экранного чтеца. */
   label?: string
@@ -18,7 +20,7 @@ export interface SheetProps {
  * Шторка снизу: тянется за «ручку» (зона 44 px сверху), закрывается свайпом вниз,
  * касанием фона и клавишей Esc. Поля и прокрутка внутри не утаскивают шторку.
  */
-export function Sheet({ open, onClose, children, label, footer }: SheetProps) {
+export function Sheet({ open, onClose, onExitComplete, children, label, footer }: SheetProps) {
   const m = useMotion()
   const controls = useDragControls()
   const panel = useRef<HTMLDivElement>(null)
@@ -42,7 +44,7 @@ export function Sheet({ open, onClose, children, label, footer }: SheetProps) {
 
   // Портал в body: экран под шторкой уменьшается (transform), а fixed-элемент внутри transform сжался бы вместе с ним.
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={onExitComplete}>
       {open && (
         <div className="fixed inset-0 z-50">
           <motion.div

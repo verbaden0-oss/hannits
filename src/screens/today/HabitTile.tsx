@@ -1,6 +1,6 @@
-import { Check, Ellipsis, Flame, Plus, Snowflake } from 'lucide-react'
+import { Flame, Snowflake } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { FlipTile, HabitIcon, Icon, habitColor } from '../../design/components'
+import { EntityTile, HabitIcon, Icon, habitColor, type ActionMenuProps } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { TodayHabit } from '../../state/today'
 import type { DayMark } from '../../engine/history'
@@ -15,10 +15,10 @@ const DOT_CLASS: Record<DayMark, string> = {
   none: 'opacity-0',
 }
 
-/** Последние 7 дней привычки точками — ритм виден с первого взгляда. */
-function HistoryDots({ marks, color }: { marks: DayMark[]; color: string }) {
+/** Последние 7 дней привычки точками — используются на обороте «Пути» и в шторке плана. */
+export function HistoryDots({ marks, color }: { marks: DayMark[]; color: string }) {
   return (
-    <span className="mt-1 flex items-center gap-0.5" style={{ color }} aria-hidden="true">
+    <span className="mt-0.5 flex items-center gap-0.5" style={{ color }} aria-hidden="true">
       {marks.map((mark, i) => (
         <span key={i} className={['size-[var(--stride-history-dot)] shrink-0 rounded-full', DOT_CLASS[mark]].join(' ')} />
       ))}
@@ -28,19 +28,22 @@ function HistoryDots({ marks, color }: { marks: DayMark[]; color: string }) {
 
 export interface HabitTileProps {
   row: TodayHabit
-  /** Не по плану сегодня: плитка приглушена, касание открывает действия. */
+  /** Не по плану сегодня: плитка приглушена, касание открывает детали плана. */
   muted?: boolean
+  wide?: boolean
   onToggle: () => void
   /** +1 для привычки-счётчика. */
   onCount: () => void
-  onOpen: () => void
+  onOpenDetails: () => void
+  menu: ActionMenuProps
 }
 
 /**
- * Плитка привычки: касание — отметка (плитка переворачивается), «…» — действия и план.
- * Для счётчика касание добавляет +1, пока не наберётся цель дня.
+ * Плитка привычки на базе единого EntityTile:
+ * чистое лицо (иконка, название, одна строка мета + серия, полоса прогресса только у счётчика/недельной),
+ * 1 тап — отметка, «…» — выпадающее ActionMenu.
  */
-export function HabitTile({ row, muted = false, onToggle, onCount, onOpen }: HabitTileProps) {
+export function HabitTile({ row, muted = false, wide = false, onToggle, onCount, onOpenDetails, menu }: HabitTileProps) {
   const { habit, status, streak, paused, target, count } = row
   const isCounter = target !== null
   const weekly = row.weeklyTarget !== null
@@ -48,69 +51,62 @@ export function HabitTile({ row, muted = false, onToggle, onCount, onOpen }: Hab
   const done = isCounter ? count >= (target ?? 0) : status === 'done' || status === 'mini'
   const color = habitColor(habit.color)
 
-  const meta = status === 'miss'
-    ? ru.today.tileMissed
-    : isCounter
-      ? ru.today.counter(count, target ?? 0, row.unit)
-      : weekly
-        ? ru.today.weekly(row.weekDone, weekTarget)
-        : (habit.time ?? habit.progression[habit.level] ?? habit.mini)
+  const metaText =
+    status === 'miss'
+      ? ru.today.tileMissed
+      : isCounter
+        ? ru.today.counter(count, target ?? 0, row.unit)
+        : weekly
+          ? ru.today.weekly(row.weekDone, weekTarget)
+          : (habit.time ?? habit.progression[habit.level] ?? habit.mini)
 
-  const front = (
+  const progress = isCounter ? count / (target ?? 1) : weekly ? row.weekDone / (weekTarget || 1) : null
+
+  const leading = (
     <>
-      <div className="flex items-start">
-        <HabitIcon name={habit.icon} color={habit.color} />
-        {status === 'freeze' && <Icon icon={Snowflake} size={16} className="ml-1 mt-0.5 text-ring-blue-label" />}
-        {isCounter && <Icon icon={Plus} size={18} className="ml-auto mt-0.5 text-label-secondary" />}
-      </div>
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
-      <span className="flex items-center gap-1 text-caption text-label-secondary">
-        <span className="truncate tabular-nums">{meta}</span>
-        {streak > 0 && (
-          <span className={['inline-flex shrink-0 items-center gap-0.5', paused ? 'text-label-secondary' : 'text-warning'].join(' ')}>
-            <Icon icon={Flame} size={13} />
-            {streak}
-          </span>
-        )}
-      </span>
-      {isCounter || weekly ? (
-        <span className="mt-1 h-1 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
-          <span
-            className="block h-full rounded-full"
-            style={{ width: `${Math.min(100, ((isCounter ? count / (target ?? 1) : row.weekDone / (weekTarget || 1))) * 100)}%`, backgroundColor: color }}
-          />
+      <HabitIcon name={habit.icon} color={habit.color} />
+      {status === 'freeze' && <Icon icon={Snowflake} size={16} className="ml-1 mt-0.5 text-ring-blue-label" />}
+    </>
+  )
+
+  const meta = (
+    <>
+      <span className="truncate tabular-nums">{metaText}</span>
+      {streak > 0 && (
+        <span className={['inline-flex shrink-0 items-center gap-0.5', paused ? 'text-label-secondary' : 'text-warning'].join(' ')}>
+          <Icon icon={Flame} size={13} />
+          {streak}
         </span>
-      ) : (
-        <HistoryDots marks={row.history} color={color} />
       )}
     </>
   )
 
-  const back = (
+  const doneMeta = (
     <>
-      <span className="flex size-[var(--stride-tile-check)] items-center justify-center rounded-full text-on-accent" style={{ backgroundColor: color }}>
-        <Icon icon={Check} size={26} strokeWidth={3} />
+      <span className="truncate">
+        {isCounter
+          ? ru.today.counterDone(target ?? 0, row.unit)
+          : weekly
+            ? ru.today.weeklyDone(weekTarget)
+            : status === 'mini'
+              ? ru.today.tileMini
+              : ru.today.tileDone}
       </span>
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{habit.title}</span>
-      <span className="flex items-center gap-1 text-caption text-label-secondary">
-        <span className="truncate">
-          {isCounter ? ru.today.counterDone(target ?? 0, row.unit) : weekly ? ru.today.weeklyDone(weekTarget) : status === 'mini' ? ru.today.tileMini : ru.today.tileDone}
+      {streak > 0 && (
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
+          <Icon icon={Flame} size={13} />
+          {weekly ? ru.today.streakWeeks(streak) : ru.today.streak(streak)}
         </span>
-        {streak > 0 && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-warning">
-            <Icon icon={Flame} size={13} />
-            {weekly ? ru.today.streakWeeks(streak) : ru.today.streak(streak)}
-          </span>
-        )}
-      </span>
+      )}
     </>
   )
 
   return (
-    <FlipTile
+    <EntityTile
       flipped={done}
       toggle={!muted}
       muted={muted}
+      wide={wide}
       color={color}
       label={
         isCounter
@@ -119,10 +115,14 @@ export function HabitTile({ row, muted = false, onToggle, onCount, onOpen }: Hab
             ? `${habit.title}. ${ru.today.weekly(row.weekDone, weekTarget)}`
             : `${habit.title}. ${row.historyLabel}`
       }
-      front={front}
-      back={back}
+      leading={leading}
+      title={habit.title}
+      meta={meta}
+      progress={progress}
+      doneMeta={doneMeta}
+      menu={menu}
       onPress={() => {
-        if (muted) return onOpen()
+        if (muted) return onOpenDetails()
         if (isCounter) {
           if (done) return
           haptic(count + 1 >= (target ?? 0) ? HAPTIC_SUCCESS : 10)
@@ -131,17 +131,6 @@ export function HabitTile({ row, muted = false, onToggle, onCount, onOpen }: Hab
         haptic(done ? 10 : HAPTIC_SUCCESS)
         onToggle()
       }}
-      corner={
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-haspopup="dialog"
-          aria-label={ru.today.tileMore(habit.title)}
-          className="touch flex items-center justify-center text-label-secondary"
-        >
-          <Icon icon={Ellipsis} size={22} />
-        </button>
-      }
     />
   )
 }
