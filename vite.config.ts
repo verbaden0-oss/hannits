@@ -47,7 +47,13 @@ export default defineConfig({
     }),
   ],
   // Локально /api ведёт на PocketBase (как nginx на сервере): bun run dev + pocketbase serve --http=127.0.0.1:8090
-  server: { proxy: { '/api': 'http://127.0.0.1:8090' } },
+  server: {
+    host: '0.0.0.0',
+    port: 5000,
+    strictPort: true,
+    allowedHosts: ['.replit.dev', '.replit.app'],
+    proxy: { '/api': 'http://127.0.0.1:8090' },
+  },
   preview: { proxy: { '/api': 'http://127.0.0.1:8090' } },
   build: {
     chunkSizeWarningLimit: 600,

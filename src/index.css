@@ -1,5 +1,5 @@
 @import './design/tokens.css';
-@import 'tailwindcss';
+@import 'tailwindcss' source('./');
 
 @theme {
   --font-sans: var(--stride-font-family);
