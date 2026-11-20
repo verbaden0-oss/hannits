@@ -54,7 +54,7 @@ export function ProgressScreen() {
   return (
     <Screen title={ru.screens.progress} tabbed>
       <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
-      <Card padding={2} className="grid grid-cols-2 gap-x-2 gap-y-1 min-[460px]:grid-cols-3">
+      <Card padding={2} className="grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-3">
         <Stat
           label={ru.progress.weekHabits}
           value={String(week.checkins)}
@@ -69,7 +69,7 @@ export function ProgressScreen() {
           label={ru.progress.weekMood}
           value={moodIndex === null ? ru.progress.weekNoMood : ru.today.moods[moodIndex]}
           note={moodIndex === null ? undefined : ru.today.moodLabels[moodIndex]}
-          className="col-span-2 min-[460px]:col-span-1"
+          className="col-span-2 sm:col-span-1"
         />
       </Card>
 
