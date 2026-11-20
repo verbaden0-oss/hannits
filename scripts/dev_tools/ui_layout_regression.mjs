@@ -1,0 +1,508 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { chromium } from 'playwright-core'
+
+const projectRoot = resolve(import.meta.dirname, '../..')
+const artifactDir = mkdtempSync(join(tmpdir(), 'stride-ui-layout-'))
+const serverLogPath = join(artifactDir, 'vite.log')
+const reportPath = join(artifactDir, 'report.json')
+const longGoalTitle =
+  'Запустить образовательную мастерскую для русскоязычных подростков и наставников к осени следующего года'
+const longTaskTitle =
+  'Подготовить подробную программу первого открытого занятия для участников образовательной мастерской'
+
+const textScaleCss = `
+  :root {
+    --stride-text-large-title: 51px;
+    --stride-text-large-title-line: 61px;
+    --stride-text-title: 33px;
+    --stride-text-title-line: 42px;
+    --stride-text-body: 25.5px;
+    --stride-text-body-line: 33px;
+    --stride-text-caption: 19.5px;
+    --stride-text-caption-line: 27px;
+    --stride-text-tab-label: 16.5px;
+    --stride-text-tab-label-line: 20px;
+  }
+`
+
+function findChromium() {
+  const candidates = [
+    process.env.CHROMIUM_PATH,
+    '/repl/tools/bin/chromium',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  ].filter(Boolean)
+  const executable = candidates.find((candidate) => existsSync(candidate))
+  assert(executable, 'Chromium not found. Set CHROMIUM_PATH to a Chromium executable.')
+  return executable
+}
+
+async function freePort() {
+  const server = createServer()
+  server.listen(0, '127.0.0.1')
+  await new Promise((resolveListen, reject) => {
+    server.once('listening', resolveListen)
+    server.once('error', reject)
+  })
+  const address = server.address()
+  assert(address && typeof address === 'object', 'Could not reserve a local port.')
+  const { port } = address
+  await new Promise((resolveClose, reject) => {
+    server.close((error) => (error ? reject(error) : resolveClose()))
+  })
+  return port
+}
+
+async function waitForServer(baseUrl, server, serverOutput) {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) {
+      throw new Error(`Vite exited before becoming ready.\n${serverOutput()}`)
+    }
+    try {
+      const response = await fetch(baseUrl, { signal: AbortSignal.timeout(1500) })
+      if (response.ok) return
+    } catch {
+      // The server is still starting.
+    }
+    await delay(250)
+  }
+  throw new Error(`Vite did not become ready within 30 seconds.\n${serverOutput()}`)
+}
+
+async function seedSyntheticData(page) {
+  await page.evaluate(async ({ goalTitle, taskTitle }) => {
+    const { db } = await import('/src/db/schema.ts')
+    await db.open()
+    const now = new Date()
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-')
+
+    await db.transaction('rw', db.profile, db.goals, db.tasks, async () => {
+      await db.profile.put({
+        id: 'me',
+        name: '',
+        identity: null,
+        achievements: {},
+        levelsUpped: 0,
+        settings: { reminderTime: null },
+        onboarded: true,
+        createdAt: today,
+      })
+      await db.goals.put({
+        id: 'ui-regression-goal',
+        title: goalTitle,
+        why: 'Помочь начинающим специалистам найти безопасное место для обучения, практики и взаимной поддержки.',
+        targetDate: null,
+        status: 'active',
+        milestones: [
+          {
+            id: 'ui-regression-milestone',
+            title: 'Собрать подробную программу занятий и пригласить первых участников',
+            done: false,
+          },
+        ],
+        habitId: null,
+        skillId: null,
+        createdAt: today,
+      })
+      await db.tasks.put({
+        id: 'ui-regression-task',
+        title: taskTitle,
+        note: 'Изолированная запись автоматической проверки компоновки.',
+        date: today,
+        time: null,
+        durationMin: 45,
+        priority: 2,
+        status: 'open',
+        completedAt: null,
+        goalId: 'ui-regression-goal',
+        habitId: null,
+        skillId: null,
+        practiceKey: null,
+        repeat: 'none',
+        seriesId: null,
+        remind: false,
+        sortOrder: 0,
+        createdAt: today,
+      })
+    })
+  }, { goalTitle: longGoalTitle, taskTitle: longTaskTitle })
+}
+
+async function auditLayout(page, scopeSelector, label) {
+  const result = await page.evaluate((selector) => {
+    const scope = document.querySelector(selector)
+    if (!scope) return { error: `Missing layout scope: ${selector}` }
+
+    const errors = []
+    const textFragments = []
+    const width = document.documentElement.clientWidth
+    const height = document.documentElement.clientHeight
+    const minimumOverlap = 2
+    const scopeRect = scope.getBoundingClientRect()
+    const intersects = (a, b) =>
+      a.right > b.left + 0.5 && a.left < b.right - 0.5 &&
+      a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5
+    const isVisible = (element) => {
+      if (element.closest('[aria-hidden="true"]')) return false
+      for (let current = element; current && current !== scope.parentElement; current = current.parentElement) {
+        const style = getComputedStyle(current)
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false
+        if (current === scope) break
+      }
+      return true
+    }
+
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT)
+    let node
+    while ((node = walker.nextNode())) {
+      const text = node.textContent?.replace(/\s+/g, ' ').trim()
+      const parent = node.parentElement
+      if (!text || !parent || !isVisible(parent)) continue
+
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+      if (rects.length === 0) continue
+      const fontSize = Number.parseFloat(getComputedStyle(parent).fontSize) || 16
+
+      for (const rect of rects) {
+        const description = text.length > 90 ? `${text.slice(0, 87)}…` : text
+        // Range boxes include font leading around glyphs. Inset them slightly to
+        // compare visible text rather than treating adjacent line boxes as collisions.
+        const glyphInset = fontSize * 0.12
+        let visibleRect = {
+          left: rect.left,
+          top: rect.top + glyphInset,
+          right: rect.right,
+          bottom: rect.bottom - glyphInset,
+        }
+        let ellipsisRect = null
+        let scrollClippedHorizontally = false
+        let scrollClippedVertically = false
+        const hiddenClips = []
+        for (let ancestor = parent; ancestor && ancestor !== scope.parentElement; ancestor = ancestor.parentElement) {
+          const style = getComputedStyle(ancestor)
+          if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') {
+            ellipsisRect = ancestor.getBoundingClientRect()
+          }
+          const ancestorRect = ancestor.getBoundingClientRect()
+          if (['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowX)) {
+            visibleRect.left = Math.max(visibleRect.left, ancestorRect.left)
+            visibleRect.right = Math.min(visibleRect.right, ancestorRect.right)
+            if (rect.left < ancestorRect.left - 1 || rect.right > ancestorRect.right + 1) {
+              if (['auto', 'scroll'].includes(style.overflowX)) scrollClippedHorizontally = true
+              else if (!scrollClippedHorizontally) {
+                hiddenClips.push(`Text is clipped horizontally by ${ancestor.tagName.toLowerCase()}: "${description}"`)
+              }
+            }
+          }
+          if (['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowY)) {
+            visibleRect.top = Math.max(visibleRect.top, ancestorRect.top)
+            visibleRect.bottom = Math.min(visibleRect.bottom, ancestorRect.bottom)
+            if (rect.top < ancestorRect.top - 1 || rect.bottom > ancestorRect.bottom + 1) {
+              if (!['auto', 'scroll'].includes(style.overflowY)) {
+                if (!scrollClippedVertically) {
+                  hiddenClips.push(`Text is clipped vertically by ${ancestor.tagName.toLowerCase()}: "${description}"`)
+                }
+              } else {
+                scrollClippedVertically = true
+              }
+            }
+          }
+          if (ancestor === scope) break
+        }
+        if (ellipsisRect) {
+          visibleRect.left = Math.max(visibleRect.left, ellipsisRect.left)
+          visibleRect.top = Math.max(visibleRect.top, ellipsisRect.top)
+          visibleRect.right = Math.min(visibleRect.right, ellipsisRect.right)
+          visibleRect.bottom = Math.min(visibleRect.bottom, ellipsisRect.bottom)
+        }
+        if (!ellipsisRect) errors.push(...hiddenClips)
+        if (visibleRect.right <= visibleRect.left || visibleRect.bottom <= visibleRect.top) continue
+        if (!intersects(visibleRect, scopeRect) ||
+            !intersects(visibleRect, { left: 0, top: 0, right: width, bottom: height })) continue
+        const container = parent.closest('.surface, .agenda-task-row, [role="dialog"]')
+        const containerRect = container?.getBoundingClientRect()
+        if (!ellipsisRect && !scrollClippedHorizontally && (rect.left < -1 || rect.right > width + 1)) {
+          errors.push(`Text leaves viewport horizontally: "${description}" (${rect.left.toFixed(1)}..${rect.right.toFixed(1)} / ${width})`)
+        }
+        if (!ellipsisRect && containerRect &&
+            (!scrollClippedHorizontally && (rect.left < containerRect.left - 1 || rect.right > containerRect.right + 1))) {
+          errors.push(`Text leaves its container: "${description}"`)
+        }
+
+        textFragments.push({ node, text: description, rect: visibleRect })
+      }
+    }
+
+    for (let left = 0; left < textFragments.length; left += 1) {
+      for (let right = left + 1; right < textFragments.length; right += 1) {
+        const a = textFragments[left].rect
+        const b = textFragments[right].rect
+        const overlapWidth = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+        const overlapHeight = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (textFragments[left].node !== textFragments[right].node &&
+            overlapWidth > minimumOverlap && overlapHeight > minimumOverlap) {
+          errors.push(
+            `Text overlaps by ${overlapWidth.toFixed(1)}×${overlapHeight.toFixed(1)} px: ` +
+            `"${textFragments[left].text}" at ${a.left.toFixed(1)},${a.top.toFixed(1)}..${a.right.toFixed(1)},${a.bottom.toFixed(1)} and ` +
+            `"${textFragments[right].text}" at ${b.left.toFixed(1)},${b.top.toFixed(1)}..${b.right.toFixed(1)},${b.bottom.toFixed(1)}`,
+          )
+        }
+      }
+    }
+
+    const controls = [...scope.querySelectorAll('button, input, textarea, select')]
+      .filter((control) => {
+        if (!isVisible(control)) return false
+        let rect = control.getBoundingClientRect()
+        if (!intersects(rect, scopeRect)) return false
+        for (let ancestor = control.parentElement; ancestor && ancestor !== scope.parentElement; ancestor = ancestor.parentElement) {
+          const style = getComputedStyle(ancestor)
+          const ancestorRect = ancestor.getBoundingClientRect()
+          if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowX)) {
+            rect = { ...rect, left: Math.max(rect.left, ancestorRect.left), right: Math.min(rect.right, ancestorRect.right) }
+          }
+          if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowY)) {
+            rect = { ...rect, top: Math.max(rect.top, ancestorRect.top), bottom: Math.min(rect.bottom, ancestorRect.bottom) }
+          }
+          if (rect.right <= rect.left || rect.bottom <= rect.top) return false
+          if (ancestor === scope) break
+        }
+        return intersects(rect, { left: 0, top: 0, right: width, bottom: height })
+      })
+    for (const control of controls) {
+      const rect = control.getBoundingClientRect()
+      const label = (control.getAttribute('aria-label') || control.textContent || control.tagName)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80)
+      if (rect.left < -1 || rect.right > width + 1) {
+        errors.push(`Control leaves viewport horizontally: "${label}" (${rect.left.toFixed(1)}..${rect.right.toFixed(1)} / ${width})`)
+      }
+      if (scope.matches('[role="dialog"]') &&
+          (rect.left < scopeRect.left - 1 || rect.right > scopeRect.right + 1 || rect.bottom > scopeRect.bottom + 1)) {
+        errors.push(`Control is clipped by the goal sheet: "${label}"`)
+      }
+    }
+
+    return { errors, checkedTextFragments: textFragments.length, checkedControls: controls.length }
+  }, scopeSelector)
+
+  if (result.error) throw new Error(`${label}: ${result.error}`)
+  assert.deepEqual(result.errors, [], `${label} layout audit failed:\n${result.errors.join('\n')}`)
+  return { label, ...result }
+}
+
+async function openGoalSheet(page) {
+  const menu = page.locator('button[aria-haspopup="menu"]').first()
+  await menu.click()
+  await page.getByRole('menuitem').first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor({ state: 'visible' })
+  await page.waitForTimeout(200)
+  return dialog
+}
+
+async function verifyDetector(page, report) {
+  await page.evaluate(() => {
+    const scope = document.querySelector('.overflow-y-auto')
+    if (!scope) throw new Error('Layout detector self-test requires a screen scroller.')
+
+    const first = document.createElement('span')
+    first.textContent = 'overlap probe one'
+    Object.assign(first.style, {
+      position: 'fixed',
+      left: '24px',
+      top: '140px',
+      zIndex: '99999',
+      font: '24px/30px sans-serif',
+      pointerEvents: 'none',
+    })
+    const second = first.cloneNode()
+    second.textContent = 'overlap probe two'
+    scope.append(first, second)
+
+    const escaped = document.createElement('span')
+    escaped.className = 'surface'
+    escaped.textContent = 'container overflow probe'
+    Object.assign(escaped.style, {
+      position: 'fixed',
+      left: '24px',
+      top: '220px',
+      width: '40px',
+      height: '30px',
+      overflow: 'visible',
+      whiteSpace: 'nowrap',
+      font: '16px/20px sans-serif',
+      pointerEvents: 'none',
+    })
+    scope.append(escaped)
+  })
+
+  try {
+    await auditLayout(page, '.overflow-y-auto', 'layout detector self-test')
+    throw new Error('Layout detector did not report injected overlap and container overflow.')
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    assert.match(message, /Text overlaps/, 'The detector must fail on intersecting text.')
+    assert.match(message, /Text leaves its container/, 'The detector must fail on text outside its container.')
+    report.detectorSelfTest = 'overlap and container escape detected'
+  } finally {
+    await page.evaluate(() => {
+      document.querySelectorAll('.overflow-y-auto [style*="overlap probe"], .overflow-y-auto [style*="container overflow probe"]').forEach((node) => node.remove())
+      const scope = document.querySelector('.overflow-y-auto')
+      if (scope) {
+        for (const node of [...scope.querySelectorAll('span')]) {
+          if (node.textContent?.includes('overlap probe') || node.textContent?.includes('container overflow probe')) node.remove()
+        }
+      }
+    })
+  }
+}
+
+async function run() {
+  const port = await freePort()
+  const baseUrl = `http://127.0.0.1:${port}`
+  console.log(`Starting isolated UI test server on port ${port}…`)
+  let output = ''
+  const server = spawn('bun', [
+    join(projectRoot, 'node_modules/vite/bin/vite.js'),
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+  ], {
+    cwd: projectRoot,
+    env: { ...process.env, BROWSER: 'none' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  server.stdout.setEncoding('utf8').on('data', (chunk) => {
+    output += chunk
+    process.stdout.write(chunk)
+  })
+  server.stderr.setEncoding('utf8').on('data', (chunk) => {
+    output += chunk
+    process.stderr.write(chunk)
+  })
+
+  let browser
+  let context
+  const report = {
+    viewport: { width: 375, height: 844 },
+    scenarios: [],
+    syntheticDataOnly: true,
+    screenshots: [],
+  }
+  try {
+    await waitForServer(baseUrl, server, () => output)
+    console.log('UI test server is ready; starting Chromium…')
+    browser = await chromium.launch({
+      executablePath: findChromium(),
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    })
+    context = await browser.newContext({
+      viewport: { width: 375, height: 844 },
+      deviceScaleFactor: 1,
+      reducedMotion: 'reduce',
+    })
+    const page = await context.newPage()
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+
+    await page.goto(`${baseUrl}/path`, { waitUntil: 'domcontentloaded' })
+    await page.waitForURL(/\/onboarding(?:$|[?#])/, { timeout: 10_000 })
+    console.log('Application initialized; inserting synthetic records…')
+    await seedSyntheticData(page)
+
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme })
+      for (const textScale of ['standard', 'large']) {
+        for (const screen of ['path', 'plan']) {
+          await page.goto(`${baseUrl}/${screen}`, { waitUntil: 'domcontentloaded' })
+          await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
+          await page.locator('.splash').waitFor({ state: 'detached' })
+          await page.evaluate(() => document.fonts.ready)
+          if (textScale === 'large') await page.addStyleTag({ content: textScaleCss })
+          await page.waitForTimeout(350)
+
+          const actualTheme = await page.evaluate(() => document.documentElement.dataset.theme)
+          assert.equal(actualTheme, theme, `Expected ${theme} theme on /${screen}, received ${actualTheme}`)
+          const audit = await auditLayout(page, '.overflow-y-auto', `/${screen}, ${theme}, ${textScale} text`)
+          report.scenarios.push(audit)
+          console.log(`Passed ${audit.label}`)
+
+          if (screen === 'path') {
+            assert(await page.getByText(longGoalTitle, { exact: true }).count(), 'Long synthetic goal title is missing from the Path screen.')
+            const dialog = await openGoalSheet(page)
+            const sheetAudit = await auditLayout(page, '[role="dialog"]', `goal sheet, ${theme}, ${textScale} text`)
+            report.scenarios.push(sheetAudit)
+            console.log(`Passed ${sheetAudit.label}`)
+            assert.equal(await dialog.locator('input').first().inputValue(), longGoalTitle, 'The long goal title is missing from the edit sheet.')
+            await page.keyboard.press('Escape')
+            await dialog.waitFor({ state: 'hidden' })
+          } else {
+            assert(await page.getByText(longTaskTitle, { exact: true }).count(), 'Long synthetic task title is missing from the Plan screen.')
+            await page.getByText(longTaskTitle, { exact: true }).scrollIntoViewIfNeeded()
+            await page.waitForTimeout(100)
+            const taskAudit = await auditLayout(page, '.overflow-y-auto', `task row, ${theme}, ${textScale} text`)
+            report.scenarios.push(taskAudit)
+            console.log(`Passed ${taskAudit.label}`)
+          }
+        }
+      }
+    }
+
+    await verifyDetector(page, report)
+    assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
+    report.result = 'passed'
+  } catch (error) {
+    report.result = 'failed'
+    report.error = error instanceof Error ? error.stack ?? error.message : String(error)
+    if (context) {
+      try {
+        const pages = context.pages()
+        if (pages.length > 0) {
+          const screenshotPath = join(artifactDir, 'failure.png')
+          await pages[0].screenshot({ path: screenshotPath, fullPage: true })
+          report.screenshots.push(screenshotPath)
+        }
+      } catch {
+        // Keep the original failure if the browser has already shut down.
+      }
+    }
+    throw error
+  } finally {
+    report.serverOutput = output
+    writeFileSync(serverLogPath, output)
+    writeFileSync(reportPath, JSON.stringify(report, null, 2))
+    await context?.close().catch(() => {})
+    await browser?.close().catch(() => {})
+    if (server.exitCode === null) {
+      server.kill('SIGTERM')
+      await Promise.race([new Promise((resolveExit) => server.once('exit', resolveExit)), delay(3000)])
+      if (server.exitCode === null) server.kill('SIGKILL')
+    }
+    if (report.result === 'passed') {
+      console.log(`UI layout regression passed: ${report.scenarios.length} checks at 375×844.`)
+      console.log(`Run artifacts: ${artifactDir}`)
+    } else {
+      console.error(`UI layout regression report: ${reportPath}`)
+    }
+  }
+}
+
+await run()
