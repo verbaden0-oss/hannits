@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ru } from '../../content/ru'
-import { Button, Sheet } from '../../design/components'
+import { Sheet } from '../../design/components'
 import { today } from '../../engine/dates'
 import { useRecoveryStore } from '../../state/recovery'
 import { useUiStore } from '../../state/ui'
+import { RecoveryStepNav } from './RecoveryStepNav'
 
 export interface LapseReviewSheetProps {
   open: boolean
@@ -25,12 +26,19 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
   const toast = useUiStore((s) => s.toast)
   const [date, setDate] = useState(today())
   const [fields, setFields] = useState(EMPTY)
+  const [step, setStep] = useState(1)
+  const stepTopRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
     setDate(today())
     setFields(EMPTY)
+    setStep(1)
   }, [open])
+
+  useEffect(() => {
+    if (open) stepTopRef.current?.scrollIntoView({ block: 'start' })
+  }, [open, step])
 
   const set = (key: keyof typeof EMPTY) => (value: string) => setFields((prev) => ({ ...prev, [key]: value }))
   const toList = (value: string): string[] => (value.trim() ? [value.trim()] : [])
@@ -71,21 +79,37 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
   return (
     <Sheet open={open} onClose={onClose} label={ru.plan.recovery.lapse.title}>
       <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
-        <h2 className="text-title font-bold">{ru.plan.recovery.lapse.title}</h2>
-        <p className="text-body text-label-secondary">{ru.plan.recovery.lapse.intro}</p>
-        <label className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.lapse.dateLabel}</span>
-          <input type="date" className="field bg-background" value={date} onChange={(e) => setDate(e.target.value)} aria-label={ru.plan.recovery.lapse.dateLabel} />
-        </label>
-        {input('whatHappened', ru.plan.recovery.lapse.whatLabel, ru.plan.recovery.lapse.whatPlaceholder)}
-        {input('triggers', ru.plan.recovery.lapse.triggersLabel, ru.plan.recovery.lapse.triggersPlaceholder)}
-        {input('thoughts', ru.plan.recovery.lapse.thoughtsLabel, ru.plan.recovery.lapse.thoughtsPlaceholder)}
-        {input('feelings', ru.plan.recovery.lapse.feelingsLabel, ru.plan.recovery.lapse.feelingsPlaceholder)}
-        {input('whatHelped', ru.plan.recovery.lapse.helpedLabel, ru.plan.recovery.lapse.helpedPlaceholder)}
-        {input('nextTime', ru.plan.recovery.lapse.nextLabel, ru.plan.recovery.lapse.nextPlaceholder)}
-        <Button className="mt-1" onClick={() => void save()} disabled={!fields.whatHappened.trim()}>
-          {ru.plan.recovery.lapse.save}
-        </Button>
+        <div ref={stepTopRef}>
+          <h2 className="text-title font-bold">{ru.plan.recovery.lapse.title}</h2>
+          <p className="text-body text-label-secondary">{ru.plan.recovery.lapse.intro}</p>
+        </div>
+        <p className="text-body text-label-secondary">{ru.plan.recovery.lapse.steps[step - 1]}</p>
+        {step === 1 && (
+          <>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.lapse.dateLabel}</span>
+              <input type="date" className="field bg-background" value={date} onChange={(e) => setDate(e.target.value)} aria-label={ru.plan.recovery.lapse.dateLabel} />
+            </label>
+            {input('whatHappened', ru.plan.recovery.lapse.whatLabel, ru.plan.recovery.lapse.whatPlaceholder)}
+            {input('triggers', ru.plan.recovery.lapse.triggersLabel, ru.plan.recovery.lapse.triggersPlaceholder)}
+          </>
+        )}
+        {step === 2 && (
+          <>
+            {input('thoughts', ru.plan.recovery.lapse.thoughtsLabel, ru.plan.recovery.lapse.thoughtsPlaceholder)}
+            {input('feelings', ru.plan.recovery.lapse.feelingsLabel, ru.plan.recovery.lapse.feelingsPlaceholder)}
+            {input('whatHelped', ru.plan.recovery.lapse.helpedLabel, ru.plan.recovery.lapse.helpedPlaceholder)}
+          </>
+        )}
+        {step === 3 && input('nextTime', ru.plan.recovery.lapse.nextLabel, ru.plan.recovery.lapse.nextPlaceholder)}
+        <RecoveryStepNav
+          step={step}
+          total={3}
+          canContinue={step !== 1 || Boolean(fields.whatHappened.trim())}
+          isLast={step === 3}
+          onBack={() => setStep((current) => Math.max(1, current - 1))}
+          onContinue={() => step === 3 ? void save() : setStep((current) => Math.min(3, current + 1))}
+        />
       </div>
     </Sheet>
   )

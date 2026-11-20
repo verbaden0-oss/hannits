@@ -177,9 +177,9 @@ export function RecoveryScreen() {
           <span id="recovery-activity-heading">{ru.plan.recovery.activity.title}</span>
         </SectionTitle>
         <Card padding={2} className="flex flex-col gap-1">
-          <div className="flex items-baseline justify-between gap-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">
             <span className="text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
-            <span className="shrink-0 text-caption tabular-nums text-label-secondary">
+            <span className="max-w-full text-caption tabular-nums text-label-secondary">
               {ru.plan.recovery.activity.days(view.progress.activeDaysLast7Days)} · {ru.plan.recovery.activity.entries(view.progress.activitiesLast7Days)}
             </span>
           </div>
@@ -202,7 +202,7 @@ export function RecoveryScreen() {
             {showActivityDetails ? ru.plan.recovery.activity.hideDetails : ru.plan.recovery.activity.showDetails}
             <Icon icon={showActivityDetails ? ChevronUp : ChevronDown} size={16} />
           </button>
-          <ul id="recovery-activity-details" className={showActivityDetails ? 'grid grid-cols-1 gap-x-2 min-[420px]:grid-cols-2' : 'hidden'}>
+          <ul id="recovery-activity-details" className={showActivityDetails ? 'grid grid-cols-1 gap-x-2 sm:grid-cols-2' : 'hidden'}>
             {view.progress.milestones.map(({ key, complete }) => (
               <li key={key} className="flex min-h-[var(--stride-touch)] items-center gap-1 border-t border-separator py-0.5">
                 <span className={complete
@@ -290,7 +290,7 @@ export function RecoveryScreen() {
             <h3 className="text-body font-semibold">{ru.plan.recovery.valuesTitle}</h3>
             {plan.values.length > 0 ? <Chips items={plan.values} /> : <p className="text-caption text-label-secondary">{ru.plan.recovery.valuesHint}</p>}
           </div>
-          <div className="grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2">
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {plan.warningSigns.length > 0 && (
             <div>
               <h3 className="text-body font-semibold">{ru.plan.recovery.warningTitle}</h3>

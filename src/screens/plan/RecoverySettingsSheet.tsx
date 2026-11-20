@@ -84,6 +84,12 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
   const addToList = (key: 'values' | 'warningSigns' | 'triggers' | 'barriers') => (value: string) => {
     void update({ [key]: [...plan[key], value] })
   }
+  const addBarrierIdea = (value: string) => {
+    if (plan.barriers.includes(value)) return
+    void update({ barriers: [...plan.barriers, value] })
+      .then(() => toast(ru.plan.recovery.barrierIdeaAdded))
+      .catch(() => toast(ru.common.saveError))
+  }
   const removeFromList = (key: 'values' | 'warningSigns' | 'triggers' | 'barriers') => (index: number) => {
     const list = plan[key]
     void update({ [key]: [...list.slice(0, index), ...list.slice(index + 1)] } as Partial<Omit<typeof plan, 'id'>>)
@@ -179,6 +185,28 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
             onAdd={addToList('barriers')}
             onRemove={removeFromList('barriers')}
           />
+          <div className="mt-1 flex flex-col gap-0.5">
+            <h3 className="text-body font-semibold">{ru.plan.recovery.barrierIdeas.title}</h3>
+            <p className="text-caption text-label-secondary">{ru.plan.recovery.barrierIdeas.hint}</p>
+            <ul className="flex flex-col gap-0.5">
+              {ru.plan.recovery.barrierIdeas.items.map((idea) => {
+                const added = plan.barriers.includes(idea)
+                return (
+                  <li key={idea}>
+                    <Button
+                      variant="secondary"
+                      className="w-full justify-between bg-background text-left"
+                      disabled={added}
+                      onClick={() => addBarrierIdea(idea)}
+                    >
+                      <span className="min-w-0 flex-1 break-words">{idea}</span>
+                      <span className="shrink-0 text-caption">{added ? ru.plan.recovery.barrierIdeas.added : ru.plan.recovery.barrierIdeas.add}</span>
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         </div>
 
         <p className="mt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>

@@ -560,12 +560,32 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.goBack()
   await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
 
+  await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    const { useRecoveryStore } = await import('/src/state/recovery.ts')
+    const current = await db.recoveryPlan.get('me')
+    if (!current) throw new Error('Synthetic recovery plan is required for the barrier recommendation test.')
+    const plan = { ...current, barriers: [] }
+    await db.recoveryPlan.put(plan)
+    useRecoveryStore.setState({ plan })
+  })
+  assert.equal(await page.getByText('Подумать о дополнительном барьере', { exact: true }).isVisible(), true, 'Missing barriers for a saved trigger should yield a transparent suggestion.')
+  await page.getByRole('button', { name: 'Настроить личные опоры' }).click()
+  const barrierSettings = page.getByRole('dialog')
+  await barrierSettings.getByRole('heading', { name: 'Настройки восстановления' }).waitFor({ state: 'visible' })
+  const blockerIdea = barrierSettings.getByRole('button', { name: /Блокировщик сайтов или приложений/ })
+  await blockerIdea.click()
+  await page.getByRole('status').getByText('Идея добавлена в личный план').waitFor({ state: 'visible' })
+  await barrierSettings.getByRole('button', { name: /Блокировщик сайтов или приложений.*Уже добавлено/ }).waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await barrierSettings.waitFor({ state: 'hidden' })
+
   const safetyPractice = page.getByRole('button').filter({ hasText: 'План на трудный момент' }).first()
   await safetyPractice.click()
   const safetyDialog = page.getByRole('dialog')
   await safetyDialog.getByRole('heading', { name: 'План безопасности', level: 2 }).waitFor({ state: 'visible' })
   await safetyDialog.getByRole('button', { name: 'Голод' }).click()
-  await safetyDialog.getByText('Поешь и выпей воды. Дай телу 15 минут.').waitFor({ state: 'visible' })
+  await safetyDialog.getByText('Если подходит, поешь и выпей воды; потом проверь, что изменилось.').waitFor({ state: 'visible' })
   await safetyDialog.getByRole('button', { name: 'План просмотрен' }).click()
   await page.getByRole('status').getByText('Отметка сохранена').waitFor({ state: 'visible' })
   await safetyDialog.waitFor({ state: 'hidden' })
@@ -586,10 +606,10 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   })
   assert(haltRecords.some((entry) => entry.practiceKey === 'halt'), 'Completing HALT should be recorded locally.')
 
-  await page.getByRole('button', { name: 'Добавить «HALT» задачей' }).click()
+  await page.getByRole('button', { name: 'Добавить «Проверка HALT» задачей' }).click()
   await page.getByRole('status').getByText('Практика добавлена в задачи').waitFor({ state: 'visible' })
 
-  const urgePractice = page.getByRole('button').filter({ hasText: 'Замерить тягу' }).first()
+  const urgePractice = page.getByRole('button').filter({ hasText: 'Отметить тягу' }).first()
   await urgePractice.click()
   const urgeDialog = page.getByRole('dialog')
   await urgeDialog.getByRole('heading', { name: 'Замерить тягу' }).waitFor({ state: 'visible' })
@@ -598,22 +618,41 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await urgeDialog.waitFor({ state: 'hidden' })
   await page.getByRole('status').getByText('Запись добавлена в журнал').waitFor({ state: 'visible' })
 
-  for (const practiceTitle of ['Разбор срыва', 'Дневник мысли']) {
-    const practice = page.getByRole('button').filter({ hasText: practiceTitle }).first()
-    await practice.click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('heading', { name: practiceTitle }).waitFor({ state: 'visible' })
-    await page.keyboard.press('Escape')
-    await dialog.waitFor({ state: 'hidden' })
-  }
+  await page.getByRole('button').filter({ hasText: 'Разобрать событие' }).first().click()
+  const lapseDialog = page.getByRole('dialog')
+  await lapseDialog.getByRole('heading', { name: 'Разбор срыва' }).waitFor({ state: 'visible' })
+  await lapseDialog.getByLabel('Что произошло').fill('Синтетический эпизод для проверки')
+  await lapseDialog.getByRole('button', { name: 'Дальше' }).click()
+  await lapseDialog.getByText('Отметь, что происходило до и во время эпизода, и что хоть немного помогло.').waitFor({ state: 'visible' })
+  await lapseDialog.getByLabel('Чувства').fill('Тревога')
+  await lapseDialog.getByRole('button', { name: 'Дальше' }).click()
+  await lapseDialog.getByLabel('В следующий раз').fill('Открыть план поддержки')
+  await lapseDialog.getByRole('button', { name: 'Сохранить запись' }).click()
+  await lapseDialog.waitFor({ state: 'hidden' })
+  await page.getByRole('status').getByText('Разбор сохранён').waitFor({ state: 'visible' })
+
+  await page.getByRole('button').filter({ hasText: 'Запись о мысли' }).first().click()
+  const thoughtDialog = page.getByRole('dialog')
+  await thoughtDialog.getByRole('heading', { name: 'Дневник мысли' }).waitFor({ state: 'visible' })
+  await thoughtDialog.getByLabel('Ситуация').fill('Синтетическая ситуация')
+  await thoughtDialog.getByLabel('Автоматическая мысль').fill('Нужно отыграться')
+  await thoughtDialog.getByRole('button', { name: 'Дальше' }).click()
+  await thoughtDialog.getByText('Отдели чувства от фактов: что поддерживает мысль, а что ей противоречит?').waitFor({ state: 'visible' })
+  await thoughtDialog.getByLabel('Эмоции').fill('Тревога')
+  await thoughtDialog.getByRole('button', { name: 'Дальше' }).click()
+  await thoughtDialog.getByLabel('Взвешенная мысль').fill('Я могу сделать паузу и выбрать другой шаг')
+  await thoughtDialog.getByLabel('Что сделаю').fill('Закрыть приложение ставок')
+  await thoughtDialog.getByRole('button', { name: 'Сохранить запись' }).click()
+  await thoughtDialog.waitFor({ state: 'hidden' })
+  await page.getByRole('status').getByText('Запись сохранена').waitFor({ state: 'visible' })
 
   await page.getByRole('button', { name: 'Настройки восстановления' }).click()
   const settingsDialog = page.getByRole('dialog')
   await settingsDialog.getByRole('heading', { name: 'Настройки восстановления' }).waitFor({ state: 'visible' })
   assert.equal(await settingsDialog.getByLabel('Дата отказа от игры').count(), 1, 'Recovery settings should retain the start-date control.')
   assert.equal(await settingsDialog.getByLabel('Средний расход в день').count(), 1, 'Recovery settings should retain the daily-spend control.')
-  await settingsDialog.getByRole('switch', { name: 'Режим восстановления' }).click()
-  await page.getByRole('button', { name: 'Включить' }).waitFor({ state: 'visible' })
+  await settingsDialog.getByRole('switch', { name: 'Мой план поддержки' }).click()
+  await page.getByRole('button', { name: 'Создать личный план' }).waitFor({ state: 'visible' })
   await page.getByRole('button', { name: 'Открыть поддержку сейчас' }).waitFor({ state: 'visible' })
 
   report.scenarios.push({ label: 'Recovery SOS, safety, practice, journal, and settings flows', errors: [], checkedTextFragments: 1, checkedControls: 1 })
@@ -621,6 +660,7 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
 }
 
 async function run() {
+  const recoveryOnly = process.argv.includes('--recovery-only')
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
   console.log(`Starting isolated UI test server on port ${port}…`)
@@ -675,7 +715,7 @@ async function run() {
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 
-    for (const theme of ['light', 'dark']) {
+    for (const theme of recoveryOnly ? [] : ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme })
       for (const textScale of ['standard', 'large']) {
         for (const screen of ['today', 'path', 'plan', 'progress', 'profile']) {
@@ -774,7 +814,7 @@ async function run() {
             assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false', 'Recovery history should start collapsed.')
             const activityToggle = page.getByRole('button', { name: 'Показать все опоры' })
             assert.equal(await activityToggle.getAttribute('aria-expanded'), 'false', 'Recovery details should start collapsed.')
-            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).isVisible(), true, 'The suggestion title should come from the user's saved review.')
+            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).isVisible(), true, 'The suggestion title should come from the saved review.')
             assert.equal(await page.getByText('В твоей записи следующий шаг: «Позвонить близкому».', { exact: true }).isVisible(), true, 'The suggestion should explain its source.')
             await supportPlanToggle.click()
             await historyToggle.click()
@@ -792,9 +832,9 @@ async function run() {
       }
     }
 
-    await verifyActionFlows(page, baseUrl, report)
+    if (!recoveryOnly) await verifyActionFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
-    await verifyDetector(page, report)
+    if (!recoveryOnly) await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'
   } catch (error) {
