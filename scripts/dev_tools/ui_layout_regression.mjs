@@ -528,7 +528,7 @@ async function run() {
             assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
             await recoveryButton.click()
             await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
-            await page.getByText('План безопасности', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+            await page.getByRole('button', { name: 'Начать SOS' }).waitFor({ state: 'visible', timeout: 10_000 })
             await page.goBack()
             await page.waitForURL(/\/profile(?:$|[?#])/, { timeout: 5_000 })
           }
