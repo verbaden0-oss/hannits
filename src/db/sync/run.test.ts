@@ -78,6 +78,44 @@ afterEach(async () => {
 })
 
 describe('синхронизация: два устройства', () => {
+  it('сохраняет выполненный статус и время завершения задачи на обоих устройствах', async () => {
+    const { api } = fakeServer()
+    const linkedGoal = goal('g1', 'Подготовить проект')
+    const linkedTask = task('t1', linkedGoal.id)
+    await a.goals.put(linkedGoal)
+    await a.tasks.put(linkedTask)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    for (const db of [a, b]) {
+      expect(await db.tasks.get(linkedTask.id)).toMatchObject({
+        ...linkedTask, status: 'open', completedAt: null,
+      })
+    }
+
+    clock = 2000
+    const completedAt = '2026-11-17T10:30:45.123Z'
+    await b.tasks.update(linkedTask.id, { status: 'done', completedAt })
+    expect(await a.tasks.get(linkedTask.id)).toMatchObject({ status: 'open', completedAt: null })
+    expect(await b.tasks.get(linkedTask.id)).toMatchObject({ status: 'done', completedAt })
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+
+    const expectCompletedTask = async () => {
+      for (const db of [a, b]) {
+        expect(await db.tasks.get(linkedTask.id)).toMatchObject({
+          ...linkedTask, status: 'done', completedAt,
+        })
+        expect(await db.tasks.count()).toBe(1)
+      }
+    }
+    await expectCompletedTask()
+
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await expectCompletedTask()
+  })
+
   it('переносит задачу к другой цели на обоих устройствах без старой связи', async () => {
     const { api } = fakeServer()
     const originalGoal = goal('g1', 'Подготовить проект')
