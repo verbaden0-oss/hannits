@@ -1,0 +1,57 @@
+.sp-demo {
+  --sp-bg: #f2f1f7;
+  --sp-card: #fff;
+  --sp-ink: #171820;
+  --sp-muted: #686b78;
+  --sp-accent: #007aff;
+  --sp-green: #248a3d;
+  --sp-edge: rgba(60,60,67,.1);
+  --sp-blue-wash: #eaf3ff;
+  --sp-green-wash: #eaf6ef;
+  --sp-radius: 22px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  color: var(--sp-ink);
+  background: var(--sp-bg);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.4;
+  color-scheme: light;
+}
+.sp-demo *, .sp-demo *::before, .sp-demo *::after { box-sizing: border-box; }
+.sp-demo button, .sp-demo input, .sp-demo select { font: inherit; }
+.sp-demo button, .sp-demo a { -webkit-tap-highlight-color: transparent; }
+.sp-demo button { cursor: pointer; }
+.sp-demo button:focus-visible, .sp-demo a:focus-visible, .sp-demo input:focus-visible {
+  outline: 3px solid var(--sp-accent); outline-offset: 3px;
+}
+.sp-demo button:disabled { cursor: default; opacity: .45; }
+.sp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 20px; }
+.sp-tabbar {
+  flex-shrink: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr));
+  padding: 10px 8px max(10px,env(safe-area-inset-bottom));
+  background: rgba(255,255,255,.94); border-top: 1px solid var(--sp-edge);
+}
+.sp-tabbar a, .sp-tabbar button {
+  border: 0; background: none; color: var(--sp-muted); text-decoration: none;
+  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  gap: 4px; min-height: 46px; min-width: 0; font-size: 10px; font-weight: 500;
+}
+.sp-tabbar [aria-current="page"] { color: var(--sp-accent); font-weight: 700; }
+.sp-icon-button {
+  width: 44px; height: 44px; display: grid; place-items: center; border: 0;
+  border-radius: 50%; background: var(--sp-card); color: var(--sp-accent);
+}
+.sp-notice {
+  position: fixed; bottom: 90px; left: 16px; right: 16px; z-index: 30;
+  padding: 14px 18px; border-radius: 16px; border: 1px solid var(--sp-edge);
+  color: var(--sp-ink); background: var(--sp-card); box-shadow: 0 8px 32px #15224018;
+}
+@media (min-width: 600px) {
+  .sp-demo { max-width: 600px; margin: auto; border-inline: 1px solid var(--sp-edge); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-demo *, .sp-demo *::before, .sp-demo *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

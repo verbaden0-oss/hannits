@@ -1,0 +1,218 @@
+@import 'tailwindcss' source('./');
+
+/* Scoped copy of Stride's design tokens from src/design/tokens.css. */
+:root {
+  color-scheme: light;
+  --stride-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif;
+  --stride-text-large-title: 34px;
+  --stride-text-large-title-line: 41px;
+  --stride-text-title: 22px;
+  --stride-text-title-line: 28px;
+  --stride-text-body: 17px;
+  --stride-text-body-line: 22px;
+  --stride-text-caption: 13px;
+  --stride-text-caption-line: 18px;
+  --stride-color-background: #f2f1f7;
+  --stride-color-card: #ffffff;
+  --stride-color-scrim: rgba(0, 0, 0, 0.4);
+  --stride-color-label: #000000;
+  --stride-color-label-secondary: rgba(60, 60, 67, 0.72);
+  --stride-color-separator: rgba(60, 60, 67, 0.29);
+  --stride-color-card-edge: rgba(60, 60, 67, 0.08);
+  --stride-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --stride-ambient-strength: 18%;
+  --stride-color-accent: #007aff;
+  --stride-color-on-accent: #ffffff;
+  --stride-color-ring-red: #ff375f;
+  --stride-color-ring-green: #30d158;
+  --stride-color-ring-blue: #64d2ff;
+  --stride-color-fill: rgba(120, 120, 128, 0.16);
+  --stride-color-danger: #d70015;
+  --stride-color-warning: #c93400;
+  --stride-color-success: #248a3d;
+  --stride-color-ring-red-label: #d30f45;
+  --stride-color-ring-green-label: #248a3d;
+  --stride-color-ring-blue-label: #0071a4;
+  --stride-color-habit-blue: #007aff;
+  --stride-color-habit-red: #ff375f;
+  --stride-color-habit-green: #30d158;
+  --stride-color-habit-orange: #ff9f0a;
+  --stride-color-habit-yellow: #ffcc00;
+  --stride-color-habit-purple: #bf5af2;
+  --stride-color-habit-teal: #40c8e0;
+  --stride-color-habit-indigo: #5e5ce6;
+  --stride-ring-size: 132px;
+  --stride-ring-stroke: 13px;
+  --stride-ring-gap: 3px;
+  --stride-ring-small: 52px;
+  --stride-heat-cell: 12px;
+  --stride-heat-gap: 3px;
+  --stride-heat-radius: 3px;
+  --stride-signature-height: 160px;
+  --stride-timer-size: 240px;
+  --stride-list-icon: 36px;
+  --stride-tile-height: 156px;
+  --stride-tile-tall: 184px;
+  --stride-history-dot: 7px;
+  --stride-week-ring: 30px;
+  --stride-tile-perspective: 900px;
+  --stride-tile-check: 44px;
+  --stride-tile-tint: 18%;
+  --stride-tabbar-inset: 12px;
+  --stride-radius-tile: 24px;
+  --stride-radius-card: 20px;
+  --stride-radius-button: 14px;
+  --stride-space-1: 8px;
+  --stride-space-2: 16px;
+  --stride-space-3: 24px;
+  --stride-space-4: 32px;
+  --stride-glass-blur: 20px;
+  --stride-glass-saturate: 180%;
+  --stride-touch: 44px;
+  --stride-button-height: 50px;
+  --stride-tabbar-height: 56px;
+  --stride-add-button-size: 56px;
+  --stride-add-button-overlap: 20px;
+  --stride-sheet-handle-width: 36px;
+  --stride-text-tab-label: 11px;
+  --stride-text-tab-label-line: 13px;
+  --stride-toggle-width: 51px;
+  --stride-toggle-height: 31px;
+  --stride-toggle-knob: 27px;
+  --stride-control-inset: 2px;
+  --stride-radius-segment: 12px;
+  --stride-slider-track: 4px;
+  --stride-slider-thumb: 28px;
+  --stride-sheet-handle-height: 5px;
+  --stride-progress-height: 4px;
+  --stride-field-pad-y: 12px;
+  --stride-color-knob: #ffffff;
+  --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
+  --stride-color-shadow: #000000;
+  --stride-chip-height: 34px;
+  --stride-badge: 40px;
+  --stride-step-dot: 28px;
+  --stride-step-line: 2px;
+  --stride-swatch: 30px;
+  --stride-check: 30px;
+  --stride-check-icon: 18px;
+  --stride-mood: 52px;
+  --stride-text-emoji: 28px;
+  --stride-text-timer: 56px;
+  --stride-textarea-min: 96px;
+  --stride-menu-width: 232px;
+  --stride-avatar: 52px;
+  --stride-confetti-w: 6px;
+  --stride-confetti-h: 10px;
+  --stride-confetti-radius: 2px;
+  --stride-splash-size: 120px;
+  --stride-splash-gap: 12px;
+  --stride-splash-stroke: 11px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --stride-color-background: #0e1016;
+  --stride-color-card: #1b1e27;
+  --stride-color-label: #ffffff;
+  --stride-color-label-secondary: rgba(235, 235, 245, 0.62);
+  --stride-color-separator: rgba(84, 84, 88, 0.6);
+  --stride-color-card-edge: rgba(255, 255, 255, 0.07);
+  --stride-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --stride-ambient-strength: 26%;
+  --stride-color-accent: #0a84ff;
+  --stride-color-fill: rgba(120, 120, 128, 0.32);
+  --stride-color-danger: #ff453a;
+  --stride-color-warning: #ff9f0a;
+  --stride-color-success: #30d158;
+  --stride-color-ring-red-label: #ff375f;
+  --stride-color-ring-green-label: #30d158;
+  --stride-color-ring-blue-label: #64d2ff;
+}
+
+@theme {
+  --font-sans: var(--stride-font-family);
+  --spacing: 8px;
+  --text-large-title: var(--stride-text-large-title);
+  --text-large-title--line-height: var(--stride-text-large-title-line);
+  --text-title: var(--stride-text-title);
+  --text-title--line-height: var(--stride-text-title-line);
+  --text-body: var(--stride-text-body);
+  --text-body--line-height: var(--stride-text-body-line);
+  --text-caption: var(--stride-text-caption);
+  --text-caption--line-height: var(--stride-text-caption-line);
+  --text-tab-label: var(--stride-text-tab-label);
+  --text-tab-label--line-height: var(--stride-text-tab-label-line);
+  --color-background: var(--stride-color-background);
+  --color-card: var(--stride-color-card);
+  --color-scrim: var(--stride-color-scrim);
+  --color-label: var(--stride-color-label);
+  --color-label-secondary: var(--stride-color-label-secondary);
+  --color-separator: var(--stride-color-separator);
+  --color-accent: var(--stride-color-accent);
+  --color-on-accent: var(--stride-color-on-accent);
+  --color-ring-red: var(--stride-color-ring-red);
+  --color-ring-green: var(--stride-color-ring-green);
+  --color-ring-blue: var(--stride-color-ring-blue);
+  --color-fill: var(--stride-color-fill);
+  --color-danger: var(--stride-color-danger);
+  --color-warning: var(--stride-color-warning);
+  --color-success: var(--stride-color-success);
+  --color-ring-red-label: var(--stride-color-ring-red-label);
+  --color-ring-green-label: var(--stride-color-ring-green-label);
+  --color-ring-blue-label: var(--stride-color-ring-blue-label);
+  --color-knob: var(--stride-color-knob);
+  --radius-tile: var(--stride-radius-tile);
+  --radius-card: var(--stride-radius-card);
+  --radius-button: var(--stride-radius-button);
+}
+
+@utility glass {
+  background-color: color-mix(in srgb, var(--color-card) 72%, transparent);
+  -webkit-backdrop-filter: blur(var(--stride-glass-blur)) saturate(var(--stride-glass-saturate));
+  backdrop-filter: blur(var(--stride-glass-blur)) saturate(var(--stride-glass-saturate));
+}
+@utility touch { min-width: var(--stride-touch); min-height: var(--stride-touch); }
+@utility tile-tint {
+  background-color: color-mix(in srgb, var(--tile-color, var(--color-accent)) var(--stride-tile-tint), var(--color-card));
+  border: 1px solid color-mix(in srgb, var(--tile-color, var(--color-accent)) 30%, transparent);
+  box-shadow: var(--stride-shadow-card);
+}
+@utility surface {
+  background-color: var(--color-card);
+  border: 1px solid var(--stride-color-card-edge);
+  box-shadow: var(--stride-shadow-card);
+}
+@utility ambient {
+  background-color: var(--color-background);
+  background-image:
+    radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--stride-color-habit-blue) var(--stride-ambient-strength), transparent), transparent 70%),
+    radial-gradient(90% 45% at 100% 0%, color-mix(in srgb, var(--stride-color-habit-teal) var(--stride-ambient-strength), transparent), transparent 70%);
+  background-repeat: no-repeat;
+}
+@utility pb-tabbar { padding-bottom: calc(var(--stride-tabbar-height) + var(--stride-tabbar-inset) + env(safe-area-inset-bottom) + var(--stride-space-4)); }
+@utility bottom-tabbar { bottom: calc(env(safe-area-inset-bottom) + var(--stride-tabbar-inset)); }
+@utility row-separator-icon {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: calc(var(--stride-space-2) * 2 + var(--stride-list-icon));
+    height: 1px;
+    background-color: var(--color-separator);
+    transform: scaleY(0.5);
+    transform-origin: top;
+  }
+}
+
+.stride-current, .stride-current * { box-sizing: border-box; }
+.stride-current { height: 100dvh; color: var(--color-label); font-family: var(--stride-font-family); font-size: var(--stride-text-body); line-height: var(--stride-text-body-line); -webkit-font-smoothing: antialiased; }
+.stride-current * { min-width: 0; }
+.stride-current button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.stride-current :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.stride-current .backface-hidden { backface-visibility: hidden; }
+.stride-current .transform-3d { transform-style: preserve-3d; }
+.stride-current .rotate-y-180 { transform: rotateY(180deg); }
+.stride-current .perspective-\[var\(--stride-tile-perspective\)\] { perspective: var(--stride-tile-perspective); }
