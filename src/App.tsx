@@ -8,7 +8,7 @@ import { ToastHost } from './screens/shell/ToastHost'
 import { backdropScale, useMotion } from './design/motion'
 import { SheetDepthProvider, useSheetDepth } from './design/sheetDepth'
 import { maybeApplyUpdate, setUpdateGuard } from './pwa'
-import { Splash, splashSeenToday } from './screens/splash'
+import { Splash } from './screens/splash'
 import { initStride } from './db/seed'
 import { useHabitStore } from './state/habits'
 import { useSkillStore } from './state/skills'
@@ -227,7 +227,7 @@ function AnimatedRoutes() {
 }
 
 export function App() {
-  const [showSplash, setShowSplash] = useState(() => !splashSeenToday())
+  const [showSplash, setShowSplash] = useState(true)
   const [ready, setReady] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)

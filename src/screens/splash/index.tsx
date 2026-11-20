@@ -1,55 +1,47 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import './splash.css'
 import { ru } from '../../content/ru'
-import { today } from '../../engine/dates'
-import { readRaw, writeRaw } from '../../state/local'
 
-const SPLASH_KEY = 'stride:splash-day'
-const SPLASH_MS = 1200
+const SPLASH_MS = 2400
+const REDUCED_SPLASH_MS = 400
 
-export function splashSeenToday(): boolean {
-  return readRaw(SPLASH_KEY) === today()
-}
-
-export function rememberSplash(): void {
-  writeRaw(SPLASH_KEY, today())
-}
-
-/** Сплэш: три концентрических кольца замыкаются по очереди, логотип «вдыхает». Касание пропускает анимацию. */
+/** Заставка с выбранными открытыми дугами; касание пропускает показ. */
 export function Splash({ onDone }: { onDone: () => void }) {
   const done = useRef(false)
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!done.current) {
-        done.current = true
-        rememberSplash()
-        onDone()
-      }
-    }, SPLASH_MS)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const finish = useCallback(() => {
+    if (done.current) return
+    done.current = true
+    onDoneRef.current()
   }, [])
 
+  useEffect(() => {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const timer = window.setTimeout(finish, reducedMotion ? REDUCED_SPLASH_MS : SPLASH_MS)
+    return () => clearTimeout(timer)
+  }, [finish])
+
   return (
-    <div
-      className="splash"
-      onPointerDown={() => {
-        if (!done.current) {
-          done.current = true
-          rememberSplash()
-          onDone()
-        }
-      }}
-    >
-      {/* Три концентрических кольца, как на иконке и на «Сегодня»: дорожка + дуга, замыкаются по очереди. */}
-      <svg className="splash-rings" viewBox="0 0 120 120" aria-hidden="true">
-        {(['red', 'green', 'blue'] as const).map((color, i) => (
-          <g key={color} className={`ring-${color}`}>
-            <circle className="splash-track" cx="60" cy="60" r={52 - i * 15} />
-            <circle className="splash-ring" cx="60" cy="60" r={52 - i * 15} pathLength="1" />
-          </g>
-        ))}
+    <div className="splash" onPointerDown={finish}>
+      <svg className="splash-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path
+          className="splash-arc splash-arc--coral"
+          d="M17.1 44.6A21.8 21.8 0 1 1 47.6 15.8"
+          pathLength="1"
+        />
+        <path
+          className="splash-arc splash-arc--green"
+          d="M13.4 31.4A18.7 18.7 0 0 1 48.7 24"
+          pathLength="1"
+        />
+        <path
+          className="splash-arc splash-arc--cyan"
+          d="M21.1 48.1A18.7 18.7 0 0 0 50 34.5"
+          pathLength="1"
+        />
+        <circle className="splash-dot" cx="49.1" cy="14.7" r="4.2" />
       </svg>
       <div className="splash-title">{ru.appName}</div>
       <div className="splash-slogan">{ru.slogan}</div>
