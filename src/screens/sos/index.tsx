@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { Waves } from 'lucide-react'
+import { ru } from '../../content/ru'
+import { Button, Icon, Screen, Slider } from '../../design/components'
+import { useMotion } from '../../design/motion'
+import { haptic } from '../../design/haptics'
+import { today } from '../../engine/dates'
+import { addUrge } from '../../state/urges'
+
+type Phase = 'name' | 'breathe' | 'rate' | 'wait' | 'done'
+
+const DEFAULT_MIN = 3
+
+/** Не даём экрану гаснуть во время практики (где поддерживается Wake Lock). */
+function useWakeLock(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let cancelled = false
+    const request = () => {
+      navigator.wakeLock
+        .request('screen')
+        .then((l) => {
+          if (cancelled) void l.release()
+          else lock = l
+        })
+        .catch(() => undefined)
+    }
+    request()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') request()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+      void lock?.release().catch(() => undefined)
+    }
+  }, [active])
+}
+
+/** Дышащий круг: 4 с вдох / 4 с задержка / 6 с выдох, с подписью фазы. */
+function BreathingCircle() {
+  const [phase, setPhase] = useState(0)
+  useEffect(() => {
+    let i = 0
+    const tick = () => {
+      setPhase(i % ru.sos.breathePhases.length)
+      i++
+    }
+    tick()
+    const id = setInterval(tick, 4000)
+    return () => clearInterval(id)
+  }, [])
+  const label = ru.sos.breathePhases[phase]
+  return (
+    <div className="flex flex-col items-center gap-2 py-3">
+      <motion.span
+        className="flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-blue/15 text-title font-semibold text-ring-blue-label"
+        animate={{ scale: [0.7, 1, 1, 0.7] }}
+        transition={{ duration: 14, times: [0, 0.29, 0.57, 1], repeat: Infinity, ease: 'easeInOut' }}
+      >
+        {label}
+      </motion.span>
+    </div>
+  )
+}
+
+/** Таймер ожидания спада волны: обратный отсчёт с мягким кольцом. */
+function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void }) {
+  const total = minutes * 60
+  const [left, setLeft] = useState(total)
+  const done = useRef(false)
+  useWakeLock(true)
+  useEffect(() => {
+    const started = Date.now()
+    const id = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - started) / 1000)
+      const rest = Math.max(0, total - elapsed)
+      setLeft(rest)
+      if (rest === 0 && !done.current) {
+        done.current = true
+        clearInterval(id)
+        haptic([12, 40, 18])
+        onDone()
+      }
+    }, 250)
+    return () => clearInterval(id)
+  }, [total, onDone])
+  const mm = String(Math.floor(left / 60)).padStart(2, '0')
+  const ss = String(left % 60).padStart(2, '0')
+  return (
+    <div className="flex flex-col items-center gap-2 py-3">
+      <BreathingCircle />
+      <span className="text-[length:var(--stride-text-timer)] font-bold tabular-nums">
+        {mm}:{ss}
+      </span>
+    </div>
+  )
+}
+
+/** Экран «Серфинг тяги»: 4 шага — назвать импульс, подышать, оценить, переждать волну. */
+export function SosScreen() {
+  const navigate = useNavigate()
+  const m = useMotion()
+  const [phase, setPhase] = useState<Phase>('name')
+  const [urge, setUrge] = useState('')
+  const [intensity, setIntensity] = useState(6)
+  const [emotion, setEmotion] = useState('')
+  const [minutes, setMinutes] = useState(DEFAULT_MIN)
+
+  const finish = () => {
+    addUrge({ date: today(), urge: urge.trim() || '—', intensity, emotion: emotion.trim() || null })
+    navigate('/today', { state: { dir: 'back' } })
+  }
+
+  return (
+    <Screen title={ru.sos.title} back="/today">
+      <motion.div key={phase} variants={m.fade} initial="initial" animate="animate" className="flex flex-col gap-2">
+        {phase === 'name' && (
+          <>
+            <div className="flex items-start gap-2 rounded-card surface p-2">
+              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+                <Icon icon={Waves} size={20} />
+              </span>
+              <p className="text-body">{ru.sos.intro}</p>
+            </div>
+            <h2 className="mt-1 text-title font-bold">{ru.sos.nameTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.sos.nameHint}</p>
+            <input className="field bg-card" value={urge} onChange={(e) => setUrge(e.target.value)} placeholder={ru.sos.namePlaceholder} aria-label={ru.sos.nameTitle} />
+            <Button onClick={() => setPhase('breathe')}>{ru.sos.next}</Button>
+          </>
+        )}
+
+        {phase === 'breathe' && (
+          <>
+            <h2 className="text-title font-bold">{ru.sos.breatheTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.sos.breatheHint}</p>
+            <BreathingCircle />
+            <Button onClick={() => setPhase('rate')}>{ru.sos.next}</Button>
+          </>
+        )}
+
+        {phase === 'rate' && (
+          <>
+            <h2 className="text-title font-bold">{ru.sos.rateTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.sos.rateHint}</p>
+            <Slider label={ru.sos.rateTitle} min={1} max={10} value={intensity} onChange={setIntensity} valueText={ru.sos.intensity(intensity)} />
+            <label className="mt-1 flex flex-col gap-0.5">
+              <span className="px-1 text-caption text-label-secondary">{ru.sos.emotionLabel}</span>
+              <input className="field bg-card" value={emotion} onChange={(e) => setEmotion(e.target.value)} placeholder={ru.sos.emotionPlaceholder} />
+            </label>
+            <Button onClick={() => setPhase('wait')}>{ru.sos.next}</Button>
+          </>
+        )}
+
+        {phase === 'wait' && (
+          <>
+            <h2 className="text-title font-bold">{ru.sos.waitTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.sos.waitHint}</p>
+            <Slider label={ru.sos.minutesLabel} min={1} max={20} value={minutes} onChange={setMinutes} valueText={ru.common.minutes(minutes)} />
+            <WaitTimer minutes={minutes} onDone={() => setPhase('done')} />
+          </>
+        )}
+
+        {phase === 'done' && (
+          <div className="flex flex-col items-center gap-2 py-4 text-center">
+            <span className="flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+              <Icon icon={Waves} size={56} />
+            </span>
+            <h2 className="text-title font-bold">{ru.sos.doneTitle}</h2>
+            <p className="text-body text-label-secondary">{ru.sos.doneHint}</p>
+            <Button className="mt-1 w-full" onClick={finish}>
+              {ru.sos.finish}
+            </Button>
+          </div>
+        )}
+      </motion.div>
+    </Screen>
+  )
+}

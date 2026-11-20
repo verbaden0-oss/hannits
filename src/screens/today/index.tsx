@@ -1,0 +1,469 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Archive, Check, ChevronRight, CircleSlash, GraduationCap, History, Layers, LifeBuoy, Lightbulb, MoonStar, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Waves } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { ru } from '../../content/ru'
+import { Button, Card, FlipTile, Icon, RingStack, Screen, SectionTitle, Sheet } from '../../design/components'
+import { useMotion } from '../../design/motion'
+import { haptic } from '../../design/haptics'
+import { openAddSheet } from '../../design/navigation'
+import { currentHour, weekday } from '../../engine/dates'
+import { useToday } from '../../state/today'
+import { useHabitStore } from '../../state/habits'
+import { useProfileStore } from '../../state/profile'
+import { useUiStore } from '../../state/ui'
+import { InstallBanner } from '../shell/InstallBanner'
+import { HabitTile } from './HabitTile'
+import { WeekStrip } from './WeekStrip'
+import { CoachLine } from './CoachLine'
+import { useCoach } from '../../state/coach'
+import { HabitEditSheet } from './HabitEditSheet'
+import { WoopSheet } from './WoopSheet'
+import { HabitPlan } from './HabitPlan'
+import { ReviewSheet } from './ReviewSheet'
+import { PlanCard } from './PlanCard'
+
+/** [решение] Вечерняя рефлексия показывается с 17:00 (или если уже записана) — утром вопрос «как прошёл день» не к месту. */
+const REFLECTION_FROM_HOUR = 17
+
+function greeting(): string {
+  const h = currentHour()
+  if (h < 5) return ru.today.greetingNight
+  if (h < 12) return ru.today.greetingMorning
+  if (h < 18) return ru.today.greetingDay
+  return ru.today.greetingEvening
+}
+
+function SheetAction({ icon, label, hint, onClick, danger }: { icon: LucideIcon; label: string; hint?: string; onClick: () => void; danger?: boolean }) {
+  const m = useMotion()
+  return (
+    <motion.button
+      type="button"
+      whileTap={m.press.whileTap}
+      transition={m.spring}
+      onClick={onClick}
+      className={['touch flex items-center gap-2 rounded-button bg-background px-2 py-1 text-left', danger ? 'text-danger' : ''].join(' ')}
+    >
+      <Icon icon={icon} className={danger ? '' : 'text-accent'} />
+      <span className="flex flex-col">
+        <span className="text-body font-medium">{label}</span>
+        {hint && <span className="text-caption text-label-secondary">{hint}</span>}
+      </span>
+    </motion.button>
+  )
+}
+
+/** Содержимое стороны плитки: значок (иконка или эмодзи), название внизу и строка под ним. */
+function TileFace({ icon, emoji, tone, title, meta }: { icon?: LucideIcon; emoji?: string; tone?: string; title: string; meta: string }) {
+  return (
+    <>
+      {emoji ? (
+        <span className="text-[length:var(--stride-text-emoji)] leading-none">{emoji}</span>
+      ) : (
+        icon && (
+          <span className={['flex size-[var(--stride-list-icon)] items-center justify-center rounded-full', tone ?? ''].join(' ')}>
+            <Icon icon={icon} size={20} />
+          </span>
+        )
+      )}
+      <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
+      <span className="truncate text-caption text-label-secondary">{meta}</span>
+    </>
+  )
+}
+
+function RingLegend({ className, label, value }: { className: string; label: string; value: string }) {
+  return (
+    <div className="flex flex-col">
+      <span className={['text-caption font-semibold', className].join(' ')}>{label}</span>
+      <span className="text-body font-semibold tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+export function TodayScreen() {
+  const navigate = useNavigate()
+  const m = useMotion()
+  const view = useToday()
+  const coach = useCoach()
+  const acceptProposal = useHabitStore((s) => s.acceptProposal)
+  const declineProposal = useHabitStore((s) => s.declineProposal)
+  const mark = useHabitStore((s) => s.mark)
+  const markYesterday = useHabitStore((s) => s.markYesterday)
+  const clearToday = useHabitStore((s) => s.clearToday)
+  const archive = useHabitStore((s) => s.archive)
+  const habits = useHabitStore((s) => s.habits)
+  const recordReflection = useProfileStore((s) => s.recordReflection)
+  const toast = useUiStore((s) => s.toast)
+  const celebrate = useUiStore((s) => s.celebrate)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [woopId, setWoopId] = useState<string | null>(null)
+  // «Сегодня не получится»: сначала мягкое предложение мини-версии или плана Б, потом — пропуск.
+  const [skipAsk, setSkipAsk] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [moodOpen, setMoodOpen] = useState(false)
+  const [showOthers, setShowOthers] = useState(false)
+  const [tipOpen, setTipOpen] = useState(false)
+  useEffect(() => setSkipAsk(false), [openId])
+
+  const [, mo, d] = view.date.split('-').map(Number)
+  const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
+  const title = view.name ? `${greeting()}, ${view.name}` : greeting()
+  const { reflection } = view
+
+  // Черновик заметки живёт в ui-хранилище: написанное до выбора настроения не теряется при уходе с экрана.
+  const draft = useUiStore((s) => s.reflectionDraft)
+  const setDraft = useUiStore((s) => s.setReflectionDraft)
+  const noteText = draft?.date === view.date ? draft.text : (reflection?.note ?? '')
+
+  // Кольцо привычек или все три кольца замкнулись прямо сейчас (не при открытии экрана) — конфетти и похвала.
+  const wasAllHabitsDone = useRef(view.allHabitsDone)
+  const wasAllRingsDone = useRef(view.allRingsDone)
+  useEffect(() => {
+    if (view.allRingsDone && !wasAllRingsDone.current) {
+      celebrate()
+      toast(ru.today.allRingsDone)
+    } else if (view.allHabitsDone && !wasAllHabitsDone.current) {
+      celebrate()
+      toast(ru.today.allDone)
+    }
+    wasAllHabitsDone.current = view.allHabitsDone
+    wasAllRingsDone.current = view.allRingsDone
+  }, [view.allHabitsDone, view.allRingsDone, celebrate, toast])
+
+  const open = view.habits.find((r) => r.habit.id === openId) ?? null
+  const act = (fn: () => Promise<void>) => {
+    setOpenId(null)
+    void fn().catch(() => toast(ru.common.saveError))
+  }
+  const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
+
+  return (
+    <Screen
+      title={title}
+      subtitle={subtitle}
+      tabbed
+      trailing={
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => openAddSheet()} aria-label={ru.add.button} className="touch flex items-center justify-center text-accent">
+            <Icon icon={Plus} size={24} />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/sos')}
+            aria-label={ru.sos.open}
+            className="touch flex items-center gap-0.5 text-ring-blue-label"
+          >
+            <Icon icon={Waves} size={20} />
+            <span className="text-caption font-semibold">{ru.today.sosLabel}</span>
+          </button>
+        </div>
+      }
+    >
+      <InstallBanner />
+
+      <Card padding={2} className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <RingStack
+            label={`${ru.today.ringHabits}, ${ru.today.ringPractice}, ${ru.today.ringReflection}`}
+            rings={[
+              { ...view.rings.red, color: 'var(--color-ring-red)' },
+              { ...view.rings.green, color: 'var(--color-ring-green)' },
+              { ...view.rings.blue, color: 'var(--color-ring-blue)' },
+            ]}
+            size={76}
+          />
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-2 gap-y-1">
+            <RingLegend
+              className="text-ring-red-label"
+              label={ru.today.ringHabits}
+              value={view.rings.red.hasPlan ? ru.today.ringOf(view.doneHabits, view.plannedHabits) : ru.today.ringNothing}
+            />
+            <RingLegend
+              className="text-ring-green-label"
+              label={ru.today.ringPractice}
+              value={view.rings.green.hasPlan ? ru.today.ringMinutes(view.doneMinutes, view.plannedMinutes) : ru.today.ringNothing}
+            />
+          </div>
+        </div>
+        {view.hasWeekHistory && (
+          <div className="row-separator pt-2">
+            <WeekStrip days={view.week} />
+          </div>
+        )}
+      </Card>
+
+      <PlanCard />
+
+      <AnimatePresence initial={false}>
+        {view.proposals.map(({ habit, action, next }) => (
+          <motion.div key={habit.id} layout variants={m.fade} initial="initial" animate="animate" exit="exit" transition={m.spring}>
+            <Card className="flex flex-col gap-1.5 border border-accent">
+              <div className="flex items-start gap-1">
+                <Icon icon={Sparkles} className="text-accent" />
+                <p className="text-body">
+                  <span className="font-semibold">{habit.title}. </span>
+                  {action === 'up' ? ru.today.proposalUp(next) : ru.today.proposalDown(next)}
+                </p>
+              </div>
+              <div className="flex gap-1">
+                <Button className="flex-1" onClick={() => void acceptProposal(habit.id)}>
+                  {action === 'up' ? ru.today.proposalAcceptUp : ru.today.proposalAcceptDown}
+                </Button>
+                <Button variant="ghost" onClick={() => void declineProposal(habit.id)}>
+                  {ru.common.later}
+                </Button>
+              </div>
+            </Card>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+
+      {view.habits.length === 0 ? (
+        <Card padding={3} className="flex flex-col items-start gap-1.5">
+          <h2 className="text-title font-bold">{ru.today.emptyTitle}</h2>
+          <p className="text-body text-label-secondary">{ru.today.emptyHint}</p>
+          <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>{ru.today.emptyAction}</Button>
+        </Card>
+      ) : (
+        <section className="flex flex-col gap-1">
+          <SectionTitle>{ru.today.habitsTitle}</SectionTitle>
+          <div className="mt-2 grid grid-cols-2 gap-1">
+            {view.scheduled.map((row) => (
+              <HabitTile
+                key={row.habit.id}
+                row={row}
+                onToggle={() => void view.toggle(row.habit.id)}
+                onCount={() => void view.bump(row.habit.id)}
+                onOpen={() => setOpenId(row.habit.id)}
+              />
+            ))}
+            {showOthers &&
+              view.others.map((row) => (
+                <HabitTile key={row.habit.id} row={row} muted onToggle={() => setOpenId(row.habit.id)} onCount={() => setOpenId(row.habit.id)} onOpen={() => setOpenId(row.habit.id)} />
+              ))}
+          </div>
+          {view.others.length > 0 && (
+            <button type="button" onClick={() => setShowOthers((v) => !v)} className="touch self-start px-1 text-caption font-semibold text-accent">
+              {showOthers ? ru.today.notTodayHide : ru.today.notTodayShow(view.others.length)}
+            </button>
+          )}
+        </section>
+      )}
+
+      {coach.line && <CoachLine line={coach.line} />}
+
+      {view.tip && (
+        <Card padding={1} className="flex items-center gap-1">
+          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+            <Icon icon={Lightbulb} size={20} />
+          </span>
+          <button
+            type="button"
+            onClick={() => setTipOpen(true)}
+            aria-label={`${ru.today.tipOpen}: ${view.tip.title}`}
+            className="touch flex min-w-0 flex-1 flex-col py-0.5 text-left"
+          >
+            <span className="text-caption font-semibold uppercase text-warning">{ru.today.tipTitle}</span>
+            <span className="truncate text-body font-semibold">{view.tip.title}</span>
+          </button>
+          <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+        </Card>
+      )}
+
+      {(view.practice.length > 0 || view.dueCards > 0 || showReflection) && (
+        <section className="flex flex-col">
+          <SectionTitle>{ru.today.practiceTitle}</SectionTitle>
+          <div className="mt-3 grid grid-cols-2 gap-1">
+            {view.practice.map(({ skill, stage, done }) => {
+              const minutes = view.minutesBySkill[skill.id] ?? 0
+              return (
+                <FlipTile
+                  key={skill.id}
+                  flipped={done}
+                  color="var(--color-ring-green)"
+                  label={`${skill.title}: ${done ? ru.today.practiceDone : ru.today.practiceStart}`}
+                  onPress={() => navigate(done ? `/skill/${skill.id}` : `/skill/${skill.id}/session`)}
+                  front={
+                    <TileFace icon={GraduationCap} tone="bg-ring-green/15 text-ring-green-label" title={skill.title} meta={`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`} />
+                  }
+                  back={<TileFace icon={Check} tone="bg-ring-green text-on-accent" title={skill.title} meta={ru.today.practiceTileDone(minutes)} />}
+                />
+              )
+            })}
+            {view.dueCards > 0 && (
+              <FlipTile
+                flipped={false}
+                label={`${ru.today.reviewTile}: ${ru.common.cards(view.dueCards)}`}
+                onPress={() => setReviewOpen(true)}
+                front={<TileFace icon={Layers} tone="bg-accent/15 text-accent" title={ru.today.reviewTile} meta={ru.common.cards(view.dueCards)} />}
+                back={null}
+              />
+            )}
+            {showReflection && (
+              <FlipTile
+                wide={(view.practice.length + (view.dueCards > 0 ? 1 : 0)) % 2 === 0}
+                flipped={reflection !== null}
+                color="var(--color-ring-blue)"
+                label={ru.today.reflectionTitle}
+                onPress={() => setMoodOpen(true)}
+                front={<TileFace icon={MoonStar} tone="bg-ring-blue/15 text-ring-blue-label" title={ru.today.reflectionTitle} meta={ru.today.reflectionTileTodo} />}
+                back={
+                  reflection && (
+                    <TileFace
+                      emoji={ru.today.moods[reflection.mood - 1]}
+                      title={ru.today.reflectionTitle}
+                      meta={ru.today.reflectionTileDone(ru.today.moodLabels[reflection.mood - 1])}
+                    />
+                  )
+                }
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      <Sheet open={moodOpen} onClose={() => setMoodOpen(false)} label={ru.today.reflectionTitle}>
+        <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
+          <div>
+            <h2 className="text-title font-bold">{ru.today.reflectionTitle}</h2>
+            <p className="text-caption text-label-secondary">{reflection ? ru.today.reflectionDone : ru.today.reflectionHint}</p>
+          </div>
+          <div className="flex justify-between gap-0.5">
+            {ru.today.moods.map((emoji, i) => {
+              const mood = i + 1
+              const active = reflection?.mood === mood
+              return (
+                <motion.button
+                  key={emoji}
+                  type="button"
+                  aria-label={ru.today.moodLabels[i]}
+                  aria-pressed={active}
+                  whileTap={m.press.whileTap}
+                  animate={{ scale: active ? 1.12 : 1, opacity: reflection && !active ? 0.45 : 1 }}
+                  transition={m.spring}
+                  onClick={() => {
+                    haptic()
+                    void recordReflection(mood, noteText.trim() || null).catch(() => toast(ru.common.saveError))
+                  }}
+                  className={[
+                    'touch flex size-[var(--stride-mood)] items-center justify-center rounded-full text-[length:var(--stride-text-emoji)]',
+                    active ? 'bg-ring-blue/25' : 'bg-background',
+                  ].join(' ')}
+                >
+                  {emoji}
+                </motion.button>
+              )
+            })}
+          </div>
+          {!reflection && noteText.trim() && <p className="text-caption text-label-secondary">{ru.today.reflectionNoteDraft}</p>}
+          <input
+            className="field bg-background"
+            value={noteText}
+            onChange={(e) => setDraft(view.date, e.target.value)}
+            placeholder={ru.today.reflectionNotePlaceholder}
+            onBlur={() => {
+              if (reflection && noteText.trim() !== (reflection.note ?? '')) {
+                void recordReflection(reflection.mood, noteText.trim() || null).catch(() => toast(ru.common.saveError))
+              }
+            }}
+          />
+          <Button onClick={() => setMoodOpen(false)} disabled={reflection === null}>
+            {ru.common.done}
+          </Button>
+        </div>
+      </Sheet>
+
+      <Sheet open={tipOpen} onClose={() => setTipOpen(false)} label={ru.today.tipTitle}>
+        {view.tip && (
+          <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
+            <span className="flex items-center gap-1 text-caption font-semibold uppercase text-warning">
+              <Icon icon={Lightbulb} size={16} />
+              {ru.today.tipTitle}
+            </span>
+            <h2 className="text-title font-bold">{view.tip.title}</h2>
+            <p className="text-body">{view.tip.body}</p>
+            <span className="mt-1 text-caption font-semibold uppercase text-warning">{ru.today.tipWhy}</span>
+            <p className="text-body text-label-secondary">{view.tip.why}</p>
+          </div>
+        )}
+      </Sheet>
+
+      <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
+      <Sheet open={open !== null} onClose={() => setOpenId(null)} label={ru.today.actionsTitle}>
+        {open && skipAsk && (
+          <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
+            <h2 className="text-title font-bold">{ru.today.skipAskTitle}</h2>
+            <p className="text-body text-label-secondary">
+              {open.habit.fallback ? ru.today.skipAskFallback(open.habit.fallback) : ru.today.skipAskMini(open.habit.mini)}
+            </p>
+            <Button onClick={() => act(() => mark(open.habit.id, 'mini'))}>{ru.today.skipAskDoMini}</Button>
+            <Button variant="secondary" className="bg-background text-label" onClick={() => act(() => mark(open.habit.id, 'miss'))}>
+              {ru.today.skipAskConfirm}
+            </Button>
+          </div>
+        )}
+        {open && !skipAsk && (
+          <div className="flex flex-col gap-1 px-2 pb-3 pt-1">
+            <h2 className="text-title font-bold">{open.habit.title}</h2>
+            <HabitPlan habit={open.habit} />
+            <p className="mb-1 text-caption text-label-secondary">{ru.today.actionsTitle}</p>
+            {open.scheduled && open.status !== 'done' && (
+              <SheetAction icon={Check} label={ru.today.actionDone} onClick={() => act(() => mark(open.habit.id, 'done'))} />
+            )}
+            {open.scheduled && open.status !== 'mini' && (
+              <SheetAction
+                icon={Sparkles}
+                label={ru.today.actionMini}
+                hint={`${open.habit.mini} · ${ru.today.actionMiniHint}`}
+                onClick={() => act(() => mark(open.habit.id, 'mini'))}
+              />
+            )}
+            {open.yesterdayOpen && (
+              <SheetAction
+                icon={History}
+                label={ru.today.actionYesterday}
+                hint={ru.today.actionYesterdayHint}
+                onClick={() =>
+                  act(async () => {
+                    await markYesterday(open.habit.id)
+                    toast(ru.today.yesterdayMarked)
+                  })
+                }
+              />
+            )}
+            {open.scheduled && open.status !== 'miss' && (
+              <SheetAction icon={CircleSlash} label={ru.today.actionSkip} hint={ru.today.actionSkipHint} onClick={() => setSkipAsk(true)} />
+            )}
+            {open.scheduled && open.status !== 'freeze' && open.canFreeze && (
+              <SheetAction icon={Snowflake} label={ru.today.actionFreeze} hint={ru.today.actionFreezeHint} onClick={() => act(() => mark(open.habit.id, 'freeze'))} />
+            )}
+            {open.status !== null && <SheetAction icon={RotateCcw} label={ru.today.actionUndo} onClick={() => act(() => clearToday(open.habit.id))} />}
+            <SheetAction
+              icon={LifeBuoy}
+              label={ru.woop.action}
+              hint={open.paused ? ru.woop.pausedHint : undefined}
+              onClick={() => {
+                setWoopId(open.habit.id)
+                setOpenId(null)
+              }}
+            />
+            <SheetAction
+              icon={Pencil}
+              label={ru.today.actionEdit}
+              onClick={() => {
+                setEditId(open.habit.id)
+                setOpenId(null)
+              }}
+            />
+            <SheetAction icon={Archive} label={ru.today.actionArchive} danger onClick={() => act(() => archive(open.habit.id))} />
+          </div>
+        )}
+      </Sheet>
+      <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
+    </Screen>
+  )
+}

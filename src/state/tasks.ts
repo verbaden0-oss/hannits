@@ -1,0 +1,154 @@
+/** Задачи «Плана»: Dexie + Zustand. Задачи синхронизируются как обычные данные Stride. */
+
+import { create } from 'zustand'
+import { db } from '../db/schema'
+import type { PracticeKey, Task, TaskRepeat } from '../db/types'
+import { today } from '../engine/dates'
+import { completeTask, nextOccurrence, rescheduleTask } from '../engine/tasks'
+
+export interface TaskInput {
+  title: string
+  note?: string | null
+  /** undefined — сегодня; null — «когда-нибудь». */
+  date?: string | null
+  time?: string | null
+  durationMin?: number | null
+  priority?: 1 | 2 | 3
+  goalId?: string | null
+  habitId?: string | null
+  skillId?: string | null
+  practiceKey?: PracticeKey | null
+  repeat?: TaskRepeat
+  remind?: boolean
+}
+
+interface TaskState {
+  loaded: boolean
+  tasks: Task[]
+  load(): Promise<void>
+  add(input: TaskInput): Promise<string>
+  update(id: string, patch: Partial<TaskInput>): Promise<void>
+  toggle(id: string): Promise<void>
+  remove(id: string): Promise<void>
+  reschedule(id: string, date: string): Promise<void>
+  reorder(ids: readonly string[]): Promise<void>
+}
+
+async function refresh(): Promise<Task[]> {
+  return db.tasks.toArray()
+}
+
+function nextSortOrder(tasks: readonly Task[], date: string | null): number {
+  const same = tasks.filter((t) => t.date === date)
+  return same.reduce((max, t) => Math.max(max, t.sortOrder), -1) + 1
+}
+
+export const useTaskStore = create<TaskState>()((set, get) => ({
+  loaded: false,
+  tasks: [],
+
+  async load() {
+    set({ tasks: await refresh(), loaded: true })
+  },
+
+  async add(input) {
+    const date = input.date === undefined ? today() : input.date
+    const task: Task = {
+      id: crypto.randomUUID(),
+      title: input.title.trim(),
+      note: input.note?.trim() || null,
+      date,
+      time: input.time || null,
+      durationMin: input.durationMin ?? null,
+      priority: input.priority ?? 2,
+      status: 'open',
+      completedAt: null,
+      goalId: input.goalId || null,
+      habitId: input.habitId || null,
+      skillId: input.skillId || null,
+      practiceKey: input.practiceKey ?? null,
+      repeat: input.repeat ?? 'none',
+      seriesId: null,
+      remind: input.remind ?? false,
+      sortOrder: nextSortOrder(get().tasks, date),
+      createdAt: today(),
+    }
+    await db.tasks.add(task)
+    set({ tasks: await refresh() })
+    return task.id
+  },
+
+  async update(id, patch) {
+    const task = get().tasks.find((t) => t.id === id)
+    if (!task) return
+    const next: Task = {
+      ...task,
+      ...patch,
+      title: patch.title !== undefined ? patch.title.trim() || task.title : task.title,
+      note: patch.note !== undefined ? patch.note?.trim() || null : task.note,
+      time: patch.time !== undefined ? patch.time || null : task.time,
+      goalId: patch.goalId !== undefined ? patch.goalId || null : task.goalId,
+      habitId: patch.habitId !== undefined ? patch.habitId || null : task.habitId,
+      skillId: patch.skillId !== undefined ? patch.skillId || null : task.skillId,
+      practiceKey: patch.practiceKey !== undefined ? patch.practiceKey ?? null : task.practiceKey,
+    }
+    await db.tasks.put(next)
+    set({ tasks: await refresh() })
+  },
+
+  async toggle(id) {
+    const task = get().tasks.find((t) => t.id === id)
+    if (!task) return
+
+    if (task.status !== 'open') {
+      const reopened: Task = { ...task, status: 'open', completedAt: null }
+      await db.tasks.put(reopened)
+      set({ tasks: await refresh() })
+      return
+    }
+
+    const done = completeTask(task, new Date().toISOString())
+    await db.tasks.put(done)
+    const nextDate = nextOccurrence(task, task.date ?? today())
+    if (nextDate !== null) {
+      const seriesId = task.seriesId ?? task.id
+      const exists = get().tasks.some((t) => t.seriesId === seriesId && t.date === nextDate && t.status === 'open')
+      if (!exists) {
+        const next: Task = {
+          ...task,
+          id: crypto.randomUUID(),
+          date: nextDate,
+          status: 'open',
+          completedAt: null,
+          seriesId,
+          sortOrder: nextSortOrder(get().tasks, nextDate),
+          createdAt: today(),
+        }
+        await db.tasks.add(next)
+      }
+    }
+    set({ tasks: await refresh() })
+  },
+
+  async remove(id) {
+    await db.tasks.delete(id)
+    set({ tasks: await refresh() })
+  },
+
+  async reschedule(id, date) {
+    const task = get().tasks.find((t) => t.id === id)
+    if (!task) return
+    await db.tasks.put(rescheduleTask(task, date))
+    set({ tasks: await refresh() })
+  },
+
+  async reorder(ids) {
+    await db.transaction('rw', db.tasks, async () => {
+      for (let i = 0; i < ids.length; i++) {
+        const task = await db.tasks.get(ids[i])
+        if (task) await db.tasks.put({ ...task, sortOrder: i })
+      }
+    })
+    set({ tasks: await refresh() })
+  },
+}))

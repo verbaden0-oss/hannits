@@ -191,3 +191,144 @@ export interface Profile {
   onboarded: boolean
   createdAt: string
 }
+
+/** Статус задачи. `cancelled` — задача снята, но осталась в истории. */
+export type TaskStatus = 'open' | 'done' | 'cancelled'
+
+/** Повтор задачи: без повтора, ежедневно, по будням, раз в неделю. */
+export type TaskRepeat = 'none' | 'daily' | 'weekdays' | 'weekly'
+
+/** Практика восстановления, которую можно добавить задачей. */
+export type PracticeKey = 'halt' | 'urge' | 'thought' | 'lapse' | 'safety'
+
+/** Задача на день или «когда-нибудь». Дата — локальная строка YYYY-MM-DD. */
+export interface Task {
+  id: string
+  title: string
+  note: string | null
+  /** Дата задачи; null — «когда-нибудь». */
+  date: string | null
+  /** Время «HH:MM» или null — в любое время. */
+  time: string | null
+  durationMin: number | null
+  priority: 1 | 2 | 3
+  status: TaskStatus
+  /** ISO-время завершения (для истории); null — не завершена. */
+  completedAt: string | null
+  /** Связь с целью. */
+  goalId: string | null
+  /** Связь с привычкой: «отметить» ведёт на «Сегодня». */
+  habitId: string | null
+  /** Связь с навыком: «начать сессию». */
+  skillId: string | null
+  /** Задача-практика восстановления. */
+  practiceKey: PracticeKey | null
+  repeat: TaskRepeat
+  /** Общий id экземпляров повторяющейся задачи. */
+  seriesId: string | null
+  /** Локальное напоминание в дату и время. */
+  remind: boolean
+  /** Порядок внутри дня. */
+  sortOrder: number
+  createdAt: string
+  /** Метка изменения для синхронизации — ставит база сама. */
+  updatedAt?: number
+}
+
+export interface GoalMilestone {
+  id: string
+  title: string
+  done: boolean
+}
+
+/** Цель: «ради чего» и этапы. Прогресс считается по этапам и связанным задачам. */
+export interface Goal {
+  id: string
+  title: string
+  why: string | null
+  /** Срок YYYY-MM-DD; null — без срока. */
+  targetDate: string | null
+  status: 'active' | 'done' | 'paused'
+  milestones: GoalMilestone[]
+  habitId: string | null
+  skillId: string | null
+  createdAt: string
+  updatedAt?: number
+}
+
+/** Роль контакта поддержки; текст для показа — ru.plan.recovery.roles[key]. */
+export type ContactRole = 'close' | 'specialist' | 'service'
+
+/** Быстрая проверка HALT: голод, злость, одиночество, усталость. */
+export type HaltKey = 'hungry' | 'angry' | 'lonely' | 'tired'
+
+export interface SupportContact {
+  id: string
+  name: string
+  phone: string
+  role: ContactRole
+}
+
+/**
+ * План восстановления — одна запись «me». Хранится только на устройстве:
+ * таблица не входит в SYNCED_TABLES и в общий бэкап по умолчанию.
+ */
+export interface RecoveryPlan {
+  id: 'me'
+  enabled: boolean
+  /** Дата отказа от игры. */
+  startedAt: string | null
+  /** Даты срывов: «чистый путь» считается от последней. */
+  relapses: string[]
+  /** Средний расход в день, который ввёл пользователь. */
+  dailySpend: number | null
+  currency: string
+  /** «Ради чего» — ценности и причины. */
+  values: string[]
+  /** Ранние признаки, которые пользователь отметил сам. */
+  warningSigns: string[]
+  triggers: string[]
+  /** Практические барьеры: самоблокировки, самоисключение. */
+  barriers: string[]
+  supportContacts: SupportContact[]
+  emergencyNumber: string | null
+  updatedAt?: number
+}
+
+/** Разбор срыва (AVE/BCA): без осуждения, только цепочка и следующий шаг. */
+export interface LapseReview {
+  id: string
+  date: string
+  whatHappened: string
+  triggers: string[]
+  thoughts: string[]
+  feelings: string[]
+  whatHelped: string[]
+  nextTime: string
+  createdAt: string
+}
+
+/** КПТ-дневник из 7 колонок — необязательная практика. */
+export interface ThoughtRecord {
+  id: string
+  date: string
+  situation: string
+  automaticThought: string
+  emotions: string
+  evidenceFor: string
+  evidenceAgainst: string
+  balancedThought: string
+  action: string
+  createdAt: string
+}
+
+/** Запись журнала тяги (localStorage, не синхронизируется). `at` — ISO-время, если известно. */
+export interface UrgeEntry {
+  date: string
+  urge: string
+  intensity: number
+  emotion: string | null
+  at?: string
+  /** Местный час записи 0–23 (считается при сохранении, чтобы движок оставался чистым). */
+  hour?: number
+}

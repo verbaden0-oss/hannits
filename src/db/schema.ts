@@ -1,0 +1,84 @@
+import Dexie, { type EntityTable } from 'dexie'
+import type {
+  CatalogItem,
+  Checkin,
+  Goal,
+  Habit,
+  LapseReview,
+  Profile,
+  RecoveryPlan,
+  Reflection,
+  RepCard,
+  Session,
+  Skill,
+  Task,
+  ThoughtRecord,
+} from './types'
+import { migrateStages } from './migrations'
+import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './changeTracking'
+
+export * from './types'
+
+/** Версия схемы: каждое изменение — новая версия с upgrade, старые не редактируются (PLAN §6). */
+export const SCHEMA_VERSION = 4
+
+/**
+ * База `stride`.
+ * v1 — восемь таблиц из PLAN §6; `checkins` — уникальный `[habitId+date]`: одна отметка на привычку в день.
+ * v2 — этапы навыков хранят ключ `key` вместо русского названия (тексты — в ru.ts).
+ * v3 — синхронизация: очередь изменений `_outbox` и служебная `_sync` (changeTracking.ts).
+ * v4 — «План»: задачи и цели (синхронизируются) и локальные таблицы восстановления.
+ */
+export class StrideDB extends Dexie {
+  catalog!: EntityTable<CatalogItem, 'id'>
+  habits!: EntityTable<Habit, 'id'>
+  checkins!: EntityTable<Checkin, 'id'>
+  skills!: EntityTable<Skill, 'id'>
+  sessions!: EntityTable<Session, 'id'>
+  cards!: EntityTable<RepCard, 'id'>
+  reflections!: EntityTable<Reflection, 'date'>
+  profile!: EntityTable<Profile, 'id'>
+  tasks!: EntityTable<Task, 'id'>
+  goals!: EntityTable<Goal, 'id'>
+  recoveryPlan!: EntityTable<RecoveryPlan, 'id'>
+  lapseReviews!: EntityTable<LapseReview, 'id'>
+  thoughtRecords!: EntityTable<ThoughtRecord, 'id'>
+  _outbox!: EntityTable<OutboxEntry, 'key'>
+  _sync!: EntityTable<SyncMeta, 'key'>
+
+  constructor(name = 'stride') {
+    super(name)
+    this.version(1).stores({
+      catalog: 'id, category',
+      habits: 'id, archived, createdAt',
+      checkins: 'id, &[habitId+date], date, habitId, status',
+      skills: 'id, kind',
+      sessions: 'id, skillId, date',
+      cards: 'id, skillId, dueDate',
+      reflections: 'date',
+      profile: 'id',
+    })
+    this.version(2)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table('skills')
+          .toCollection()
+          .modify((skill: { stages: unknown }) => {
+            skill.stages = migrateStages(skill.stages)
+          }),
+      )
+    this.version(3).stores({ _outbox: 'key, table', _sync: 'key' })
+    this.version(4).stores({
+      tasks: 'id, date, status, updatedAt, [date+status], goalId',
+      goals: 'id, status, updatedAt',
+      recoveryPlan: 'id',
+      lapseReviews: 'id, date',
+      thoughtRecords: 'id, date',
+    })
+    this.use(changeTrackingMiddleware)
+  }
+}
+
+/** Единственный экземпляр базы приложения. */
+export const db = new StrideDB()

@@ -1,0 +1,208 @@
+/* Токены дизайн-системы Stride — единственный источник чисел и цветов.
+   Таблица «Дизайн-система» из docs/SPEC.md.
+   Темы: светлые значения — в :root, тёмные — в :root[data-theme='dark'].
+   data-theme ставит скрипт в index.html до первой отрисовки и App при смене настройки
+   («как в системе» тоже разрешается в light/dark). Без light-dark(): его переключение
+   на лету ненадёжно в iOS Safari — тема «не переключалась». */
+
+:root {
+  color-scheme: light;
+
+  /* Шрифт */
+  --stride-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    Inter, system-ui, sans-serif;
+
+  /* Размеры текста */
+  --stride-text-large-title: 34px;
+  --stride-text-large-title-line: 41px;
+  --stride-text-title: 22px;
+  --stride-text-title-line: 28px;
+  --stride-text-body: 17px;
+  --stride-text-body-line: 22px;
+  --stride-text-caption: 13px;
+  --stride-text-caption-line: 18px;
+
+  /* Фон и текст (светлая тема) */
+  --stride-color-background: #f2f1f7;
+  --stride-color-card: #ffffff;
+  --stride-color-scrim: rgba(0, 0, 0, 0.4);
+  --stride-color-label: #000000;
+  --stride-color-label-secondary: rgba(60, 60, 67, 0.72);
+  --stride-color-separator: rgba(60, 60, 67, 0.29);
+
+  /* Материал карточек: волосок-граница и мягкая тень дают глубину без серой мути */
+  --stride-color-card-edge: rgba(60, 60, 67, 0.08);
+  --stride-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+
+  /* Живой фон: два мягких световых пятна вверху, цвет — по времени суток (data-daypart) */
+  --stride-ambient-strength: 18%;
+  --stride-ambient-a: var(--stride-color-habit-blue);
+  --stride-ambient-b: var(--stride-color-habit-teal);
+
+  /* Акцент и кольца */
+  --stride-color-accent: #007aff;
+  --stride-color-on-accent: #ffffff;
+  --stride-color-ring-red: #ff375f;
+  --stride-color-ring-green: #30d158;
+  --stride-color-ring-blue: #64d2ff;
+
+  /* Заливки контролов: дорожки колец, сегменты, поля ввода */
+  --stride-color-fill: rgba(120, 120, 128, 0.16);
+  /* Текстовые варианты системных цветов: в светлой теме темнее (контраст ≥ 4.5:1, как accessible colors iOS) */
+  --stride-color-danger: #d70015;
+  --stride-color-warning: #c93400;
+  --stride-color-success: #248a3d;
+  --stride-color-ring-red-label: #d30f45;
+  --stride-color-ring-green-label: #248a3d;
+  --stride-color-ring-blue-label: #0071a4;
+
+  /* Цвета привычек (выбор в конструкторе) */
+  --stride-color-habit-blue: #007aff;
+  --stride-color-habit-red: #ff375f;
+  --stride-color-habit-green: #30d158;
+  --stride-color-habit-orange: #ff9f0a;
+  --stride-color-habit-yellow: #ffcc00;
+  --stride-color-habit-purple: #bf5af2;
+  --stride-color-habit-teal: #40c8e0;
+  --stride-color-habit-indigo: #5e5ce6;
+
+  /* Кольца дня */
+  --stride-ring-size: 132px;
+  --stride-ring-stroke: 13px;
+  --stride-ring-gap: 3px;
+  --stride-ring-small: 52px; /* кольцо этапа в списке навыков */
+
+  /* Тепловая карта */
+  --stride-heat-cell: 12px;
+  --stride-heat-gap: 3px;
+  --stride-heat-radius: 3px;
+
+  /* Подпись пальцем */
+  --stride-signature-height: 160px;
+
+  /* Таймер сессии */
+  --stride-timer-size: 240px;
+
+  /* Иконка в строке списка (HabitIcon) — от неё считается отступ разделителя */
+  --stride-list-icon: 36px;
+
+  /* Плитки: квадратные карточки «Сегодня», «Пути» и достижений; переворачиваются в 3D */
+  --stride-tile-height: 156px;
+  --stride-tile-tall: 184px;     /* широкая плитка с текстом (совет дня) */
+  --stride-history-dot: 7px;     /* точка истории привычки на плитке */
+  --stride-week-ring: 30px;      /* кольцо дня в полосе недели */
+  --stride-tile-perspective: 900px;
+  --stride-tile-check: 44px;     /* большая галочка на обороте плитки */
+  --stride-tile-tint: 18%;       /* доля цвета привычки в фоне оборота */
+
+  /* Плавающий таб-бар: капсула над краем экрана и отдельная круглая «+» */
+  --stride-tabbar-inset: 12px;
+
+  /* Скругления */
+  --stride-radius-tile: 24px;
+  --stride-radius-card: 20px;
+  --stride-radius-button: 14px;
+
+  /* Отступы: шаг 8 — 8 / 16 / 24 / 32 */
+  --stride-space-1: 8px;
+  --stride-space-2: 16px;
+  --stride-space-3: 24px;
+  --stride-space-4: 32px;
+
+  /* Матовое стекло */
+  --stride-glass-blur: 20px;
+  --stride-glass-saturate: 180%;
+
+  /* Минимальная зона касания и высоты контролов */
+  --stride-touch: 44px;
+  --stride-button-height: 50px;
+  --stride-tabbar-height: 56px;
+  --stride-add-button-size: 56px;
+  --stride-add-button-overlap: 20px;
+  --stride-sheet-handle-width: 36px;
+
+  /* Подпись вкладки таб-бара */
+  --stride-text-tab-label: 11px;
+  --stride-text-tab-label-line: 13px;
+
+  /* Системные контролы iOS: тумблер UISwitch, ползунок, сегменты, шторка */
+  --stride-toggle-width: 51px;
+  --stride-toggle-height: 31px;
+  --stride-toggle-knob: 27px;
+  --stride-control-inset: 2px;
+  --stride-radius-segment: 12px;
+  --stride-slider-track: 4px;
+  --stride-slider-thumb: 28px;
+  --stride-sheet-handle-height: 5px;
+  --stride-progress-height: 4px;
+  --stride-field-pad-y: 12px;
+  --stride-color-knob: #ffffff;
+  --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
+  /* Тень края экрана при свайпе назад (доля задаётся в компоненте через color-mix) */
+  --stride-color-shadow: #000000;
+
+  /* Видимая высота чипа (зона касания — по-прежнему --stride-touch) */
+  --stride-chip-height: 34px;
+
+  /* Значки и маркеры */
+  --stride-badge: 40px;          /* квадратная плашка с иконкой: баннер, достижения */
+  --stride-step-dot: 28px;       /* номер этапа / шага */
+  --stride-step-line: 2px;       /* линия между этапами */
+  --stride-swatch: 30px;         /* образец цвета привычки */
+  --stride-check: 30px;          /* кружок отметки привычки */
+  --stride-check-icon: 18px;     /* галочка внутри кружка */
+  --stride-mood: 52px;           /* кнопка настроения */
+  --stride-text-emoji: 28px;     /* эмодзи настроения */
+  --stride-text-timer: 56px;     /* цифры таймера сессии */
+  --stride-textarea-min: 96px;   /* многострочное поле */
+
+  /* Конфетти */
+  --stride-confetti-w: 6px;
+  --stride-confetti-h: 10px;
+  --stride-confetti-radius: 2px;
+
+  /* Сплэш */
+  --stride-splash-size: 120px;
+  --stride-splash-gap: 12px;
+  --stride-splash-stroke: 11px; /* в единицах viewBox 120 — как пропорции иконки */
+}
+
+/* Тёмная тема: глубокий чернильно-синий фон со свечением сверху, карточки светлее фона
+   с подсвеченным краем — глубина за счёт света, а не просто инверсии. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --stride-color-background: #0e1016;
+  --stride-color-card: #1b1e27;
+  --stride-color-label: #ffffff;
+  --stride-color-label-secondary: rgba(235, 235, 245, 0.62);
+  --stride-color-separator: rgba(84, 84, 88, 0.6);
+  --stride-color-card-edge: rgba(255, 255, 255, 0.07);
+  --stride-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --stride-ambient-strength: 26%;
+  --stride-color-accent: #0a84ff;
+  --stride-color-fill: rgba(120, 120, 128, 0.32);
+  --stride-color-danger: #ff453a;
+  --stride-color-warning: #ff9f0a;
+  --stride-color-success: #30d158;
+  --stride-color-ring-red-label: #ff375f;
+  --stride-color-ring-green-label: #30d158;
+  --stride-color-ring-blue-label: #64d2ff;
+}
+
+/* Свет фона по времени суток: утро — рассвет, день — небо, вечер — закат, ночь — сумерки. */
+:root[data-daypart='morning'] {
+  --stride-ambient-a: var(--stride-color-habit-orange);
+  --stride-ambient-b: var(--stride-color-habit-yellow);
+}
+:root[data-daypart='day'] {
+  --stride-ambient-a: var(--stride-color-habit-blue);
+  --stride-ambient-b: var(--stride-color-habit-teal);
+}
+:root[data-daypart='evening'] {
+  --stride-ambient-a: var(--stride-color-habit-purple);
+  --stride-ambient-b: var(--stride-color-habit-red);
+}
+:root[data-daypart='night'] {
+  --stride-ambient-a: var(--stride-color-habit-indigo);
+  --stride-ambient-b: var(--stride-color-habit-blue);
+}

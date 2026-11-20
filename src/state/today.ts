@@ -76,6 +76,8 @@ export interface TodayView {
   minutesBySkill: Record<string, number>
   /** Неделя с понедельника: как прошёл каждый день. */
   week: WeekDay[]
+  /** Есть ли в неделе хоть один день с планом — иначе полосу не показываем. */
+  hasWeekHistory: boolean
   /** Совет дня (по кругу, один в день). */
   tip: Tip | null
   reflection: Reflection | null
@@ -216,6 +218,11 @@ export function useToday(): TodayView {
     }
 
     const allHabitsDone = scheduled.length > 0 && doneHabits === scheduled.length
+    const week = weekStrip(
+      habits.filter((h) => !h.archived),
+      checkins,
+      date,
+    )
     return {
       date,
       rings,
@@ -228,11 +235,8 @@ export function useToday(): TodayView {
       plannedMinutes,
       doneMinutes,
       minutesBySkill,
-      week: weekStrip(
-        habits.filter((h) => !h.archived),
-        checkins,
-        date,
-      ),
+      week,
+      hasWeekHistory: week.some((d) => d.ratio !== null),
       tip: pickDaily(ru.tips, date),
       reflection,
       dueCards: cards.filter((c) => c.dueDate <= date).length,

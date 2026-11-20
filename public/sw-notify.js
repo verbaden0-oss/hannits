@@ -1,0 +1,38 @@
+/* Дополнение к сервис-воркеру Workbox (importScripts): уведомления Stride. */
+
+/* Push от сервера напоминаний (подключится после этапа 5): { title, body, url }. */
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch (e) {
+    data = { body: event.data ? event.data.text() : '' }
+  }
+  const title = data.title || 'Stride'
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: data.tag || 'stride-reminder',
+      data: { url: data.url || '/today' },
+    }),
+  )
+})
+
+/* Касание уведомления — открыть приложение (или переключиться на открытое окно). */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = (event.notification.data && event.notification.data.url) || '/today'
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.navigate(url).catch(() => undefined)
+          return client.focus()
+        }
+      }
+      return self.clients.openWindow(url)
+    }),
+  )
+})

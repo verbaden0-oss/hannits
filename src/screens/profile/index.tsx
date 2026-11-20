@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Download, Upload } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Bell, ChevronRight, Database, Download, LifeBuoy, Upload } from 'lucide-react'
 import { enableNotifications, notificationStatus, showNotification, type NotificationStatus } from '../../state/reminders'
 import type { ThemeSetting } from '../../db/types'
 import { ru } from '../../content/ru'
@@ -34,6 +35,7 @@ function HowSheet({ open, title, steps, note, onClose }: { open: boolean; title:
 }
 
 export function ProfileScreen() {
+  const navigate = useNavigate()
   const profile = useProfileStore((s) => s.profile)
   const update = useProfileStore((s) => s.update)
   const toast = useUiStore((s) => s.toast)
@@ -48,6 +50,7 @@ export function ProfileScreen() {
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [showHow, setShowHow] = useState(false)
   const [showInstall, setShowInstall] = useState(false)
+  const [dataOpen, setDataOpen] = useState(false)
 
   // Вернулся из настроек браузера — статус уведомлений мог измениться.
   useEffect(() => {
@@ -187,32 +190,52 @@ export function ProfileScreen() {
       />
 
       <SectionTitle>{ru.profile.data}</SectionTitle>
-      <Card className="flex flex-col gap-1">
-        <p className="text-caption text-label-secondary">{ru.profile.dataHint}</p>
-        <Button
-          variant="secondary"
-          className="bg-background"
-          onClick={() => {
-            void exportData().then(() => toast(ru.profile.exported))
-          }}
-        >
-          <Icon icon={Download} size={20} />
-          {ru.profile.export}
-        </Button>
-        <Button variant="secondary" className="bg-background" onClick={() => fileInput.current?.click()}>
-          <Icon icon={Upload} size={20} />
-          {ru.profile.import}
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(e) => {
-            setPendingFile(e.target.files?.[0] ?? null)
-            e.target.value = ''
-          }}
-        />
+      <button type="button" onClick={() => setDataOpen(true)} className="touch text-left">
+        <Card padding={1} className="flex items-center gap-1">
+          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary">
+            <Icon icon={Database} size={20} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body font-semibold">{ru.profile.data}</span>
+            <span className="truncate text-caption text-label-secondary">{ru.profile.dataHint}</span>
+          </span>
+          <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+        </Card>
+      </button>
+      <Sheet open={dataOpen} onClose={() => setDataOpen(false)} label={ru.profile.data}>
+        <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
+          <h2 className="text-title font-bold">{ru.profile.data}</h2>
+          <p className="text-caption text-label-secondary">{ru.profile.dataHint}</p>
+          <Button
+            variant="secondary"
+            className="bg-background"
+            onClick={() => {
+              void exportData().then(() => toast(ru.profile.exported))
+            }}
+          >
+            <Icon icon={Download} size={20} />
+            {ru.profile.export}
+          </Button>
+          <Button variant="secondary" className="bg-background" onClick={() => fileInput.current?.click()}>
+            <Icon icon={Upload} size={20} />
+            {ru.profile.import}
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              setPendingFile(e.target.files?.[0] ?? null)
+              e.target.value = ''
+            }}
+          />
+          {signedIn && (
+            <Button variant="ghost" className="text-danger" onClick={() => setConfirmDelete(true)}>
+              {ru.sync.deleteAccount}
+            </Button>
+          )}
+        </div>
         <ConfirmSheet
           open={pendingFile !== null}
           title={ru.profile.importTitle}
@@ -224,23 +247,29 @@ export function ProfileScreen() {
           onClose={() => setPendingFile(null)}
           onConfirm={() => void onImport(pendingFile ?? undefined, 'replace')}
         />
-      </Card>
-      {signedIn && (
-        <>
-          <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
-            {ru.sync.deleteAccount}
-          </Button>
-          <ConfirmSheet
-            open={confirmDelete}
-            title={ru.sync.deleteTitle}
-            message={ru.sync.deleteHint}
-            confirmLabel={ru.sync.deleteAction}
-            danger
-            onClose={() => setConfirmDelete(false)}
-            onConfirm={() => void deleteAccount().then(() => toast(ru.sync.deleted)).catch(() => toast(ru.sync.errors.server))}
-          />
-        </>
-      )}
+        <ConfirmSheet
+          open={confirmDelete}
+          title={ru.sync.deleteTitle}
+          message={ru.sync.deleteHint}
+          confirmLabel={ru.sync.deleteAction}
+          danger
+          onClose={() => setConfirmDelete(false)}
+          onConfirm={() => void deleteAccount().then(() => toast(ru.sync.deleted)).catch(() => toast(ru.sync.errors.server))}
+        />
+      </Sheet>
+      <SectionTitle>{ru.profile.more}</SectionTitle>
+      <button type="button" onClick={() => navigate('/plan/recovery')} className="touch text-left">
+        <Card padding={2} className="flex items-center gap-2">
+          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+            <Icon icon={LifeBuoy} size={20} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body font-semibold">{ru.plan.recovery.title}</span>
+            <span className="truncate text-caption text-label-secondary">{ru.profile.recoveryHint}</span>
+          </span>
+          <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+        </Card>
+      </button>
       <SectionTitle>{ru.profile.about}</SectionTitle>
       <Card className="flex flex-col gap-1">
         <p className="text-caption text-label-secondary">{ru.profile.aboutFree}</p>

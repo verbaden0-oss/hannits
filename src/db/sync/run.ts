@@ -54,7 +54,7 @@ export async function setDataOwner(db: StrideDB, userId: string): Promise<void> 
 
 /** Есть ли на устройстве пользовательские данные (не считая пустого профиля). */
 export async function hasLocalData(db: StrideDB): Promise<boolean> {
-  const counts = await Promise.all([db.habits.count(), db.skills.count(), db.checkins.count(), db.reflections.count()])
+  const counts = await Promise.all([db.habits.count(), db.skills.count(), db.checkins.count(), db.reflections.count(), db.tasks.count(), db.goals.count()])
   return counts.some((n) => n > 0)
 }
 

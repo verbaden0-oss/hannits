@@ -1,0 +1,112 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { motion, useMotionValue, useTransform } from 'framer-motion'
+import { useLocation } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
+import { ru } from '../../content/ru'
+import { SCROLL_TOP_EVENT, rememberScroll, savedScroll, useGoBack, useSwipeBack } from '../navigation'
+import { Icon } from './Icon'
+
+export interface ScreenProps {
+  title: string
+  /** Строка под заголовком (дата, подсказка). */
+  subtitle?: string
+  /** Куда вести «Назад»; без него кнопки нет. */
+  back?: string | (() => void)
+  /** Кнопка справа в шапке. */
+  trailing?: ReactNode
+  /** Экран вкладки: нижний отступ под таб-бар, память прокрутки, «касание вкладки — наверх». */
+  tabbed?: boolean
+  children: ReactNode
+}
+
+const COLLAPSE_AT = 36
+
+/**
+ * Экран с крупным заголовком iOS: при прокрутке крупный заголовок плавно тает и уменьшается,
+ * а в стеклянной шапке проявляется маленький.
+ */
+export function Screen({ title, subtitle, back, trailing, tabbed = false, children }: ScreenProps) {
+  const [collapsed, setCollapsed] = useState(false)
+  const scrollY = useMotionValue(0)
+  const largeOpacity = useTransform(scrollY, [0, COLLAPSE_AT], [1, 0])
+  const largeScale = useTransform(scrollY, [-80, 0, COLLAPSE_AT], [1.06, 1, 0.96])
+  const smallOpacity = useTransform(scrollY, [COLLAPSE_AT * 0.6, COLLAPSE_AT], [0, 1])
+  const scroller = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation()
+  const routeBack = useGoBack(typeof back === 'string' ? back : '/today')
+  useSwipeBack(typeof back === 'function' ? back : undefined)
+
+  const goBack = () => {
+    if (typeof back === 'function') back()
+    else if (back) routeBack()
+  }
+
+  // Вкладка помнит прокрутку: вернулся на «Прогресс» — там же, где был.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!tabbed || !el) return
+    el.scrollTop = savedScroll(pathname)
+    scrollY.set(el.scrollTop)
+    setCollapsed(el.scrollTop > COLLAPSE_AT)
+    return () => rememberScroll(pathname, el.scrollTop)
+  }, [tabbed, pathname, scrollY])
+
+  // Повторное касание активной вкладки — плавно наверх (как в iOS).
+  useEffect(() => {
+    if (!tabbed) return
+    const toTop = () => scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    window.addEventListener(SCROLL_TOP_EVENT, toTop)
+    return () => window.removeEventListener(SCROLL_TOP_EVENT, toTop)
+  }, [tabbed])
+
+  return (
+    <div className="relative h-full">
+      <header
+        className={[
+          'absolute inset-x-0 top-0 z-30 flex items-center gap-1 px-1 pt-[env(safe-area-inset-top)] transition-[background-color,border-color] duration-200',
+          collapsed ? 'glass border-b border-separator' : 'border-b border-transparent',
+        ].join(' ')}
+      >
+        <div className="flex h-[var(--stride-touch)] w-full items-center">
+          <div className="flex min-w-[var(--stride-touch)] flex-1 justify-start">
+            {back && (
+              <button type="button" onClick={goBack} className="touch flex items-center text-accent" aria-label={ru.screens.back}>
+                <Icon icon={ChevronLeft} size={28} />
+              </button>
+            )}
+          </div>
+          <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity }} aria-hidden={!collapsed}>
+            {title}
+          </motion.span>
+          <div className="flex min-w-[var(--stride-touch)] flex-1 justify-end">{trailing}</div>
+        </div>
+      </header>
+      <div
+        ref={scroller}
+        className={['h-full overflow-y-auto overflow-x-hidden overscroll-contain', tabbed ? 'pb-tabbar' : 'pb-4'].join(' ')}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop
+          scrollY.set(top)
+          const next = top > COLLAPSE_AT
+          if (next !== collapsed) setCollapsed(next)
+        }}
+      >
+        <motion.div className="origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]" style={{ opacity: largeOpacity, scale: largeScale }}>
+          <h1 className="text-large-title font-bold">{title}</h1>
+          {subtitle && <p className="text-body text-label-secondary">{subtitle}</p>}
+        </motion.div>
+        <div className="mt-2 flex flex-col gap-3 px-2">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+/** Заголовок секции внутри экрана. */
+export function SectionTitle({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
+  return (
+    <div className="-mb-2 flex items-center justify-between px-1">
+      <h2 className="text-title font-bold">{children}</h2>
+      {trailing}
+    </div>
+  )
+}

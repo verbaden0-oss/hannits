@@ -1,0 +1,261 @@
+@import './design/tokens.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: var(--stride-font-family);
+
+  /* Отступы: шаг 8 → p-1 = 8, p-2 = 16, p-3 = 24, p-4 = 32 */
+  --spacing: 8px;
+
+  --text-large-title: var(--stride-text-large-title);
+  --text-large-title--line-height: var(--stride-text-large-title-line);
+  --text-title: var(--stride-text-title);
+  --text-title--line-height: var(--stride-text-title-line);
+  --text-body: var(--stride-text-body);
+  --text-body--line-height: var(--stride-text-body-line);
+  --text-caption: var(--stride-text-caption);
+  --text-caption--line-height: var(--stride-text-caption-line);
+  --text-tab-label: var(--stride-text-tab-label);
+  --text-tab-label--line-height: var(--stride-text-tab-label-line);
+
+  --color-background: var(--stride-color-background);
+  --color-card: var(--stride-color-card);
+  --color-scrim: var(--stride-color-scrim);
+  --color-label: var(--stride-color-label);
+  --color-label-secondary: var(--stride-color-label-secondary);
+  --color-separator: var(--stride-color-separator);
+  --color-accent: var(--stride-color-accent);
+  --color-on-accent: var(--stride-color-on-accent);
+  --color-ring-red: var(--stride-color-ring-red);
+  --color-ring-green: var(--stride-color-ring-green);
+  --color-ring-blue: var(--stride-color-ring-blue);
+  --color-fill: var(--stride-color-fill);
+  --color-danger: var(--stride-color-danger);
+  --color-warning: var(--stride-color-warning);
+  --color-success: var(--stride-color-success);
+  --color-ring-red-label: var(--stride-color-ring-red-label);
+  --color-ring-green-label: var(--stride-color-ring-green-label);
+  --color-ring-blue-label: var(--stride-color-ring-blue-label);
+
+  --color-knob: var(--stride-color-knob);
+
+  --radius-tile: var(--stride-radius-tile);
+  --radius-card: var(--stride-radius-card);
+  --radius-button: var(--stride-radius-button);
+}
+
+/* Матовое стекло: таб-бар, шторки (SPEC) */
+@utility glass {
+  background-color: color-mix(in srgb, var(--color-card) 72%, transparent);
+  -webkit-backdrop-filter: blur(var(--stride-glass-blur)) saturate(var(--stride-glass-saturate));
+  backdrop-filter: blur(var(--stride-glass-blur)) saturate(var(--stride-glass-saturate));
+}
+
+/* Минимальная зона касания 44×44 px (PLAN) */
+@utility touch {
+  min-width: var(--stride-touch);
+  min-height: var(--stride-touch);
+}
+
+@layer base {
+  * {
+    min-width: 0;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  /* В Safari с плавающей панелью 100% бывает выше видимой области — берём динамическую высоту */
+  @supports (height: 100dvh) {
+    #root {
+      height: 100dvh;
+    }
+  }
+  /* Фокус с клавиатуры виден, касание — без рамки */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+  body {
+    /* Как в нативном приложении: подписи не выделяются при касаниях и свайпах, нет меню «Копировать» */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    margin: 0;
+    background-color: var(--color-background);
+    color: var(--color-label);
+    font-family: var(--stride-font-family);
+    font-size: var(--stride-text-body);
+    line-height: var(--stride-text-body-line);
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+  }
+  button {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* Разделитель строк списка как в iOS: начинается от текста, а не от края карточки.
+   Ставится на строку со второй; толщина — 1 физический пиксель на ретине. */
+@utility row-separator {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--stride-space-2);
+    height: 1px;
+    background-color: var(--color-separator);
+    transform: scaleY(0.5);
+    transform-origin: top;
+  }
+}
+
+/* То же для строк с иконкой: разделитель начинается после иконки */
+@utility row-separator-icon {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: calc(var(--stride-space-2) * 2 + var(--stride-list-icon));
+    height: 1px;
+    background-color: var(--color-separator);
+    transform: scaleY(0.5);
+    transform-origin: top;
+  }
+}
+
+/* Поле ввода в стиле iOS */
+@utility field {
+  width: 100%;
+  min-height: var(--stride-touch);
+  border-radius: var(--stride-radius-button);
+  background-color: var(--color-card);
+  padding: var(--stride-field-pad-y) var(--stride-space-2);
+  outline: none;
+  border: 1px solid transparent;
+  &:focus {
+    border-color: var(--color-accent);
+  }
+  &::placeholder {
+    color: var(--color-label-secondary);
+  }
+}
+
+/* Нижний отступ экрана под таб-бар */
+@utility pb-tabbar {
+  padding-bottom: calc(var(--stride-tabbar-height) + var(--stride-tabbar-inset) + env(safe-area-inset-bottom) + var(--stride-space-4));
+}
+
+/* Плавающий таб-бар: отступ от нижнего края с учётом безопасной зоны */
+@utility bottom-tabbar {
+  bottom: calc(env(safe-area-inset-bottom) + var(--stride-tabbar-inset));
+}
+
+/* Оборот плитки: фон с долей цвета привычки (цвет приходит в --tile-color) */
+@utility tile-tint {
+  background-color: color-mix(in srgb, var(--tile-color, var(--color-accent)) var(--stride-tile-tint), var(--color-card));
+  border: 1px solid color-mix(in srgb, var(--tile-color, var(--color-accent)) 30%, transparent);
+  box-shadow: var(--stride-shadow-card);
+}
+
+/* Материал карточки: цвет card, волосок-граница, мягкая тень */
+@utility surface {
+  background-color: var(--color-card);
+  border: 1px solid var(--stride-color-card-edge);
+  box-shadow: var(--stride-shadow-card);
+}
+
+/* Живой фон: базовый цвет и два мягких световых пятна сверху (цвет — по времени суток) */
+@utility ambient {
+  background-color: var(--color-background);
+  background-image:
+    radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--stride-ambient-a) var(--stride-ambient-strength), transparent), transparent 70%),
+    radial-gradient(90% 45% at 100% 0%, color-mix(in srgb, var(--stride-ambient-b) var(--stride-ambient-strength), transparent), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* Верхний отступ под безопасную зону */
+@utility pt-safe {
+  padding-top: calc(env(safe-area-inset-top) + var(--stride-space-2));
+}
+
+/* Ползунок в стиле iOS: тонкая дорожка с заливкой до бегунка, белый круглый бегунок с тенью.
+   Доля заливки приходит из компонента в --fill (0–100%). */
+@utility slider {
+  width: 100%;
+  height: var(--stride-touch);
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  &::-webkit-slider-runnable-track {
+    height: var(--stride-slider-track);
+    border-radius: var(--stride-slider-track);
+    background: linear-gradient(to right, var(--color-accent) var(--fill, 50%), var(--color-fill) var(--fill, 50%));
+  }
+  &::-moz-range-track {
+    height: var(--stride-slider-track);
+    border-radius: var(--stride-slider-track);
+    background: var(--color-fill);
+  }
+  &::-moz-range-progress {
+    height: var(--stride-slider-track);
+    border-radius: var(--stride-slider-track);
+    background: var(--color-accent);
+  }
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: var(--stride-slider-thumb);
+    height: var(--stride-slider-thumb);
+    /* бегунок по центру дорожки */
+    margin-top: calc((var(--stride-slider-track) - var(--stride-slider-thumb)) / 2);
+    border-radius: 50%;
+    background: var(--stride-color-knob);
+    box-shadow: var(--stride-shadow-knob);
+    transition: transform 0.15s ease-out;
+  }
+  &:active::-webkit-slider-thumb {
+    transform: scale(1.1);
+  }
+  &::-moz-range-thumb {
+    width: var(--stride-slider-thumb);
+    height: var(--stride-slider-thumb);
+    border: none;
+    border-radius: 50%;
+    background: var(--stride-color-knob);
+    box-shadow: var(--stride-shadow-knob);
+  }
+}
+
+/* Скрыть полосу прокрутки (тепловая карта, чипы) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

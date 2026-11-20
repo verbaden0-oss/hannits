@@ -1,0 +1,164 @@
+/** Стрики, заморозки и правило «не пропускать дважды» (PLAN §5). */
+
+import { addDays, compare, eachDay, isValidDate, startOfWeek, type DateString, type Weekday, weekday, weekKey } from './dates'
+import type { CheckinStatus } from '../db/types'
+
+export type { CheckinStatus } from '../db/types'
+
+export interface CheckinEntry {
+  date: DateString
+  status: CheckinStatus
+}
+
+export interface StreakResult {
+  /** Текущая серия на «сегодня» включительно. */
+  current: number
+  /** Лучшая серия за всё время. */
+  best: number
+  /** Пропуск без заморозки: серия на паузе, но не обнулена. */
+  paused: boolean
+  /** Даты, которые движок закрыл заморозкой. */
+  freezeDates: DateString[]
+  /** Сегодня запланированный день и уже отмечен (done или mini). */
+  doneToday: boolean
+  /** Заморозка этой недели ещё не использована (можно заморозить сегодня вручную). */
+  freezeAvailable: boolean
+}
+
+const STATUS_RANK: Record<CheckinStatus, number> = { miss: 0, progress: 0, freeze: 1, mini: 2, done: 3 }
+
+function byDate(entries: CheckinEntry[]): Map<DateString, CheckinStatus> {
+  const map = new Map<DateString, CheckinStatus>()
+  for (const entry of entries) {
+    if (!isValidDate(entry.date)) continue
+    const existing = map.get(entry.date)
+    if (existing === undefined || STATUS_RANK[entry.status] > STATUS_RANK[existing]) {
+      map.set(entry.date, entry.status)
+    }
+  }
+  return map
+}
+
+/**
+ * Правила (PLAN §5):
+ * - считаются только запланированные дни; незапланированный не прерывает и не продлевает;
+ * - done и mini продлевают серию;
+ * - сегодняшний день без отметки не прерывает до конца дня;
+ * - заморозка: одна на календарную неделю, срабатывает сама при первом пропуске — серия сохраняется, но не растёт;
+ * - пропуск без заморозки ставит серию на паузу; второй пропуск подряд обнуляет её.
+ */
+export function computeStreak(
+  scheduleDays: Weekday[],
+  checkins: CheckinEntry[],
+  today: DateString,
+  startDate: DateString,
+): StreakResult {
+  const statusByDate = byDate(checkins)
+  const scheduled = new Set(scheduleDays)
+  const freezesUsed = new Set<DateString>()
+
+  let current = 0
+  let best = 0
+  let paused = false
+  let missRun = 0
+  let doneToday = false
+  const freezeDates: DateString[] = []
+
+  if (compare(startDate, today) > 0) {
+    return { current: 0, best: 0, paused: false, freezeDates: [], doneToday: false, freezeAvailable: true }
+  }
+
+  for (const date of eachDay(startDate, today)) {
+    if (!scheduled.has(weekday(date))) continue
+
+    const status = statusByDate.get(date)
+    const isToday = date === today
+
+    if (status === 'done' || status === 'mini') {
+      current += 1
+      best = Math.max(best, current)
+      paused = false
+      missRun = 0
+      if (isToday) doneToday = true
+      continue
+    }
+
+    const key = weekKey(date)
+
+    // Заморозка (ручная или записанная раньше) — только одна на неделю; лишняя считается пропуском.
+    if (status === 'freeze' && !freezesUsed.has(key)) {
+      freezesUsed.add(key)
+      freezeDates.push(date)
+      missRun = 0
+      continue
+    }
+
+    // нет отметки, явный пропуск или лишняя заморозка
+    if (isToday) continue
+
+    if (!freezesUsed.has(key)) {
+      freezesUsed.add(key)
+      freezeDates.push(date)
+      missRun = 0
+      continue
+    }
+
+    missRun += 1
+    if (missRun >= 2) {
+      current = 0
+      missRun = 0
+      paused = false
+    } else {
+      paused = true
+    }
+  }
+
+  const freezeAvailable = !freezesUsed.has(weekKey(today))
+  return { current, best, paused, freezeDates, doneToday, freezeAvailable }
+}
+
+/** Выполнений (done/mini, по дням) за календарную неделю, в которую входит дата. */
+export function doneInWeek(entries: CheckinEntry[], anyDateInWeek: DateString): number {
+  const monday = startOfWeek(anyDateInWeek)
+  const sunday = addDays(monday, 6)
+  const seen = new Set<DateString>()
+  for (const e of entries) {
+    if ((e.status === 'done' || e.status === 'mini') && e.date >= monday && e.date <= sunday) seen.add(e.date)
+  }
+  return seen.size
+}
+
+/**
+ * Недельная серия: цель — N выполнений за календарную неделю (в любые дни).
+ * Серия считается в НЕДЕЛЯХ: сколько недель подряд цель достигнута, включая текущую, если уже добрана.
+ * Текущая незавершённая неделя не обнуляет серию до своего конца (нет наказания за «ещё не успел»).
+ */
+export function computeWeeklyStreak(entries: CheckinEntry[], timesPerWeek: number, today: DateString, startDate: DateString): StreakResult {
+  const target = Math.max(1, Math.round(timesPerWeek))
+  const statusByDate = byDate(entries)
+  const todayStatus = statusByDate.get(today)
+  const doneToday = todayStatus === 'done' || todayStatus === 'mini'
+
+  if (compare(startDate, today) > 0) {
+    return { current: 0, best: 0, paused: false, freezeDates: [], doneToday: false, freezeAvailable: false }
+  }
+
+  const thisMonday = startOfWeek(today)
+  let current = 0
+  let best = 0
+  for (let monday = startOfWeek(startDate); compare(monday, thisMonday) <= 0; monday = addDays(monday, 7)) {
+    const sunday = addDays(monday, 6)
+    let done = 0
+    for (const [date, status] of statusByDate) {
+      if ((status === 'done' || status === 'mini') && date >= monday && date <= sunday) done += 1
+    }
+    const isCurrentWeek = compare(monday, thisMonday) === 0
+    if (done >= target) {
+      current += 1
+      best = Math.max(best, current)
+    } else if (!isCurrentWeek) {
+      current = 0
+    }
+  }
+  return { current, best, paused: false, freezeDates: [], doneToday, freezeAvailable: false }
+}

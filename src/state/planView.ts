@@ -1,0 +1,162 @@
+/** Готовые данные для экранов «Плана». Фильтры и сортировки живут здесь, а не в экранах (аудит screen-logic). */
+
+import { useMemo } from 'react'
+import type { Goal, Task } from '../db/types'
+import { activeGoals, goalDaysLeft, goalDeadlineState, goalNextStep, goalProgress, goalIsComplete, type GoalDeadline, type GoalNextStep, type GoalProgress } from '../engine/goals'
+import { today } from '../engine/dates'
+import { openTaskCount, nextTasks, somedayTasks, tasksForDay, tasksForGoal, weekLoad, type DayTasks, type WeekDayLoad } from '../engine/tasks'
+import { bestCleanPeriod, recentHighUrges, savedMoney, sobrietyDays, urgePatterns, type UrgePatterns } from '../engine/recovery'
+import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import { useGoalStore } from './goals'
+import { useHabitStore } from './habits'
+import { useRecoveryStore } from './recovery'
+import { useSkillStore } from './skills'
+import { useTaskStore } from './tasks'
+
+export interface PlanLabels {
+  goalTitles: Record<string, string>
+  habitTitles: Record<string, string>
+  skillTitles: Record<string, string>
+}
+
+/** Названия связанных сущностей для строк задач и плиток целей. */
+export function usePlanLabels(): PlanLabels {
+  const goals = useGoalStore((s) => s.goals)
+  const habits = useHabitStore((s) => s.habits)
+  const skills = useSkillStore((s) => s.skills)
+  return useMemo(() => {
+    const goalTitles: Record<string, string> = {}
+    const habitTitles: Record<string, string> = {}
+    const skillTitles: Record<string, string> = {}
+    goals.forEach((g) => (goalTitles[g.id] = g.title))
+    habits.forEach((h) => (habitTitles[h.id] = h.title))
+    skills.forEach((s) => (skillTitles[s.id] = s.title))
+    return { goalTitles, habitTitles, skillTitles }
+  }, [goals, habits, skills])
+}
+
+export interface PlanDayView extends DayTasks {
+  date: string
+  /** Три ближайшие задачи для карточки на «Сегодня». */
+  next: Task[]
+  /** Открытые задачи без даты. */
+  someday: Task[]
+  openCount: number
+}
+
+export function usePlanDay(date?: string): PlanDayView {
+  const tasks = useTaskStore((s) => s.tasks)
+  return useMemo(() => {
+    const day = date ?? today()
+    return { ...tasksForDay(tasks, day), date: day, next: nextTasks(tasks, day, 3), someday: somedayTasks(tasks), openCount: openTaskCount(tasks) }
+  }, [tasks, date])
+}
+
+export interface PlanWeekDay extends WeekDayLoad {
+  tasks: Task[]
+}
+
+export interface PlanWeekView {
+  start: string
+  days: PlanWeekDay[]
+  totalCount: number
+  totalMinutes: number
+}
+
+export function usePlanWeek(weekStart: string): PlanWeekView {
+  const tasks = useTaskStore((s) => s.tasks)
+  return useMemo(() => {
+    const load = weekLoad(tasks, weekStart)
+    const days = load.map((day) => {
+      const dayTasks = tasksForDay(tasks, day.date)
+      return { ...day, tasks: [...dayTasks.timed, ...dayTasks.anytime] }
+    })
+    return {
+      start: weekStart,
+      days,
+      totalCount: days.reduce((sum, d) => sum + d.count, 0),
+      totalMinutes: days.reduce((sum, d) => sum + d.minutes, 0),
+    }
+  }, [tasks, weekStart])
+}
+
+export interface GoalView {
+  goal: Goal
+  progress: GoalProgress
+  next: GoalNextStep
+  deadline: GoalDeadline
+  daysLeft: number | null
+  tasks: Task[]
+  completed: boolean
+}
+
+function toView(goal: Goal, tasks: readonly Task[], todayDate: string): GoalView {
+  return {
+    goal,
+    progress: goalProgress(goal, tasks),
+    next: goalNextStep(goal, tasks),
+    deadline: goalDeadlineState(goal, todayDate),
+    daysLeft: goalDaysLeft(goal, todayDate),
+    tasks: tasksForGoal(tasks, goal.id),
+    completed: goalIsComplete(goal, tasks),
+  }
+}
+
+export interface PlanGoalsView {
+  goals: GoalView[]
+  completed: GoalView[]
+}
+
+export function usePlanGoals(): PlanGoalsView {
+  const goals = useGoalStore((s) => s.goals)
+  const tasks = useTaskStore((s) => s.tasks)
+  return useMemo(() => {
+    const date = today()
+    const active = activeGoals(goals).map((g) => toView(g, tasks, date))
+    const completed = goals.filter((g) => g.status === 'done').map((g) => toView(g, tasks, date))
+    return { goals: active, completed }
+  }, [goals, tasks])
+}
+
+export function useGoalView(goalId: string | null): GoalView | null {
+  const goals = useGoalStore((s) => s.goals)
+  const tasks = useTaskStore((s) => s.tasks)
+  return useMemo(() => {
+    const goal = goals.find((g) => g.id === goalId)
+    return goal ? toView(goal, tasks, today()) : null
+  }, [goals, tasks, goalId])
+}
+
+export interface RecoveryView {
+  plan: RecoveryPlan
+  days: number
+  best: number
+  saved: number | null
+  patterns: UrgePatterns
+  highUrges: number
+  reviews: LapseReview[]
+  thoughts: ThoughtRecord[]
+  urges: UrgeEntry[]
+}
+
+export function useRecoveryView(): RecoveryView {
+  const plan = useRecoveryStore((s) => s.plan)
+  const reviews = useRecoveryStore((s) => s.reviews)
+  const thoughts = useRecoveryStore((s) => s.thoughts)
+  const urges = useRecoveryStore((s) => s.urges)
+  return useMemo(() => {
+    const date = today()
+    const days = sobrietyDays(plan, date)
+    return {
+      plan,
+      days,
+      best: bestCleanPeriod(plan, date),
+      saved: savedMoney(days, plan.dailySpend),
+      patterns: urgePatterns(urges),
+      highUrges: recentHighUrges(urges, date, 7),
+      reviews,
+      thoughts,
+      urges,
+    }
+  }, [plan, reviews, thoughts, urges])
+}
