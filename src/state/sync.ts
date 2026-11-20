@@ -11,9 +11,7 @@ import { SyncError, createPocketBaseApi, type Session, type SyncErrorCode } from
 import { dataOwner, forgetUser, hasLocalData, setDataOwner, syncOnce, wipeLocal } from '../db/sync/run'
 import { ru } from '../content/ru'
 import { clearDeviceData, readJSON, writeJSON } from './local'
-import { useHabitStore } from './habits'
-import { useSkillStore } from './skills'
-import { useProfileStore } from './profile'
+import { reloadSyncedStores } from './reload'
 
 const SESSION_KEY = 'stride:sync-session'
 /** Пауза после локального изменения перед отправкой: десяток отметок подряд уйдёт одним проходом. */
@@ -42,11 +40,6 @@ interface SyncState {
   /** Удалить аккаунт и данные на сервере; на устройстве данные остаются. */
   deleteAccount(): Promise<void>
   syncNow(): Promise<void>
-}
-
-/** Перечитать экранные хранилища после смены данных под ними. */
-async function reloadStores(): Promise<void> {
-  await Promise.all([useHabitStore.getState().load(), useSkillStore.getState().load(), useProfileStore.getState().load()])
 }
 
 const api = createPocketBaseApi()
@@ -129,7 +122,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     if (mode === 'replace') {
       await wipeLocal(db)
       clearDeviceData()
-      await reloadStores()
+      await reloadSyncedStores()
     }
     await finish(session)
   },
@@ -151,7 +144,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
       await wipeLocal(db)
       // Хвост в localStorage (таймеры сессий, отправленные напоминания) тоже стираем; тему оставляем.
       clearDeviceData()
-      await reloadStores()
+      await reloadSyncedStores()
     }
   },
 
@@ -189,7 +182,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
         // Данные на устройстве теперь связаны с этим аккаунтом (и у тех, кто вошёл до появления метки).
         if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)
         // Пришли изменения с других устройств — перечитываем экранные хранилища.
-        if (result.applied > 0) await reloadStores()
+        if (result.applied > 0) await reloadSyncedStores()
         if (signal.aborted) return
         set({ status: 'idle', lastSyncAt: Date.now() })
       } catch (e) {

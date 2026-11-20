@@ -1,0 +1,76 @@
+/** Данные и производные выборки для task-first экрана «План». */
+
+import { useMemo } from 'react'
+import type { Goal, Task } from '../db/types'
+import { ru } from '../content/ru'
+import { agendaDay, agendaGoalTasks, agendaWeek, type AgendaDay, type AgendaGoalFilter } from '../engine/agenda'
+import { today } from '../engine/dates'
+import type { PlanLabels } from './planView'
+import { useGoalStore } from './goals'
+import { useTaskStore } from './tasks'
+
+export function useAgendaTasks(): Task[] {
+  return useTaskStore((state) => state.tasks)
+}
+
+export function useAgendaGoals(): Goal[] {
+  return useGoalStore((state) => state.goals)
+}
+
+export function resolveAgendaGoalRoute(raw: string | null, goals: readonly Goal[], loaded: boolean): {
+  filter: AgendaGoalFilter
+  invalid: boolean
+} {
+  if (raw === null) return { filter: 'all', invalid: false }
+  if (raw === 'none') return { filter: 'unlinked', invalid: false }
+  if (!loaded) return { filter: 'all', invalid: false }
+  const validGoal = goals.some((goal) => goal.id === raw)
+  return { filter: validGoal ? raw : 'all', invalid: !validGoal }
+}
+
+export function useAgendaDay(date: string, goalFilter: AgendaGoalFilter) {
+  const tasks = useAgendaTasks()
+  const actualToday = today()
+  return useMemo(() => agendaDay(tasks, date, actualToday, goalFilter), [tasks, date, actualToday, goalFilter])
+}
+
+export function useAgendaWeek(date: string, goalFilter: AgendaGoalFilter) {
+  const tasks = useAgendaTasks()
+  return useMemo(() => agendaWeek(tasks, date, goalFilter), [tasks, date, goalFilter])
+}
+
+export function useAgendaGoalTasks(goalId: string | null) {
+  const tasks = useAgendaTasks()
+  return useMemo(() => agendaGoalTasks(tasks, goalId), [tasks, goalId])
+}
+
+export interface AgendaTaskDetails {
+  hasTime: boolean
+  text: string
+}
+
+/** Format associated task metadata once in state rather than deriving it in the row component. */
+export function agendaTaskDetails(task: Task, labels: PlanLabels): AgendaTaskDetails {
+  const parts = [task.time ?? ru.agenda.noTime, task.durationMin ? ru.plan.minutes(task.durationMin) : ru.agenda.noDuration]
+  if (task.habitId && labels.habitTitles[task.habitId]) parts.push(ru.plan.linkedHabit(labels.habitTitles[task.habitId]))
+  if (task.skillId && labels.skillTitles[task.skillId]) parts.push(ru.plan.linkedSkill(labels.skillTitles[task.skillId]))
+  if (task.practiceKey) parts.push(ru.plan.practiceTask(ru.plan.recovery.practice[task.practiceKey].title))
+  return { hasTime: task.time !== null, text: parts.join(' · ') }
+}
+
+export interface AgendaTaskGroup {
+  id: 'timed' | 'anytime'
+  title: string
+  tasks: Task[]
+}
+
+export function agendaTaskGroups(day: AgendaDay): AgendaTaskGroup[] {
+  const groups: AgendaTaskGroup[] = []
+  if (day.timed.length > 0) groups.push({ id: 'timed', title: ru.plan.timed, tasks: day.timed })
+  if (day.anytime.length > 0) groups.push({ id: 'anytime', title: ru.plan.anytime, tasks: day.anytime })
+  return groups
+}
+
+export function useAgendaTaskGroups(day: AgendaDay): AgendaTaskGroup[] {
+  return useMemo(() => agendaTaskGroups(day), [day])
+}
