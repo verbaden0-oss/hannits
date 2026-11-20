@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { formatDate, ru } from '../../content/ru'
 
 export interface HeatDay {
@@ -31,6 +31,9 @@ export function HeatMap({ days, label }: HeatMapProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<HeatDay | null>(null)
+  const statusId = useId()
+  const selectedDay = days.find((day) => day.date === selected?.date) ?? null
+  const availableDays = days.filter((day) => !day.future)
 
   useEffect(() => {
     const el = scroller.current
@@ -88,12 +91,25 @@ export function HeatMap({ days, label }: HeatMapProps) {
           })}
         </div>
       </div>
-      <div className="flex items-center justify-between gap-1 text-caption text-label-secondary">
-        <span className="truncate font-medium text-label" aria-live="polite">
-          {selected
-            ? selected.value === null
-              ? ru.progress.heatSelectedNone(formatDate(selected.date))
-              : ru.progress.heatSelected(formatDate(selected.date), `${Math.round(selected.value * 100)}%`)
+      <label className="flex flex-wrap items-center gap-1 text-caption text-label-secondary">
+        <span>{ru.progress.heatDate}</span>
+        <input
+          type="date"
+          className="field min-w-0 flex-1 text-body"
+          min={availableDays[0]?.date}
+          max={availableDays.at(-1)?.date}
+          value={selectedDay?.date ?? ''}
+          disabled={availableDays.length === 0}
+          aria-describedby={statusId}
+          onChange={(event) => setSelected(availableDays.find((day) => day.date === event.target.value) ?? null)}
+        />
+      </label>
+      <div className="flex flex-wrap items-center justify-between gap-1 text-caption text-label-secondary">
+        <span id={statusId} className="font-medium text-label" aria-live="polite">
+          {selectedDay
+            ? selectedDay.value === null
+              ? ru.progress.heatSelectedNone(formatDate(selectedDay.date))
+              : ru.progress.heatSelected(formatDate(selectedDay.date), `${Math.round(selectedDay.value * 100)}%`)
             : ru.progress.heatHint}
         </span>
         <div className="flex shrink-0 items-center gap-0.5" aria-hidden="true">

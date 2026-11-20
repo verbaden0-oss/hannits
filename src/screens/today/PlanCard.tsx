@@ -26,9 +26,9 @@ export function PlanCard() {
     void toggleTask(taskId).then(() =>
       toast(ru.plan.task.doneToast, {
         label: ru.common.undo,
-        run: () => void toggleTask(taskId),
+        run: () => void toggleTask(taskId).catch(() => toast(ru.common.saveError)),
       }),
-    )
+    ).catch(() => toast(ru.common.saveError))
   }
 
   return (

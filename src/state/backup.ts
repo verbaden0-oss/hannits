@@ -1,9 +1,7 @@
 import { BackupError, exportBackup, importBackup } from '../db/backup'
 import { today } from '../engine/dates'
 import { ru } from '../content/ru'
-import { useHabitStore } from './habits'
-import { useSkillStore } from './skills'
-import { useProfileStore } from './profile'
+import { reloadSyncedStores } from './reload'
 
 /** Скачать копию всех данных одним JSON-файлом. */
 export async function exportData(): Promise<void> {
@@ -29,11 +27,7 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
     throw new BackupError('not-json')
   }
   await importBackup(parsed, mode)
-  await Promise.all([
-    useHabitStore.getState().load(),
-    useSkillStore.getState().load(),
-    useProfileStore.getState().load(),
-  ])
+  await reloadSyncedStores()
 }
 
 /** Текст ошибки импорта для тоста. */

@@ -205,8 +205,7 @@ export function PlanScreen() {
   )
 
   const date = today()
-  const [, month, day] = selectedDate.split('-').map(Number)
-  const dateSubtitle = `${ru.weekdaysLong[weekday(selectedDate) - 1]}, ${day} ${ru.monthsGenitive[month - 1]}`
+  const dateSubtitle = ru.weekdaysLong[weekday(selectedDate) - 1]
   const selectedDateLabel = formatDate(selectedDate, Number(selectedDate.slice(0, 4)))
   const filterGoals = goals
   const allOpen = dayView.openCount
@@ -215,33 +214,7 @@ export function PlanScreen() {
   const weekLabel = `${formatDate(week.start, Number(week.start.slice(0, 4)))} – ${formatDate(weekEnd, Number(weekEnd.slice(0, 4)))}`
 
   return (
-    <Screen title={ru.screens.plan} subtitle={ru.agenda.hint} trailing={<AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />} tabbed>
-      <Card padding={2} className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-1">
-          <div className="flex items-baseline gap-1.5">
-            <strong className="text-large-title font-bold leading-none tabular-nums text-success">{allOpen}</strong>
-            <span className="text-body font-semibold">{ru.agenda.dayTasks}</span>
-          </div>
-          <span className="flex items-center gap-0.5 text-caption text-label-secondary">
-            <Icon icon={CalendarDays} size={16} />
-            {ru.agenda.weekMinutes(week.totalMinutes)}
-          </span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label={ru.agenda.dayTasks}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(dayView.progressRatio * 100)}
-          className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
-        >
-          <span
-            className="block h-full rounded-full bg-success"
-            style={{ width: `${dayView.progressRatio * 100}%` }}
-          />
-        </div>
-      </Card>
-
+    <Screen title={ru.screens.plan} trailing={<AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />} tabbed>
       <Segmented<Segment>
         label={ru.screens.plan}
         value={segment}
@@ -325,6 +298,34 @@ export function PlanScreen() {
         </section>
       )}
 
+      <Card padding={2} className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-1">
+          <div className="flex items-baseline gap-1.5">
+            <strong className="text-large-title font-bold leading-none tabular-nums text-success">{allOpen}</strong>
+            <span className="text-body font-semibold">{ru.agenda.dayTasks}</span>
+          </div>
+          {segment === 'day' && (
+            <span className="flex items-center gap-0.5 text-caption text-label-secondary">
+              <Icon icon={CalendarDays} size={16} />
+              {ru.agenda.weekMinutes(week.totalMinutes)}
+            </span>
+          )}
+        </div>
+        <div
+          role="progressbar"
+          aria-label={ru.agenda.dayTasks}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(dayView.progressRatio * 100)}
+          className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
+        >
+          <span
+            className="block h-full rounded-full bg-success"
+            style={{ width: `${dayView.progressRatio * 100}%` }}
+          />
+        </div>
+      </Card>
+
       <section className="border-y border-separator py-1.5">
         <div className="flex items-center justify-between px-1">
           <div>
@@ -343,10 +344,7 @@ export function PlanScreen() {
       </section>
 
       <section className="flex flex-col gap-1">
-        <div className="flex items-baseline justify-between gap-1 px-1">
-          <h2 className="text-title font-bold">{ru.agenda.dayTasks}</h2>
-          <span className="text-caption text-label-secondary">{ru.agenda.remaining(allOpen)}</span>
-        </div>
+        <h2 className="px-1 text-title font-bold">{ru.agenda.dayTasks}</h2>
         {dayView.overdue.length > 0 && (
           <section className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1">

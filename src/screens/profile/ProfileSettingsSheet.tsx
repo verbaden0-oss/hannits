@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Bell, Download, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Bell, ChevronDown, Download, Upload } from 'lucide-react'
 import type { ThemeSetting } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, Icon, Segmented, Sheet, Toggle } from '../../design/components'
@@ -36,6 +36,35 @@ function HowSheet({ open, title, steps, onClose }: { open: boolean; title: strin
 export interface ProfileSettingsSheetProps {
   open: boolean
   onClose: () => void
+}
+
+function SettingsSection({
+  title,
+  children,
+  initialOpen = false,
+}: {
+  title: string
+  children: ReactNode
+  initialOpen?: boolean
+}) {
+  const [expanded, setExpanded] = useState(initialOpen)
+
+  return (
+    <section className="flex flex-col gap-1">
+      <h3 className="text-caption font-semibold uppercase text-label-secondary">
+        <button
+          type="button"
+          className="touch flex w-full items-center justify-between gap-1 px-1 text-left"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <span>{title}</span>
+          <Icon icon={ChevronDown} size={18} className={['transition-transform', expanded ? 'rotate-180' : ''].join(' ')} />
+        </button>
+      </h3>
+      <div className={expanded ? 'flex flex-col gap-2' : 'hidden'}>{children}</div>
+    </section>
+  )
 }
 
 /**
@@ -84,15 +113,62 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
           <p className="text-caption text-label-secondary">{ru.profile.settingsHint}</p>
         </div>
 
-        <section className="flex flex-col gap-1">
-          <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.sync.title}</h3>
+        <SettingsSection title={ru.sync.title} initialOpen>
           <SyncPanel />
-        </section>
+        </SettingsSection>
 
-        <TelegramPanel active={open} />
+        <SettingsSection title={ru.profile.reminders}>
+          <TelegramPanel active={open} />
+          <section className="flex flex-col gap-1">
+            <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.profile.reminders}</h3>
+            <Card className="flex flex-col gap-1 bg-background">
+              <Toggle
+                checked={settings.reminderTime !== null}
+                onChange={(on) => {
+                  if (on) void enableNotifications().then(setNotify).catch(() => toast(ru.common.saveError))
+                  void update({ settings: { ...settings, reminderTime: on ? DEFAULT_TIME : null } }).catch(() => toast(ru.common.saveError))
+                }}
+                label={ru.profile.reminderTime}
+              >
+                {ru.profile.reminderTime}
+              </Toggle>
+              {settings.reminderTime !== null && (
+                <input
+                  type="time"
+                  className="field bg-card"
+                  value={settings.reminderTime}
+                  onChange={(e) => void update({ settings: { ...settings, reminderTime: e.target.value || DEFAULT_TIME } }).catch(() => toast(ru.common.saveError))}
+                  aria-label={ru.profile.reminderTime}
+                />
+              )}
+              <p className="text-caption text-label-secondary">{ru.profile.reminderNote}</p>
+              <p className="text-caption text-label-secondary">{ru.reminders.status[notify]}</p>
+              {notify === 'default' && (
+                <Button onClick={() => void enableNotifications().then(setNotify).catch(() => toast(ru.common.saveError))}>
+                  <Icon icon={Bell} size={20} />
+                  {ru.reminders.enable}
+                </Button>
+              )}
+              {notify === 'granted' && (
+                <Button
+                  variant="secondary"
+                  className="bg-card"
+                  onClick={() => void showNotification(ru.reminders.testTitle, ru.reminders.testBody, 'stride-test').catch(() => toast(ru.common.saveError))}
+                >
+                  {ru.reminders.test}
+                </Button>
+              )}
+              {notify === 'denied' && (
+                <Button variant="secondary" className="bg-card" onClick={() => setShowHow(true)}>
+                  {ru.reminders.howEnable}
+                </Button>
+              )}
+              <p className="text-caption text-label-secondary">{ru.reminders.limits}</p>
+            </Card>
+          </section>
+        </SettingsSection>
 
-        <section className="flex flex-col gap-1">
-          <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.profile.theme}</h3>
+        <SettingsSection title={ru.profile.theme}>
           <Segmented<ThemeSetting>
             label={ru.profile.theme}
             value={theme}
@@ -103,65 +179,16 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
               { value: 'dark', label: ru.profile.themes.dark },
             ]}
           />
-        </section>
+        </SettingsSection>
 
-        <section className="flex flex-col gap-1">
-          <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.profile.reminders}</h3>
-          <Card className="flex flex-col gap-1 bg-background">
-            <Toggle
-              checked={settings.reminderTime !== null}
-              onChange={(on) => {
-                if (on) void enableNotifications().then(setNotify)
-                void update({ settings: { ...settings, reminderTime: on ? DEFAULT_TIME : null } })
-              }}
-              label={ru.profile.reminderTime}
-            >
-              {ru.profile.reminderTime}
-            </Toggle>
-            {settings.reminderTime !== null && (
-              <input
-                type="time"
-                className="field bg-card"
-                value={settings.reminderTime}
-                onChange={(e) => void update({ settings: { ...settings, reminderTime: e.target.value || DEFAULT_TIME } })}
-                aria-label={ru.profile.reminderTime}
-              />
-            )}
-            <p className="text-caption text-label-secondary">{ru.profile.reminderNote}</p>
-            <p className="text-caption text-label-secondary">{ru.reminders.status[notify]}</p>
-            {notify === 'default' && (
-              <Button onClick={() => void enableNotifications().then(setNotify)}>
-                <Icon icon={Bell} size={20} />
-                {ru.reminders.enable}
-              </Button>
-            )}
-            {notify === 'granted' && (
-              <Button
-                variant="secondary"
-                className="bg-card"
-                onClick={() => void showNotification(ru.reminders.testTitle, ru.reminders.testBody, 'stride-test')}
-              >
-                {ru.reminders.test}
-              </Button>
-            )}
-            {notify === 'denied' && (
-              <Button variant="secondary" className="bg-card" onClick={() => setShowHow(true)}>
-                {ru.reminders.howEnable}
-              </Button>
-            )}
-            <p className="text-caption text-label-secondary">{ru.reminders.limits}</p>
-          </Card>
-        </section>
-
-        <section className="flex flex-col gap-1">
-          <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.profile.data}</h3>
+        <SettingsSection title={ru.profile.data}>
           <Card className="flex flex-col gap-1 bg-background">
             <p className="text-caption text-label-secondary">{ru.profile.dataHint}</p>
             <Button
               variant="secondary"
               className="bg-card"
               onClick={() => {
-                void exportData().then(() => toast(ru.profile.exported))
+                void exportData().then(() => toast(ru.profile.exported)).catch(() => toast(ru.common.saveError))
               }}
             >
               <Icon icon={Download} size={20} />
@@ -187,7 +214,7 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
               </Button>
             )}
           </Card>
-        </section>
+        </SettingsSection>
       </div>
 
       <HowSheet

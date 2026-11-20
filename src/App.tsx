@@ -28,6 +28,8 @@ import { PathScreen } from './screens/path'
 import { PlanScreen } from './screens/plan'
 import { ProgressScreen } from './screens/progress'
 import { ProfileScreen } from './screens/profile'
+import { retryableInitialization } from './state/initialization'
+import { AppErrorBoundary, AppFailure, AppLoading } from './screens/shell/AppStatus'
 
 /**
  * Код-сплит: вкладки в основном бандле (мгновенные переходы без черного экрана),
@@ -59,13 +61,8 @@ function preloadScreens(): void {
   else setTimeout(run, 1500)
 }
 
-let initPromise: Promise<void> | null = null
-
 /** Первый запуск: каталог в базу, persist и загрузка хранилищ. Один раз даже при двойном вызове эффекта. */
-function initStores(): Promise<void> {
-  initPromise ??= loadAll()
-  return initPromise
-}
+const initStores = retryableInitialization(loadAll)
 
 async function loadAll(): Promise<void> {
   await initStride()
@@ -157,7 +154,7 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
   const activeLocation = isTab ? location : fixedLocation
 
   return (
-    <Suspense fallback={<div className="h-full bg-background" />}>
+    <Suspense fallback={<AppLoading />}>
       <Routes location={activeLocation}>
         <Route element={<Shell />}>
           <Route index element={<Navigate to="/today" replace />} />
@@ -197,11 +194,12 @@ function AnimatedRoutes() {
 
   // Обновление ставится только на вкладках — мастер и сессия не прерываются перезагрузкой.
   useEffect(() => {
-    setUpdateGuard(() => isTabPath(window.location.pathname))
-  }, [])
+    setUpdateGuard(() => !sheetOpen && isTabPath(window.location.pathname))
+    return () => setUpdateGuard(() => false)
+  }, [sheetOpen])
   useEffect(() => {
     maybeApplyUpdate()
-  }, [location.pathname])
+  }, [location.pathname, sheetOpen])
 
   return (
     // Под любой открытой шторкой экран чуть уменьшается и скругляется, как в iOS (SPEC).
@@ -231,6 +229,8 @@ function AnimatedRoutes() {
 export function App() {
   const [showSplash, setShowSplash] = useState(() => !splashSeenToday())
   const [ready, setReady] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useTheme()
   useDaypart()
   useAppBadge()
@@ -238,11 +238,17 @@ export function App() {
   useSyncScheduler(ready)
 
   useEffect(() => {
+    let active = true
+    setLoadFailed(false)
     void initStores().then(() => {
+      if (!active) return
       setReady(true)
       preloadScreens()
+    }).catch(() => {
+      if (active) setLoadFailed(true)
     })
-  }, [])
+    return () => { active = false }
+  }, [attempt])
 
   return (
     <SheetDepthProvider>
@@ -255,11 +261,13 @@ export function App() {
       </AnimatePresence>
       <ToastHost />
       <Confetti />
-      {ready && (
-        <BrowserRouter>
-          <AnimatedRoutes />
-        </BrowserRouter>
-      )}
+      {ready ? (
+        <AppErrorBoundary>
+          <BrowserRouter>
+            <AnimatedRoutes />
+          </BrowserRouter>
+        </AppErrorBoundary>
+      ) : loadFailed ? <AppFailure startup onRetry={() => setAttempt((value) => value + 1)} /> : <AppLoading />}
     </SheetDepthProvider>
   )
 }

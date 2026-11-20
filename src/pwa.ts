@@ -10,7 +10,7 @@ import { registerSW } from 'virtual:pwa-register'
 const UPDATE_CHECK_MS = 15 * 60 * 1000
 
 let pending = false
-let isSafe: () => boolean = () => true
+let isSafe: () => boolean = () => false
 
 const applyUpdate = registerSW({
   immediate: true,

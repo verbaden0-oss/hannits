@@ -30,7 +30,6 @@ import { useUiStore } from '../../state/ui'
 import { HabitEditSheet } from '../today/HabitEditSheet'
 import { HistoryDots } from '../today/HabitTile'
 import { GoalSheet } from '../plan/GoalSheet'
-import { TaskSheet } from '../plan/TaskSheet'
 import { GoalCard } from './GoalCard'
 
 type PathFilter = 'goals' | 'habits' | 'skills'
@@ -76,8 +75,6 @@ export function PathScreen() {
   const [goalOpen, setGoalOpen] = useState(false)
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null)
   const [removeHabitId, setRemoveHabitId] = useState<string | null>(null)
-  const [taskOpen, setTaskOpen] = useState(false)
-  const [taskGoalId, setTaskGoalId] = useState<string | null>(null)
   const editingGoal = editingGoalId ? allGoals.find((goal) => goal.id === editingGoalId) ?? null : null
 
   const run = (promise: Promise<unknown>, done?: string) =>
@@ -86,11 +83,6 @@ export function PathScreen() {
   const openGoal = (goal: Goal | null) => {
     setEditingGoalId(goal?.id ?? null)
     setGoalOpen(true)
-  }
-  const openGoalTask = (goal: Goal | null) => {
-    setGoalOpen(false)
-    setTaskGoalId(goal?.id ?? null)
-    setTaskOpen(true)
   }
   const reorder = (ids: string[]) => {
     const current = habits.map(({ habit }) => habit.id)
@@ -132,9 +124,15 @@ export function PathScreen() {
         if (skill) navigate(`/skill/${skill.skill.id}`)
       }}
       onOpenNext={() => openNext(view)}
-      onAddTask={() => openGoalTask(view.goal)}
     />
   )
+
+  const hasCurrentTypeItems =
+    filter === 'goals'
+      ? links.active.length > 0
+      : filter === 'habits'
+        ? habits.length > 0
+        : skills.length > 0
 
   const headerAction =
     filter === 'goals'
@@ -149,7 +147,12 @@ export function PathScreen() {
   }
 
   return (
-    <Screen title={ru.screens.path} subtitle={ru.pathLayout.hint} tabbed trailing={<AddButton label={headerAction} onClick={addItem} />}>
+    <Screen
+      title={ru.screens.path}
+      subtitle={ru.pathLayout.hint}
+      tabbed
+      trailing={hasCurrentTypeItems ? <AddButton label={headerAction} onClick={addItem} /> : undefined}
+    >
       <div className="flex flex-col gap-2">
         <Segmented options={FILTERS} value={filter} onChange={setFilter} label={ru.pathLayout.directions} />
 
@@ -182,17 +185,6 @@ export function PathScreen() {
               </div>
             )}
 
-            <Card padding={1} className="mt-1 flex flex-col gap-0.5">
-              <div>
-                <h3 className="text-body font-semibold">{ru.pathLayout.unlinkedTasks}</h3>
-                <p className="text-caption text-label-secondary">{ru.pathLayout.unlinkedTasksHint}</p>
-              </div>
-              <Button variant="secondary" className="w-full" onClick={() => openGoalTask(null)}>
-                <Icon icon={Plus} size={18} />
-                {ru.pathLayout.addUnlinkedTask}
-              </Button>
-            </Card>
-
             {showOtherGoals && links.paused.length > 0 && (
               <section className="mt-1 flex flex-col gap-1">
                 <SectionHeading>{ru.pathLayout.pausedGoals}</SectionHeading>
@@ -205,21 +197,14 @@ export function PathScreen() {
                 {links.completed.map((view, index) => goalCard(view, index))}
               </section>
             )}
-            <Button variant="secondary" className="mt-1" onClick={() => openGoal(null)}>
-              <Icon icon={Plus} size={18} className="mr-0.5" />
-              {ru.plan.addGoal}
-            </Button>
           </section>
         )}
 
         {filter === 'habits' && (
           <section className="flex flex-col gap-1">
-            <div className="flex items-end justify-between gap-1">
-              <div>
-                <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.recurring}</p>
-                <SectionHeading>{ru.path.habits}</SectionHeading>
-              </div>
-              <AddButton label={ru.path.addHabit} onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })} />
+            <div>
+              <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.recurring}</p>
+              <SectionHeading>{ru.path.habits}</SectionHeading>
             </div>
             {habits.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
@@ -351,12 +336,9 @@ export function PathScreen() {
 
         {filter === 'skills' && (
           <section className="flex flex-col gap-1">
-            <div className="flex items-end justify-between gap-1">
-              <div>
-                <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.learning}</p>
-                <SectionHeading>{ru.path.skills}</SectionHeading>
-              </div>
-              <AddButton label={ru.skills.add} onClick={() => navigate('/skill/new')} />
+            <div>
+              <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.learning}</p>
+              <SectionHeading>{ru.path.skills}</SectionHeading>
             </div>
             {skills.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
@@ -443,14 +425,6 @@ export function PathScreen() {
         open={goalOpen}
         onClose={() => setGoalOpen(false)}
         goal={editingGoal}
-        onAddTask={openGoalTask}
-      />
-      <TaskSheet
-        open={taskOpen}
-        onClose={() => setTaskOpen(false)}
-        task={null}
-        defaultDate={today()}
-        defaultGoalId={taskGoalId}
       />
       <ConfirmSheet
         open={removeHabitId !== null}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, ChevronUp, Plus, Trash2, X } from 'lucide-react'
 import type { Goal } from '../../db/types'
 import { ru } from '../../content/ru'
@@ -40,6 +40,8 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
   const [draftMilestones, setDraftMilestones] = useState<string[]>([])
   const [advanced, setAdvanced] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
 
   useEffect(() => {
     if (!active) return
@@ -57,8 +59,8 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
   }, [active, goal?.id])
 
   useEffect(() => {
-    onCanSaveChange(title.trim().length > 0)
-  }, [title, onCanSaveChange])
+    onCanSaveChange(title.trim().length > 0 && !saving)
+  }, [title, saving, onCanSaveChange])
 
   let extraCount = 0
   if (why.trim()) extraCount += 1
@@ -70,29 +72,37 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
   const save = async (e: FormEvent) => {
     e.preventDefault()
     const name = title.trim()
-    if (!name) return
+    if (!name || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
     try {
       if (goal) {
         await update(goal.id, { title: name, why: why.trim() || null, targetDate: targetDate || null, habitId: habitId || null, skillId: skillId || null })
       } else {
-        const id = await add({ title: name, why: why.trim() || null, targetDate: targetDate || null, habitId: habitId || null, skillId: skillId || null })
-        const initialStep = firstStep.trim()
-        if (initialStep) await addMilestone(id, initialStep)
-        for (const milestone of draftMilestones) await addMilestone(id, milestone)
+        await add(
+          { title: name, why: why.trim() || null, targetDate: targetDate || null, habitId: habitId || null, skillId: skillId || null },
+          [firstStep, ...draftMilestones],
+        )
       }
       toast(ru.plan.goal.saved)
       onDone()
     } catch {
       toast(ru.common.saveError)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
   const addDraftMilestone = () => {
     const text = milestoneText.trim()
     if (!text) return
-    if (goal) void addMilestone(goal.id, text)
-    else setDraftMilestones((prev) => [...prev, text])
-    setMilestoneText('')
+    if (goal) {
+      void addMilestone(goal.id, text).then(() => setMilestoneText('')).catch(() => toast(ru.common.saveError))
+    } else {
+      setDraftMilestones((prev) => [...prev, text])
+      setMilestoneText('')
+    }
   }
 
   const done = goal?.status === 'done'
@@ -100,7 +110,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
 
   return (
     <>
-      <form id={formId} onSubmit={(e) => void save(e)} className="flex flex-col gap-1.5">
+      <form id={formId} onSubmit={(e) => void save(e)} aria-busy={saving} className="flex flex-col gap-1.5">
         {!hideTitle && <h2 className="text-title font-bold">{goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}</h2>}
 
         <label className="flex flex-col gap-0.5">
@@ -208,7 +218,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                     <li key={milestone.id} className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => void toggleMilestone(goal.id, milestone.id)}
+                        onClick={() => void toggleMilestone(goal.id, milestone.id).catch(() => toast(ru.common.saveError))}
                         aria-pressed={milestone.done}
                         aria-label={milestone.title}
                         className="touch flex shrink-0 items-center justify-center"
@@ -225,7 +235,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                       <span className={['flex-1 text-body', milestone.done ? 'text-label-secondary line-through' : ''].join(' ')}>{milestone.title}</span>
                       <button
                         type="button"
-                        onClick={() => void removeMilestone(goal.id, milestone.id)}
+                        onClick={() => void removeMilestone(goal.id, milestone.id).catch(() => toast(ru.common.saveError))}
                         aria-label={`${ru.plan.task.delete}: ${milestone.title}`}
                         className="touch flex items-center justify-center text-label-secondary"
                       >
@@ -286,7 +296,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                 void setStatus(goal.id, done ? 'active' : 'done').then(() => {
                   toast(ru.plan.goal.saved)
                   onDone()
-                })
+                }).catch(() => toast(ru.common.saveError))
               }}
               className="touch text-body font-medium text-accent"
             >
@@ -324,7 +334,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
           void remove(goal.id).then(() => {
             toast(ru.plan.goal.deleted)
             onDone()
-          })
+          }).catch(() => toast(ru.common.saveError))
         }}
       />
     </>

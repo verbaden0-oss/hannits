@@ -30,11 +30,26 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
             role="radio"
             aria-checked={active}
             aria-label={option.label}
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(event) => {
+              if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              const index = options.findIndex((item) => item.value === option.value)
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+                : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                  ? (index - 1 + options.length) % options.length
+                  : (index + 1) % options.length
+              const selected = options[next]
+              if (!selected) return
+              onChange(selected.value)
+              const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+              buttons?.[next]?.focus()
+            }}
             onClick={() => {
               if (!active) haptic()
               onChange(option.value)
             }}
-            className="touch relative flex-1 rounded-[var(--stride-radius-segment)] px-1 text-caption font-semibold"
+            className="touch relative min-w-0 flex-1 rounded-[var(--stride-radius-segment)] px-1 py-0.5 text-caption font-semibold whitespace-normal break-words"
           >
             {active && (
               <motion.span

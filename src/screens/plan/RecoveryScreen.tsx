@@ -80,7 +80,9 @@ export function RecoveryScreen() {
 
   const addPractice = (key: PracticeKey) => {
     const title = ru.plan.recovery.practice[key].title
-    void addTask({ title, date: today(), practiceKey: key }).then(() => toast(ru.plan.recovery.practiceAdded))
+    void addTask({ title, date: today(), practiceKey: key })
+      .then(() => toast(ru.plan.recovery.practiceAdded))
+      .catch(() => toast(ru.common.saveError))
   }
 
   const openPractice = (key: PracticeKey) => {
@@ -105,7 +107,9 @@ export function RecoveryScreen() {
             variant="secondary"
             className="bg-background"
             onClick={() => {
-              void setEnabled(true).then(() => toast(ru.plan.recovery.enabledToast))
+              void setEnabled(true)
+                .then(() => toast(ru.plan.recovery.enabledToast))
+                .catch(() => toast(ru.common.saveError))
             }}
           >
             {ru.plan.recovery.enable}

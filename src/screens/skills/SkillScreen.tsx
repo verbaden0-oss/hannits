@@ -240,7 +240,7 @@ export function SkillScreen() {
           // Сначала уходим с экрана, потом удаляем — без вспышки «Навык не найден».
           const skillId = skill.id
           goBack()
-          void removeSkill(skillId).then(() => toast(ru.skill.deleted))
+          void removeSkill(skillId).then(() => toast(ru.skill.deleted)).catch(() => toast(ru.common.saveError))
         }}
       />
 

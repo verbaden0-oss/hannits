@@ -191,7 +191,7 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
           void clear().then(() => {
             toast(ru.plan.recovery.deleted)
             onClose()
-          })
+          }).catch(() => toast(ru.common.saveError))
         }}
       />
     </Sheet>

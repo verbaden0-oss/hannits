@@ -104,8 +104,8 @@ export function Screen({ title, subtitle, back, trailing, tabbed = false, childr
 /** Заголовок секции внутри экрана. */
 export function SectionTitle({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
   return (
-    <div className="-mb-2 flex items-center justify-between px-1">
-      <h2 className="text-title font-bold">{children}</h2>
+    <div className="flex items-center justify-between gap-1 px-1">
+      <h2 className="min-w-0 text-title font-bold">{children}</h2>
       {trailing}
     </div>
   )

@@ -7,6 +7,7 @@ import { useMotion } from '../../design/motion'
 import { haptic } from '../../design/haptics'
 import { useGoBack } from '../../design/navigation'
 import { today } from '../../engine/dates'
+import { breathingPhase } from '../../engine/breathing'
 import { useRecoveryStore } from '../../state/recovery'
 import { addUrge } from '../../state/urges'
 
@@ -44,15 +45,15 @@ function useWakeLock(active: boolean): void {
 
 /** Дышащий круг: 4 с вдох / 4 с задержка / 6 с выдох, с подписью фазы. */
 function BreathingCircle() {
+  const m = useMotion()
   const [phase, setPhase] = useState(0)
   useEffect(() => {
-    let i = 0
+    const started = Date.now()
     const tick = () => {
-      setPhase(i % ru.sos.breathePhases.length)
-      i++
+      setPhase(breathingPhase(Date.now() - started))
     }
     tick()
-    const id = setInterval(tick, 4000)
+    const id = setInterval(tick, 250)
     return () => clearInterval(id)
   }, [])
   const label = ru.sos.breathePhases[phase]
@@ -60,8 +61,9 @@ function BreathingCircle() {
     <div className="flex flex-col items-center gap-2 py-3">
       <motion.span
         className="flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-blue/15 text-title font-semibold text-ring-blue-label"
-        animate={{ scale: [0.7, 1, 1, 0.7] }}
-        transition={{ duration: 14, times: [0, 0.29, 0.57, 1], repeat: Infinity, ease: 'easeInOut' }}
+        animate={{ scale: m.reduced ? 1 : [0.7, 1, 1, 0.7] }}
+        transition={m.reduced ? { duration: 0 } : { duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
+        aria-live="off"
       >
         {label}
       </motion.span>

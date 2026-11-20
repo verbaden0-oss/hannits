@@ -1,8 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { useMotion } from '../motion'
 import { useRegisterSheet } from '../sheetDepth'
+import { X } from 'lucide-react'
+import { ru } from '../../content/ru'
+import { containDialogFocus } from '../dialogFocus'
 
 export interface SheetProps {
   open: boolean
@@ -26,21 +29,15 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer }
   const panel = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  // Capture before child autoFocus moves focus into the form during commit.
+  const previousFocus = useMemo(() => open && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    ? document.activeElement : null, [open])
   useRegisterSheet(open)
 
   useEffect(() => {
-    if (!open) return
-    const previous = document.activeElement as HTMLElement | null
-    panel.current?.focus({ preventScroll: true })
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      previous?.focus?.({ preventScroll: true })
-    }
-  }, [open])
+    if (!open || !panel.current) return
+    return containDialogFocus(panel.current, () => closeRef.current(), previousFocus)
+  }, [open, previousFocus])
 
   // Портал в body: экран под шторкой уменьшается (transform), а fixed-элемент внутри transform сжался бы вместе с ним.
   return createPortal(
@@ -78,12 +75,21 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer }
             }}
           >
             <div
-              className="flex h-[var(--stride-touch)] shrink-0 cursor-grab touch-none items-start justify-center pt-1"
+              className="relative flex h-[var(--stride-touch)] shrink-0 cursor-grab touch-none items-start justify-center pt-1"
               onPointerDown={(e) => controls.start(e)}
             >
               <div className="h-[var(--stride-sheet-handle-height)] w-[var(--stride-sheet-handle-width)] rounded-full bg-separator" />
+              <button
+                type="button"
+                aria-label={ru.common.close}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={onClose}
+                className="touch absolute right-1 top-0 flex items-center justify-center rounded-full text-label-secondary"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
             </div>
-            <div className="-mt-2 flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
               {footer && <div className="shrink-0 px-2 pb-2 pt-1">{footer}</div>}
             </div>

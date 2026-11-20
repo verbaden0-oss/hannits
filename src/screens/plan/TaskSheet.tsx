@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import type { PracticeKey, Task, TaskRepeat } from '../../db/types'
 import { ru } from '../../content/ru'
@@ -35,6 +35,8 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
   const habits = useHabitStore((s) => s.habits)
   const skills = useSkillStore((s) => s.skills)
   const toast = useUiStore((s) => s.toast)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
 
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
@@ -68,8 +70,8 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
   }, [active, task, defaultDate, defaultGoalId])
 
   useEffect(() => {
-    onCanSaveChange(title.trim().length > 0)
-  }, [title, onCanSaveChange])
+    onCanSaveChange(title.trim().length > 0 && !saving)
+  }, [title, saving, onCanSaveChange])
 
   let extraCount = 0
   if (note.trim()) extraCount += 1
@@ -84,7 +86,9 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
   const save = async (e: FormEvent) => {
     e.preventDefault()
     const name = title.trim()
-    if (!name) return
+    if (!name || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
     const payload = {
       title: name,
       note: note.trim() || null,
@@ -105,6 +109,9 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
       onDone()
     } catch {
       toast(ru.common.saveError)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
@@ -113,7 +120,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
 
   return (
     <>
-      <form id={formId} onSubmit={(e) => void save(e)} className="flex flex-col gap-1.5">
+      <form id={formId} onSubmit={(e) => void save(e)} aria-busy={saving} className="flex flex-col gap-1.5">
         {!hideTitle && <h2 className="text-title font-bold">{task ? ru.plan.task.editTitle : ru.plan.task.newTitle}</h2>}
 
         <label className="flex flex-col gap-0.5">
@@ -304,7 +311,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
                 void toggle(task.id).then(() => {
                   toast(done ? ru.plan.task.reopen : ru.plan.task.doneToast)
                   onDone()
-                })
+                }).catch(() => toast(ru.common.saveError))
               }}
               className="touch flex-1 text-left text-body font-medium text-accent"
             >
@@ -330,7 +337,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
           void remove(task.id).then(() => {
             toast(ru.plan.task.deleted)
             onDone()
-          })
+          }).catch(() => toast(ru.common.saveError))
         }}
       />
     </>

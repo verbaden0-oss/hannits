@@ -5,6 +5,7 @@ import { Ellipsis } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMotion } from '../motion'
 import { Icon } from './Icon'
+import { containDialogFocus, focusableElements } from '../dialogFocus'
 
 export interface ActionMenuQuickItem {
   id: string
@@ -43,6 +44,7 @@ const ESTIMATED_HEIGHT = 280
 export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
   const m = useMotion()
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [coords, setCoords] = useState<{ x: number; y: number; up: boolean }>({ x: EDGE_GAP, y: EDGE_GAP, up: false })
 
@@ -62,21 +64,24 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+    const releaseFocus = menuRef.current ? containDialogFocus(menuRef.current, () => setOpen(false), triggerRef.current) : undefined
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node) || !menuRef.current?.contains(event.target)) setOpen(false)
     }
-    const onScroll = () => setOpen(false)
-    window.addEventListener('keydown', onKey)
+    const onResize = () => setOpen(false)
     window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
     return () => {
-      window.removeEventListener('keydown', onKey)
+      releaseFocus?.()
       window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
     }
   }, [open])
 
   const posStyle = {
     '--menu-x': `${coords.x}px`,
     '--menu-y': `${coords.y}px`,
+    '--menu-max-height': `${Math.max(44, coords.up ? coords.y - EDGE_GAP : (typeof window === 'undefined' ? ESTIMATED_HEIGHT : window.innerHeight) - coords.y - EDGE_GAP)}px`,
   } as CSSProperties
 
   return (
@@ -99,15 +104,28 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
             <div className="fixed inset-0 z-50">
               <div className="absolute inset-0" onClick={() => setOpen(false)} aria-hidden="true" />
               <motion.div
+                ref={menuRef}
                 role="menu"
                 aria-label={label}
+                tabIndex={-1}
+                onKeyDown={(event) => {
+                  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || !menuRef.current) return
+                  const elements = focusableElements(menuRef.current)
+                  if (!elements.length) return
+                  event.preventDefault()
+                  const current = elements.indexOf(document.activeElement as HTMLElement)
+                  const next = event.key === 'Home' ? 0 : event.key === 'End' ? elements.length - 1
+                    : event.key === 'ArrowDown' ? (current + 1) % elements.length
+                      : (current - 1 + elements.length) % elements.length
+                  elements[next]?.focus()
+                }}
                 style={posStyle}
                 initial={{ opacity: 0, scale: m.reduced ? 1 : 0.94, y: m.reduced ? 0 : coords.up ? 6 : -6 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: m.reduced ? 1 : 0.96 }}
                 transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 className={[
-                  'surface glass fixed left-[var(--menu-x)] top-[var(--menu-y)] z-50 w-[var(--stride-menu-width)] overflow-hidden rounded-card p-1 shadow-2xl',
+                  'surface glass fixed left-[var(--menu-x)] top-[var(--menu-y)] z-50 w-[var(--stride-menu-width)] max-w-[calc(100vw-var(--stride-space-2))] max-h-[var(--menu-max-height)] overflow-y-auto overscroll-contain rounded-card p-1 shadow-2xl',
                   coords.up ? '-translate-y-full origin-bottom-right' : 'origin-top-right',
                 ].join(' ')}
               >
@@ -124,10 +142,10 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
                           setOpen(false)
                           q.onSelect()
                         }}
-                        className="touch flex flex-1 flex-col items-center justify-center gap-0.5 rounded-button bg-background/80 px-1 py-1 text-center"
+                        className="touch flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button bg-background/80 px-1 py-1 text-center"
                       >
                         <Icon icon={q.icon} size={18} className={q.tone ?? 'text-accent'} />
-                        <span className="truncate text-tab-label font-medium text-label">{q.label}</span>
+                        <span className="whitespace-normal break-words text-tab-label font-medium text-label">{q.label}</span>
                       </motion.button>
                     ))}
                   </div>
@@ -152,8 +170,8 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
                       >
                         <Icon icon={item.icon} size={18} className={item.danger ? 'shrink-0 text-danger' : 'shrink-0 text-accent'} />
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-body font-medium">{item.label}</span>
-                          {item.hint && <span className="truncate text-caption text-label-secondary">{item.hint}</span>}
+                          <span className="whitespace-normal break-words text-body font-medium">{item.label}</span>
+                          {item.hint && <span className="whitespace-normal break-words text-caption text-label-secondary">{item.hint}</span>}
                         </span>
                       </motion.button>
                     </li>

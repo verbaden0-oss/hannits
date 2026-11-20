@@ -17,7 +17,7 @@ interface GoalState {
   loaded: boolean
   goals: Goal[]
   load(): Promise<void>
-  add(input: GoalInput): Promise<string>
+  add(input: GoalInput, milestones?: readonly string[]): Promise<string>
   update(id: string, patch: Partial<GoalInput>): Promise<void>
   remove(id: string): Promise<void>
   addMilestone(goalId: string, title: string): Promise<void>
@@ -38,20 +38,24 @@ export const useGoalStore = create<GoalState>()((set, get) => ({
     set({ goals: await refresh(), loaded: true })
   },
 
-  async add(input) {
+  async add(input, milestones = []) {
     const goal: Goal = {
       id: crypto.randomUUID(),
       title: input.title.trim(),
       why: input.why?.trim() || null,
       targetDate: input.targetDate || null,
       status: 'active',
-      milestones: [],
+      milestones: milestones.map((title) => title.trim()).filter(Boolean)
+        .map((title) => ({ id: crypto.randomUUID(), title, done: false })),
       habitId: input.habitId || null,
       skillId: input.skillId || null,
       createdAt: today(),
     }
-    await db.goals.add(goal)
-    set({ goals: await refresh() })
+    const goals = await db.transaction('rw', db.goals, async () => {
+      await db.goals.add(goal)
+      return refresh()
+    })
+    set({ goals })
     return goal.id
   },
 
