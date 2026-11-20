@@ -120,7 +120,7 @@ async function seedSyntheticData(page) {
           {
             id: 'ui-regression-milestone',
             title: 'Собрать подробную программу занятий и пригласить первых участников',
-            done: false,
+            done: true,
           },
         ],
         habitId: null,
@@ -410,6 +410,77 @@ async function verifyDetector(page, report) {
   }
 }
 
+async function waitForScreen(page, baseUrl, route) {
+  await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
+  await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
+  await page.locator('.splash').waitFor({ state: 'detached' })
+}
+
+async function verifyActionFlows(page, baseUrl, report) {
+  await page.emulateMedia({ colorScheme: 'light' })
+
+  await waitForScreen(page, baseUrl, '/today')
+  const habitButton = page.getByRole('button', { name: /^Короткая прогулка\./ })
+  assert.equal(await habitButton.count(), 1, 'The synthetic habit should be available as one toggle.')
+  assert.equal(await habitButton.getAttribute('aria-pressed'), 'true', 'The synthetic habit should start completed.')
+  await habitButton.click()
+  await page.waitForFunction((pressed) => {
+    const tile = [...document.querySelectorAll('button[aria-label]')].find((element) =>
+      element.getAttribute('aria-label')?.startsWith('Короткая прогулка.'),
+    )
+    return tile?.getAttribute('aria-pressed') === String(pressed)
+  }, false)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
+  assert.equal(await habitButton.getAttribute('aria-pressed'), 'false', 'The habit change should survive a reload.')
+  await habitButton.click()
+  await page.waitForFunction((pressed) => {
+    const tile = [...document.querySelectorAll('button[aria-label]')].find((element) =>
+      element.getAttribute('aria-label')?.startsWith('Короткая прогулка.'),
+    )
+    return tile?.getAttribute('aria-pressed') === String(pressed)
+  }, true)
+  report.scenarios.push({ label: 'Today habit completion, undo, and reload', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Today habit completion, undo, and reload')
+
+  await waitForScreen(page, baseUrl, '/path')
+  const nextStep = page.getByRole('button').filter({ hasText: longTaskTitle })
+  assert.equal(await nextStep.count(), 1, 'The goal should expose its linked next task.')
+  await nextStep.click()
+  await page.waitForURL(/\/plan\?goal=ui-regression-goal(?:&|$)/, { timeout: 5_000 })
+  assert.equal(new URL(page.url()).searchParams.get('goal'), 'ui-regression-goal', 'Opening the goal step should keep its goal filter.')
+  const completeTask = page.getByRole('button', { name: `Отметить «${longTaskTitle}» выполненной` })
+  await completeTask.waitFor({ state: 'visible' })
+  report.scenarios.push({ label: 'Path goal opens its filtered Plan tasks', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Path goal opens its filtered Plan tasks')
+
+  await completeTask.click()
+  const reopenTask = page.getByRole('button', { name: `Отметить «${longTaskTitle}» невыполненной` })
+  await reopenTask.waitFor({ state: 'visible' })
+  assert.equal(await reopenTask.getAttribute('aria-pressed'), 'true', 'The task should be marked complete.')
+  await reopenTask.click()
+  await completeTask.waitFor({ state: 'visible' })
+  assert.equal(await completeTask.getAttribute('aria-pressed'), 'false', 'The task should be reopenable.')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await completeTask.waitFor({ state: 'visible' })
+  assert.equal(await completeTask.getAttribute('aria-pressed'), 'false', 'The reopened task should remain open after reload.')
+  report.scenarios.push({ label: 'Plan task completion, reopening, and reload', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Plan task completion, reopening, and reload')
+
+  await waitForScreen(page, baseUrl, '/profile')
+  await page.getByRole('button', { name: 'Настройки' }).first().click()
+  const settingsDialog = page.getByRole('dialog')
+  await settingsDialog.getByRole('heading', { name: 'Настройки' }).waitFor({ state: 'visible' })
+  const themeSection = settingsDialog.getByRole('button', { name: 'Тема' })
+  assert.equal(await themeSection.getAttribute('aria-expanded'), 'false', 'The theme section should start collapsed.')
+  await themeSection.click()
+  assert.equal(await themeSection.getAttribute('aria-expanded'), 'true', 'The theme section should expand on demand.')
+  await page.keyboard.press('Escape')
+  await settingsDialog.waitFor({ state: 'hidden' })
+  report.scenarios.push({ label: 'Profile settings open, expand, and close', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Profile settings open, expand, and close')
+}
+
 async function run() {
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -536,6 +607,7 @@ async function run() {
       }
     }
 
+    await verifyActionFlows(page, baseUrl, report)
     await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'
