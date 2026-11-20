@@ -1,205 +1,132 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { CatalogItem } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Check } from 'lucide-react'
-import { Button, Card, Icon, Sheet, SignaturePad, Toggle, Wizard } from '../../design/components'
+import { Button, RingStack } from '../../design/components'
 import { AccountForm } from '../shell/AccountForm'
-import { haptic } from '../../design/haptics'
-import { useHabitStore } from '../../state/habits'
-import { enableNotifications } from '../../state/reminders'
 import { useProfileStore } from '../../state/profile'
-import { useUiStore } from '../../state/ui'
-import { CatalogPicker } from '../builder-habit/CatalogPicker'
-import { categoryColor } from '../../state/catalog'
+import { useSyncStore } from '../../state/sync'
 
-const TOTAL = 4
-const DEFAULT_TIME = '08:00'
-
-/** Первый запуск: кем хочу стать → первая привычка → время напоминания → контракт. */
+/** Entry point for returning users and people who want to begin locally. */
 export function OnboardingScreen() {
   const navigate = useNavigate()
-  const addCustom = useHabitStore((s) => s.addCustom)
-  const updateProfile = useProfileStore((s) => s.update)
-  const toast = useUiStore((s) => s.toast)
+  const updateProfile = useProfileStore((state) => state.update)
+  const onboarded = useProfileStore((state) => state.profile.onboarded)
+  const pending = useSyncStore((state) => state.pending)
 
-  const [step, setStep] = useState(1)
-  const [identity, setIdentity] = useState('')
-  const [habit, setHabit] = useState<CatalogItem | null>(null)
-  const [remind, setRemind] = useState(true)
-  const [time, setTime] = useState(DEFAULT_TIME)
-  const [signature, setSignature] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
-  const onboarded = useProfileStore((s) => s.profile.onboarded)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [guestBusy, setGuestBusy] = useState(false)
+  const [guestError, setGuestError] = useState<string | null>(null)
+  const authBusyRef = useRef(false)
+  const guestBusyRef = useRef(false)
 
-  // Вошёл в существующий аккаунт — профиль пришёл с сервера, онбординг уже пройден.
   useEffect(() => {
-    if (onboarded) navigate('/today', { replace: true, state: { dir: 'back' } })
+    if (onboarded) navigate('/today', { replace: true })
   }, [onboarded, navigate])
 
-  const finish = async () => {
-    if (!habit || !signature || saving) return
-    setSaving(true)
+  const finishEntry = async () => {
+    await updateProfile({ onboarded: true })
+    navigate('/today', { replace: true })
+  }
+
+  const continueAsGuest = async () => {
+    if (
+      guestBusyRef.current ||
+      authBusyRef.current ||
+      useSyncStore.getState().pending
+    ) {
+      return
+    }
+
+    guestBusyRef.current = true
+    setGuestBusy(true)
+    setGuestError(null)
     try {
-      // Касание «Подписать» — жест пользователя: тут можно спросить разрешение на уведомления.
-      if (remind) void enableNotifications()
-      const reminder = remind ? time : null
-      await addCustom({
-        catalogId: habit.id,
-        title: habit.title,
-        mini: habit.mini,
-        full: habit.full,
-        progression: habit.progression,
-        level: 0,
-        days: [1, 2, 3, 4, 5, 6, 7],
-        time: reminder,
-        icon: habit.icon,
-        color: categoryColor(habit.category),
-        anchor: habit.anchors[0] ?? null,
-        identity: identity || habit.identity,
-        signature,
-      })
-      await updateProfile({
-        name: '',
-        identity: null,
-        onboarded: true,
-        settings: { ...useProfileStore.getState().profile.settings, reminderTime: reminder },
-      })
-      toast(ru.habitBuilder.created)
-      navigate('/today', { replace: true, state: { dir: 'back' } })
+      await finishEntry()
     } catch {
-      toast(ru.common.saveError)
+      setGuestError(ru.common.saveError)
     } finally {
-      setSaving(false)
+      guestBusyRef.current = false
+      setGuestBusy(false)
     }
   }
 
-  const back = () => setStep(step - 1)
-
-  if (step === 1) {
-    return (
-      <Wizard
-        step={1}
-        total={TOTAL}
-        title={ru.onboarding.identityTitle}
-        hint={ru.onboarding.identityHint}
-        onNext={() => setStep(2)}
-        nextDisabled={identity.trim().length === 0}
-      >
-        <ul role="radiogroup" aria-label={ru.onboarding.identityTitle} className="flex flex-col overflow-hidden rounded-card bg-card">
-          {ru.onboarding.identities.map((text, i) => {
-            const on = identity === text
-            return (
-              <li key={text} className={i > 0 ? 'row-separator' : ''}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    haptic()
-                    setIdentity(text)
-                  }}
-                  className="touch flex w-full items-center gap-1.5 px-2 py-1 text-left"
-                >
-                  <span className={['flex-1 text-body', on ? 'font-semibold' : ''].join(' ')}>{text}</span>
-                  {on && <Icon icon={Check} className="shrink-0 text-accent" />}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        <input
-          className="field"
-          value={ru.onboarding.identities.some((t) => t === identity) ? '' : identity}
-          onChange={(e) => setIdentity(e.target.value)}
-          placeholder={ru.onboarding.identityCustom}
-        />
-        <Button variant="ghost" className="w-full" onClick={() => setLoginOpen(true)}>
-          {ru.sync.onboardingLogin}
-        </Button>
-        <Sheet open={loginOpen} onClose={() => setLoginOpen(false)} label={ru.sync.title}>
-          <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
-            <h2 className="text-title font-bold">{ru.sync.title}</h2>
-            <AccountForm onDone={() => setLoginOpen(false)} />
-          </div>
-        </Sheet>
-      </Wizard>
-    )
+  const accountBusyChanged = (busy: boolean) => {
+    authBusyRef.current = busy
+    setAuthBusy(busy)
   }
 
-  if (step === 2) {
-    return (
-      <Wizard
-        step={2}
-        total={TOTAL}
-        title={ru.onboarding.habitTitle}
-        hint={ru.onboarding.habitHint}
-        onBack={back}
-        onNext={() => setStep(3)}
-        nextDisabled={!habit}
-      >
-        <CatalogPicker selectedId={habit?.id ?? null} onSelect={setHabit} limit={30} />
-      </Wizard>
-    )
-  }
-
-  if (step === 3) {
-    return (
-      <Wizard
-        step={3}
-        total={TOTAL}
-        title={ru.onboarding.reminderTitle}
-        hint={ru.onboarding.reminderHint}
-        onBack={back}
-        onNext={() => setStep(4)}
-      >
-        <Card className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-body">{ru.habitBuilder.reminderToggle}</span>
-            <Toggle
-              checked={remind}
-              onChange={(on) => {
-                setRemind(on)
-                if (on) void enableNotifications()
-              }}
-              label={ru.habitBuilder.reminderToggle}
-            />
-          </div>
-          {remind && (
-            <input
-              type="time"
-              className="field bg-background text-title font-semibold"
-              value={time}
-              onChange={(e) => setTime(e.target.value || DEFAULT_TIME)}
-              aria-label={ru.habitBuilder.timeLabel}
-            />
-          )}
-        </Card>
-        <p className="px-1 text-caption text-label-secondary">{ru.onboarding.reminderNote}</p>
-      </Wizard>
-    )
-  }
+  const guestUnavailable = authBusy || guestBusy || Boolean(pending)
 
   return (
-    <Wizard
-      step={4}
-      total={TOTAL}
-      title={ru.onboarding.contractTitle}
-      hint={ru.onboarding.contractHint}
-      onBack={back}
-      onNext={() => void finish()}
-      nextLabel={signature ? ru.onboarding.sign : ru.onboarding.signFirst}
-      nextDisabled={!signature || saving}
-    >
-      {habit && (
-        <Card padding={3}>
-          <p className="text-title font-semibold">
-            {ru.onboarding.contractText(identity || habit.identity, habit.mini, habit.anchors[0] ?? null)}
-          </p>
-        </Card>
-      )}
-      <SignaturePad onChange={setSignature} label={ru.habitBuilder.contractLabel} />
-    </Wizard>
+    <main className="ambient flex h-full flex-col overflow-y-auto px-2 py-3 pt-safe">
+      <section
+        aria-labelledby="welcome-heading"
+        className="mx-auto my-auto flex w-full max-w-lg shrink-0 flex-col gap-3 pb-[max(var(--stride-space-3),env(safe-area-inset-bottom))]"
+      >
+        <header className="flex flex-col items-center gap-2 text-center">
+          <div className="relative flex h-16 w-16 items-center justify-center" aria-hidden="true">
+            <RingStack
+              size={128}
+              stroke={11}
+              gap={3}
+              rings={[
+                { ratio: 0.78, hasPlan: true, color: 'var(--color-ring-red)' },
+                { ratio: 0.63, hasPlan: true, color: 'var(--color-ring-green)' },
+                { ratio: 0.46, hasPlan: true, color: 'var(--color-ring-blue)' },
+              ]}
+            />
+            <span className="absolute text-title font-bold tracking-[-0.04em]">{ru.appName}</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <h1 id="welcome-heading" className="text-large-title font-bold tracking-[-0.04em]">
+              {ru.onboarding.welcomeTitle}
+            </h1>
+            <p className="mx-auto max-w-[34ch] text-body text-label-secondary">
+              {ru.onboarding.welcomeHint}
+            </p>
+          </div>
+        </header>
+
+        <section className="surface flex flex-col gap-2 rounded-card p-2" aria-labelledby="login-heading">
+          <h2 id="login-heading" className="px-1 text-title font-semibold">
+            {ru.onboarding.loginTitle}
+          </h2>
+          <fieldset disabled={guestBusy} className="m-0 min-w-0 border-0 p-0">
+            <AccountForm
+              allowRegistration={false}
+              onBusyChange={accountBusyChanged}
+              onDone={finishEntry}
+            />
+          </fieldset>
+          {authBusy && (
+            <p role="status" aria-live="polite" className="px-1 text-caption text-label-secondary">
+              {ru.onboarding.entering}
+            </p>
+          )}
+
+          <div className="flex items-center gap-2 py-1" role="separator" aria-label={ru.onboarding.divider}>
+            <span className="h-px flex-1 bg-separator" />
+            <span className="text-caption text-label-secondary">{ru.onboarding.divider}</span>
+            <span className="h-px flex-1 bg-separator" />
+          </div>
+
+          <Button
+            variant="secondary"
+            className="w-full"
+            disabled={guestUnavailable}
+            aria-busy={guestBusy}
+            onClick={() => void continueAsGuest()}
+          >
+            {guestBusy ? ru.onboarding.entering : ru.onboarding.guest}
+          </Button>
+          <p className="px-1 text-caption text-label-secondary">{ru.onboarding.guestHint}</p>
+          {guestError && (
+            <p role="alert" className="px-1 text-caption text-danger">
+              {guestError}
+            </p>
+          )}
+        </section>
+      </section>
+    </main>
   )
 }

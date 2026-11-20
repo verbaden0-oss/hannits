@@ -5,11 +5,13 @@ import { describeSyncError, useSyncStore } from '../../state/sync'
 
 export interface AccountFormProps {
   /** Вход прошёл (первая синхронизация уже выполнена). */
-  onDone?: () => void
+  onDone?: () => void | Promise<void>
+  allowRegistration?: boolean
+  onBusyChange?: (busy: boolean) => void
 }
 
 /** Вход или регистрация по email и паролю. Поля — с автозаполнением менеджера паролей. */
-export function AccountForm({ onDone }: AccountFormProps) {
+export function AccountForm({ onDone, allowRegistration = true, onBusyChange }: AccountFormProps) {
   const login = useSyncStore((s) => s.login)
   const register = useSyncStore((s) => s.register)
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -21,6 +23,11 @@ export function AccountForm({ onDone }: AccountFormProps) {
   const pending = useSyncStore((s) => s.pending)
   const resolvePending = useSyncStore((s) => s.resolvePending)
   const cancelPending = useSyncStore((s) => s.cancelPending)
+
+  const setWorking = (value: boolean) => {
+    setBusy(value)
+    onBusyChange?.(value)
+  }
 
   const submit = async () => {
     if (busy) return
@@ -35,27 +42,29 @@ export function AccountForm({ onDone }: AccountFormProps) {
     if (password.length < 1) {
       return
     }
-    setBusy(true)
+    setWorking(true)
     setError(null)
     try {
       const outcome = await (mode === 'login' ? login(email, password) : register(email, password))
-      if (outcome === 'done') onDone?.()
+      if (outcome === 'done') await onDone?.()
     } catch (e) {
       setError(describeSyncError(e))
     } finally {
-      setBusy(false)
+      setWorking(false)
     }
   }
 
   const resolve = async (choice: 'replace' | 'merge') => {
-    setBusy(true)
+    if (busy) return
+    setWorking(true)
+    setError(null)
     try {
       await resolvePending(choice)
-      onDone?.()
+      await onDone?.()
     } catch (e) {
       setError(describeSyncError(e))
     } finally {
-      setBusy(false)
+      setWorking(false)
     }
   }
 
@@ -65,6 +74,7 @@ export function AccountForm({ onDone }: AccountFormProps) {
       <div className="flex flex-col gap-1">
         <p className="text-body font-semibold">{ru.sync.otherDataTitle}</p>
         <p className="text-caption text-label-secondary">{ru.sync.otherDataHint(pending.email)}</p>
+        {error && <p role="alert" className="px-1 text-caption text-danger">{error}</p>}
         <Button onClick={() => void resolve('replace')} disabled={busy}>
           {ru.sync.otherDataReplace}
         </Button>
@@ -92,6 +102,7 @@ export function AccountForm({ onDone }: AccountFormProps) {
         inputMode="email"
         autoComplete="email"
         autoCapitalize="none"
+        disabled={busy}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder={ru.sync.email}
@@ -101,6 +112,7 @@ export function AccountForm({ onDone }: AccountFormProps) {
         className="field bg-background"
         type="password"
         autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+        disabled={busy}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         placeholder={mode === 'register' ? `${ru.sync.password} · ${ru.sync.passwordHint}` : ru.sync.password}
@@ -114,15 +126,16 @@ export function AccountForm({ onDone }: AccountFormProps) {
       <Button type="submit" disabled={email.trim().length === 0 || password.length === 0 || busy}>
         {mode === 'login' ? ru.sync.login : ru.sync.register}
       </Button>
-      <Button
+      {allowRegistration && <Button
         variant="ghost"
+        disabled={busy}
         onClick={() => {
           setMode(mode === 'login' ? 'register' : 'login')
           setError(null)
         }}
       >
         {mode === 'login' ? ru.sync.switchToRegister : ru.sync.switchToLogin}
-      </Button>
+      </Button>}
     </form>
   )
 }

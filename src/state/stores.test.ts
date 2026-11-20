@@ -29,6 +29,52 @@ describe('хранилища: сквозной сценарий (задачи 21
     expect(await db.catalog.count()).toBe(150)
   })
 
+  it('гостевой старт сохраняется без создания привычки, подписи или напоминаний', async () => {
+    await useProfileStore.getState().load()
+    await useProfileStore.getState().update({ onboarded: true })
+    await useProfileStore.getState().load()
+
+    const profile = useProfileStore.getState().profile
+    expect(profile.onboarded).toBe(true)
+    expect(profile.identity).toBeNull()
+    expect(profile.settings.reminderTime).toBeNull()
+    expect(await db.habits.count()).toBe(0)
+    expect(await db.skills.count()).toBe(0)
+  })
+
+  it('новый старт не сбрасывает существующий профиль, привычки и историю', async () => {
+    await useProfileStore.getState().load()
+    await useProfileStore.getState().update({
+      name: 'Имя для проверки',
+      identity: 'Существующая идентичность',
+      settings: { reminderTime: '09:30' },
+    })
+    await useHabitStore.getState().load()
+    const id = await useHabitStore.getState().addCustom({
+      title: 'Существующая привычка',
+      mini: 'Один шаг',
+      full: 'Пять шагов',
+      days: [1, 2, 3, 4, 5, 6, 7],
+      icon: 'sun',
+      color: 'blue',
+    })
+    await useHabitStore.getState().toggleCheckin(id)
+    const before = await db.profile.get('me')
+    const habits = await db.habits.toArray()
+    const checkins = await db.checkins.toArray()
+
+    await useProfileStore.getState().update({ onboarded: true })
+    await useProfileStore.getState().load()
+
+    expect(useProfileStore.getState().profile).toEqual({
+      ...before,
+      onboarded: true,
+      updatedAt: expect.any(Number),
+    })
+    expect(await db.habits.toArray()).toEqual(habits)
+    expect(await db.checkins.toArray()).toEqual(checkins)
+  })
+
   it('привычка из каталога + отметка одним действием', async () => {
     await seedCatalog()
     await useHabitStore.getState().load()
