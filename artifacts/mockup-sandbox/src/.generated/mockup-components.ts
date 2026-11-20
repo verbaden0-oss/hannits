@@ -3,6 +3,12 @@ type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/onboarding-identity/IdentityCards.tsx": () => import("../components/mockups/onboarding-identity/IdentityCards.tsx"),
   "./components/mockups/onboarding-identity/IdentityCompass.tsx": () => import("../components/mockups/onboarding-identity/IdentityCompass.tsx"),
+  "./components/mockups/stride-logo-directions/OpenImpulse.tsx": () => import("../components/mockups/stride-logo-directions/OpenImpulse.tsx"),
+  "./components/mockups/stride-logo-directions/RouteWaypoint.tsx": () => import("../components/mockups/stride-logo-directions/RouteWaypoint.tsx"),
+  "./components/mockups/stride-logo-directions/SingleMilestone.tsx": () => import("../components/mockups/stride-logo-directions/SingleMilestone.tsx"),
+  "./components/mockups/stride-logo-directions/StrideMonogram.tsx": () => import("../components/mockups/stride-logo-directions/StrideMonogram.tsx"),
+  "./components/mockups/stride-logo-directions/TopographicEditorial.tsx": () => import("../components/mockups/stride-logo-directions/TopographicEditorial.tsx"),
+  "./components/mockups/stride-logo-directions/TopographicRise.tsx": () => import("../components/mockups/stride-logo-directions/TopographicRise.tsx"),
   "./components/mockups/stride-path-plan/CurrentPath.tsx": () => import("../components/mockups/stride-path-plan/CurrentPath.tsx"),
   "./components/mockups/stride-path-plan/CurrentPlan.tsx": () => import("../components/mockups/stride-path-plan/CurrentPlan.tsx"),
   "./components/mockups/stride-path-plan/PathByGoal.tsx": () => import("../components/mockups/stride-path-plan/PathByGoal.tsx"),
