@@ -26,6 +26,11 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     PRAGMA foreign_keys = ON;
   `)
+  // Additive migration: keep the existing deduplication keys and retry deadlines.
+  const columns = new Set(db.query('PRAGMA table_info(deliveries)').all().map((column) => column.name))
+  if (!columns.has('result')) db.exec('ALTER TABLE deliveries ADD COLUMN result TEXT')
+  if (!columns.has('updated_at')) db.exec('ALTER TABLE deliveries ADD COLUMN updated_at INTEGER')
+  db.exec('CREATE INDEX IF NOT EXISTS deliveries_recent ON deliveries(user_id, updated_at DESC)')
   function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings) } : null }
   const get = (id) => decode(db.query('SELECT * FROM users WHERE id = ?').get(id))
   const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at) VALUES (?,?,?,?,?,?,?)
@@ -60,12 +65,39 @@ export function openStore(path) {
       }).immediate()
     },
     claim(userId, key, now) {
-      return db.query(`INSERT INTO deliveries(user_id,key,state,at) VALUES (?,?,'pending',?)
-        ON CONFLICT(user_id,key) DO UPDATE SET state='pending', at=excluded.at, attempts=deliveries.attempts+1
+      return db.query(`INSERT INTO deliveries(user_id,key,state,at,updated_at) VALUES (?,?,'pending',?,?)
+        ON CONFLICT(user_id,key) DO UPDATE SET state='pending', at=excluded.at, updated_at=excluded.updated_at,
+        result=NULL, attempts=deliveries.attempts+1
         WHERE deliveries.state='retry' AND deliveries.at <= excluded.at AND deliveries.attempts < 4`)
-        .run(userId, key, now).changes === 1
+        .run(userId, key, now, now).changes === 1
     },
-    finish(userId, key, state, at) { db.query('UPDATE deliveries SET state=?,at=? WHERE user_id=? AND key=?').run(state, at, userId, key) },
+    finish(userId, key, state, at, result = null, updatedAt = at) {
+      db.query(`UPDATE deliveries SET state=?,at=?,result=?,updated_at=? WHERE user_id=? AND key=?`)
+        .run(state, at, result, updatedAt, userId, key)
+    },
+    skipRetries(userId, eligibleKeys, now) {
+      const eligible = new Set(eligibleKeys)
+      for (const row of db.query("SELECT key,attempts FROM deliveries WHERE user_id=? AND state='retry'").all(userId)) {
+        if (row.attempts >= 4 || !eligible.has(row.key)) {
+          db.query("UPDATE deliveries SET state='skipped',updated_at=? WHERE user_id=? AND key=?")
+            .run(now, userId, row.key)
+        }
+      }
+    },
+    history(userId) {
+      // Never return raw rows: keys may contain private record IDs, and future columns may be sensitive.
+      return db.query(`SELECT key,state,at,updated_at,result,attempts FROM deliveries WHERE user_id=?
+        ORDER BY COALESCE(updated_at,at) DESC, key ASC LIMIT 10`).all(userId).map((row) => {
+        const prefix = row.key.split(':', 1)[0]
+        const kind = ['habit', 'task', 'daily'].includes(prefix) ? prefix : 'other'
+        const state = row.state === 'sent' ? 'sent'
+          : row.state === 'skipped' ? 'skipped'
+          : row.state === 'retry' ? 'rate-limited'
+          : row.state === 'pending' || row.result === 'delivery-uncertain' ? 'uncertain'
+          : row.result === 'bot-blocked' ? 'blocked' : 'failed'
+        return { kind, state, at: row.updated_at ?? row.at, attempts: row.attempts }
+      })
+    },
     meta(key) { return db.query('SELECT value FROM metadata WHERE key = ?').get(key)?.value ?? null },
     setMeta(key, value) { db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)) },
     clean(now) {

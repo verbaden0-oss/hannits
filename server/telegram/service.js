@@ -25,8 +25,13 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       const url = new URL(request.url)
       const action = url.pathname.replace(/^\/api\/telegram\/?/, '')
       if (action === 'health' && request.method === 'GET') return response(200, { ok: true })
-      if (!['status', 'link', 'settings', 'test', 'connection'].includes(action)) return response(404, { error: 'not-found' })
+      if (!['status', 'history', 'link', 'settings', 'test', 'connection'].includes(action)) return response(404, { error: 'not-found' })
       const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
+      // History stays readable if sending is temporarily disabled. Identity comes only from the verified session.
+      if (action === 'history') {
+        if (request.method !== 'GET') return response(405, { error: 'method-not-allowed' })
+        return response(200, { items: store.history(session.id) })
+      }
       if (!configured) return response(503, { error: 'bot-unavailable' })
       const existing = store.get(session.id)
       if (action === 'status' && request.method === 'GET') {
@@ -119,6 +124,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
           store.put({ ...current, credential: vault.encrypt(session.token) })
           const records = await pocketbase.records(session)
           const reminders = selectReminders(records, current.settings, clock())
+          store.skipRetries(user.id, reminders.map((reminder) => reminder.key), clock())
           let sentAny = false
           for (const reminder of reminders) {
             const latest = store.get(user.id)
@@ -131,7 +137,9 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
               sentAny = true
             } catch (error) {
               store.finish(user.id, reminder.key, error?.code === 'rate-limited' ? 'retry' : 'failed',
-                clock() + (error?.retryAfter || 60) * 1000)
+                clock() + (error?.retryAfter || 60) * 1000,
+                PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable', clock())
+              store.skipRetries(user.id, reminders.map((item) => item.key), clock())
               if (error?.code === 'rate-limited') store.setMeta('backoff', clock() + error.retryAfter * 1000)
               throw error
             }

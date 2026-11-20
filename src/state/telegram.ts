@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TelegramError, telegramRequest, type TelegramSettings, type TelegramStatus, type TelegramLink } from '../db/telegram'
+import { TelegramError, telegramRequest, type TelegramSettings, type TelegramStatus, type TelegramLink, type TelegramHistory } from '../db/telegram'
 import { useSyncStore } from './sync'
 
 function initialSettings(): TelegramSettings {
@@ -14,22 +14,46 @@ export function useTelegramNotifications(active: boolean) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<'saved' | 'tested' | null>(null)
+  const [history, setHistory] = useState<(TelegramHistory & { userId: string }) | null>(null)
+  const [historyError, setHistoryError] = useState(false)
   const epoch = useRef(0)
+  const historyVersion = useRef(0)
   const locked = useRef(false)
 
   useEffect(() => {
     epoch.current++
+    historyVersion.current++
     setStatus(null)
     setLink(null)
     setError(null)
     setNotice(null)
+    setHistory(null)
+    setHistoryError(false)
     setSettings(initialSettings())
   }, [session?.userId])
+
+  const refreshHistory = useCallback(async () => {
+    const current = useSyncStore.getState().session
+    if (!current) return
+    const version = epoch.current
+    const requestVersion = ++historyVersion.current
+    const isCurrent = () => epoch.current === version && historyVersion.current === requestVersion &&
+      useSyncStore.getState().session?.userId === current.userId
+    try {
+      const next = await telegramRequest<TelegramHistory>(current.token, 'history')
+      if (!isCurrent()) return
+      setHistory({ ...next, userId: current.userId })
+      setHistoryError(false)
+    } catch {
+      if (isCurrent()) { setHistory(null); setHistoryError(true) }
+    }
+  }, [])
 
   const refresh = useCallback(async () => {
     const current = useSyncStore.getState().session
     if (!current) return
     const version = epoch.current
+    const historyRequest = refreshHistory()
     try {
       const next = await telegramRequest<TelegramStatus>(current.token, 'status')
       if (epoch.current !== version) return
@@ -40,8 +64,8 @@ export function useTelegramNotifications(active: boolean) {
       setSettings(next.initialized ? next.settings : initialSettings())
     } catch (e) {
       if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
-    }
-  }, [])
+    } finally { await historyRequest }
+  }, [refreshHistory])
 
   useEffect(() => {
     if (!active || !session) return
@@ -89,11 +113,18 @@ export function useTelegramNotifications(active: boolean) {
         setStatus(result as TelegramStatus)
         setLink(null)
         setNotice(action === 'settings' ? 'saved' : null)
+        if (action === 'connection') {
+          historyVersion.current++
+          setHistory({ items: [], userId: current.userId })
+          setHistoryError(false)
+        }
       }
+      if (action !== 'connection') await refreshHistory()
     } catch (e) {
       if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
     } finally { locked.current = false; setBusy(false) }
   }
   return { signedIn: Boolean(session), status, settings, setSettings, link, busy, error, notice, refresh,
+    history: history?.userId === session?.userId ? history : null, historyError,
     connect: () => run('link'), save: () => run('settings'), test: () => run('test'), disconnect: () => run('connection') }
 }

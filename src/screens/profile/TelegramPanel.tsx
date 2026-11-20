@@ -53,6 +53,25 @@ export function TelegramPanel({ active }: { active: boolean }) {
             {(model.error || model.status?.error) && <p role="alert" className="text-caption text-warning">{errorText(model.error ?? model.status?.error ?? '')}</p>}
             {model.notice && <p role="status" className="text-caption text-success">{model.notice === 'tested' ? ru.telegram.tested : ru.telegram.saved}</p>}
             <p className="text-caption text-label-secondary">{ru.telegram.privacy}</p>
+            <section className="flex min-w-0 flex-col gap-1" aria-label={ru.telegram.historyTitle}>
+              <h4 className="text-body font-semibold">{ru.telegram.historyTitle}</h4>
+              <p className="text-caption text-label-secondary">{ru.telegram.historyHint}</p>
+              {model.historyError ? <p role="alert" className="text-caption text-warning">{ru.telegram.historyError}</p>
+                : !model.history ? <p className="text-caption text-label-secondary">{ru.telegram.historyLoading}</p>
+                : model.history.items.length === 0 ? <p className="text-caption text-label-secondary">{ru.telegram.historyEmpty}</p>
+                : <ol className="flex min-w-0 flex-col gap-1.5">
+                  {model.history.items.map((item, index) => (
+                    <li key={`${item.at}-${index}`} className="flex min-w-0 flex-col gap-0.5 text-caption">
+                      <p className="font-semibold">{ru.telegram.historyKinds[item.kind]}</p>
+                      <p className={item.state === 'sent' ? 'text-success' : 'text-label-secondary'}>{ru.telegram.historyStates[item.state]}</p>
+                      <p className="text-label-secondary">
+                        <time dateTime={new Date(item.at).toISOString()}>{new Date(item.at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
+                        {' · '}{ru.telegram.historyAttempts(item.attempts)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>}
+            </section>
           </>
         )}
       </Card>

@@ -15,6 +15,13 @@ export interface TelegramStatus {
   error: string | null
 }
 export interface TelegramLink extends TelegramStatus { link: string; expires: number }
+export interface TelegramDelivery {
+  kind: 'habit' | 'task' | 'daily' | 'other'
+  state: 'sent' | 'skipped' | 'rate-limited' | 'uncertain' | 'blocked' | 'failed'
+  at: number
+  attempts: number
+}
+export interface TelegramHistory { items: TelegramDelivery[] }
 
 export class TelegramError extends Error {
   constructor(readonly code: string) { super(code) }
