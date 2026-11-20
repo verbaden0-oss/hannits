@@ -78,6 +78,43 @@ afterEach(async () => {
 })
 
 describe('синхронизация: два устройства', () => {
+  it('переносит задачу к другой цели на обоих устройствах без старой связи', async () => {
+    const { api } = fakeServer()
+    const originalGoal = goal('g1', 'Подготовить проект')
+    const destinationGoal = goal('g2', 'Запустить проект')
+    const linkedTask = task('t1', originalGoal.id)
+    await a.goals.bulkPut([originalGoal, destinationGoal])
+    await a.tasks.put(linkedTask)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    for (const db of [a, b]) {
+      expect(await db.tasks.get(linkedTask.id)).toMatchObject(linkedTask)
+      expect(await db.goals.get(destinationGoal.id)).toMatchObject(destinationGoal)
+    }
+
+    clock = 2000
+    await b.tasks.update(linkedTask.id, { goalId: destinationGoal.id })
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+
+    const expectMovedTask = async () => {
+      for (const db of [a, b]) {
+        expect(await db.tasks.get(linkedTask.id)).toMatchObject({ ...linkedTask, goalId: destinationGoal.id })
+        expect(await db.tasks.where('goalId').equals(originalGoal.id).toArray()).toEqual([])
+        expect(await db.tasks.where('goalId').equals(destinationGoal.id).primaryKeys()).toEqual([linkedTask.id])
+        expect(await db.tasks.count()).toBe(1)
+        expect(await db.goals.get(originalGoal.id)).toMatchObject(originalGoal)
+        expect(await db.goals.get(destinationGoal.id)).toMatchObject(destinationGoal)
+      }
+    }
+    await expectMovedTask()
+
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await expectMovedTask()
+  })
+
   it('сохраняет связь задачи с целью при получении, правках, конфликте и удалении цели', async () => {
     const { api } = fakeServer()
     const linkedGoal = goal('g1', 'Подготовить проект')
