@@ -116,6 +116,123 @@ describe('синхронизация: два устройства', () => {
     await expectCompletedTask()
   })
 
+  it('сохраняет повторное открытие задачи после завершения на другом устройстве', async () => {
+    const { api, rows } = fakeServer()
+    const initialTask = task('reopened-task', 'g1')
+    await a.tasks.put(initialTask)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    clock = 2000
+    const completedAt = '2026-11-20T10:00:02.000Z'
+    await a.tasks.put({ ...initialTask, status: 'done', completedAt })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    expect(await b.tasks.get(initialTask.id)).toMatchObject({ status: 'done', completedAt })
+
+    clock = 3000
+    const reopened = { ...(await b.tasks.get(initialTask.id))!, status: 'open' as const, completedAt: null }
+    await b.tasks.put(reopened)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    for (const device of [a, b]) {
+      expect(await device.tasks.get(initialTask.id)).toMatchObject({
+        ...initialTask,
+        status: 'open',
+        completedAt: null,
+      })
+      expect(await device.tasks.count()).toBe(1)
+      expect(await device._outbox.get('tasks|reopened-task')).toBeUndefined()
+    }
+    const serverTask = [...rows.values()].find((row) => row.tbl === 'tasks' && row.rid === initialTask.id)
+    expect(serverTask?.data).toMatchObject({ status: 'open', completedAt: null })
+  })
+
+  it('сохраняет самый поздний офлайн-выбор статуса при обоих порядках обмена', async () => {
+    const { api, rows } = fakeServer()
+    const initialTask = task('offline-conflict', 'g1')
+    await a.tasks.put(initialTask)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    clock = 1500
+    const initialCompletion = '2026-11-20T10:00:01.500Z'
+    await a.tasks.put({ ...initialTask, status: 'done', completedAt: initialCompletion })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    // Оба устройства остаются офлайн на время серии действий; каждая запись
+    // проходит через ту же очередь изменений, что и обычная локальная правка.
+    clock = 2000
+    await a.tasks.put({ ...initialTask, status: 'open', completedAt: null })
+    clock = 3000
+    await b.tasks.put({ ...initialTask, status: 'open', completedAt: null })
+    clock = 4000
+    await a.tasks.put({ ...initialTask, status: 'done', completedAt: '2026-11-20T10:00:04.000Z' })
+    clock = 4500
+    await b.tasks.put({ ...initialTask, status: 'done', completedAt: '2026-11-20T10:00:04.500Z' })
+
+    // B повторно открывает задачу позже A: этот порядок должен победить,
+    // даже если более старая версия A первой попадёт на сервер.
+    clock = 4800
+    await b.tasks.put({ ...initialTask, status: 'open', completedAt: null })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+
+    const expectOpen = async () => {
+      for (const device of [a, b]) {
+        expect(await device.tasks.get(initialTask.id)).toMatchObject({ status: 'open', completedAt: null })
+        expect(await device.tasks.count()).toBe(1)
+        expect(await device._outbox.get('tasks|offline-conflict')).toBeUndefined()
+      }
+      const serverTask = [...rows.values()].find((row) => row.tbl === 'tasks' && row.rid === initialTask.id)
+      expect(serverTask?.data).toMatchObject({ status: 'open', completedAt: null })
+    }
+    await expectOpen()
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await expectOpen()
+
+    // Проверяем и обратный приоритет: новое завершение не теряется,
+    // если устройство с этой записью синхронизируется первым.
+    const nextTask = task('offline-conflict-done', 'g1')
+    await a.tasks.put(nextTask)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    clock = 6000
+    await a.tasks.put({ ...nextTask, status: 'done', completedAt: '2026-11-20T10:00:06.000Z' })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    clock = 7000
+    await a.tasks.put({ ...nextTask, status: 'open', completedAt: null })
+    clock = 8000
+    await b.tasks.put({ ...nextTask, status: 'open', completedAt: null })
+    clock = 9000
+    await a.tasks.put({ ...nextTask, status: 'done', completedAt: '2026-11-20T10:00:09.000Z' })
+    clock = 9500
+    await b.tasks.put({ ...nextTask, status: 'done', completedAt: '2026-11-20T10:00:09.500Z' })
+    clock = 9800
+    await b.tasks.put({ ...nextTask, status: 'open', completedAt: null })
+    clock = 10000
+    const latestCompletion = '2026-11-20T10:00:10.000Z'
+    await b.tasks.put({ ...nextTask, status: 'done', completedAt: latestCompletion })
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    for (const device of [a, b]) {
+      expect(await device.tasks.get(nextTask.id)).toMatchObject({ status: 'done', completedAt: latestCompletion })
+      expect(await device.tasks.where('id').equals(nextTask.id).count()).toBe(1)
+      expect(await device._outbox.get('tasks|offline-conflict-done')).toBeUndefined()
+    }
+    const completedServerTask = [...rows.values()].find((row) => row.tbl === 'tasks' && row.rid === nextTask.id)
+    expect(completedServerTask?.data).toMatchObject({ status: 'done', completedAt: latestCompletion })
+  })
+
   it('переносит задачу к другой цели на обоих устройствах без старой связи', async () => {
     const { api } = fakeServer()
     const originalGoal = goal('g1', 'Подготовить проект')
