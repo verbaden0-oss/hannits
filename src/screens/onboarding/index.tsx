@@ -93,7 +93,6 @@ export function OnboardingScreen() {
           </h2>
           <fieldset disabled={guestBusy} className="m-0 min-w-0 border-0 p-0">
             <AccountForm
-              allowRegistration={false}
               onBusyChange={accountBusyChanged}
               onDone={finishEntry}
             />
