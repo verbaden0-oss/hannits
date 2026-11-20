@@ -22,4 +22,5 @@ dist-server/
 .claude/*.local.json
 deepseek-harness/
 .local/telegram/
+.local/deploy/
 
