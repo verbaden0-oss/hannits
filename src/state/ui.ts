@@ -32,10 +32,11 @@ export const useUiStore = create<UiState>()((set, get) => ({
   confetti: 0,
   reflectionDraft: null,
   toast(message, action) {
-    // Такой же тост уже на экране — второй не нужен.
-    if (get().toasts.some((t) => t.message === message)) return
+    const existing = get().toasts
+    if (!action && existing.some((t) => t.message === message)) return
     const id = nextId++
-    set({ toasts: [...get().toasts, { id, message, action }] })
+    const base = action ? existing.filter((t) => t.message !== message) : existing
+    set({ toasts: [...base, { id, message, action }] })
   },
   dismiss(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) })

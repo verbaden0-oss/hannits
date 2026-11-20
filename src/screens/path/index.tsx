@@ -61,6 +61,10 @@ export function PathScreen() {
     writeRaw(HINT_KEY, '1')
     setShowHint(false)
   }
+  const flipTile = (id: string) => {
+    flip(id)
+    if (showHint) dismissHint()
+  }
 
   const run = (fn: () => Promise<void>, done: string) => void fn().then(() => toast(done)).catch(() => toast(ru.common.saveError))
 
@@ -93,7 +97,7 @@ export function PathScreen() {
                     flipped={flipped.has(habit.id)}
                     color={color}
                     label={`${habit.title}. ${ru.path.flipHint}`}
-                    onPress={() => flip(habit.id)}
+                    onPress={() => flipTile(habit.id)}
                     muted={paused}
                     leading={
                       <>
@@ -140,7 +144,10 @@ export function PathScreen() {
                           label: ru.today.actionArchive,
                           danger: true,
                           dividerBefore: true,
-                          onSelect: () => run(() => archive(habit.id), ru.path.archived),
+                          onSelect: () =>
+                            void archive(habit.id)
+                              .then(() => toast(ru.path.archived, { label: ru.common.undo, run: () => void restore(habit.id) }))
+                              .catch(() => toast(ru.common.saveError)),
                         },
                       ],
                     }}
@@ -168,7 +175,7 @@ export function PathScreen() {
                 flipped={flipped.has(`skill:${skill.id}`)}
                 color="var(--color-ring-green)"
                 label={`${skill.title}. ${ru.path.flipHint}`}
-                onPress={() => flip(`skill:${skill.id}`)}
+                onPress={() => flipTile(`skill:${skill.id}`)}
                 leading={<Ring value={{ ratio, hasPlan: true, color: 'var(--color-ring-green)' }} size="var(--stride-list-icon)" stroke={18} />}
                 title={skill.title}
                 meta={

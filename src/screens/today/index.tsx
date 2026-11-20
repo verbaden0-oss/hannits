@@ -104,6 +104,7 @@ export function TodayScreen() {
   const markYesterday = useHabitStore((s) => s.markYesterday)
   const clearToday = useHabitStore((s) => s.clearToday)
   const archive = useHabitStore((s) => s.archive)
+  const restore = useHabitStore((s) => s.restore)
   const habits = useHabitStore((s) => s.habits)
   const recordReflection = useProfileStore((s) => s.recordReflection)
   const toast = useUiStore((s) => s.toast)
@@ -221,7 +222,11 @@ export function TodayScreen() {
       label: ru.today.actionArchive,
       danger: true,
       dividerBefore: true,
-      onSelect: () => runAction(() => archive(row.habit.id)),
+      onSelect: () =>
+        runAction(async () => {
+          await archive(row.habit.id)
+          toast(ru.path.archived, { label: ru.common.undo, run: () => void restore(row.habit.id) })
+        }),
     })
 
     return {
@@ -553,8 +558,12 @@ export function TodayScreen() {
               variant="secondary"
               className="bg-background text-label"
               onClick={() => {
+                const habitId = skipRow.habit.id
                 setSkipHabitId(null)
-                runAction(() => mark(skipRow.habit.id, 'miss'))
+                runAction(async () => {
+                  await mark(habitId, 'miss')
+                  toast(ru.today.tileMissed, { label: ru.common.undo, run: () => void clearToday(habitId) })
+                })
               }}
             >
               {ru.today.skipAskConfirm}

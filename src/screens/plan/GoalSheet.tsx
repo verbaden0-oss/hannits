@@ -35,6 +35,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
   const [targetDate, setTargetDate] = useState('')
   const [habitId, setHabitId] = useState('')
   const [skillId, setSkillId] = useState('')
+  const [firstStep, setFirstStep] = useState('')
   const [milestoneText, setMilestoneText] = useState('')
   const [draftMilestones, setDraftMilestones] = useState<string[]>([])
   const [advanced, setAdvanced] = useState(false)
@@ -47,6 +48,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
     setTargetDate(goal?.targetDate ?? '')
     setHabitId(goal?.habitId ?? '')
     setSkillId(goal?.skillId ?? '')
+    setFirstStep('')
     setMilestoneText('')
     setDraftMilestones([])
     // При редактировании существующей цели с этапами раскрываем «Дополнительно», при создании — держим форму чистой.
@@ -74,6 +76,8 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
         await update(goal.id, { title: name, why: why.trim() || null, targetDate: targetDate || null, habitId: habitId || null, skillId: skillId || null })
       } else {
         const id = await add({ title: name, why: why.trim() || null, targetDate: targetDate || null, habitId: habitId || null, skillId: skillId || null })
+        const initialStep = firstStep.trim()
+        if (initialStep) await addMilestone(id, initialStep)
         for (const milestone of draftMilestones) await addMilestone(id, milestone)
       }
       toast(ru.plan.goal.saved)
@@ -133,6 +137,19 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
             )}
           </div>
         </div>
+
+        {!goal && (
+          <label className="flex flex-col gap-0.5">
+            <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.firstStepLabel}</span>
+            <input
+              className="field bg-background"
+              value={firstStep}
+              onChange={(e) => setFirstStep(e.target.value)}
+              placeholder={ru.plan.goal.firstStepPlaceholder}
+              aria-label={ru.plan.goal.firstStepLabel}
+            />
+          </label>
+        )}
 
         <button
           type="button"

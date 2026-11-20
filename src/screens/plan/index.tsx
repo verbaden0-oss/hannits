@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronLeft, ChevronRight, LifeBuoy, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { CalendarCheck, Check, ChevronLeft, ChevronRight, LifeBuoy, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { Goal, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, EntityTile, Icon, Ring, Screen, SectionTitle, Segmented, useFlipSet } from '../../design/components'
@@ -86,6 +86,7 @@ export function PlanScreen() {
   const editingGoal = editingGoalId ? (allGoals.find((g) => g.id === editingGoalId) ?? null) : null
   const labels = usePlanLabels()
   const reschedule = useTaskStore((s) => s.reschedule)
+  const updateTask = useTaskStore((s) => s.update)
   const toggleTask = useTaskStore((s) => s.toggle)
   const removeTask = useTaskStore((s) => s.remove)
   const toast = useUiStore((s) => s.toast)
@@ -108,13 +109,34 @@ export function PlanScreen() {
   }
 
   const onToggle = (task: Task) => {
-    void toggleTask(task.id).then(() => toast(task.status === 'open' ? ru.plan.task.doneToast : ru.plan.task.reopen))
+    const markingDone = task.status === 'open'
+    void toggleTask(task.id).then(() =>
+      markingDone
+        ? toast(ru.plan.task.doneToast, { label: ru.common.undo, run: () => void toggleTask(task.id) })
+        : toast(ru.plan.task.reopen),
+    )
   }
   const onRescheduleToday = (task: Task) => {
-    void reschedule(task.id, date).then(() => toast(ru.plan.task.moved))
+    const prevDate = task.date
+    void reschedule(task.id, date).then(() =>
+      toast(ru.plan.task.moved, { label: ru.common.undo, run: () => void updateTask(task.id, { date: prevDate }) }),
+    )
   }
   const onRescheduleTomorrow = (task: Task) => {
-    void reschedule(task.id, tomorrow).then(() => toast(ru.plan.task.moved))
+    const prevDate = task.date
+    void reschedule(task.id, tomorrow).then(() =>
+      toast(ru.plan.task.moved, { label: ru.common.undo, run: () => void updateTask(task.id, { date: prevDate }) }),
+    )
+  }
+  const onRescheduleAllOverdue = () => {
+    const items = dayView.overdue.map((t) => ({ id: t.id, date: t.date }))
+    if (items.length === 0) return
+    void Promise.all(items.map((item) => reschedule(item.id, date))).then(() =>
+      toast(ru.plan.task.movedAll(items.length), {
+        label: ru.common.undo,
+        run: () => void Promise.all(items.map((item) => updateTask(item.id, { date: item.date }))),
+      }),
+    )
   }
 
   const [, mo, d] = date.split('-').map(Number)
@@ -127,7 +149,9 @@ export function PlanScreen() {
       : segment === 'week'
         ? ru.plan.weekLoad(week.totalCount, week.totalMinutes)
         : ru.plan.goalCount(goals.length)
-  const emptyDay = dayView.overdue.length + dayView.timed.length + dayView.anytime.length + dayView.done.length + dayView.someday.length === 0
+  const dayOpenTasks = [...dayView.overdue, ...dayView.timed, ...dayView.anytime]
+  const compactDay = dayOpenTasks.length > 0 && dayOpenTasks.length <= 4
+  const emptyDay = dayOpenTasks.length + dayView.done.length + dayView.someday.length === 0
 
   const shiftWeek = (delta: number) => {
     const next = addDays(weekStart, delta * 7)
@@ -167,24 +191,54 @@ export function PlanScreen() {
             <EmptyPlan title={ru.plan.emptyTitle} hint={ru.plan.emptyHint} action={ru.plan.emptyAction} onAction={() => openAddSheet({ create: 'task', date })} />
           ) : (
             <>
-              {dayView.overdue.length > 0 && (
+              {compactDay ? (
                 <section className="flex flex-col gap-1">
-                  <GroupLabel>{ru.plan.overdue}</GroupLabel>
-                  <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
-                  <TaskGrid tasks={dayView.overdue} {...gridProps} />
+                  {dayView.overdue.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={onRescheduleAllOverdue}
+                      className="touch flex items-center gap-1 self-start px-1 text-caption font-semibold text-accent"
+                    >
+                      <Icon icon={CalendarCheck} size={16} />
+                      {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
+                    </button>
+                  )}
+                  <TaskGrid tasks={dayOpenTasks} {...gridProps} />
                 </section>
-              )}
-              {dayView.timed.length > 0 && (
-                <section className="flex flex-col gap-1">
-                  <GroupLabel>{ru.plan.timed}</GroupLabel>
-                  <TaskGrid tasks={dayView.timed} {...gridProps} />
-                </section>
-              )}
-              {dayView.anytime.length > 0 && (
-                <section className="flex flex-col gap-1">
-                  <GroupLabel>{ru.plan.anytime}</GroupLabel>
-                  <TaskGrid tasks={dayView.anytime} {...gridProps} />
-                </section>
+              ) : (
+                <>
+                  {dayView.overdue.length > 0 && (
+                    <section className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <GroupLabel>{ru.plan.overdue}</GroupLabel>
+                        {dayView.overdue.length >= 2 && (
+                          <button
+                            type="button"
+                            onClick={onRescheduleAllOverdue}
+                            className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
+                          >
+                            <Icon icon={CalendarCheck} size={15} />
+                            {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
+                          </button>
+                        )}
+                      </div>
+                      <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
+                      <TaskGrid tasks={dayView.overdue} {...gridProps} />
+                    </section>
+                  )}
+                  {dayView.timed.length > 0 && (
+                    <section className="flex flex-col gap-1">
+                      <GroupLabel>{ru.plan.timed}</GroupLabel>
+                      <TaskGrid tasks={dayView.timed} {...gridProps} />
+                    </section>
+                  )}
+                  {dayView.anytime.length > 0 && (
+                    <section className="flex flex-col gap-1">
+                      <GroupLabel>{ru.plan.anytime}</GroupLabel>
+                      <TaskGrid tasks={dayView.anytime} {...gridProps} />
+                    </section>
+                  )}
+                </>
               )}
               {dayView.done.length > 0 && (
                 <section className="flex flex-col gap-1">
