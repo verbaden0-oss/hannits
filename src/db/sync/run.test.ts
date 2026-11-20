@@ -83,11 +83,13 @@ describe('синхронизация: два устройства', () => {
     const linkedGoal = goal('g1', 'Подготовить проект')
     await a.goals.put(linkedGoal)
     await a.tasks.put(task('t1', linkedGoal.id))
+    await a.tasks.put({ ...task('t2', linkedGoal.id), title: 'Сделать второй шаг' })
     await syncOnce(a, api, session, () => clock)
 
     await syncOnce(b, api, session, () => clock)
     expect(await b.goals.get(linkedGoal.id)).toMatchObject({ title: 'Подготовить проект' })
     expect(await b.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id })
+    expect(await b.tasks.get('t2')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
 
     clock = 2000
     await b.goals.put({ ...linkedGoal, title: 'Проект после правки', milestones: [{ id: 'm1', title: 'Черновик', done: false }] })
@@ -98,6 +100,7 @@ describe('синхронизация: два устройства', () => {
       milestones: [{ id: 'm1', title: 'Черновик', done: false }],
     })
     expect(await a.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id })
+    expect(await a.tasks.get('t2')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
 
     clock = 3000
     await a.goals.put({ ...(await a.goals.get(linkedGoal.id))!, title: 'Изменение A' })
@@ -109,15 +112,25 @@ describe('синхронизация: два устройства', () => {
     for (const db of [a, b]) {
       expect(await db.goals.get(linkedGoal.id)).toMatchObject({ title: 'Изменение B' })
       expect(await db.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
+      expect(await db.tasks.get('t2')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
     }
 
     clock = 5000
+    await b.tasks.delete('t1')
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    for (const db of [a, b]) {
+      expect(await db.tasks.get('t1')).toBeUndefined()
+      expect(await db.tasks.get('t2')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
+    }
+
+    clock = 6000
     await b.goals.delete(linkedGoal.id)
     await syncOnce(b, api, session, () => clock)
     await syncOnce(a, api, session, () => clock)
     for (const db of [a, b]) {
       expect(await db.goals.get(linkedGoal.id)).toBeUndefined()
-      expect(await db.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
+      expect(await db.tasks.get('t2')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
     }
   })
 
