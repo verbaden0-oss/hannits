@@ -1,0 +1,64 @@
+name: Deploy Stride to Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build project
+        run: bun run build
+
+      - name: Package artifacts
+        run: |
+          tar -czf stride-dist.tar.gz -C dist .
+          tar --exclude="node_modules" --exclude="dist" --exclude=".git" --exclude="*.tsbuildinfo" --exclude="*.tar.gz" -czf stride-project.tar.gz .
+
+      - name: Setup SSH Key
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 22200 91.239.206.123 >> ~/.ssh/known_hosts
+
+      - name: Upload and Deploy to Server
+        run: |
+          scp -P 22200 -i ~/.ssh/deploy_key stride-dist.tar.gz stride-project.tar.gz deploy/setup-server.sh deploy/setup-pocketbase.sh root@91.239.206.123:/srv/stride/
+          ssh -p 22200 -i ~/.ssh/deploy_key root@91.239.206.123 << 'EOF'
+            cd /srv/stride
+            mkdir -p backups
+            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+            if [ -d dist ]; then rm -rf dist.old && cp -r dist dist.old; fi
+            rm -rf dist && mkdir dist
+            tar --no-same-owner -xzf stride-dist.tar.gz -C dist
+            cp stride-dist.tar.gz backups/stride-dist-$TIMESTAMP.tar.gz
+            cp stride-dist.tar.gz stride-dist-latest.tar.gz
+            cp stride-project.tar.gz backups/stride-project-$TIMESTAMP.tar.gz
+            cp stride-project.tar.gz stride-project-latest.tar.gz
+            rm -f stride-dist.tar.gz stride-project.tar.gz
+            bash setup-pocketbase.sh
+            bash setup-server.sh
+          EOF
+
+      - name: Verify Live Deployment
+        run: |
+          curl -fsS https://hannits.duckdns.org/ > /dev/null
+          echo "Live deployment verified: https://hannits.duckdns.org is responding 200 OK!"
