@@ -22,6 +22,13 @@ const addDate = (date: Date, amount: number) => {
 }
 const weekStart = (date: Date) => addDate(date, -((date.getDay() + 6) % 7))
 const formatWeek = (date: Date) => `${weekdays[(date.getDay() + 6) % 7]}, ${ruDate(date)}`
+const stepUnit = (count: number) => {
+  const lastTwo = count % 100
+  const lastOne = count % 10
+  if (lastOne === 1 && lastTwo !== 11) return 'шаг'
+  if (lastOne >= 2 && lastOne <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'шага'
+  return 'шагов'
+}
 
 export function PlanByGoal() {
   const today = useMemo(() => dayStart(new Date()), [])
@@ -36,23 +43,34 @@ export function PlanByGoal() {
   const [newGoalId, setNewGoalId] = useState<string>('')
 
   const selectedDate = addDate(today, selectedOffset)
-  const week = weekStart(today)
+  const week = weekStart(selectedDate)
+  const weekOffset = Math.round((week.getTime() - today.getTime()) / 86400000)
+  const isCurrentWeek = week.getTime() === weekStart(today).getTime()
+  const weekLabel = isCurrentWeek ? 'Эта неделя' : `${ruDate(week)} — ${ruDate(addDate(week, 6))}`
   const filteredTasks = tasks.filter((task) => {
     const matchesGoal = goalFilter === 'all' || (goalFilter === 'unlinked' ? task.goalId === null : task.goalId === goalFilter)
     return matchesGoal
   })
   const dayTasks = filteredTasks.filter((task) => task.day === selectedOffset)
-  const openTasks = dayTasks.filter((task) => !task.done).sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'))
-  const doneTasks = dayTasks.filter((task) => task.done)
-  const weekMinutes = tasks.filter((task) => task.day >= 0 && task.day < 7).reduce((sum, task) => sum + task.minutes, 0)
+  const byTime = (a: DemoTask, b: DemoTask) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
+  const openTasks = dayTasks.filter((task) => !task.done).sort(byTime)
+  const doneTasks = dayTasks.filter((task) => task.done).sort(byTime)
+  const weekTasks = filteredTasks.filter((task) => task.day >= weekOffset && task.day < weekOffset + 7)
+  const weekMinutes = weekTasks.reduce((sum, task) => sum + task.minutes, 0)
+  const dayMinutes = dayTasks.reduce((sum, task) => sum + task.minutes, 0)
   const selectedGoal = demoGoals.find((goal) => goal.id === goalContextId)
-  const linkedTasks = selectedGoal ? tasks.filter((task) => task.goalId === selectedGoal.id) : []
+  const linkedTasks = selectedGoal ? tasks.filter((task) => task.goalId === selectedGoal.id).sort(byTime) : []
+  const selectedDateLabel = selectedOffset === 0 ? 'сегодня' : selectedOffset === 1 ? 'завтра' : ruDate(selectedDate)
 
   const toggleTask = (taskId: string) => {
     setTasks((current) => current.map((task) => task.id === taskId ? { ...task, done: !task.done } : task))
   }
   const changeDay = (offset: number) => {
     setSelectedOffset(offset)
+    setShowDone(false)
+  }
+  const changeWeek = (amount: number) => {
+    setSelectedOffset((current) => current + amount * 7)
     setShowDone(false)
   }
   const submitTask = (event: FormEvent<HTMLFormElement>) => {
@@ -104,21 +122,12 @@ export function PlanByGoal() {
         <header className="pg-header">
           <div className="pg-title-line">
             <div>
-              <div className="pg-eyebrow"><span className="pg-demo-mark" />ПЛАН · ДЕМО-МАКЕТ</div>
+              <div className="pg-eyebrow"><span className="pg-demo-mark" />ЧТО И КОГДА ДЕЛАТЬ</div>
               <h1>План</h1>
             </div>
-            <AddIcon onClick={() => setAddOpen(true)} label="Добавить задачу" />
           </div>
-          <p className="pg-subtitle">Конкретные шаги к тому, что важно.</p>
+          <p className="pg-subtitle">Шаги по дням и связь с целями.</p>
         </header>
-
-        <section className="pg-overview" aria-label="Сводка плана">
-          <div className="pg-overview-count"><strong>{openTasks.length}</strong><span>{openTasks.length === 1 ? 'шаг' : openTasks.length > 1 && openTasks.length < 5 ? 'шага' : 'шагов'} на {selectedOffset === 0 ? 'сегодня' : selectedOffset === 1 ? 'завтра' : ruDate(selectedDate)}</span></div>
-          <div className="pg-overview-side"><CalendarDays size={16} /><span>{weekMinutes} мин на неделе</span></div>
-          <div className="pg-progress-track" aria-label={`${doneTasks.length} из ${dayTasks.length} выполнено`}>
-            <span style={{ width: `${dayTasks.length ? (doneTasks.length / dayTasks.length) * 100 : 0}%` }} />
-          </div>
-        </section>
 
         <div className="pg-mode-bar" role="group" aria-label="Период плана">
           <button type="button" onClick={() => setMode('day')} aria-pressed={mode === 'day'}>День</button>
@@ -128,8 +137,14 @@ export function PlanByGoal() {
         {mode === 'week' && (
           <section className="pg-week" aria-label="Выбор дня недели">
             <div className="pg-week-head">
-              <span>Эта неделя</span>
-              <span>{weekMinutes} мин запланировано</span>
+              <div className="pg-week-title">
+                <strong>{weekLabel}</strong>
+                <span><CalendarDays size={14} />{weekMinutes} мин · {weekTasks.length} {stepUnit(weekTasks.length)}</span>
+              </div>
+              <div className="pg-week-nav">
+                <button type="button" className="pg-date-arrow" aria-label="Предыдущая неделя" onClick={() => changeWeek(-1)}><ChevronLeft size={19} /></button>
+                <button type="button" className="pg-date-arrow" aria-label="Следующая неделя" onClick={() => changeWeek(1)}><ChevronRight size={19} /></button>
+              </div>
             </div>
             <div className="pg-week-days">
               {Array.from({ length: 7 }, (_, index) => {
@@ -146,20 +161,27 @@ export function PlanByGoal() {
           </section>
         )}
 
-        <div className="pg-date-row">
-          <button type="button" className="pg-date-arrow" aria-label="Предыдущий день" onClick={() => changeDay(selectedOffset - 1)}><ChevronLeft size={20} /></button>
-          <div className="pg-date-label">
-            <strong>{selectedOffset === 0 ? 'Сегодня' : selectedOffset === 1 ? 'Завтра' : formatWeek(selectedDate)}</strong>
-            <span>{ruDate(selectedDate)}</span>
+        {mode === 'day' && (
+          <div className="pg-date-row">
+            <button type="button" className="pg-date-arrow" aria-label="Предыдущий день" onClick={() => changeDay(selectedOffset - 1)}><ChevronLeft size={20} /></button>
+            <div className="pg-date-label">
+              <strong>{selectedOffset === 0 ? 'Сегодня' : selectedOffset === 1 ? 'Завтра' : formatWeek(selectedDate)}</strong>
+              <span>{ruDate(selectedDate)}</span>
+            </div>
+            <button type="button" className="pg-date-arrow" aria-label="Следующий день" onClick={() => changeDay(selectedOffset + 1)}><ChevronRight size={20} /></button>
           </div>
-          <button type="button" className="pg-date-arrow" aria-label="Следующий день" onClick={() => changeDay(selectedOffset + 1)}><ChevronRight size={20} /></button>
-        </div>
+        )}
+
+        <section className="pg-overview" aria-label="Нагрузка на выбранный день">
+          <div className="pg-overview-count"><strong>{openTasks.length}</strong><span>{stepUnit(openTasks.length)}{mode === 'week' ? ` на ${selectedDateLabel}` : ' осталось'}</span></div>
+          <div className="pg-overview-side"><Clock3 size={15} /><span>{dayMinutes} мин запланировано</span></div>
+          <div className="pg-progress-track" role="img" aria-label={`${doneTasks.length} из ${dayTasks.length} шагов выполнено`}>
+            <span style={{ width: `${dayTasks.length ? (doneTasks.length / dayTasks.length) * 100 : 0}%` }} />
+          </div>
+        </section>
 
         <section className="pg-filter-section" aria-label="Фильтр задач по цели">
-          <div className="pg-section-heading">
-            <div><span className="pg-kicker">СВЯЗЬ С ЦЕЛЬЮ</span><p>Каждый шаг в контексте</p></div>
-            <span className="pg-filter-hint">Фильтр</span>
-          </div>
+          <p className="pg-filter-heading">Показать по цели</p>
           <div className="pg-filters">
             <button type="button" className={goalFilter === 'all' ? 'active' : ''} onClick={() => setGoalFilter('all')} aria-pressed={goalFilter === 'all'}>Все</button>
             {demoGoals.map((goal) => (
@@ -171,8 +193,8 @@ export function PlanByGoal() {
 
         <section className="pg-list-section" aria-label="Задачи выбранного дня">
           <div className="pg-list-heading">
-            <h2>Задачи дня</h2>
-            <span>{openTasks.length} осталось</span>
+            <h2>Задачи</h2>
+            <AddIcon onClick={() => setAddOpen(true)} label="Добавить задачу" />
           </div>
           {openTasks.length ? (
             <div className="pg-task-list">{openTasks.map(taskRow)}</div>
@@ -180,8 +202,7 @@ export function PlanByGoal() {
             <div className="pg-empty">
               <span className="pg-empty-mark"><Check size={19} /></span>
               <strong>{dayTasks.length ? 'Всё на сегодня сделано' : 'Здесь пока свободно'}</strong>
-              <span>{dayTasks.length ? 'Можно выдохнуть или добавить ещё один шаг.' : 'Добавьте задачу — с целью или без неё.'}</span>
-              <button type="button" onClick={() => setAddOpen(true)}><Plus size={16} />Добавить задачу</button>
+              <span>{dayTasks.length ? 'Можно выдохнуть или выбрать другой день.' : 'Добавьте шаг — с целью или без привязки.'}</span>
             </div>
           )}
           {doneTasks.length > 0 && (
@@ -196,7 +217,6 @@ export function PlanByGoal() {
           )}
         </section>
 
-        <p className="pg-footnote">Задачи могут вести к цели — или оставаться просто важным делом.</p>
       </main>
 
       {addOpen && (

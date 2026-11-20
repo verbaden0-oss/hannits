@@ -32,6 +32,10 @@ server {
     root ${ROOT};
     index index.html;
 
+    # Не удалять маршрут Telegram при последующих обновлениях фронтенда.
+    # До установки сервиса glob не совпадает с файлами и ничего не добавляет.
+    include /etc/nginx/snippets/stride-telegram*.conf;
+
     include /etc/nginx/snippets/stride-security.conf;
 
     # Сервис-воркер и манифест PWA нельзя кэшировать надолго

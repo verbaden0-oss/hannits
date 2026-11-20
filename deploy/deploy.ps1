@@ -46,7 +46,7 @@ if (Test-Path $tarDist) { Remove-Item $tarDist -Force }
 if (Test-Path $tarProject) { Remove-Item $tarProject -Force }
 
 tar -czf $tarDist -C dist .
-tar --exclude="node_modules" --exclude="dist" --exclude=".git" --exclude="*.tsbuildinfo" --exclude="*.tar.gz" -czf $tarProject .
+tar --exclude="node_modules" --exclude="dist" --exclude=".git" --exclude="*.tsbuildinfo" --exclude="*.tar.gz" --exclude=".local/deploy" --exclude=".local/telegram" --exclude=".env" --exclude=".env.*" -czf $tarProject .
 
 $common = @('-i', $SshKey, '-o', 'StrictHostKeyChecking=accept-new')
 # Порт у ssh — флаг -p, у scp — -P (у scp -p значит «сохранить время файла»).

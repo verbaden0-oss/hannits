@@ -14,7 +14,15 @@ export async function withRemote(action) {
   try {
     const key = join(temporary, 'identity')
     const hosts = join(temporary, 'known_hosts')
-    await writeFile(key, privateKey.replace(/\r\n/g, '\n').trim() + '\n', { mode: 0o600 })
+    let normalizedKey = privateKey.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim()
+    // Single-line secret inputs can strip LF on paste. Restore PEM framing only;
+    // never change the encoded key payload or weaken server identity checks.
+    const pem = /^-----BEGIN ([A-Z ]*PRIVATE KEY)-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END \1-----$/.exec(normalizedKey)
+    if (!normalizedKey.includes('\n') && pem) {
+      const payload = pem[2].replace(/\s/g, '')
+      normalizedKey = `-----BEGIN ${pem[1]}-----\n${payload.match(/.{1,64}/g).join('\n')}\n-----END ${pem[1]}-----`
+    }
+    await writeFile(key, normalizedKey + '\n', { mode: 0o600 })
     await writeFile(hosts, knownHosts.replace(/\r\n/g, '\n').trim() + '\n', { mode: 0o600 })
     const hostCheck = spawnSync('ssh-keygen', ['-F', '[91.239.206.123]:22200', '-f', hosts], { timeout: 5000 })
     if (hostCheck.status !== 0) {
@@ -29,6 +37,16 @@ export async function withRemote(action) {
         : !privateKey.includes('PRIVATE KEY') ? 'not private-key content'
         : 'invalid private-key encoding'
       throw new Error(`Trusted server identity: ${format}. Deployment private key: ${keyFormat}. No server changes made.`)
+    }
+    const privateCheck = spawnSync('ssh-keygen', ['-y', '-P', '', '-f', key], { timeout: 5000 })
+    if (privateCheck.status !== 0) {
+      const error = privateCheck.stderr?.toString() ?? ''
+      const format = /passphrase|encrypted/i.test(error) ? 'encrypted key needs its passphrase'
+        : !normalizedKey.startsWith('-----BEGIN ') ? 'value is not the contents of a private-key file'
+        : !/-----END [A-Z ]*PRIVATE KEY-----$/.test(normalizedKey) ? 'private-key footer is missing or truncated'
+        : !normalizedKey.includes('\n') ? 'private-key block has no line breaks'
+        : 'private-key block is present but its encoding is invalid'
+      throw new Error(`Server host identity verified. Deployment private key: ${format}. No server changes made.`)
     }
     const args = ['-p', '22200', '-i', key, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
       '-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${hosts}`, '-o', 'GlobalKnownHostsFile=/dev/null',
