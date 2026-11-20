@@ -2,12 +2,12 @@ import './path-goal.css'
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowDownRight, ArrowRight, Archive, BookOpen, Check, ChevronDown, CircleHelp, Compass, Flag, Footprints, Layers3, Plus, Route, Sparkles, X } from 'lucide-react'
 import { Shell, AddIcon } from './_shared/Shell'
-import { demoGoals, demoHabits, demoSkills, demoTasks } from './_shared/fixtures'
+import { demoGoals, demoHabits, demoSkills, demoTasks, type DemoTask } from './_shared/fixtures'
 
 type Goal = { id: string; title: string; why: string; deadline: string; progress: number; milestone: string; next: string; habit: string; skill: string | null; tone: string }
 type Habit = { id: string; title: string; goalId: string | null; streak: number; level: string; marks: readonly boolean[] }
 type Skill = { id: string; title: string; goalId: string | null; stage: string; sessions: number; totalSessions: number; next: string }
-type Kind = 'goal' | 'habit' | 'skill'
+type Kind = 'goal' | 'habit' | 'skill' | 'task'
 
 const initialGoals: Goal[] = demoGoals.map((item) => ({ ...item }))
 const initialHabits: Habit[] = demoHabits.map((item) => ({ ...item }))
@@ -22,11 +22,13 @@ export function PathByGoal() {
   const [goals, setGoals] = useState(initialGoals)
   const [habits, setHabits] = useState(initialHabits)
   const [skills, setSkills] = useState(initialSkills)
+  const [tasks, setTasks] = useState<DemoTask[]>(() => demoTasks.map((item) => ({ ...item })))
   const [activeFilter, setActiveFilter] = useState<'goals' | 'habits' | 'skills'>('goals')
   const [expandedGoal, setExpandedGoal] = useState<string | null>('run')
   const [sheet, setSheet] = useState<Kind | 'manage' | null>(null)
   const [title, setTitle] = useState('')
   const [why, setWhy] = useState('')
+  const [taskGoalId, setTaskGoalId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [archived, setArchived] = useState<string[]>([])
   const visibleGoals = useMemo(() => goals.filter((item) => !archived.includes(item.id)), [goals, archived])
@@ -40,14 +42,33 @@ export function PathByGoal() {
   const openSheet = (kind: Kind | 'manage') => {
     setTitle('')
     setWhy('')
+    setTaskGoalId(null)
     setSheet(kind)
+  }
+  const openTaskSheet = (goalId: string | null) => {
+    setTitle('')
+    setWhy('')
+    setTaskGoalId(goalId)
+    setSheet('task')
   }
   const addItem = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle || sheet === 'manage' || !sheet) return
     const id = `local-${Date.now()}`
-    if (sheet === 'goal') {
+    if (sheet === 'task') {
+      setTasks((current) => [...current, {
+        id,
+        title: cleanTitle,
+        goalId: taskGoalId,
+        time: null,
+        minutes: 15,
+        day: 0,
+        done: false,
+      }])
+      if (taskGoalId) setExpandedGoal(taskGoalId)
+      setActiveFilter('goals')
+    } else if (sheet === 'goal') {
       setGoals((current) => [...current, { id, title: cleanTitle, why: why.trim() || 'Мой личный ориентир', deadline: 'Без срока', progress: 0, milestone: 'Этапы ещё не заданы', next: 'Добавить первый шаг', habit: '', skill: null, tone: 'blue' }])
       setExpandedGoal(id)
       setActiveFilter('goals')
@@ -66,7 +87,8 @@ export function PathByGoal() {
     setSheet(null)
     announce(`«${label}» скрыто из списка макета`)
   }
-  const tasksFor = (goalId: string) => demoTasks.filter((task) => task.goalId === goalId && task.day === 0)
+  const tasksFor = (goalId: string) => tasks.filter((task) => task.goalId === goalId && task.day === 0)
+  const unlinkedTasks = tasks.filter((task) => task.goalId === null && task.day === 0)
 
   return (
     <Shell active="path">
@@ -124,6 +146,20 @@ export function PathByGoal() {
                           <span className="pg-next-copy"><small>СЛЕДУЮЩИЙ ШАГ</small><b>{linkedTasks[0]?.title || goal.next}</b></span>
                           <a href="/__mockup/preview/stride-path-plan/PlanByGoal" aria-label="Открыть План"><ArrowRight size={18} /></a>
                         </div>
+                        {linkedTasks.length > 0 && (
+                          <div className="pg-linked-tasks">
+                            <span className="pg-link-label">ЗАДАЧИ ДЛЯ ЦЕЛИ</span>
+                            {linkedTasks.map((task) => (
+                              <div className="pg-linked-task-row" key={task.id}>
+                                <span>{task.title}</span>
+                                <small>{task.time ? `${task.time} · ` : ''}{task.minutes} мин</small>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <button className="pg-goal-task-action" type="button" onClick={() => openTaskSheet(goal.id)}>
+                          <Plus size={17} /> Добавить задачу к этой цели
+                        </button>
                       </div>
                     )}
                   </article>
@@ -131,6 +167,14 @@ export function PathByGoal() {
               })}
             </div>
             <button className="pg-add-goal" onClick={() => openSheet('goal')}><Plus size={18} />Добавить цель</button>
+            <section className="pg-unlinked-block" aria-labelledby="pg-unlinked-title">
+              <div className="pg-unlinked-heading">
+                <div><span className="pg-eyebrow">БЕЗ ПРИВЯЗКИ К ЦЕЛИ</span><h3 id="pg-unlinked-title">Обычные задачи</h3></div>
+                <button type="button" className="pg-unlinked-add" onClick={() => openTaskSheet(null)}><Plus size={16} />Добавить</button>
+              </div>
+              <p>Повседневные дела могут оставаться сами по себе.</p>
+              {unlinkedTasks.length > 0 && <ul>{unlinkedTasks.map((task) => <li key={task.id}><span>{task.title}</span><small>Без цели · {task.minutes} мин</small></li>)}</ul>}
+            </section>
           </section>
         )}
 
@@ -163,7 +207,7 @@ export function PathByGoal() {
       {sheet && <div className="pg-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null) }}>
         <section className="pg-sheet" role="dialog" aria-modal="true" aria-labelledby="pg-sheet-title">
           <div className="pg-sheet-handle" />
-          <div className="pg-sheet-heading"><div><span className="pg-eyebrow">ТОЛЬКО В ЭТОМ МАКЕТЕ</span><h2 id="pg-sheet-title">{sheet === 'manage' ? 'Управление' : sheet === 'goal' ? 'Новая цель' : sheet === 'habit' ? 'Новая привычка' : 'Новый навык'}</h2></div><button aria-label="Закрыть" className="pg-close" onClick={() => setSheet(null)}><X size={20} /></button></div>
+          <div className="pg-sheet-heading"><div><span className="pg-eyebrow">ТОЛЬКО В ЭТОМ МАКЕТЕ</span><h2 id="pg-sheet-title">{sheet === 'manage' ? 'Управление' : sheet === 'goal' ? 'Новая цель' : sheet === 'habit' ? 'Новая привычка' : sheet === 'skill' ? 'Новый навык' : taskGoalId ? 'Задача для цели' : 'Обычная задача'}</h2></div><button aria-label="Закрыть" className="pg-close" onClick={() => setSheet(null)}><X size={20} /></button></div>
           {sheet === 'manage' ? <div className="pg-manage-list">
             {visibleGoals.length + visibleHabits.length + visibleSkills.length === 0 && <p>Активных элементов нет.</p>}
             {visibleGoals.map((item) => <div key={item.id}><span><Flag size={16} />{item.title}</span><button onClick={() => archiveItem(item.id, item.title)}>Скрыть</button></div>)}
@@ -171,10 +215,10 @@ export function PathByGoal() {
             {visibleSkills.map((item) => <div key={item.id}><span><BookOpen size={16} />{item.title}</span><button onClick={() => archiveItem(item.id, item.title)}>Скрыть</button></div>)}
             {archived.length > 0 && <button className="pg-restore" onClick={() => { setArchived([]); setSheet(null); announce('Список макета восстановлен') }}>Вернуть скрытое ({archived.length})</button>}
           </div> : <form className="pg-form" onSubmit={addItem}>
-            <label htmlFor="pg-new-title">{sheet === 'goal' ? 'Какого результата хочется?' : sheet === 'habit' ? 'Что хочется повторять?' : 'Чему хочется научиться?'}</label>
-            <input id="pg-new-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={sheet === 'goal' ? 'Например, больше читать' : sheet === 'habit' ? 'Например, гулять после обеда' : 'Например, играть на пианино'} autoFocus maxLength={80} required />
+            <label htmlFor="pg-new-title">{sheet === 'goal' ? 'Какого результата хочется?' : sheet === 'habit' ? 'Что хочется повторять?' : sheet === 'skill' ? 'Чему хочется научиться?' : 'Что нужно сделать?'}</label>
+            <input id="pg-new-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={sheet === 'goal' ? 'Например, больше читать' : sheet === 'habit' ? 'Например, гулять после обеда' : sheet === 'skill' ? 'Например, играть на пианино' : 'Например, записаться к врачу'} autoFocus maxLength={80} required />
             {sheet === 'goal' && <><label htmlFor="pg-new-why">Почему это важно?</label><input id="pg-new-why" value={why} onChange={(event) => setWhy(event.target.value)} placeholder="Ваш личный смысл" maxLength={100} /></>}
-            <p>Связи и этапы можно будет добавить по мере развития пути.</p>
+            {sheet === 'task' ? <p>{taskGoalId ? `Задача будет связана с целью «${visibleGoals.find((goal) => goal.id === taskGoalId)?.title ?? ''}».` : 'Задача останется без привязки к цели.'}</p> : <p>Связи и этапы можно будет добавить по мере развития пути.</p>}
             <button className="pg-submit" type="submit"><Check size={18} />Добавить в макет</button>
           </form>}
         </section>

@@ -21,4 +21,5 @@ dist-server/
 .claude/worktrees/
 .claude/*.local.json
 deepseek-harness/
+.local/telegram/
 

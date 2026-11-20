@@ -1,0 +1,77 @@
+import { Database } from 'bun:sqlite'
+import { mkdirSync, chmodSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+export function openStore(path) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const db = new Database(path, { create: true, strict: true })
+  chmodSync(path, 0o600)
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY, credential TEXT NOT NULL, chat TEXT UNIQUE,
+      settings TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'unlinked',
+      error TEXT, tested_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS links (
+      hash TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS deliveries (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY(user_id, key)
+    );
+    CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    PRAGMA foreign_keys = ON;
+  `)
+  function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings) } : null }
+  const get = (id) => decode(db.query('SELECT * FROM users WHERE id = ?').get(id))
+  const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at) VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET credential=excluded.credential, chat=excluded.chat, settings=excluded.settings,
+    state=excluded.state, error=excluded.error, tested_at=excluded.tested_at`)
+    .run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0)
+  return {
+    get, put,
+    remove(id) { db.query('DELETE FROM users WHERE id = ?').run(id) },
+    users() { return db.query("SELECT * FROM users WHERE chat IS NOT NULL AND state = 'linked' ORDER BY id").all().map(decode) },
+    hasWork(now) { return Boolean(db.query("SELECT 1 FROM users WHERE chat IS NOT NULL AND state = 'linked' LIMIT 1").get() ||
+      db.query('SELECT 1 FROM links WHERE expires > ? LIMIT 1').get(now)) },
+    pendingExpiry(id) { return db.query('SELECT expires FROM links WHERE user_id = ?').get(id)?.expires ?? 0 },
+    link(user, tokenHash, expires) {
+      db.transaction(() => {
+        put(user)
+        db.query('DELETE FROM links WHERE user_id = ? OR expires < ?').run(user.id, expires - 600_000)
+        db.query('INSERT INTO links(hash,user_id,expires) VALUES (?,?,?)').run(tokenHash, user.id, expires)
+      }).immediate()
+    },
+    bind(tokenHash, chat, now) {
+      return db.transaction(() => {
+        const link = db.query('SELECT * FROM links WHERE hash = ? AND expires > ?').get(tokenHash, now)
+        if (!link) return false
+        const owner = db.query('SELECT id FROM users WHERE chat = ?').get(chat)
+        if (owner && owner.id !== link.user_id) return false
+        const user = get(link.user_id)
+        if (!user) return false
+        put({ ...user, chat, state: 'linked', error: null })
+        db.query('DELETE FROM links WHERE user_id = ?').run(user.id)
+        return true
+      }).immediate()
+    },
+    claim(userId, key, now) {
+      return db.query(`INSERT INTO deliveries(user_id,key,state,at) VALUES (?,?,'pending',?)
+        ON CONFLICT(user_id,key) DO UPDATE SET state='pending', at=excluded.at, attempts=deliveries.attempts+1
+        WHERE deliveries.state='retry' AND deliveries.at <= excluded.at AND deliveries.attempts < 4`)
+        .run(userId, key, now).changes === 1
+    },
+    finish(userId, key, state, at) { db.query('UPDATE deliveries SET state=?,at=? WHERE user_id=? AND key=?').run(state, at, userId, key) },
+    meta(key) { return db.query('SELECT value FROM metadata WHERE key = ?').get(key)?.value ?? null },
+    setMeta(key, value) { db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)) },
+    clean(now) {
+      db.query('DELETE FROM links WHERE expires < ?').run(now)
+      db.query('DELETE FROM deliveries WHERE at < ?').run(now - 45 * 86400_000)
+    },
+    close() { db.close() },
+  }
+}

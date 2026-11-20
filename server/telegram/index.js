@@ -1,0 +1,38 @@
+import { resolve } from 'node:path'
+import { chmodSync } from 'node:fs'
+import { openStore } from './store.js'
+import { tokenVault } from './security.js'
+import { pocketbaseApi, telegramApi } from './transport.js'
+import { createService } from './service.js'
+
+process.umask(0o077)
+const token = process.env.TELEGRAM_BOT_TOKEN
+const secret = process.env.SESSION_SECRET
+if (!secret || secret.length < 32) {
+  console.error('Telegram service needs SESSION_SECRET with at least 32 characters.')
+  process.exit(1)
+}
+const path = resolve(process.env.TELEGRAM_DATA_PATH ?? '.local/telegram/notifications.sqlite')
+const store = openStore(path)
+chmodSync(path, 0o600)
+const service = createService({
+  store, vault: tokenVault(secret),
+  pocketbase: pocketbaseApi(process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090'),
+  telegram: telegramApi(token ?? ''), configured: Boolean(token),
+})
+const server = Bun.serve({
+  hostname: process.argv.includes('--public') ? '0.0.0.0' : '127.0.0.1', port: Number(process.env.TELEGRAM_PORT ?? 8099),
+  maxRequestBodySize: 16 * 1024, development: false, fetch: service.handle,
+})
+console.log(`Telegram notification service listening on ${server.port}. Credentials are server-only.`)
+// No Telegram requests before a signed-in user explicitly starts connecting.
+const poll = setInterval(() => void service.pollUpdates(), 3000)
+const schedule = setInterval(() => void service.runNotifications().catch(() => console.error('Telegram scheduler: storage-error')), 60_000)
+function stop() {
+  clearInterval(poll)
+  clearInterval(schedule)
+  server.stop()
+  // Pending callbacks finish naturally; do not close the DB while a fetch is in flight.
+}
+process.on('SIGTERM', stop)
+process.on('SIGINT', stop)

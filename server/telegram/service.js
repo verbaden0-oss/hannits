@@ -1,0 +1,153 @@
+import { challenge, hash } from './security.js'
+import { DEFAULT_SETTINGS, selectReminders, validateSettings } from './schedule.js'
+import { ServiceError } from './transport.js'
+
+const PUBLIC_ERRORS = new Set(['auth-required', 'server-unavailable', 'bot-unavailable', 'bot-blocked',
+  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit'])
+
+export function createService({ store, vault, pocketbase, telegram, configured, clock = () => Date.now() }) {
+  let polling = false
+  let scheduling = false
+  function userWithSession(session, settings) {
+    const previous = store.get(session.id)
+    return previous ? { ...previous, credential: vault.encrypt(session.token) } : {
+      id: session.id, credential: vault.encrypt(session.token), chat: null,
+      settings: settings ?? { ...DEFAULT_SETTINGS }, state: 'unlinked', error: null, tested_at: 0,
+    }
+  }
+  function status(user) {
+    return { configured, initialized: Boolean(user), connected: Boolean(user?.chat), state: user?.state ?? 'unlinked',
+      settings: user?.settings ?? { ...DEFAULT_SETTINGS }, error: user?.error ?? null }
+  }
+  const response = (code, body) => Response.json(body, { status: code, headers: { 'Cache-Control': 'no-store' } })
+  async function handle(request) {
+    try {
+      const url = new URL(request.url)
+      const action = url.pathname.replace(/^\/api\/telegram\/?/, '')
+      if (action === 'health' && request.method === 'GET') return response(200, { ok: true })
+      if (!['status', 'link', 'settings', 'test', 'connection'].includes(action)) return response(404, { error: 'not-found' })
+      const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
+      if (!configured) return response(503, { error: 'bot-unavailable' })
+      const existing = store.get(session.id)
+      if (action === 'status' && request.method === 'GET') {
+        if (existing) store.put(userWithSession(session))
+        return response(200, status(existing))
+      }
+      if (action === 'connection' && request.method === 'DELETE') {
+        store.remove(session.id)
+        return response(200, status(null))
+      }
+      if (action === 'settings' && request.method === 'PUT') {
+        const settings = validateSettings(await request.json().catch(() => null))
+        if (!settings) throw new ServiceError('invalid-settings', 400)
+        const user = { ...userWithSession(session), settings }
+        store.put(user)
+        return response(200, status(user))
+      }
+      if (action === 'link' && request.method === 'POST') {
+        if (store.pendingExpiry(session.id) > clock() + 570_000) throw new ServiceError('rate-limited', 429, 30)
+        const settings = validateSettings(await request.json().catch(() => null))
+        if (!settings) throw new ServiceError('invalid-settings', 400)
+        const me = await telegram('getMe', {})
+        if (!/^[A-Za-z0-9_]{5,32}$/.test(me.username ?? '')) throw new ServiceError('bot-unavailable')
+        const value = challenge()
+        const expires = clock() + 600_000
+        // Changing the account binding requires an explicit disconnect first.
+        const latest = store.get(session.id)
+        if (latest?.chat && latest.state === 'linked') return response(409, { error: 'already-connected' })
+        const user = { ...userWithSession(session, settings), settings }
+        store.link(user, hash(value), expires)
+        return response(200, { ...status(user), link: `https://t.me/${me.username}?start=${value}`, expires })
+      }
+      if (action === 'test' && request.method === 'POST') {
+        if (!existing?.chat || existing.state !== 'linked') throw new ServiceError('not-connected', 409)
+        if (clock() - existing.tested_at < 30_000) throw new ServiceError('rate-limited', 429, 30)
+        store.put({ ...userWithSession(session), tested_at: clock() })
+        await telegram('sendMessage', { chat_id: existing.chat, text: 'Stride · проверка уведомлений\nЛичный чат подключён. Напоминания будут приходить сюда.' })
+        return response(200, { ok: true })
+      }
+      return response(405, { error: 'method-not-allowed' })
+    } catch (error) {
+      const code = PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable'
+      return response(error instanceof ServiceError ? error.status : 503, { error: code })
+    }
+  }
+  async function pollUpdates() {
+    if (polling || !configured || !store.hasWork(clock()) || Number(store.meta('backoff') ?? 0) > clock()) return
+    polling = true
+    try {
+      const updates = await telegram('getUpdates', {
+        offset: Number(store.meta('offset') ?? 0), timeout: 15, limit: 50,
+        allowed_updates: ['message'],
+      })
+      if (!Array.isArray(updates)) throw new ServiceError('telegram-error')
+      for (const update of updates) {
+        const message = update.message
+        const text = message?.text ?? ''
+        const match = /^\/start(?:@[A-Za-z0-9_]+)? ([A-Za-z0-9_-]{32})$/.exec(text)
+        if (message?.chat?.type === 'private' && message.from?.id === message.chat.id && match) {
+          const bound = store.bind(hash(match[1]), String(message.chat.id), clock())
+          // A durable offset prevents replay after a successful binding.
+          store.setMeta('offset', update.update_id + 1)
+          try {
+            await telegram('sendMessage', { chat_id: String(message.chat.id), text: bound
+              ? 'Stride подключён. Настройки уведомлений доступны в профиле приложения.'
+              : 'Ссылка недействительна или истекла. Откройте новую ссылку из своего профиля Stride.' })
+          } catch { /* Binding is durable. Confirmation can be tested from the profile. */ }
+        } else {
+          store.setMeta('offset', update.update_id + 1)
+        }
+      }
+    } catch (error) {
+      store.setMeta('backoff', clock() + (error?.retryAfter || 30) * 1000)
+      // Only stable codes; never include upstream request URLs.
+      console.error('Telegram poll:', PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable')
+    } finally { polling = false }
+  }
+  async function runNotifications() {
+    if (scheduling || !configured || Number(store.meta('backoff') ?? 0) > clock()) return
+    scheduling = true
+    try {
+      store.clean(clock())
+      for (const user of store.users()) {
+        try {
+          const session = await pocketbase.authenticate(vault.decrypt(user.credential))
+          if (session.id !== user.id) throw new ServiceError('auth-required', 401)
+          // Refresh only the credential, never overwrite settings/disconnection changed during await.
+          const current = store.get(user.id)
+          if (!current?.chat || current.state !== 'linked') continue
+          store.put({ ...current, credential: vault.encrypt(session.token) })
+          const records = await pocketbase.records(session)
+          const reminders = selectReminders(records, current.settings, clock())
+          let sentAny = false
+          for (const reminder of reminders) {
+            const latest = store.get(user.id)
+            if (!latest || latest.chat !== current.chat || latest.state !== 'linked' ||
+              JSON.stringify(latest.settings) !== JSON.stringify(current.settings)) break
+            if (!store.claim(user.id, reminder.key, clock())) continue
+            try {
+              await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+              store.finish(user.id, reminder.key, 'sent', clock())
+              sentAny = true
+            } catch (error) {
+              store.finish(user.id, reminder.key, error?.code === 'rate-limited' ? 'retry' : 'failed',
+                clock() + (error?.retryAfter || 60) * 1000)
+              if (error?.code === 'rate-limited') store.setMeta('backoff', clock() + error.retryAfter * 1000)
+              throw error
+            }
+          }
+          const refreshed = store.get(user.id)
+          if (refreshed && sentAny) store.put({ ...refreshed, error: null })
+        } catch (error) {
+          const current = store.get(user.id)
+          // Also removes stored chat/credentials when the underlying account is deleted.
+          if (error?.code === 'auth-required') store.remove(user.id)
+          else if (current) store.put({ ...current, error: PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable',
+            state: error?.code === 'bot-blocked' ? 'blocked' : current.state })
+        }
+        if (Number(store.meta('backoff') ?? 0) > clock()) break
+      }
+    } finally { scheduling = false }
+  }
+  return { handle, pollUpdates, runNotifications }
+}

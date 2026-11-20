@@ -52,9 +52,9 @@ export default defineConfig({
     port: 5000,
     strictPort: true,
     allowedHosts: ['.replit.dev', '.replit.app'],
-    proxy: { '/api': 'http://127.0.0.1:8090' },
+    proxy: { '/api/telegram': 'http://127.0.0.1:8099', '/api': 'http://127.0.0.1:8090' },
   },
-  preview: { proxy: { '/api': 'http://127.0.0.1:8090' } },
+  preview: { proxy: { '/api/telegram': 'http://127.0.0.1:8099', '/api': 'http://127.0.0.1:8090' } },
   build: {
     chunkSizeWarningLimit: 600,
     rollupOptions: {

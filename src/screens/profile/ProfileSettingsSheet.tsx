@@ -10,6 +10,7 @@ import { enableNotifications, notificationStatus, showNotification, type Notific
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { SyncPanel } from './SyncCard'
+import { TelegramPanel } from './TelegramPanel'
 
 const DEFAULT_TIME = '08:00'
 
@@ -87,6 +88,8 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
           <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.sync.title}</h3>
           <SyncPanel />
         </section>
+
+        <TelegramPanel active={open} />
 
         <section className="flex flex-col gap-1">
           <h3 className="px-1 text-caption font-semibold uppercase text-label-secondary">{ru.profile.theme}</h3>

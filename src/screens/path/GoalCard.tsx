@@ -5,13 +5,14 @@ import {
   ChevronDown,
   Flag,
   Pencil,
+  Plus,
   RotateCcw,
   Snowflake,
   Sparkles,
 } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
 import type { Goal, Habit } from '../../db/types'
-import { Card, HabitIcon, Icon } from '../../design/components'
+import { Button, Card, HabitIcon, Icon } from '../../design/components'
 import { ActionMenu } from '../../design/components/ActionMenu'
 import type { GoalView } from '../../state/planView'
 import type { SkillListRow } from '../../state/skillViews'
@@ -31,6 +32,7 @@ export interface GoalCardProps {
   onOpenHabit: () => void
   onOpenSkill: () => void
   onOpenNext: () => void
+  onAddTask: () => void
 }
 
 const TONE = {
@@ -75,6 +77,7 @@ export function GoalCard({
   onOpenHabit,
   onOpenSkill,
   onOpenNext,
+  onAddTask,
 }: GoalCardProps) {
   const goal = view.goal
   const color = TONE[tone]
@@ -185,6 +188,12 @@ export function GoalCard({
             </span>
             <Icon icon={ArrowRight} size={18} className={['shrink-0', color.label].join(' ')} />
           </button>
+          {goal.status !== 'done' && (
+            <Button variant="secondary" className="w-full" onClick={onAddTask}>
+              <Icon icon={Plus} size={18} />
+              {ru.pathLayout.addTaskToGoal}
+            </Button>
+          )}
         </div>
       )}
     </Card>

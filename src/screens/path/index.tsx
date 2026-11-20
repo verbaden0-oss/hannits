@@ -87,9 +87,9 @@ export function PathScreen() {
     setEditingGoalId(goal?.id ?? null)
     setGoalOpen(true)
   }
-  const openGoalTask = (goal: Goal) => {
+  const openGoalTask = (goal: Goal | null) => {
     setGoalOpen(false)
-    setTaskGoalId(goal.id)
+    setTaskGoalId(goal?.id ?? null)
     setTaskOpen(true)
   }
   const reorder = (ids: string[]) => {
@@ -132,6 +132,7 @@ export function PathScreen() {
         if (skill) navigate(`/skill/${skill.skill.id}`)
       }}
       onOpenNext={() => openNext(view)}
+      onAddTask={() => openGoalTask(view.goal)}
     />
   )
 
@@ -180,6 +181,17 @@ export function PathScreen() {
                 {links.active.map((view, index) => goalCard(view, index))}
               </div>
             )}
+
+            <Card padding={1} className="mt-1 flex flex-col gap-0.5">
+              <div>
+                <h3 className="text-body font-semibold">{ru.pathLayout.unlinkedTasks}</h3>
+                <p className="text-caption text-label-secondary">{ru.pathLayout.unlinkedTasksHint}</p>
+              </div>
+              <Button variant="secondary" className="w-full" onClick={() => openGoalTask(null)}>
+                <Icon icon={Plus} size={18} />
+                {ru.pathLayout.addUnlinkedTask}
+              </Button>
+            </Card>
 
             {showOtherGoals && links.paused.length > 0 && (
               <section className="mt-1 flex flex-col gap-1">

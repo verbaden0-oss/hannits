@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { TelegramError, telegramRequest, type TelegramSettings, type TelegramStatus, type TelegramLink } from '../db/telegram'
+import { useSyncStore } from './sync'
+
+function initialSettings(): TelegramSettings {
+  return { habits: true, tasks: true, daily: true, dailyTime: '08:00', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+}
+
+export function useTelegramNotifications(active: boolean) {
+  const session = useSyncStore((state) => state.session)
+  const [status, setStatus] = useState<TelegramStatus | null>(null)
+  const [settings, setSettings] = useState(initialSettings)
+  const [link, setLink] = useState<TelegramLink | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<'saved' | 'tested' | null>(null)
+  const epoch = useRef(0)
+  const locked = useRef(false)
+
+  useEffect(() => {
+    epoch.current++
+    setStatus(null)
+    setLink(null)
+    setError(null)
+    setNotice(null)
+    setSettings(initialSettings())
+  }, [session?.userId])
+
+  const refresh = useCallback(async () => {
+    const current = useSyncStore.getState().session
+    if (!current) return
+    const version = epoch.current
+    try {
+      const next = await telegramRequest<TelegramStatus>(current.token, 'status')
+      if (epoch.current !== version) return
+      setStatus(next)
+      setError(null)
+      if (next.connected && next.state === 'linked') setLink(null)
+      // Keep the browser's timezone for first-time setup; preserve server settings after setup.
+      setSettings(next.initialized ? next.settings : initialSettings())
+    } catch (e) {
+      if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!active || !session) return
+    void refresh()
+    return () => { epoch.current++; setLink(null) }
+  }, [active, session?.userId, refresh])
+
+  useEffect(() => {
+    if (!active || !link) return
+    const timer = setInterval(() => {
+      if (Date.now() >= link.expires) { setLink(null); setError('link-expired') }
+      else void refresh()
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [active, link, refresh])
+
+  async function run(action: 'link' | 'settings' | 'test' | 'connection') {
+    if (locked.current) return
+    const current = useSyncStore.getState().session
+    if (!current) { setError('auth-required'); return }
+    const version = epoch.current
+    locked.current = true
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      if (action === 'link') {
+        await useSyncStore.getState().syncNow()
+        if (useSyncStore.getState().status !== 'idle') throw new TelegramError('sync-required')
+      }
+      if (epoch.current !== version) return
+      const latest = useSyncStore.getState().session
+      if (!latest || latest.userId !== current.userId) return
+      const result = await telegramRequest<TelegramLink | TelegramStatus>(latest.token, action,
+        action === 'connection' ? 'DELETE' : action === 'settings' ? 'PUT' : 'POST',
+        action === 'link' || action === 'settings' ? settings : undefined)
+      if (epoch.current !== version) return
+      if (action === 'link') {
+        const candidate = result as TelegramLink
+        if (!/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]{32}$/.test(candidate.link)) throw new TelegramError('server-unavailable')
+        setLink(candidate)
+      } else if (action === 'test') {
+        setNotice('tested')
+      } else {
+        setStatus(result as TelegramStatus)
+        setLink(null)
+        setNotice('saved')
+      }
+    } catch (e) {
+      if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
+    } finally { locked.current = false; setBusy(false) }
+  }
+  return { signedIn: Boolean(session), status, settings, setSettings, link, busy, error, notice, refresh,
+    connect: () => run('link'), save: () => run('settings'), test: () => run('test'), disconnect: () => run('connection') }
+}
