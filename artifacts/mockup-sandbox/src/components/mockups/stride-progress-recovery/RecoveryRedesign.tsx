@@ -159,7 +159,7 @@ export function RecoveryRedesign() {
           <Card padding={2} className="flex flex-col gap-1">
             <span className="text-caption font-semibold uppercase text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-large-title font-bold tabular-nums">{view.days}</span>
+              <span className="text-large-title font-bold tabular-nums">{ru.plan.recovery.cleanDays(view.days)}</span>
               {money && <span className="text-title font-bold tabular-nums text-ring-green-label">{money}</span>}
             </div>
             <p className="text-caption text-label-secondary">
@@ -290,9 +290,6 @@ export function RecoveryRedesign() {
                 <h3 className="text-body font-semibold">{ru.plan.recovery.thoughtsTitle}</h3>
                 <p className="text-caption text-label-secondary">{ru.plan.recovery.thoughtCount(thoughtCount)}</p>
               </div>
-              <button type="button" onClick={() => setSheet('thought')} className="touch flex shrink-0 items-center gap-0.5 text-body font-semibold text-accent">
-                <Icon icon={Plus} size={18} />{ru.plan.recovery.thought.title}
-              </button>
             </Card>
             </div>}
           </section>

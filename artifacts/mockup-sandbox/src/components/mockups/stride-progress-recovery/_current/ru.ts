@@ -104,6 +104,7 @@ export const ru = {
       disabledToast: 'Режим восстановления выключен',
       disclaimer: 'Stride помогает замечать и действовать, но не заменяет терапию. Если тяжело — обратись к специалисту.',
       cleanTitle: 'Чистый путь',
+      cleanDays: (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`,
       cleanBest: (n: number) => `Лучший период: ${n} ${plural(n, 'день', 'дня', 'дней')}`,
       cleanSince: (date: string) => `С ${date}`,
       savedHint: 'Считается по сумме, которую ты указал. Это не финансовый совет.',

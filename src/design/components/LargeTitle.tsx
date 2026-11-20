@@ -92,7 +92,7 @@ export function Screen({ title, subtitle, back, trailing, tabbed = false, childr
         }}
       >
         <motion.div className="origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]" style={{ opacity: largeOpacity, scale: largeScale }}>
-          <h1 className="text-large-title font-bold">{title}</h1>
+          <h1 className="max-w-full break-words text-large-title font-bold">{title}</h1>
           {subtitle && <p className="text-body text-label-secondary">{subtitle}</p>}
         </motion.div>
         <div className="mt-2 flex flex-col gap-3 px-2">{children}</div>
