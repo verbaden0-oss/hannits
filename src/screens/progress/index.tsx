@@ -14,7 +14,7 @@ const HEAT_RECENT_DAYS = 12 * 7
 function Stat({ label, value, note, className }: { label: string; value: string; note?: string; className?: string }) {
   return (
     <div className={['flex min-w-0 flex-col', className ?? ''].join(' ')}>
-      <span className="text-caption text-label-secondary">{label}</span>
+      <span className="break-words text-caption text-label-secondary">{label}</span>
       <span className="text-title font-bold">{value}</span>
       {note && <span className="text-caption text-label-secondary">{note}</span>}
     </div>
@@ -47,9 +47,12 @@ export function ProgressScreen() {
   const coach = useCoach()
   const [showLocked, setShowLocked] = useState(false)
   const [fullHeat, setFullHeat] = useState(false)
+  const [showInsights, setShowInsights] = useState(false)
+  const [showRecords, setShowRecords] = useState(false)
   const moodIndex = week.mood === null ? null : Math.round(week.mood) - 1
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
+  const hasInsights = coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
     <Screen title={ru.screens.progress} tabbed>
@@ -73,53 +76,15 @@ export function ProgressScreen() {
         />
       </Card>
 
-      {(coach.cards.length > 0 || moodInsight || votes.length > 0) && (
-        <SectionTitle>{ru.progress.insightsTitle}</SectionTitle>
-      )}
-      {coach.cards.length > 0 && (
-        <Card padding={1} className="flex flex-col">
-          {coach.cards.map((c, i) => (
-            <div key={c.text} className={['flex items-start gap-1.5 p-1', i > 0 ? 'row-separator' : ''].join(' ')}>
-              <span className={['mt-0.5 size-1.5 shrink-0 rounded-full', TONE_DOT[c.tone]].join(' ')} aria-hidden="true" />
-              <p className="text-body">{c.text}</p>
-            </div>
-          ))}
-        </Card>
-      )}
-      {moodInsight && (
-        <Card padding={2} className="flex items-start gap-1.5">
-          <Icon icon={Lightbulb} size={20} className="text-warning" />
-          <p className="text-body">{ru.progress.moodInsight(formatDecimal(Math.abs(moodInsight.diff)), moodInsight.diff > 0)}</p>
-        </Card>
-      )}
-      {votes.length > 0 && (
-        <>
-          <SectionTitle>{ru.progress.votesTitle}</SectionTitle>
-          <Card padding={1}>
-            <p className="px-1 pt-1 text-caption text-label-secondary">{ru.progress.votesHint}</p>
-            <ul className="flex flex-col">
-              {votes.map((v, i) => (
-                <li key={v.identity} className={['flex items-center justify-between gap-2 p-1', i > 0 ? 'row-separator' : ''].join(' ')}>
-                  <span className="text-body">{v.identity}</span>
-                  <span className="shrink-0 text-body font-bold tabular-nums text-accent">{ru.progress.votes(v.votes)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </>
-      )}
-
-      <SectionTitle>{ru.progress.recordsTitle}</SectionTitle>
-      <Card padding={1} className="grid grid-cols-3">
-        <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
-        <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
-        <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
-      </Card>
-
       <SectionTitle>{ru.progress.heatTitle}</SectionTitle>
       <Card padding={2} className="flex flex-col gap-1">
         <HeatMap days={heatDays} label={ru.progress.heatTitle} />
-        <button type="button" onClick={() => setFullHeat((v) => !v)} className="touch self-start text-caption font-medium text-accent">
+        <button
+          type="button"
+          onClick={() => setFullHeat((v) => !v)}
+          aria-pressed={fullHeat}
+          className="touch min-h-[var(--stride-touch)] self-start text-caption font-medium text-accent"
+        >
           {fullHeat ? ru.progress.heat12 : ru.progress.heatYear}
         </button>
       </Card>
@@ -176,6 +141,88 @@ export function ProgressScreen() {
           )}
         </>
       )}
+
+      {hasInsights && (
+        <section className="flex flex-col gap-1.5" aria-labelledby="progress-insights-heading">
+          <SectionTitle
+            trailing={
+              <button
+                type="button"
+                onClick={() => setShowInsights((value) => !value)}
+                aria-expanded={showInsights}
+                aria-controls="progress-insights-details"
+                aria-label={showInsights ? ru.progress.insightsHide : ru.progress.insightsShow}
+                className="touch flex min-h-[var(--stride-touch)] items-center gap-1 px-1 text-caption font-semibold text-accent"
+              >
+                {showInsights ? ru.progress.insightsHide : ru.progress.insightsShow}
+                <Icon icon={showInsights ? ChevronUp : ChevronDown} size={16} />
+              </button>
+            }
+          >
+            <span id="progress-insights-heading">{ru.progress.insightsTitle}</span>
+          </SectionTitle>
+          <p className="px-1 text-caption text-label-secondary">{ru.progress.insightsHint}</p>
+          <div id="progress-insights-details" className={showInsights ? 'flex flex-col gap-2' : 'hidden'}>
+            {coach.cards.length > 0 && (
+              <Card padding={1} className="flex flex-col">
+                {coach.cards.map((card, index) => (
+                  <div key={card.text} className={['flex items-start gap-1.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                    <span className={['mt-0.5 size-1.5 shrink-0 rounded-full', TONE_DOT[card.tone]].join(' ')} aria-hidden="true" />
+                    <p className="text-body">{card.text}</p>
+                  </div>
+                ))}
+              </Card>
+            )}
+            {moodInsight && (
+              <Card padding={2} className="flex items-start gap-1.5">
+                <Icon icon={Lightbulb} size={20} className="text-warning" />
+                <p className="text-body">{ru.progress.moodInsight(formatDecimal(Math.abs(moodInsight.diff)), moodInsight.diff > 0)}</p>
+              </Card>
+            )}
+            {votes.length > 0 && (
+              <Card padding={1}>
+                <h3 className="px-1 pt-1 text-body font-semibold">{ru.progress.votesTitle}</h3>
+                <p className="px-1 pt-1 text-caption text-label-secondary">{ru.progress.votesHint}</p>
+                <ul className="flex flex-col">
+                  {votes.map((vote, index) => (
+                    <li key={vote.identity} className={['flex items-start justify-between gap-2 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                      <span className="min-w-0 text-body">{vote.identity}</span>
+                      <span className="shrink-0 text-body font-bold tabular-nums text-accent">{ru.progress.votes(vote.votes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-1.5" aria-labelledby="progress-records-heading">
+        <SectionTitle
+          trailing={
+            <button
+              type="button"
+              onClick={() => setShowRecords((value) => !value)}
+              aria-expanded={showRecords}
+              aria-controls="progress-records-details"
+              aria-label={showRecords ? ru.progress.recordsHide : ru.progress.recordsShow}
+              className="touch flex min-h-[var(--stride-touch)] items-center gap-1 px-1 text-caption font-semibold text-accent"
+            >
+              {showRecords ? ru.progress.recordsHide : ru.progress.recordsShow}
+              <Icon icon={showRecords ? ChevronUp : ChevronDown} size={16} />
+            </button>
+          }
+        >
+          <span id="progress-records-heading">{ru.progress.recordsTitle}</span>
+        </SectionTitle>
+        <div id="progress-records-details" className={showRecords ? 'block' : 'hidden'}>
+          <Card padding={1} className="grid grid-cols-3">
+            <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
+            <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
+            <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
+          </Card>
+        </div>
+      </section>
     </Screen>
   )
 }

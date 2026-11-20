@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
+import { ChevronDown, ChevronUp, HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { PracticeKey } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
@@ -18,11 +18,11 @@ import { SafetyPlanSheet } from './SafetyPlanSheet'
 import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 
 const PRACTICES: { key: PracticeKey; icon: LucideIcon }[] = [
+  { key: 'safety', icon: ShieldCheck },
   { key: 'halt', icon: HeartHandshake },
   { key: 'urge', icon: Waves },
   { key: 'thought', icon: NotebookPen },
   { key: 'lapse', icon: ListChecks },
-  { key: 'safety', icon: ShieldCheck },
 ]
 
 function Chips({ items }: { items: readonly string[] }) {
@@ -73,6 +73,8 @@ export function RecoveryScreen() {
   const [urgeOpen, setUrgeOpen] = useState(false)
   const [lapseOpen, setLapseOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
+  const [showSupportPlan, setShowSupportPlan] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
 
   const plan = view.plan
   const start = cleanStart(plan)
@@ -134,55 +136,73 @@ export function RecoveryScreen() {
     >
       <SosHeroCard onOpen={() => navigate('/sos')} />
 
-      <Card padding={2} className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-caption font-semibold uppercase text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
-          <span className="text-large-title font-bold tabular-nums">{view.days}</span>
-          {view.best > 0 && <span className="text-caption text-label-secondary">{ru.plan.recovery.cleanBest(view.best)}</span>}
-          {start && <span className="text-caption text-label-secondary">{ru.plan.recovery.cleanSince(formatDate(start))}</span>}
+      <Card padding={2} className="flex min-w-0 flex-col gap-1">
+        <span className="text-caption font-semibold uppercase text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <span className="text-large-title font-bold tabular-nums">{ru.plan.recovery.cleanDays(view.days)}</span>
+          {money && (
+            <span className="min-w-0 max-w-full break-words text-right text-title font-bold tabular-nums text-ring-green-label">
+              {money}
+            </span>
+          )}
         </div>
-        {money && (
-          <div className="flex flex-col items-end text-right">
-            <span className="text-title font-bold tabular-nums text-ring-green-label">{money}</span>
-            <span className="text-caption text-label-secondary">{ru.plan.recovery.savedHint}</span>
-          </div>
+        {(view.best > 0 || start) && (
+          <p className="break-words text-caption text-label-secondary">
+            {view.best > 0 ? ru.plan.recovery.cleanBest(view.best) : ''}
+            {view.best > 0 && start ? ' · ' : ''}
+            {start ? ru.plan.recovery.cleanSince(formatDate(start)) : ''}
+          </p>
         )}
+        {money && <p className="text-caption text-label-secondary">{ru.plan.recovery.savedHint}</p>}
       </Card>
 
-      <div className="flex flex-col gap-1">
-        <Button variant="secondary" onClick={() => setSafetyOpen(true)}>
-          <Icon icon={ShieldCheck} size={20} />
-          {ru.plan.recovery.safetyOpen}
-        </Button>
-      </div>
-
-      <Card padding={2} className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-1">
-          <h2 className="text-title font-bold">{ru.plan.recovery.valuesTitle}</h2>
-          <button type="button" onClick={() => setSettingsOpen(true)} className="touch text-body font-medium text-accent">
+      <section className="surface rounded-card p-2" aria-labelledby="recovery-support-plan-heading">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowSupportPlan((value) => !value)}
+            aria-expanded={showSupportPlan}
+            aria-controls="recovery-support-plan-details"
+            aria-label={showSupportPlan ? ru.plan.recovery.supportPlanHide : ru.plan.recovery.supportPlanShow}
+            className="touch flex min-h-[var(--stride-touch)] min-w-0 flex-1 items-center justify-between gap-1 text-left"
+          >
+            <span className="flex min-w-0 flex-col">
+              <span id="recovery-support-plan-heading" className="text-title font-bold">{ru.plan.recovery.supportPlanTitle}</span>
+              <span className="break-words text-caption text-label-secondary">
+                {plan.values.length > 0 ? plan.values.slice(0, 2).join(' · ') : ru.plan.recovery.supportPlanHint}
+              </span>
+            </span>
+            <Icon icon={showSupportPlan ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-accent" />
+          </button>
+          <button type="button" onClick={() => setSettingsOpen(true)} className="touch shrink-0 px-1 text-caption font-semibold text-accent">
             {ru.plan.recovery.editPlan}
           </button>
         </div>
-        {plan.values.length > 0 ? <Chips items={plan.values} /> : <p className="text-caption text-label-secondary">{ru.plan.recovery.valuesHint}</p>}
-        {plan.warningSigns.length > 0 && (
-          <>
-            <span className="text-body font-semibold">{ru.plan.recovery.warningTitle}</span>
-            <Chips items={plan.warningSigns} />
-          </>
-        )}
-        {plan.triggers.length > 0 && (
-          <>
-            <span className="text-body font-semibold">{ru.plan.recovery.triggersTitle}</span>
-            <Chips items={plan.triggers} />
-          </>
-        )}
-        {plan.barriers.length > 0 && (
-          <>
-            <span className="text-body font-semibold">{ru.plan.recovery.barriersTitle}</span>
-            <Chips items={plan.barriers} />
-          </>
-        )}
-      </Card>
+        <div id="recovery-support-plan-details" className={showSupportPlan ? 'mt-1 flex flex-col gap-1.5 border-t border-separator pt-1.5' : 'hidden'}>
+          <div>
+            <h3 className="text-body font-semibold">{ru.plan.recovery.valuesTitle}</h3>
+            {plan.values.length > 0 ? <Chips items={plan.values} /> : <p className="text-caption text-label-secondary">{ru.plan.recovery.valuesHint}</p>}
+          </div>
+          {plan.warningSigns.length > 0 && (
+            <div>
+              <h3 className="text-body font-semibold">{ru.plan.recovery.warningTitle}</h3>
+              <Chips items={plan.warningSigns} />
+            </div>
+          )}
+          {plan.triggers.length > 0 && (
+            <div>
+              <h3 className="text-body font-semibold">{ru.plan.recovery.triggersTitle}</h3>
+              <Chips items={plan.triggers} />
+            </div>
+          )}
+          {plan.barriers.length > 0 && (
+            <div>
+              <h3 className="text-body font-semibold">{ru.plan.recovery.barriersTitle}</h3>
+              <Chips items={plan.barriers} />
+            </div>
+          )}
+        </div>
+      </section>
 
       <SectionTitle>{ru.plan.recovery.practicesTitle}</SectionTitle>
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.practicesHint}</p>
@@ -200,7 +220,12 @@ export function RecoveryScreen() {
                     <span className="truncate text-caption text-label-secondary">{ru.plan.recovery.practice[key].hint}</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => addPractice(key)} aria-label={ru.plan.recovery.addPractice} className="touch flex shrink-0 items-center justify-center text-accent">
+                <button
+                  type="button"
+                  onClick={() => addPractice(key)}
+                  aria-label={ru.plan.recovery.addPracticeLabel(ru.plan.recovery.practice[key].title)}
+                  className="touch flex shrink-0 items-center justify-center text-accent"
+                >
                   <Icon icon={Plus} size={18} />
                 </button>
               </div>
@@ -209,64 +234,73 @@ export function RecoveryScreen() {
         </ul>
       </Card>
 
-      <section className="flex flex-col gap-1">
-        <SectionTitle>{ru.plan.recovery.urgeTitle}</SectionTitle>
-        {view.urges.length === 0 ? (
-          <Card padding={2}>
-            <p className="text-body text-label-secondary">{ru.plan.recovery.urgeEmpty}</p>
-          </Card>
-        ) : (
+      <section className="flex flex-col gap-1.5" aria-labelledby="recovery-history-heading">
+        <SectionTitle
+          trailing={
+            <button
+              type="button"
+              onClick={() => setShowHistory((value) => !value)}
+              aria-expanded={showHistory}
+              aria-controls="recovery-history-details"
+              aria-label={showHistory ? ru.plan.recovery.historyHide : ru.plan.recovery.historyShow}
+              className="touch flex min-h-[var(--stride-touch)] items-center gap-1 px-1 text-caption font-semibold text-accent"
+            >
+              {showHistory ? ru.plan.recovery.historyHide : ru.plan.recovery.historyShow}
+              <Icon icon={showHistory ? ChevronUp : ChevronDown} size={16} />
+            </button>
+          }
+        >
+          <span id="recovery-history-heading">{ru.plan.recovery.historyTitle}</span>
+        </SectionTitle>
+        <p className="px-1 text-caption text-label-secondary">
+          {ru.plan.recovery.historyHint(view.urges.length, view.reviews.length, view.thoughts.length)}
+        </p>
+        <div id="recovery-history-details" className={showHistory ? 'flex flex-col gap-2' : 'hidden'}>
           <Card padding={2} className="flex flex-col gap-1">
-            <p className="text-caption text-label-secondary">
-              {ru.plan.recovery.urgeCount(view.patterns.total)} · {ru.plan.recovery.urgeAverage(String(view.patterns.average).replace('.', ','))}
-            </p>
-            <p className="text-caption text-label-secondary">{ru.plan.recovery.urgeHigh(view.highUrges)}</p>
-            <ul className="flex flex-col">
-              {view.urges.slice(0, 5).map((entry, i) => (
-                <li key={`${entry.date}-${entry.urge}-${i}`} className={['flex items-center gap-1 py-1', i > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                  <span className="flex-1 truncate text-body">{entry.urge}</span>
-                  <span className="text-caption tabular-nums text-label-secondary">{entry.intensity}/10</span>
-                  <span className="text-caption text-label-secondary">{formatDate(entry.date)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </section>
-
-      {(view.reviews.length > 0 || view.thoughts.length > 0) && (
-        <section className="flex flex-col gap-1">
-          <SectionTitle>{ru.plan.recovery.reviewsTitle}</SectionTitle>
-          {view.reviews.length === 0 ? (
-            <Card padding={2}>
-              <p className="text-body text-label-secondary">{ru.plan.recovery.reviewsEmpty}</p>
-            </Card>
-          ) : (
-            <Card padding={1}>
-              <ul className="flex flex-col">
-                {view.reviews
-                  .slice(-3)
-                  .reverse()
-                  .map((review, i) => (
-                    <li key={review.id} className={['flex flex-col gap-0.5 p-1', i > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                      <span className="text-caption text-label-secondary">{formatDate(review.date)}</span>
-                      <span className="line-clamp-2 text-body">{review.whatHappened}</span>
+            <h3 className="text-body font-semibold">{ru.plan.recovery.urgeTitle}</h3>
+            {view.urges.length === 0 ? (
+              <p className="text-caption text-label-secondary">{ru.plan.recovery.urgeEmpty}</p>
+            ) : (
+              <>
+                <p className="text-caption text-label-secondary">
+                  {ru.plan.recovery.urgeCount(view.patterns.total)} · {ru.plan.recovery.urgeAverage(String(view.patterns.average).replace('.', ','))}
+                </p>
+                <p className="text-caption text-label-secondary">{ru.plan.recovery.urgeHigh(view.highUrges)}</p>
+                <ul className="flex flex-col">
+                  {view.urges.slice(0, 5).map((entry, index) => (
+                    <li key={`${entry.date}-${entry.urge}-${index}`} className={['flex flex-wrap items-center gap-x-1 gap-y-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                      <span className="min-w-0 flex-1 break-words text-body">{entry.urge}</span>
+                      <span className="shrink-0 text-caption tabular-nums text-label-secondary">{entry.intensity}/10</span>
+                      <span className="shrink-0 text-caption text-label-secondary">{formatDate(entry.date)}</span>
                     </li>
                   ))}
+                </ul>
+              </>
+            )}
+          </Card>
+
+          <Card padding={2}>
+            <h3 className="text-body font-semibold">{ru.plan.recovery.reviewsTitle}</h3>
+            {view.reviews.length === 0 ? (
+              <p className="mt-0.5 text-caption text-label-secondary">{ru.plan.recovery.reviewsEmpty}</p>
+            ) : (
+              <ul className="flex flex-col">
+                {view.reviews.slice(-3).reverse().map((review, index) => (
+                  <li key={review.id} className={['flex flex-col gap-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                    <span className="text-caption text-label-secondary">{formatDate(review.date)}</span>
+                    <span className="break-words text-body">{review.whatHappened}</span>
+                  </li>
+                ))}
               </ul>
-            </Card>
-          )}
-          <button type="button" onClick={() => setLapseOpen(true)} className="touch self-start px-1 text-body font-medium text-accent">
-            {ru.plan.recovery.lapse.title}
-          </button>
-          <p className="px-1 text-caption text-label-secondary">
-            {ru.plan.recovery.thoughtsTitle}: {view.thoughts.length}
-          </p>
-          <button type="button" onClick={() => setThoughtOpen(true)} className="touch self-start px-1 text-body font-medium text-accent">
-            {ru.plan.recovery.thought.title}
-          </button>
-        </section>
-      )}
+            )}
+          </Card>
+
+          <Card padding={2}>
+            <h3 className="text-body font-semibold">{ru.plan.recovery.thoughtsTitle}</h3>
+            <p className="mt-0.5 text-caption text-label-secondary">{ru.plan.recovery.thoughtCount(view.thoughts.length)}</p>
+          </Card>
+        </div>
+      </section>
 
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
 

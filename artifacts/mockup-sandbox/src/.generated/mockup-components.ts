@@ -6,5 +6,9 @@ export const modules: ModuleMap = {
   "./components/mockups/stride-path-plan/CurrentPath.tsx": () => import("../components/mockups/stride-path-plan/CurrentPath.tsx"),
   "./components/mockups/stride-path-plan/CurrentPlan.tsx": () => import("../components/mockups/stride-path-plan/CurrentPlan.tsx"),
   "./components/mockups/stride-path-plan/PathByGoal.tsx": () => import("../components/mockups/stride-path-plan/PathByGoal.tsx"),
-  "./components/mockups/stride-path-plan/PlanByGoal.tsx": () => import("../components/mockups/stride-path-plan/PlanByGoal.tsx")
+  "./components/mockups/stride-path-plan/PlanByGoal.tsx": () => import("../components/mockups/stride-path-plan/PlanByGoal.tsx"),
+  "./components/mockups/stride-progress-recovery/CurrentProgress.tsx": () => import("../components/mockups/stride-progress-recovery/CurrentProgress.tsx"),
+  "./components/mockups/stride-progress-recovery/CurrentRecovery.tsx": () => import("../components/mockups/stride-progress-recovery/CurrentRecovery.tsx"),
+  "./components/mockups/stride-progress-recovery/ProgressRedesign.tsx": () => import("../components/mockups/stride-progress-recovery/ProgressRedesign.tsx"),
+  "./components/mockups/stride-progress-recovery/RecoveryRedesign.tsx": () => import("../components/mockups/stride-progress-recovery/RecoveryRedesign.tsx")
 };

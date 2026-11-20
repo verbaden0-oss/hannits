@@ -1,0 +1,180 @@
+import './_group.css'
+import { useState } from 'react'
+import { Award, CalendarCheck, ChevronDown, ChevronUp, Flame, Lightbulb, Lock, Timer } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { formatDate, formatDecimal, ru } from './_current/ru'
+import { localToday, progressFixture } from './_current/fixtures'
+import { Card, HeatMap, Icon, Screen, SectionTitle, TabBar } from './_current/primitives'
+
+type CoachTone = 'calm' | 'warn' | 'win' | 'grow'
+
+function Stat({ label, value, note, className }: { label: string; value: string; note?: string; className?: string }) {
+  return (
+    <div className={['flex min-w-0 flex-col', className ?? ''].join(' ')}>
+      <span className="text-caption text-label-secondary">{label}</span>
+      <span className="text-title font-bold">{value}</span>
+      {note && <span className="text-caption text-label-secondary">{note}</span>}
+    </div>
+  )
+}
+
+function Record({ icon, tone, value, label }: { icon: LucideIcon; tone: string; value: number; label: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-0.5 p-1">
+      <span className={['flex size-8 items-center justify-center rounded-full', tone].join(' ')}>
+        <Icon icon={icon} size={16} />
+      </span>
+      <span className="text-title font-bold tabular-nums">{value}</span>
+      <span className="text-caption text-label-secondary">{label}</span>
+    </div>
+  )
+}
+
+const TONE_DOT: Record<CoachTone, string> = {
+  calm: 'bg-accent',
+  warn: 'bg-warning',
+  win: 'bg-ring-green',
+  grow: 'bg-ring-blue',
+}
+
+export function CurrentProgress() {
+  const [showLocked, setShowLocked] = useState(false)
+  const [fullHeat, setFullHeat] = useState(false)
+  const { heat, earnedAchievements, lockedAchievements, earnedCount, records, week, votes, moodInsight, coachCards } = progressFixture
+  const moodIndex = week.mood === null ? null : Math.round(week.mood) - 1
+  const year = Number(localToday().slice(0, 4))
+  const heatDays = fullHeat ? heat : heat.slice(-12 * 7)
+
+  return (
+    <div className="stride-current ambient relative h-full min-h-screen overflow-hidden">
+      <main className="h-full">
+        <Screen title={ru.screens.progress} tabbed>
+          <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
+          <Card padding={2} className="grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-3">
+            <Stat
+              label={ru.progress.weekHabits}
+              value={String(week.checkins)}
+              note={week.checkinsDiff !== 0 ? ru.progress.weekCompare(week.checkinsDiff) : undefined}
+            />
+            <Stat
+              label={ru.progress.weekPractice}
+              value={`${week.minutes} ${ru.common.min}`}
+              note={week.minutesDiff !== 0 ? ru.progress.weekCompare(week.minutesDiff) : undefined}
+            />
+            <Stat
+              label={ru.progress.weekMood}
+              value={moodIndex === null ? ru.progress.weekNoMood : ru.today.moods[moodIndex]}
+              note={moodIndex === null ? undefined : ru.today.moodLabels[moodIndex]}
+              className="col-span-2 sm:col-span-1"
+            />
+          </Card>
+
+          {(coachCards.length > 0 || moodInsight || votes.length > 0) && (
+            <SectionTitle>{ru.progress.insightsTitle}</SectionTitle>
+          )}
+          {coachCards.length > 0 && (
+            <Card padding={1} className="flex flex-col">
+              {coachCards.map((card, index) => (
+                <div key={card.text} className={['flex items-start gap-1.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                  <span className={['mt-0.5 size-1.5 shrink-0 rounded-full', TONE_DOT[card.tone]].join(' ')} aria-hidden="true" />
+                  <p className="text-body">{card.text}</p>
+                </div>
+              ))}
+            </Card>
+          )}
+          {moodInsight && (
+            <Card padding={2} className="flex items-start gap-1.5">
+              <Icon icon={Lightbulb} size={20} className="text-warning" />
+              <p className="text-body">{ru.progress.moodInsight(formatDecimal(Math.abs(moodInsight.diff)), moodInsight.diff > 0)}</p>
+            </Card>
+          )}
+          {votes.length > 0 && (
+            <>
+              <SectionTitle>{ru.progress.votesTitle}</SectionTitle>
+              <Card padding={1}>
+                <p className="px-1 pt-1 text-caption text-label-secondary">{ru.progress.votesHint}</p>
+                <ul className="flex flex-col">
+                  {votes.map((vote, index) => (
+                    <li key={vote.identity} className={['flex items-center justify-between gap-2 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                      <span className="text-body">{vote.identity}</span>
+                      <span className="shrink-0 text-body font-bold tabular-nums text-accent">{ru.progress.votes(vote.votes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </>
+          )}
+
+          <SectionTitle>{ru.progress.recordsTitle}</SectionTitle>
+          <Card padding={1} className="grid grid-cols-3">
+            <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
+            <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
+            <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
+          </Card>
+
+          <SectionTitle>{ru.progress.heatTitle}</SectionTitle>
+          <Card padding={2} className="flex flex-col gap-1">
+            <HeatMap days={heatDays} label={ru.progress.heatTitle} />
+            <button type="button" onClick={() => setFullHeat((value) => !value)} className="touch self-start text-caption font-medium text-accent">
+              {fullHeat ? ru.progress.heat12 : ru.progress.heatYear}
+            </button>
+          </Card>
+
+          <SectionTitle trailing={<span className="text-body font-semibold tabular-nums text-label-secondary">{ru.progress.earnedOf(earnedCount, earnedAchievements.length + lockedAchievements.length)}</span>}>
+            {ru.progress.achievementsTitle}
+          </SectionTitle>
+          {earnedAchievements.length === 0 ? (
+            <Card padding={2}>
+              <p className="text-body text-label-secondary">{ru.progress.earnedNone}</p>
+            </Card>
+          ) : (
+            <Card padding={1}>
+              <ul className="flex flex-col">
+                {earnedAchievements.map((achievement, index) => (
+                  <li key={achievement.id} className={['flex items-center gap-1 p-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-on-accent">
+                      <Icon icon={Award} size={16} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-body font-semibold">{achievement.title}</span>
+                    {achievement.earnedAt && <span className="shrink-0 text-caption text-label-secondary">{formatDate(achievement.earnedAt, year)}</span>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {lockedAchievements.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowLocked((value) => !value)}
+                aria-expanded={showLocked}
+                className="touch flex items-center gap-1 self-start px-1 text-caption font-semibold text-accent"
+              >
+                <Icon icon={showLocked ? ChevronUp : ChevronDown} size={16} />
+                {showLocked ? ru.progress.lockedHide : ru.progress.lockedShow(lockedAchievements.length)}
+              </button>
+              {showLocked && (
+                <Card padding={1}>
+                  <ul className="flex flex-col">
+                    {lockedAchievements.map((achievement, index) => (
+                      <li key={achievement.id} className={['flex items-start gap-1 p-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary">
+                          <Icon icon={Lock} size={15} />
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-body font-semibold">{achievement.title}</span>
+                          <span className="text-caption text-label-secondary">{achievement.hint}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </>
+          )}
+        </Screen>
+      </main>
+      <TabBar active="progress" />
+    </div>
+  )
+}

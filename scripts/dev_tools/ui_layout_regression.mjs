@@ -99,7 +99,52 @@ async function seedSyntheticData(page) {
     const habitId = 'ui-regression-habit'
     const habitStart = shiftDate(today, -2)
 
-    await db.transaction('rw', db.profile, db.goals, db.tasks, db.habits, db.checkins, async () => {
+    const recoveryPlan = {
+      id: 'me',
+      enabled: true,
+      startedAt: shiftDate(today, -46),
+      relapses: [],
+      dailySpend: 350,
+      currency: '₽',
+      values: ['Спокойствие', 'Семья'],
+      warningSigns: ['Мысли об отыгрыше'],
+      triggers: ['Вечер пятницы'],
+      barriers: ['Лимит на переводы'],
+    }
+    const recoveryReview = {
+      id: 'ui-regression-review',
+      date: shiftDate(today, -3),
+      whatHappened: 'После сложного дня захотелось отвлечься.',
+      triggers: ['Усталость'],
+      thoughts: ['Нужно быстро забыться'],
+      feelings: ['Тревога'],
+      whatHelped: ['Прогулка'],
+      nextTime: 'Позвонить близкому',
+      createdAt: today,
+    }
+    const thoughtRecord = {
+      id: 'ui-regression-thought',
+      date: shiftDate(today, -2),
+      situation: 'Тяжёлый день',
+      automaticThought: 'Не справлюсь',
+      emotions: 'Тревога',
+      evidenceFor: 'Усталость',
+      evidenceAgainst: 'Уже справлялся раньше',
+      balancedThought: 'Можно сделать один небольшой шаг',
+      action: 'Выйти на прогулку',
+      createdAt: today,
+    }
+    await db.transaction(
+      'rw',
+      db.profile,
+      db.goals,
+      db.tasks,
+      db.habits,
+      db.checkins,
+      db.recoveryPlan,
+      db.lapseReviews,
+      db.thoughtRecords,
+      async () => {
       await db.profile.put({
         id: 'me',
         name: '',
@@ -173,6 +218,28 @@ async function seedSyntheticData(page) {
         const date = shiftDate(today, offset)
         return { id: `${habitId}:${date}`, habitId, date, status: 'done' }
       }))
+      await db.recoveryPlan.put(recoveryPlan)
+      await db.lapseReviews.put(recoveryReview)
+      await db.thoughtRecords.put(thoughtRecord)
+      },
+    )
+
+    const urgeEntry = {
+      date: shiftDate(today, -1),
+      at: new Date().toISOString(),
+      hour: 20,
+      urge: 'Мысли об отыгрыше',
+      intensity: 6,
+      emotion: 'Тревога',
+    }
+    localStorage.setItem('stride:urges', JSON.stringify([urgeEntry]))
+    const { useRecoveryStore } = await import('/src/state/recovery.ts')
+    useRecoveryStore.setState({
+      loaded: true,
+      plan: recoveryPlan,
+      reviews: [recoveryReview],
+      thoughts: [thoughtRecord],
+      urges: [urgeEntry],
     })
   }, { goalTitle: longGoalTitle, taskTitle: longTaskTitle })
 }
@@ -484,6 +551,58 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed Profile settings open, expand, and close')
 }
 
+async function verifyRecoveryFlows(page, baseUrl, report) {
+  await waitForScreen(page, baseUrl, '/plan/recovery')
+
+  await page.getByRole('button', { name: 'Начать SOS' }).click()
+  await page.waitForURL(/\/sos(?:$|[?#])/, { timeout: 5_000 })
+  await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+  await page.goBack()
+  await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
+
+  const safetyPractice = page.getByRole('button').filter({ hasText: 'План безопасности' }).first()
+  await safetyPractice.click()
+  const safetyDialog = page.getByRole('dialog')
+  await safetyDialog.getByRole('heading', { name: 'План безопасности' }).waitFor({ state: 'visible' })
+  await safetyDialog.getByRole('button', { name: 'Голод' }).click()
+  await safetyDialog.getByText('Поешь и выпей воды. Дай телу 15 минут.').waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await safetyDialog.waitFor({ state: 'hidden' })
+
+  await page.getByRole('button', { name: 'Добавить «HALT» задачей' }).click()
+  await page.getByRole('status').getByText('Практика добавлена в задачи').waitFor({ state: 'visible' })
+
+  const urgePractice = page.getByRole('button').filter({ hasText: 'Замерить тягу' }).first()
+  await urgePractice.click()
+  const urgeDialog = page.getByRole('dialog')
+  await urgeDialog.getByRole('heading', { name: 'Замерить тягу' }).waitFor({ state: 'visible' })
+  await urgeDialog.getByLabel('Что тянет').fill('Синтетическая запись для проверки')
+  await urgeDialog.getByRole('button', { name: 'Сохранить' }).click()
+  await urgeDialog.waitFor({ state: 'hidden' })
+  await page.getByRole('status').getByText('Запись добавлена в журнал').waitFor({ state: 'visible' })
+
+  for (const practiceTitle of ['Разбор срыва', 'Дневник мысли']) {
+    const practice = page.getByRole('button').filter({ hasText: practiceTitle }).first()
+    await practice.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: practiceTitle }).waitFor({ state: 'visible' })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+
+  await page.getByRole('button', { name: 'Настройки восстановления' }).click()
+  const settingsDialog = page.getByRole('dialog')
+  await settingsDialog.getByRole('heading', { name: 'Настройки восстановления' }).waitFor({ state: 'visible' })
+  assert.equal(await settingsDialog.getByLabel('Дата отказа от игры').count(), 1, 'Recovery settings should retain the start-date control.')
+  assert.equal(await settingsDialog.getByLabel('Средний расход в день').count(), 1, 'Recovery settings should retain the daily-spend control.')
+  await settingsDialog.getByRole('switch', { name: 'Режим восстановления' }).click()
+  await page.getByRole('button', { name: 'Включить' }).waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: 'Начать SOS' }).waitFor({ state: 'visible' })
+
+  report.scenarios.push({ label: 'Recovery SOS, safety, practice, journal, and settings flows', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Recovery SOS, safety, practice, journal, and settings flows')
+}
+
 async function run() {
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -591,18 +710,58 @@ async function run() {
           } else if (screen === 'progress') {
             const headings = await page.locator('.overflow-y-auto h2').allTextContents()
             const weekIndex = headings.indexOf('Итоги недели')
-            const insightsIndex = headings.indexOf('Наблюдения')
-            const recordsIndex = headings.indexOf('Рекорды')
             const heatIndex = headings.indexOf('Год привычек')
             const awardsIndex = headings.indexOf('Достижения')
-            assert(weekIndex >= 0 && recordsIndex > weekIndex && heatIndex > recordsIndex && awardsIndex > heatIndex, 'Progress sections should follow summary, activity, heat map, and achievements order.')
-            assert(insightsIndex > weekIndex && insightsIndex < recordsIndex, 'Progress insights should appear between the weekly summary and activity.')
+            const insightsIndex = headings.indexOf('Наблюдения')
+            const recordsIndex = headings.indexOf('Рекорды')
+            assert(weekIndex >= 0 && heatIndex > weekIndex && awardsIndex > heatIndex && recordsIndex > awardsIndex, 'Progress sections should follow weekly summary, activity, achievements, then secondary records.')
+            assert(insightsIndex === -1 || insightsIndex > awardsIndex, 'Progress observations should stay after the primary overview.')
+
+            const heatToggle = page.getByRole('button', { name: 'Весь год' })
+            await heatToggle.click()
+            assert.equal(await page.getByRole('button', { name: '12 недель' }).getAttribute('aria-pressed'), 'true', 'The activity map should switch to the full year.')
+
+            const insightsToggle = page.getByRole('button', { name: 'Показать наблюдения' })
+            if (await insightsToggle.count()) {
+              assert.equal(await insightsToggle.getAttribute('aria-expanded'), 'false', 'Secondary observations should start collapsed.')
+              await insightsToggle.click()
+              assert.equal(await page.getByRole('button', { name: 'Скрыть наблюдения' }).getAttribute('aria-expanded'), 'true', 'Observations should expand on demand.')
+            }
+
+            const recordsToggle = page.getByRole('button', { name: 'Показать рекорды' })
+            assert.equal(await recordsToggle.getAttribute('aria-expanded'), 'false', 'Personal records should start collapsed.')
+            await recordsToggle.click()
+            assert.equal(await page.getByText('Лучшая серия', { exact: true }).isVisible(), true, 'Personal records should remain accessible.')
+
+            const lockedToggle = page.getByRole('button', { name: /^Ещё \d+/ })
+            if (await lockedToggle.count()) {
+              await lockedToggle.click()
+              assert.equal(await page.getByRole('button', { name: 'Скрыть', exact: true }).getAttribute('aria-expanded'), 'true', 'Locked achievements should expand on demand.')
+            }
+            const detailsAudit = await auditLayout(page, '.overflow-y-auto', `progress expanded details, ${theme}, ${textScale} text`)
+            report.scenarios.push(detailsAudit)
+            console.log(`Passed ${detailsAudit.label}`)
           } else {
             const recoveryButton = page.getByRole('button').filter({ hasText: 'Восстановление' }).first()
             assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
             await recoveryButton.click()
             await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
             await page.getByRole('button', { name: 'Начать SOS' }).waitFor({ state: 'visible', timeout: 10_000 })
+            const defaultRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/plan/recovery, ${theme}, ${textScale} text`)
+            report.scenarios.push(defaultRecoveryAudit)
+            console.log(`Passed ${defaultRecoveryAudit.label}`)
+
+            const supportPlanToggle = page.getByRole('button', { name: 'Показать план поддержки' })
+            const historyToggle = page.getByRole('button', { name: 'Показать историю' })
+            assert.equal(await supportPlanToggle.getAttribute('aria-expanded'), 'false', 'The personal support plan should start collapsed.')
+            assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false', 'Recovery history should start collapsed.')
+            await supportPlanToggle.click()
+            await historyToggle.click()
+            assert.equal(await page.getByText('Мысли об отыгрыше', { exact: true }).isVisible(), true, 'Stored warning signs should be available when the support plan expands.')
+            assert.equal(await page.getByRole('heading', { name: 'Журнал тяги' }).isVisible(), true, 'The urge journal should be available when history expands.')
+            const expandedRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/plan/recovery expanded, ${theme}, ${textScale} text`)
+            report.scenarios.push(expandedRecoveryAudit)
+            console.log(`Passed ${expandedRecoveryAudit.label}`)
             await page.goBack()
             await page.waitForURL(/\/profile(?:$|[?#])/, { timeout: 5_000 })
           }
@@ -611,6 +770,7 @@ async function run() {
     }
 
     await verifyActionFlows(page, baseUrl, report)
+    await verifyRecoveryFlows(page, baseUrl, report)
     await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'
