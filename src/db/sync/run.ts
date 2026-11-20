@@ -80,7 +80,9 @@ async function applyBatch(db: StrideDB, batch: readonly RemoteRecord[], initial:
       seen.add(key)
       const local: unknown = await table.get(r.rid)
       const dirty = await db._outbox.get(key)
-      const localUpdatedAt = isRec(local) ? (typeof local.updatedAt === 'number' ? local.updatedAt : 0) : null
+      // У локально удалённой записи нет updatedAt в таблице; её время живёт в outbox tombstone.
+      // Иначе отстающий сервер мог бы воскресить запись и очистить очередь удаления.
+      const localUpdatedAt = isRec(local) && typeof local.updatedAt === 'number' ? local.updatedAt : (dirty?.at ?? null)
       const profileMerge = r.tbl === 'profile' && isRec(local) && isRec(r.data) ? mergeAchievements(local.achievements, r.data.achievements) : null
       if (!shouldApplyRemote({ localUpdatedAt, localDirty: dirty !== undefined, remoteUpdatedAt: r.clientUpdatedAt, initial })) {
         // Локальный профиль новее — он уйдёт на сервер, но с достижениями обеих версий.

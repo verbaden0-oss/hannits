@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StrideDB } from '../schema'
 import { setChangeClock } from '../changeTracking'
-import type { Habit } from '../types'
+import type { Goal, Habit, Task } from '../types'
 import { dataOwner, hasLocalData, setDataOwner, syncOnce, wipeLocal } from './run'
 import { shouldApplyRemote } from './merge'
 import type { RemotePut, RemoteRecord, Session, SyncApi } from './api'
@@ -48,6 +48,18 @@ const habit = (id: string, title: string): Habit => ({
   createdAt: '2026-11-10', levelChangedAt: null, archived: false,
 })
 
+const goal = (id: string, title: string): Goal => ({
+  id, title, why: null, targetDate: null, status: 'active', milestones: [],
+  habitId: null, skillId: null, createdAt: '2026-11-10',
+})
+
+const task = (id: string, goalId: string): Task => ({
+  id, title: 'Сделать первый шаг', note: null, date: '2026-11-17', time: null,
+  durationMin: null, priority: 2, status: 'open', completedAt: null, goalId,
+  habitId: null, skillId: null, practiceKey: null, repeat: 'none', seriesId: null,
+  remind: false, sortOrder: 0, createdAt: '2026-11-10',
+})
+
 let a: StrideDB
 let b: StrideDB
 let clock = 1000
@@ -66,6 +78,49 @@ afterEach(async () => {
 })
 
 describe('синхронизация: два устройства', () => {
+  it('сохраняет связь задачи с целью при получении, правках, конфликте и удалении цели', async () => {
+    const { api } = fakeServer()
+    const linkedGoal = goal('g1', 'Подготовить проект')
+    await a.goals.put(linkedGoal)
+    await a.tasks.put(task('t1', linkedGoal.id))
+    await syncOnce(a, api, session, () => clock)
+
+    await syncOnce(b, api, session, () => clock)
+    expect(await b.goals.get(linkedGoal.id)).toMatchObject({ title: 'Подготовить проект' })
+    expect(await b.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id })
+
+    clock = 2000
+    await b.goals.put({ ...linkedGoal, title: 'Проект после правки', milestones: [{ id: 'm1', title: 'Черновик', done: false }] })
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    expect(await a.goals.get(linkedGoal.id)).toMatchObject({
+      title: 'Проект после правки',
+      milestones: [{ id: 'm1', title: 'Черновик', done: false }],
+    })
+    expect(await a.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id })
+
+    clock = 3000
+    await a.goals.put({ ...(await a.goals.get(linkedGoal.id))!, title: 'Изменение A' })
+    clock = 4000
+    await b.goals.put({ ...(await b.goals.get(linkedGoal.id))!, title: 'Изменение B' })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    for (const db of [a, b]) {
+      expect(await db.goals.get(linkedGoal.id)).toMatchObject({ title: 'Изменение B' })
+      expect(await db.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
+    }
+
+    clock = 5000
+    await b.goals.delete(linkedGoal.id)
+    await syncOnce(b, api, session, () => clock)
+    await syncOnce(a, api, session, () => clock)
+    for (const db of [a, b]) {
+      expect(await db.goals.get(linkedGoal.id)).toBeUndefined()
+      expect(await db.tasks.get('t1')).toMatchObject({ goalId: linkedGoal.id, status: 'open' })
+    }
+  })
+
   it('новое устройство получает данные аккаунта; профиль сервера побеждает пустой локальный', async () => {
     const { api } = fakeServer()
     await a.habits.put(habit('h1', 'Чтение'))
