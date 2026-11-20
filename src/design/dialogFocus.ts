@@ -39,7 +39,7 @@ export function containDialogFocus(panel: HTMLElement, close: () => void, restor
       if (!first || !last) {
         event.preventDefault()
         panel.focus({ preventScroll: true })
-      } else if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === panel || !panel.contains(document.activeElement))) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement) || document.activeElement === panel)) {

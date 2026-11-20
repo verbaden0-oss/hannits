@@ -17,7 +17,7 @@ const styles: Record<NonNullable<ButtonProps['variant']>, string> = {
   ghost: 'text-accent',
 }
 
-/** Кнопка в стиле iOS: высота 50, зона касания ≥ 44, сжатие при нажатии. */
+/** Кнопка в стиле iOS: минимум 50, растёт под текст, зона касания ≥ 44. */
 export function Button({ variant = 'primary', className = '', type = 'button', ...rest }: ButtonProps) {
   const m = useMotion()
   return (
