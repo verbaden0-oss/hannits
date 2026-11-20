@@ -455,6 +455,9 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed Path goal opens its filtered Plan tasks')
 
   await completeTask.click()
+  const completedTasksToggle = page.getByRole('button', { name: 'Выполнено · 1' })
+  await completedTasksToggle.waitFor({ state: 'visible' })
+  await completedTasksToggle.click()
   const reopenTask = page.getByRole('button', { name: `Отметить «${longTaskTitle}» невыполненной` })
   await reopenTask.waitFor({ state: 'visible' })
   assert.equal(await reopenTask.getAttribute('aria-pressed'), 'true', 'The task should be marked complete.')
