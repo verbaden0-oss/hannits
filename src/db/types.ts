@@ -259,6 +259,15 @@ export interface Goal {
 /** Быстрая проверка HALT: голод, злость, одиночество, усталость. */
 export type HaltKey = 'hungry' | 'angry' | 'lonely' | 'tired'
 
+/** Завершённая короткая практика без отдельной формы/записи. */
+export interface RecoveryPracticeEvent {
+  id: string
+  practiceKey: PracticeKey
+  /** Локальная дата YYYY-MM-DD. */
+  date: string
+  completedAt: string
+}
+
 /**
  * План восстановления — одна запись «me». Хранится только на устройстве:
  * таблица не входит в SYNCED_TABLES; переносится только в личном JSON-файле.
@@ -280,6 +289,8 @@ export interface RecoveryPlan {
   triggers: string[]
   /** Практические барьеры: самоблокировки, самоисключение. */
   barriers: string[]
+  /** История завершённых практик без отдельной формы; отсутствует в старых записях. */
+  practiceHistory?: RecoveryPracticeEvent[]
   updatedAt?: number
 }
 

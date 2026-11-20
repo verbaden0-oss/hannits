@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronUp, HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, HeartHandshake, LifeBuoy, ListChecks, NotebookPen, Plus, Settings, ShieldCheck, Waves } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { PracticeKey } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
@@ -40,20 +40,24 @@ function Chips({ items }: { items: readonly string[] }) {
 /** Быстрый, спокойный hero-блок SOS — всегда первым на экране, даже если трекер ещё выключен. */
 function SosHeroCard({ onOpen }: { onOpen: () => void }) {
   return (
-    <Card padding={2} className="flex flex-col gap-1.5 border border-ring-blue/30">
-      <div className="flex items-start gap-1.5">
-        <span className="flex size-[var(--stride-badge)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-          <Icon icon={Waves} size={22} />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="text-title font-bold">{ru.plan.recovery.sosTitle}</h2>
-          <p className="text-caption text-label-secondary">{ru.plan.recovery.sosHint}</p>
+    <Card padding={2} className="relative isolate overflow-hidden border border-ring-blue/30">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-5 -top-8 size-36 rounded-full border border-ring-blue/20" />
+      <div className="relative flex flex-col gap-1.5">
+        <div className="flex items-start gap-1.5">
+          <span className="flex size-[var(--stride-badge)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+            <Icon icon={Waves} size={22} />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-caption font-semibold uppercase tracking-wide text-ring-blue-label">{ru.plan.recovery.sosEyebrow}</span>
+            <h2 className="text-title font-bold">{ru.plan.recovery.sosTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.plan.recovery.sosHint}</p>
+          </div>
         </div>
+        <Button onClick={onOpen} className="w-full">
+          <Icon icon={Waves} size={20} />
+          {ru.plan.recovery.sosAction}
+        </Button>
       </div>
-      <Button onClick={onOpen}>
-        <Icon icon={Waves} size={20} />
-        {ru.plan.recovery.sosAction}
-      </Button>
     </Card>
   )
 }
@@ -75,10 +79,16 @@ export function RecoveryScreen() {
   const [thoughtOpen, setThoughtOpen] = useState(false)
   const [showSupportPlan, setShowSupportPlan] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [showActivityDetails, setShowActivityDetails] = useState(false)
+  const [showJourneyMetrics, setShowJourneyMetrics] = useState(false)
+  const [safetyPracticeKey, setSafetyPracticeKey] = useState<'halt' | 'safety'>('safety')
+  const [settingsFocus, setSettingsFocus] = useState<'barriers' | null>(null)
+  const practicesRef = useRef<HTMLElement>(null)
 
   const plan = view.plan
   const start = cleanStart(plan)
   const money = view.saved === null ? null : `${view.saved.toLocaleString('ru-RU')} ${plan.currency}`
+  const nextMilestone = view.progress.milestones.find(({ complete }) => !complete)
 
   const addPractice = (key: PracticeKey) => {
     const title = ru.plan.recovery.practice[key].title
@@ -88,10 +98,32 @@ export function RecoveryScreen() {
   }
 
   const openPractice = (key: PracticeKey) => {
-    if (key === 'halt' || key === 'safety') setSafetyOpen(true)
+    if (key === 'halt' || key === 'safety') {
+      setSafetyPracticeKey(key)
+      setSafetyOpen(true)
+    }
     else if (key === 'urge') setUrgeOpen(true)
     else if (key === 'lapse') setLapseOpen(true)
     else setThoughtOpen(true)
+  }
+
+  const recommendationAction = () => {
+    const { key, nextStep } = view.recommendation
+    if (key === 'safety-plan') {
+      setSafetyPracticeKey('safety')
+      setSafetyOpen(true)
+    } else if (key === 'add-barrier') {
+      setSettingsFocus('barriers')
+      setSettingsOpen(true)
+    } else if (key === 'previous-step' && nextStep) {
+      void addTask({ title: nextStep, date: today() })
+        .then(() => toast(ru.plan.recovery.recommendation.taskAdded))
+        .catch(() => toast(ru.common.saveError))
+    } else if (key === 'start-small') {
+      setUrgeOpen(true)
+    } else {
+      practicesRef.current?.scrollIntoView({ block: 'start' })
+    }
   }
 
   if (!plan.enabled) {
@@ -99,15 +131,19 @@ export function RecoveryScreen() {
       <Screen title={ru.plan.recovery.title} subtitle={ru.plan.recovery.subtitle} back="/today">
         <SosHeroCard onOpen={() => navigate('/sos')} />
 
-        <Card padding={2} className="flex flex-col items-start gap-1">
-          <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
-            <Icon icon={LifeBuoy} size={22} />
-          </span>
-          <p className="text-title font-bold">{ru.plan.recovery.enableTitle}</p>
-          <p className="text-body text-label-secondary">{ru.plan.recovery.intro}</p>
+        <Card padding={2} className="flex flex-col gap-1.5">
+          <div className="flex items-start gap-1.5">
+            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+              <Icon icon={LifeBuoy} size={22} />
+            </span>
+            <div className="flex flex-col">
+              <p className="text-title font-bold">{ru.plan.recovery.enableTitle}</p>
+              <p className="text-body text-label-secondary">{ru.plan.recovery.intro}</p>
+            </div>
+          </div>
           <Button
             variant="secondary"
-            className="bg-background"
+            className="w-full bg-background"
             onClick={() => {
               void setEnabled(true)
                 .then(() => toast(ru.plan.recovery.enabledToast))
@@ -117,7 +153,7 @@ export function RecoveryScreen() {
             {ru.plan.recovery.enable}
           </Button>
           <p className="text-caption text-label-secondary">{ru.plan.recovery.enableHint}</p>
-          <p className="text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
+          <p className="border-t border-separator pt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
         </Card>
       </Screen>
     )
@@ -129,35 +165,106 @@ export function RecoveryScreen() {
       subtitle={ru.plan.recovery.subtitle}
       back="/today"
       trailing={
-        <button type="button" onClick={() => setSettingsOpen(true)} aria-label={ru.plan.recovery.settingsTitle} className="touch flex items-center justify-center text-accent">
+        <button type="button" onClick={() => { setSettingsFocus(null); setSettingsOpen(true) }} aria-label={ru.plan.recovery.settingsTitle} className="touch flex items-center justify-center text-accent">
           <Icon icon={Settings} size={22} />
         </button>
       }
     >
       <SosHeroCard onOpen={() => navigate('/sos')} />
 
-      <Card padding={2} className="flex min-w-0 flex-col gap-1">
-        <span className="text-caption font-semibold uppercase text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <span className="text-large-title font-bold tabular-nums">{ru.plan.recovery.cleanDays(view.days)}</span>
-          {money && (
-            <span className="min-w-0 max-w-full break-words text-right text-title font-bold tabular-nums text-ring-green-label">
-              {money}
+      <section className="flex flex-col gap-1" aria-labelledby="recovery-activity-heading">
+        <SectionTitle>
+          <span id="recovery-activity-heading">{ru.plan.recovery.activity.title}</span>
+        </SectionTitle>
+        <Card padding={2} className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
+            <span className="shrink-0 text-caption tabular-nums text-label-secondary">
+              {ru.plan.recovery.activity.days(view.progress.activeDaysLast7Days)} · {ru.plan.recovery.activity.entries(view.progress.activitiesLast7Days)}
             </span>
-          )}
-        </div>
-        {(view.best > 0 || start) && (
-          <p className="break-words text-caption text-label-secondary">
-            {view.best > 0 ? ru.plan.recovery.cleanBest(view.best) : ''}
-            {view.best > 0 && start ? ' · ' : ''}
-            {start ? ru.plan.recovery.cleanSince(formatDate(start)) : ''}
+          </div>
+          <p className="border-t border-separator pt-1 text-caption text-label-secondary">
+            {ru.plan.recovery.activity.summary(view.progress.completedMilestones, view.progress.totalMilestones)}
           </p>
-        )}
-        {money && <p className="text-caption text-label-secondary">{ru.plan.recovery.savedHint}</p>}
+          <div className="rounded-card bg-background px-1.5 py-1">
+            <p className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.activity.nextLabel}</p>
+            <p className="text-body">
+              {nextMilestone ? ru.plan.recovery.activity.milestones[nextMilestone.key] : ru.plan.recovery.activity.allComplete}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowActivityDetails((value) => !value)}
+            aria-expanded={showActivityDetails}
+            aria-controls="recovery-activity-details"
+            className="touch flex items-center justify-between gap-1 text-left text-caption font-semibold text-accent"
+          >
+            {showActivityDetails ? ru.plan.recovery.activity.hideDetails : ru.plan.recovery.activity.showDetails}
+            <Icon icon={showActivityDetails ? ChevronUp : ChevronDown} size={16} />
+          </button>
+          <ul id="recovery-activity-details" className={showActivityDetails ? 'grid grid-cols-1 gap-x-2 min-[420px]:grid-cols-2' : 'hidden'}>
+            {view.progress.milestones.map(({ key, complete }) => (
+              <li key={key} className="flex min-h-[var(--stride-touch)] items-center gap-1 border-t border-separator py-0.5">
+                <span className={complete
+                  ? 'flex size-6 shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label'
+                  : 'flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary'}
+                >
+                  {complete ? <Icon icon={Check} size={15} /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-label-secondary" />}
+                </span>
+                <span className="min-w-0 flex-1 text-body">{ru.plan.recovery.activity.milestones[key]}</span>
+                <span className="shrink-0 text-caption text-label-secondary">
+                  {complete ? ru.plan.recovery.activity.done : ru.plan.recovery.activity.notYet}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+
+      <section className="surface rounded-card px-1.5" aria-labelledby="recovery-journey-heading">
+        <button
+          type="button"
+          onClick={() => setShowJourneyMetrics((value) => !value)}
+          aria-expanded={showJourneyMetrics}
+          aria-controls="recovery-journey-details"
+          className="touch flex w-full items-center justify-between gap-1 text-left"
+        >
+          <span id="recovery-journey-heading" className="text-body font-semibold">{ru.plan.recovery.journeyDetails}</span>
+          <Icon icon={showJourneyMetrics ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-accent" />
+        </button>
+        <div id="recovery-journey-details" className={showJourneyMetrics ? 'flex flex-col gap-0.5 pb-1' : 'hidden'}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className="text-caption font-semibold uppercase tracking-wide text-label-secondary">{ru.plan.recovery.cleanTitle}</span>
+            <span className="rounded-full bg-ring-green/10 px-1 py-0.5 text-caption font-semibold text-ring-green-label">{ru.plan.recovery.progressLabel}</span>
+          </div>
+          <span className="text-large-title font-bold tabular-nums">{ru.plan.recovery.cleanDays(view.days)}</span>
+          {(view.best > 0 || start) && (
+            <p className="break-words text-caption text-label-secondary">
+              {view.best > 0 ? ru.plan.recovery.cleanBest(view.best) : ''}
+              {view.best > 0 && start ? ' · ' : ''}
+              {start ? ru.plan.recovery.cleanSince(formatDate(start)) : ''}
+            </p>
+          )}
+          {money && <p className="text-body font-semibold tabular-nums text-ring-green-label">{money}</p>}
+          {money && <p className="text-caption text-label-secondary">{ru.plan.recovery.savedHint}</p>}
+        </div>
+      </section>
+
+      <Card padding={2} className="flex flex-col gap-1 border border-accent/20">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-caption font-semibold uppercase tracking-wide text-accent">{ru.plan.recovery.recommendation.eyebrow}</span>
+          <h2 className="text-title font-bold">{ru.plan.recovery.recommendation.title[view.recommendation.key]}</h2>
+          <p className="text-body text-label-secondary">
+            {ru.plan.recovery.recommendation.basis[view.recommendation.key](view.recommendation.observations, view.recommendation.nextStep)}
+          </p>
+        </div>
+        <Button variant="secondary" className="w-full bg-background" onClick={recommendationAction}>
+          {ru.plan.recovery.recommendation.action[view.recommendation.key]}
+        </Button>
       </Card>
 
       <section className="surface rounded-card p-2" aria-labelledby="recovery-support-plan-heading">
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => setShowSupportPlan((value) => !value)}
@@ -174,7 +281,7 @@ export function RecoveryScreen() {
             </span>
             <Icon icon={showSupportPlan ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-accent" />
           </button>
-          <button type="button" onClick={() => setSettingsOpen(true)} className="touch shrink-0 px-1 text-caption font-semibold text-accent">
+            <button type="button" onClick={() => { setSettingsFocus(null); setSettingsOpen(true) }} className="touch shrink-0 rounded-button px-1 text-caption font-semibold text-accent">
             {ru.plan.recovery.editPlan}
           </button>
         </div>
@@ -183,6 +290,7 @@ export function RecoveryScreen() {
             <h3 className="text-body font-semibold">{ru.plan.recovery.valuesTitle}</h3>
             {plan.values.length > 0 ? <Chips items={plan.values} /> : <p className="text-caption text-label-secondary">{ru.plan.recovery.valuesHint}</p>}
           </div>
+          <div className="grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2">
           {plan.warningSigns.length > 0 && (
             <div>
               <h3 className="text-body font-semibold">{ru.plan.recovery.warningTitle}</h3>
@@ -201,38 +309,41 @@ export function RecoveryScreen() {
               <Chips items={plan.barriers} />
             </div>
           )}
+          </div>
         </div>
       </section>
 
-      <SectionTitle>{ru.plan.recovery.practicesTitle}</SectionTitle>
-      <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.practicesHint}</p>
-      <Card padding={1}>
-        <ul className="flex flex-col">
-          {PRACTICES.map(({ key, icon }, i) => (
-            <li key={key} className={i > 0 ? 'row-separator-icon' : ''}>
-              <div className="flex items-center gap-1 p-1">
-                <button type="button" onClick={() => openPractice(key)} className="touch flex min-w-0 flex-1 items-center gap-1 text-left">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                    <Icon icon={icon} size={18} />
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-body font-semibold">{ru.plan.recovery.practice[key].title}</span>
-                    <span className="truncate text-caption text-label-secondary">{ru.plan.recovery.practice[key].hint}</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => addPractice(key)}
-                  aria-label={ru.plan.recovery.addPracticeLabel(ru.plan.recovery.practice[key].title)}
-                  className="touch flex shrink-0 items-center justify-center text-accent"
-                >
-                  <Icon icon={Plus} size={18} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <section ref={practicesRef} className="flex flex-col gap-0.5 scroll-mt-2" aria-labelledby="recovery-practices-heading">
+        <SectionTitle><span id="recovery-practices-heading">{ru.plan.recovery.practicesTitle}</span></SectionTitle>
+        <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.practicesHint}</p>
+        <Card padding={1}>
+          <ul className="flex flex-col">
+            {PRACTICES.map(({ key, icon }, i) => (
+              <li key={key} className={i > 0 ? 'row-separator-icon' : ''}>
+                <div className="flex items-center gap-0.5 py-0.5">
+                  <button type="button" onClick={() => openPractice(key)} className="touch flex min-w-0 flex-1 items-center gap-1 px-0.5 text-left">
+                    <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                      <Icon icon={icon} size={18} />
+                    </span>
+                    <span className="flex min-w-0 flex-col py-0.5">
+                      <span className="break-words text-body font-semibold">{ru.plan.recovery.practice[key].title}</span>
+                      <span className="text-caption text-label-secondary">{ru.plan.recovery.practice[key].hint}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addPractice(key)}
+                    aria-label={ru.plan.recovery.addPracticeLabel(ru.plan.recovery.practice[key].title)}
+                    className="touch flex shrink-0 items-center justify-center rounded-full text-accent"
+                  >
+                    <Icon icon={Plus} size={18} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
 
       <section className="flex flex-col gap-1.5" aria-labelledby="recovery-history-heading">
         <SectionTitle
@@ -304,11 +415,11 @@ export function RecoveryScreen() {
 
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
 
-      <SafetyPlanSheet open={safetyOpen} onClose={() => setSafetyOpen(false)} onUrge={() => setUrgeOpen(true)} />
+      <SafetyPlanSheet open={safetyOpen} onClose={() => setSafetyOpen(false)} onUrge={() => setUrgeOpen(true)} practiceKey={safetyPracticeKey} />
       <QuickUrgeSheet open={urgeOpen} onClose={() => setUrgeOpen(false)} />
       <LapseReviewSheet open={lapseOpen} onClose={() => setLapseOpen(false)} />
       <ThoughtRecordSheet open={thoughtOpen} onClose={() => setThoughtOpen(false)} />
-      <RecoverySettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <RecoverySettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} focus={settingsFocus} />
     </Screen>
   )
 }

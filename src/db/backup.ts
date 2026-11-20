@@ -107,6 +107,15 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
         numOrNull(row.dailySpend) && str(row.currency) &&
         stringList(row.values) && stringList(row.warningSigns) &&
         stringList(row.triggers) && stringList(row.barriers) &&
+        (row.practiceHistory === undefined || (
+          Array.isArray(row.practiceHistory) &&
+          row.practiceHistory.length <= 200 &&
+          row.practiceHistory.every((entry) => isRecord(entry) &&
+            str(entry.id) && PRACTICES.includes(entry.practiceKey) &&
+            date(entry.date) && str(entry.completedAt) &&
+            Number.isFinite(Date.parse(entry.completedAt))) &&
+          uniqueIds(row.practiceHistory)
+        )) &&
         (row.updatedAt === undefined || num(row.updatedAt)))) return false
   if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.whatHappened) &&

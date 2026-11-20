@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Icon, Sheet, Toggle } from '../../design/components'
@@ -8,6 +8,7 @@ import { useUiStore } from '../../state/ui'
 export interface RecoverySettingsSheetProps {
   open: boolean
   onClose: () => void
+  focus?: 'barriers' | null
 }
 
 function ListEditor({
@@ -66,7 +67,7 @@ function ListEditor({
 }
 
 /** Настройки восстановления: включение, деньги, дата старта, ценности, триггеры, удаление данных. */
-export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetProps) {
+export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoverySettingsSheetProps) {
   const plan = useRecoveryStore((s) => s.plan)
   const update = useRecoveryStore((s) => s.update)
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
@@ -74,6 +75,11 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
   const toast = useUiStore((s) => s.toast)
 
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const barriersRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (open && focus === 'barriers') barriersRef.current?.scrollIntoView({ block: 'center' })
+  }, [open, focus])
 
   const addToList = (key: 'values' | 'warningSigns' | 'triggers' | 'barriers') => (value: string) => {
     void update({ [key]: [...plan[key], value] })
@@ -163,15 +169,17 @@ export function RecoverySettingsSheet({ open, onClose }: RecoverySettingsSheetPr
           onAdd={addToList('triggers')}
           onRemove={removeFromList('triggers')}
         />
-        <ListEditor
-          title={ru.plan.recovery.barriersTitle}
-          hint={ru.plan.recovery.barriersHint}
-          items={plan.barriers}
-          placeholder={ru.plan.recovery.barrierPlaceholder}
-          addLabel={ru.plan.recovery.addValue}
-          onAdd={addToList('barriers')}
-          onRemove={removeFromList('barriers')}
-        />
+        <div ref={barriersRef}>
+          <ListEditor
+            title={ru.plan.recovery.barriersTitle}
+            hint={ru.plan.recovery.barriersHint}
+            items={plan.barriers}
+            placeholder={ru.plan.recovery.barrierPlaceholder}
+            addLabel={ru.plan.recovery.addValue}
+            onAdd={addToList('barriers')}
+            onRemove={removeFromList('barriers')}
+          />
+        </div>
 
         <p className="mt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
         <Button variant="secondary" className="bg-background text-danger" onClick={() => setConfirmDelete(true)}>

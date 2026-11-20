@@ -1,11 +1,11 @@
 /**
- * Восстановление — только на устройстве. Эти таблицы не входят в SYNCED_TABLES,
- * поэтому recovery-данные не уходят на сервер и не попадают в общий бэкап.
+ * Восстановление — только на устройстве. Эти таблицы не входят в SYNCED_TABLES;
+ * личные данные попадают только в отдельную ручную JSON-копию.
  */
 
 import { create } from 'zustand'
 import { db } from '../db/schema'
-import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { LapseReview, PracticeKey, RecoveryPlan, RecoveryPracticeEvent, ThoughtRecord, UrgeEntry } from '../db/types'
 import { today } from '../engine/dates'
 import { clearUrges, urgeLog } from './urges'
 
@@ -20,7 +20,10 @@ export const defaultRecoveryPlan: RecoveryPlan = {
   warningSigns: [],
   triggers: [],
   barriers: [],
+  practiceHistory: [],
 }
+
+const MAX_RECOVERY_PRACTICE_HISTORY = 200
 
 interface RecoveryState {
   loaded: boolean
@@ -32,6 +35,8 @@ interface RecoveryState {
   /** Перечитать журнал тяги после записи из практики. */
   refreshUrges(): void
   update(patch: Partial<Omit<RecoveryPlan, 'id'>>): Promise<void>
+  /** Записать завершение практики, которое не создаёт отдельную запись (например, HALT). */
+  completePractice(practiceKey: PracticeKey): Promise<void>
   setEnabled(enabled: boolean): Promise<void>
   addRelapse(date: string): Promise<void>
   saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<void>
@@ -41,7 +46,7 @@ interface RecoveryState {
 
 async function loadPlan(): Promise<RecoveryPlan> {
   const saved = await db.recoveryPlan.get('me')
-  if (saved) return saved
+  if (saved) return { ...saved, practiceHistory: saved.practiceHistory ?? [] }
   await db.recoveryPlan.add(defaultRecoveryPlan)
   return defaultRecoveryPlan
 }
@@ -69,6 +74,27 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   async update(patch) {
     const next: RecoveryPlan = { ...get().plan, ...patch, id: 'me' }
     await db.recoveryPlan.put(next)
+    set({ plan: next })
+  },
+
+  async completePractice(practiceKey) {
+    const event: RecoveryPracticeEvent = {
+      id: crypto.randomUUID(),
+      practiceKey,
+      date: today(),
+      completedAt: new Date().toISOString(),
+    }
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      next = {
+        ...current,
+        practiceHistory: [...(current.practiceHistory ?? []), event].slice(-MAX_RECOVERY_PRACTICE_HISTORY),
+        id: 'me',
+      }
+      await db.recoveryPlan.put(next)
+    })
+    if (!next) throw new Error('Recovery practice was not saved')
     set({ plan: next })
   },
 

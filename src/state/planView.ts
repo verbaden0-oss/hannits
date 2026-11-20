@@ -5,7 +5,18 @@ import type { Goal, Task } from '../db/types'
 import { activeGoals, goalDaysLeft, goalDeadlineState, goalNextStep, goalProgress, goalIsComplete, type GoalDeadline, type GoalNextStep, type GoalProgress } from '../engine/goals'
 import { today } from '../engine/dates'
 import { openTaskCount, nextTasks, somedayTasks, tasksForDay, tasksForGoal, weekLoad, type DayTasks, type WeekDayLoad } from '../engine/tasks'
-import { bestCleanPeriod, recentHighUrges, savedMoney, sobrietyDays, urgePatterns, type UrgePatterns } from '../engine/recovery'
+import {
+  bestCleanPeriod,
+  recentHighUrges,
+  recoveryProgress,
+  recoveryRecommendation,
+  savedMoney,
+  sobrietyDays,
+  urgePatterns,
+  type RecoveryProgress,
+  type RecoveryRecommendation,
+  type UrgePatterns,
+} from '../engine/recovery'
 import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
@@ -137,6 +148,8 @@ export interface RecoveryView {
   reviews: LapseReview[]
   thoughts: ThoughtRecord[]
   urges: UrgeEntry[]
+  progress: RecoveryProgress
+  recommendation: RecoveryRecommendation
 }
 
 export function useRecoveryView(): RecoveryView {
@@ -157,6 +170,8 @@ export function useRecoveryView(): RecoveryView {
       reviews,
       thoughts,
       urges,
+      progress: recoveryProgress(plan, urges, reviews, thoughts, date),
+      recommendation: recoveryRecommendation(plan, urges, reviews, thoughts, date),
     }
   }, [plan, reviews, thoughts, urges])
 }

@@ -59,6 +59,12 @@ const thought: ThoughtRecord = {
   action: 'Спросить',
   createdAt: '2026-11-11',
 }
+const practiceEvent = {
+  id: 'practice-halt-1',
+  practiceKey: 'halt' as const,
+  date: '2026-11-25',
+  completedAt: '2026-11-25T10:00:00.000Z',
+}
 
 const urge: UrgeEntry = {
   date: '2026-11-12',
@@ -114,7 +120,7 @@ describe('полный экспорт и импорт локальных зап�
     expect(await db.lapseReviews.toArray()).toEqual([review])
     expect(await db.thoughtRecords.toArray()).toEqual([thought])
     expect(urgeLog()).toEqual([urge])
-    expect(useRecoveryStore.getState().plan).toEqual(plan)
+    expect(useRecoveryStore.getState().plan).toEqual({ ...plan, practiceHistory: [] })
     expect(useRecoveryStore.getState().reviews).toEqual([review])
     expect(useRecoveryStore.getState().thoughts).toEqual([thought])
     const synchronizedTables = (await db._outbox.toArray()).map((entry) => entry.table)
@@ -164,6 +170,39 @@ describe('полный экспорт и импорт локальных зап�
     await expect(importData(jsonFile(corrupt), 'replace')).rejects.toBeInstanceOf(BackupError)
     expect(await db.recoveryPlan.toArray()).toEqual([plan])
     expect(urgeLog()).toEqual([urge])
+  })
+
+  it('сохраняет завершённые практики в личной копии, не добавляя их в синхронизацию', async () => {
+    const planWithPractice = { ...plan, practiceHistory: [practiceEvent] }
+    await db.recoveryPlan.put(planWithPractice)
+
+    const backup = await createBackup()
+    expect(backup.privateData?.recoveryPlan).toEqual([planWithPractice])
+
+    await importData(jsonFile(backup), 'replace')
+
+    expect(await db.recoveryPlan.get('me')).toEqual(planWithPractice)
+    expect((await db._outbox.toArray()).map((entry) => entry.table)).not.toContain('recoveryPlan')
+  })
+
+  it('не принимает некорректную историю практик из файла копии', async () => {
+    const backup = await exportBackup()
+    backup.privateData = {
+      ...privateData(),
+      recoveryPlan: [{ ...plan, practiceHistory: [{ ...practiceEvent, date: 'not-a-date' }] }],
+    }
+
+    await expect(importData(jsonFile(backup), 'replace')).rejects.toMatchObject({ code: 'corrupt-private-data' })
+  })
+
+  it('записывает завершённую практику только в локальный план', async () => {
+    await useRecoveryStore.getState().completePractice('halt')
+
+    const saved = await db.recoveryPlan.get('me')
+    expect(saved?.practiceHistory).toHaveLength(1)
+    expect(saved?.practiceHistory?.[0]).toMatchObject({ practiceKey: 'halt' })
+    expect(useRecoveryStore.getState().plan.practiceHistory).toEqual(saved?.practiceHistory)
+    expect((await db._outbox.toArray()).map((entry) => entry.table)).not.toContain('recoveryPlan')
   })
 
   it('не очищает базы, если браузер запрещает записать локальный журнал', async () => {

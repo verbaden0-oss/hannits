@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Waves } from 'lucide-react'
-import type { HaltKey } from '../../db/types'
+import type { HaltKey, PracticeKey } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, Chip, Icon, Sheet } from '../../design/components'
 import { haltAdvice } from '../../engine/recovery'
+import { useRecoveryStore } from '../../state/recovery'
+import { useUiStore } from '../../state/ui'
 
 const HALT_KEYS: HaltKey[] = ['hungry', 'angry', 'lonely', 'tired']
 
@@ -12,12 +14,15 @@ export interface SafetyPlanSheetProps {
   open: boolean
   onClose: () => void
   onUrge: () => void
+  practiceKey?: Extract<PracticeKey, 'halt' | 'safety'>
 }
 
 /** План безопасности: HALT, спокойные шаги и переход в SOS. */
-export function SafetyPlanSheet({ open, onClose, onUrge }: SafetyPlanSheetProps) {
+export function SafetyPlanSheet({ open, onClose, onUrge, practiceKey = 'safety' }: SafetyPlanSheetProps) {
   const navigate = useNavigate()
   const [selected, setSelected] = useState<HaltKey[]>([])
+  const completePractice = useRecoveryStore((s) => s.completePractice)
+  const toast = useUiStore((s) => s.toast)
 
   useEffect(() => {
     if (open) setSelected([])
@@ -88,6 +93,20 @@ export function SafetyPlanSheet({ open, onClose, onUrge }: SafetyPlanSheetProps)
           }}
         >
           {ru.plan.recovery.urge.title}
+        </Button>
+        <Button
+          variant="secondary"
+          className="bg-background"
+          onClick={() => {
+            void completePractice(practiceKey)
+              .then(() => {
+                toast(ru.plan.recovery.practiceCompletedToast)
+                onClose()
+              })
+              .catch(() => toast(ru.common.saveError))
+          }}
+        >
+          {ru.plan.recovery.completePractice(practiceKey)}
         </Button>
       </div>
     </Sheet>

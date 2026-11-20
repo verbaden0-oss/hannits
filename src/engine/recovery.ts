@@ -1,6 +1,6 @@
 /** Восстановление: «чистый путь», сэкономленные деньги и описательная статистика тяги. Чистые функции. */
 
-import type { HaltKey, RecoveryPlan, UrgeEntry } from '../db/types'
+import type { HaltKey, LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { diffDays, weekday, type DateString } from './dates'
 
 /** Последняя дата срыва (или null). */
@@ -92,4 +92,88 @@ export function recentHighUrges(entries: readonly UrgeEntry[], today: DateString
     const ago = diffDays(e.date, today)
     return e.intensity >= 7 && ago >= 0 && ago < days
   }).length
+}
+
+export type RecoveryMilestoneKey = 'reasons' | 'signals' | 'barriers' | 'practice' | 'reflection'
+
+export interface RecoveryProgress {
+  /** Отмеченные опоры личного плана и использования практик — не показатель лечения. */
+  milestones: { key: RecoveryMilestoneKey; complete: boolean }[]
+  completedMilestones: number
+  totalMilestones: number
+  activitiesLast7Days: number
+  activeDaysLast7Days: number
+}
+
+/**
+ * Описывает заполненность личных опор и активность в приложении.
+ * Не оценивает тяжесть зависимости, вероятность срыва или результат лечения.
+ */
+export function recoveryProgress(
+  plan: RecoveryPlan,
+  urges: readonly UrgeEntry[],
+  reviews: readonly LapseReview[],
+  thoughts: readonly ThoughtRecord[],
+  today: DateString,
+): RecoveryProgress {
+  const milestones: RecoveryProgress['milestones'] = [
+    { key: 'reasons', complete: plan.values.length > 0 },
+    { key: 'signals', complete: plan.warningSigns.length > 0 || plan.triggers.length > 0 },
+    { key: 'barriers', complete: plan.barriers.length > 0 },
+    { key: 'practice', complete: urges.length > 0 || reviews.length > 0 || thoughts.length > 0 || (plan.practiceHistory?.length ?? 0) > 0 },
+    { key: 'reflection', complete: reviews.length > 0 || thoughts.length > 0 },
+  ]
+  const activityDates = [
+    ...urges.map((entry) => entry.date),
+    ...reviews.map((entry) => entry.date),
+    ...thoughts.map((entry) => entry.date),
+    ...(plan.practiceHistory ?? []).map((entry) => entry.date),
+  ]
+  const recentDates = activityDates.filter((date) => {
+    const daysAgo = diffDays(date, today)
+    return daysAgo >= 0 && daysAgo < 7
+  })
+  return {
+    milestones,
+    completedMilestones: milestones.filter((milestone) => milestone.complete).length,
+    totalMilestones: milestones.length,
+    activitiesLast7Days: recentDates.length,
+    activeDaysLast7Days: new Set(recentDates).size,
+  }
+}
+
+export type RecoveryRecommendationKey = 'safety-plan' | 'add-barrier' | 'previous-step' | 'start-small' | 'choose-practice'
+
+export interface RecoveryRecommendation {
+  key: RecoveryRecommendationKey
+  /** Число наблюдений, на которых основана подсказка; для личного шага — 0. */
+  observations: number
+  /** Следующий шаг из собственной записи пользователя, если он есть. */
+  nextStep: string | null
+}
+
+/**
+ * Выбирает один спокойный следующий шаг из фактов, уже записанных пользователем.
+ * Это правило интерфейса, не оценка риска и не клиническая рекомендация.
+ */
+export function recoveryRecommendation(
+  plan: RecoveryPlan,
+  urges: readonly UrgeEntry[],
+  reviews: readonly LapseReview[],
+  thoughts: readonly ThoughtRecord[],
+  today: DateString,
+): RecoveryRecommendation {
+  const strongUrges = recentHighUrges(urges, today, 7)
+  if (strongUrges > 0) return { key: 'safety-plan', observations: strongUrges, nextStep: null }
+  if (plan.triggers.length > 0 && plan.barriers.length === 0) {
+    return { key: 'add-barrier', observations: plan.triggers.length, nextStep: null }
+  }
+  const latestStep = [...reviews]
+    .filter((review) => review.nextTime.trim().length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0]?.nextTime.trim()
+  if (latestStep) return { key: 'previous-step', observations: 1, nextStep: latestStep }
+  const hasEntries = urges.length > 0 || reviews.length > 0 || thoughts.length > 0 || (plan.practiceHistory?.length ?? 0) > 0
+  return hasEntries
+    ? { key: 'choose-practice', observations: urges.length + reviews.length + thoughts.length + (plan.practiceHistory?.length ?? 0), nextStep: null }
+    : { key: 'start-small', observations: 0, nextStep: null }
 }

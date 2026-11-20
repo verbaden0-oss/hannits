@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { RecoveryPlan, UrgeEntry } from '../db/types'
-import { bestCleanPeriod, cleanStart, haltAdvice, lastRelapse, recentHighUrges, savedMoney, sobrietyDays, urgePatterns } from './recovery'
+import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import { bestCleanPeriod, cleanStart, haltAdvice, lastRelapse, recentHighUrges, recoveryProgress, recoveryRecommendation, savedMoney, sobrietyDays, urgePatterns } from './recovery'
 
 const plan: RecoveryPlan = {
   id: 'me',
@@ -78,5 +78,62 @@ describe('HALT и свежие тяги', () => {
       urge({ date: '2026-11-23', intensity: 5 }),
     ]
     expect(recentHighUrges(entries, '2026-11-25', 7)).toBe(2)
+  })
+})
+
+describe('самостоятельная активность и следующие шаги', () => {
+  it('показывает только заполненные опоры и активность за последние семь дней', () => {
+    const setup = {
+      ...plan,
+      values: ['семья'],
+      triggers: ['вечер'],
+      practiceHistory: [{ id: 'p1', practiceKey: 'safety' as const, date: '2026-11-24', completedAt: '2026-11-24T10:00:00.000Z' }],
+    }
+    const urges = [urge({ date: '2026-11-25' }), urge({ date: '2026-11-15' })]
+    const reviews = [{ id: 'r1', date: '2026-11-25', whatHappened: 'Событие', triggers: [], thoughts: [], feelings: [], whatHelped: [], nextTime: 'Позвонить другу', createdAt: '2026-11-25' }] satisfies LapseReview[]
+    const thoughts = [{ id: 't1', date: '2026-11-10', situation: 'Ситуация', automaticThought: '', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-10' }] satisfies ThoughtRecord[]
+
+    expect(recoveryProgress(setup, urges, reviews, thoughts, '2026-11-25')).toEqual({
+      milestones: [
+        { key: 'reasons', complete: true },
+        { key: 'signals', complete: true },
+        { key: 'barriers', complete: false },
+        { key: 'practice', complete: true },
+        { key: 'reflection', complete: true },
+      ],
+      completedMilestones: 4,
+      totalMilestones: 5,
+      activitiesLast7Days: 3,
+      activeDaysLast7Days: 2,
+    })
+  })
+
+  it('выбирает подсказку только по записям и данным плана', () => {
+    expect(recoveryRecommendation(plan, [urge({ intensity: 8 })], [], [], '2026-11-25')).toEqual({
+      key: 'safety-plan',
+      observations: 1,
+      nextStep: null,
+    })
+    expect(recoveryRecommendation({ ...plan, triggers: ['вечер'] }, [], [], [], '2026-11-25')).toEqual({
+      key: 'add-barrier',
+      observations: 1,
+      nextStep: null,
+    })
+    const review: LapseReview = {
+      id: 'r1',
+      date: '2026-11-24',
+      whatHappened: 'Событие',
+      triggers: [],
+      thoughts: [],
+      feelings: [],
+      whatHelped: [],
+      nextTime: 'Позвонить другу',
+      createdAt: '2026-11-24',
+    }
+    expect(recoveryRecommendation(plan, [], [review], [], '2026-11-25')).toMatchObject({
+      key: 'previous-step',
+      nextStep: 'Позвонить другу',
+    })
+    expect(recoveryRecommendation(plan, [], [], [], '2026-11-25')).toMatchObject({ key: 'start-small' })
   })
 })
