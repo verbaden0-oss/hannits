@@ -691,6 +691,140 @@ assert.equal(chatRes.body.memoryNote?.category, 'schedule')
 const cacheRows = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
 assert.equal(cacheRows.length, 0, 'переписка чата не должна сохраняться в БД')
 
+// 15d-V5. Расширенный чат V5: thoughtContext, create_goal_plan, create_coping_card, memoryUpdates и длинный ответ (> 320 симв)
+const v5Reply =
+  'Вижу твою запись от 20 ноября: мысль «Если не получится сразу — всё зря» усиливает напряжение и тянет к крайности. ' +
+  'Давай опираться на спокойный факт: любой крупный навык строится из коротких шагов по 10 минут. ' +
+  'В досье уже видно, что утренний формат даётся тебе легче вечернего. ' +
+  'Внизу есть две готовые карточки: цель с конкретными задачами и опорная Coping-карта на трудный момент.'
+assert.ok(v5Reply.length > 320 && v5Reply.length <= 680)
+
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        reply: v5Reply,
+        proposals: [
+          {
+            title: 'Цель: спокойный бег 3 раза в неделю',
+            ctaLabel: 'Создать цель',
+            action: {
+              kind: 'create_goal_plan',
+              title: 'Бегать по утрам',
+              why: 'Больше спокойной энергии',
+              milestones: ['Первая неделя', 'Первый месяц'],
+              tasks: [
+                { title: 'Выйти на лёгкую пробежку 15 минут', date: '2026-11-22', time: '08:00', priority: 1 },
+                { title: 'Подготовить форму с вечера', date: '2026-11-21', priority: 2 },
+              ],
+            },
+          },
+          {
+            title: 'Coping-карта против крайностей',
+            ctaLabel: 'Сохранить карту',
+            action: {
+              kind: 'create_coping_card',
+              title: 'Перфекционизм на старте',
+              trigger: 'Кажется, что идеальный момент упущен',
+              thought: 'Мини-шаг за 5 минут сохраняет темп лучше, чем пауза до понедельника',
+              action: 'Сделать 10 спокойных вдохов и первый короткий шаг',
+              color: 'blue',
+              icon: 'shield-check',
+            },
+          },
+        ],
+        memoryUpdates: [
+          {
+            op: 'replace',
+            targetId: 'mem-1',
+            category: 'like',
+            text: 'Любит утренние шаги по 10 минут без спешки',
+            reasoning: 'Уточнено по диалогу и логам',
+          },
+          {
+            op: 'contradict',
+            targetId: 'mem-1',
+            category: 'contradiction',
+            text: 'Вечером планы часто срываются из-за усталости',
+            reasoning: 'Конфликт с прежним вечерним расписанием',
+          },
+          {
+            op: 'replace',
+            targetId: 'fake-id-must-degrade',
+            category: 'character',
+            text: 'Быстро реагирует на чёрно-белые требования к себе',
+          },
+        ],
+        memoryNote: null,
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 60, prompt_cache_miss_tokens: 25, completion_tokens: 95 }
+}
+const chatV5Res = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: {
+    message: 'Разбери запись дневника и помоги поставить цель на бег',
+    thoughtContext: {
+      date: '2026-11-20',
+      situation: 'Вечерняя усталость после работы',
+      automaticThought: 'Если не получится сразу — всё зря',
+      emotions: 'Тревога, раздражение',
+      distortions: ['allOrNothing'],
+    },
+    snapshot: {
+      v: 2,
+      now: { date: '2026-11-21', weekday: 6, hour: 19, pacing: 'steady', tone: 'direct' },
+      habits: [],
+      tasks: [],
+      completedTasks7d: { count: 2, recentTitles: [] },
+      goals: [],
+      skills: [],
+      mood7d: [],
+      recoveryMeta: { enabled: true, riskWindowHourToday: 20, hasRiskWindowGap: true },
+      coachHistory: { acceptedKinds: [], dismissedKinds: [] },
+      memory: [{ id: 'mem-1', category: 'like', text: 'Любит утренние шаги' }],
+      psychology: {
+        topDistortions: ['allOrNothing'],
+        contradictions: ['high_urge_no_coping'],
+        recommendedTactic: 'implementation_intention',
+        copingCardsCount: 0,
+        recentThoughtsCount: 2,
+      },
+    },
+  },
+})
+assert.equal(chatV5Res.status, 200)
+assert.equal(chatV5Res.body.crisis, false)
+assert.equal(chatV5Res.body.proposals.length, 2)
+assert.equal(chatV5Res.body.proposals[0].action.kind, 'create_goal_plan')
+assert.equal(chatV5Res.body.proposals[1].action.kind, 'create_coping_card')
+assert.equal(chatV5Res.body.memoryUpdates.length, 3)
+assert.equal(chatV5Res.body.memoryUpdates[0].op, 'replace')
+assert.equal(chatV5Res.body.memoryUpdates[1].op, 'contradict')
+assert.equal(chatV5Res.body.memoryUpdates[2].op, 'add', 'несуществующий targetId должен деградировать в add')
+const cacheRowsV5 = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
+assert.equal(cacheRowsV5.length, 0, 'V5 переписка чата также не должна сохраняться в БД')
+
+const fetchCountBeforeThoughtCrisis = mockFetchCount
+const crisisThoughtRes = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: {
+    message: 'Разбери пожалуйста эту запись',
+    thoughtContext: {
+      date: '2026-11-21',
+      situation: 'Очень тяжело сегодня',
+      automaticThought: 'Я больше не хочу жить',
+      emotions: 'Безнадёжность',
+    },
+  },
+})
+assert.equal(crisisThoughtRes.status, 200)
+assert.equal(crisisThoughtRes.body.crisis, true)
+assert.equal(mockFetchCount, fetchCountBeforeThoughtCrisis, 'кризис в thoughtContext должен перехватываться до DeepSeek')
+
 // 15e. /coach/monthly — итог месяца с кэшированием на 35 дней
 mockFetchCount = 0
 mockFetchPayload = {

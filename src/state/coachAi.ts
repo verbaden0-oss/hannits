@@ -28,6 +28,7 @@ import {
   type CoachLapseResult,
   type CoachSettings,
   type CoachSuggestHabitsResult,
+  type CoachThoughtPayload,
   type CoachThoughtResult,
 } from '../db/coach'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
@@ -599,11 +600,23 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         history: CoachChatMessage[]
         brief?: CoachBriefV1 | null
         snapshot?: ChatSnapshotV2 | null
+        thoughtContext?: CoachThoughtPayload | null
       },
       token: string | null,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
-      const allText = [params.message, ...params.history.filter((m) => m.role === 'user').map((m) => m.text)].join(' ')
+      const thoughtPieces = params.thoughtContext
+        ? [
+            params.thoughtContext.situation,
+            params.thoughtContext.automaticThought,
+            params.thoughtContext.emotions,
+          ]
+        : []
+      const allText = [
+        params.message,
+        ...params.history.filter((m) => m.role === 'user').map((m) => m.text),
+        ...thoughtPieces,
+      ].join(' ')
       if (detectCrisis(allText, ru.coachAi.lexicon.crisis)) {
         return { crisis: true }
       }

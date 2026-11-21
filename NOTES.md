@@ -16,6 +16,15 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 131 — серверный мост Наставника V5 (`PROMPT_VERSION = 5`), `thoughtContext` и `memoryUpdates`
+- Сделано:
+  1. Клиентский транспорт (`src/db/coach.ts`, `src/state/coachAi.ts`, `src/screens/today/CoachChatSheet.tsx`): добавлен `CoachThoughtPayload`, однократная передача `thoughtContext` в первом запросе при разборе записи дневника с предварительным перехватом кризис-слов на клиенте, обработка `memoryUpdates` через `applyMemoryUpdates` и вывод закреплённых заметок `savedNotes`; удалён `.filter()` из экрана через чистый цикл `withoutSavedNote`.
+  2. Сервер V5 (`server/coach/prompts.js`, `server/coach/routesP4.js`): `PROMPT_VERSION` поднят до `5`; системный промпт чата описывает `psychology`, `memory` с `id`, `thoughtContext`, диалоговую постановку целей (`create_goal_plan`), создание Coping-карт (`create_coping_card`), маршрут `/recovery?open=coping` и `memoryUpdates` (`add`/`replace`/`contradict`). В `routesP4.js` добавлена очистка `scrub()` и кризис-фильтр для `thoughtContext`, сбор чисел из истории и мысли, глубина истории 8, `maxTokens: 950`, `maxChars: 680`, `maxSentences: 9`, валидация `validateMemoryUpdates` и фолбэк `memoryNote`.
+  3. Тесты (`server/coach/check-coach.js`): в `15d` добавлены проверки ответа V5 (> 320 симв.), `thoughtContext`, `create_goal_plan`, `create_coping_card`, `memoryUpdates` (включая деградацию несуществующего `targetId`), 0 записей переписки в `coach_cache` и кризис-перехват внутри `thoughtContext` без вызова модели.
+- Проверено: `bun server/coach/check-coach.js`, `bun scripts/dev_tools/audit_stride.ts` (221 файл, 0 ошибок, 0 долга), `bun run test` (58 файлов, 385 тестов), `bun run build` (с PWA), `bun run test:ui` (49 проверок на `375×844`), `bun scripts/dev_tools/eval_gate.ts --no-live`.
+- [решение]: Для обратной совместимости поле `memoryNote` сохранено в ответе `200` (заполняется либо валидированным `memoryNote`, либо первой `add`-записью из `memoryUpdates`), а сервер по-прежнему не хранит текст переписки и `thoughtContext` в БД.
+- Осталось: этапы `#127`–`#131` (V5) завершены и отправлены в `main`; для выкладки на сервер требуются `deploy\deploy.ps1` и обновление `server/coach` на VPS по команде владельца.
+
 ### 2026-11-21 · Gemini · задача 130 — глубокое психологическое досье ИИ, `create_goal_plan` и `create_coping_card`
 - Сделано:
   1. Психологический движок (`src/engine/coach/psychology.ts`, `psychology.test.ts`, `index.ts`): реализован `analyzePsychology`, выявляющий ведущие когнитивные искажения, 5 видов противоречий (`ambition_vs_overload`, `declared_evening_vs_risk`, `high_urge_no_coping`, `all_or_nothing_streak_drop`, `stale_memory_vs_behavior`), 5 тактик Наставника (`PsychTacticKind`) и чистые `factSeeds` без кириллицы.

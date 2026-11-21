@@ -22,7 +22,7 @@ import type { LucideIcon } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
 import type { ChatThoughtContext } from '../../design/navigation'
-import type { CoachChatMessage } from '../../db/coach'
+import type { CoachChatMessage, CoachThoughtPayload } from '../../db/coach'
 import type {
   AiBridgeProposal,
   BridgeAction,
@@ -84,7 +84,7 @@ interface ChatTurnItem {
   role: 'user' | 'assistant'
   text: string
   proposals?: AiBridgeProposal[]
-  savedNote?: { id: string; text: string } | null
+  savedNotes?: Array<{ id: string; text: string }>
 }
 
 export interface CoachChatPanelProps {
@@ -128,6 +128,18 @@ function countPending(
     if (states[p.id]?.status !== 'done') count += 1
   }
   return count
+}
+
+function withoutSavedNote(
+  list: ReadonlyArray<{ id: string; text: string }> | undefined,
+  noteId: string,
+): Array<{ id: string; text: string }> | undefined {
+  if (!list) return undefined
+  const next: Array<{ id: string; text: string }> = []
+  for (const n of list) {
+    if (n.id !== noteId) next.push(n)
+  }
+  return next
 }
 
 function ActionProposalCard({
@@ -226,6 +238,7 @@ export function CoachChatPanel({
 
   const memoryNotes = useCoachMemoryStore((s) => s.notes)
   const addNote = useCoachMemoryStore((s) => s.addNote)
+  const applyMemoryUpdates = useCoachMemoryStore((s) => s.applyMemoryUpdates)
   const removeNote = useCoachMemoryStore((s) => s.removeNote)
   const clearMemory = useCoachMemoryStore((s) => s.clearMemory)
 
@@ -245,13 +258,19 @@ export function CoachChatPanel({
   const abortRef = useRef<AbortController | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const lastSeedRef = useRef<string | null>(null)
+  const thoughtSentRef = useRef(false)
   const seqRef = useRef(1)
+
+  useEffect(() => {
+    thoughtSentRef.current = false
+  }, [thoughtContext])
 
   useEffect(() => {
     if (!active) {
       abortRef.current?.abort()
       abortRef.current = null
       lastSeedRef.current = null
+      thoughtSentRef.current = false
       return
     }
     if (variant === 'sheet') {
@@ -263,6 +282,7 @@ export function CoachChatPanel({
       setLocalMemoryOpen(false)
       setNewMemoryDraft('')
       setProposalStates({})
+      thoughtSentRef.current = false
     }
   }, [active, variant])
 
@@ -274,7 +294,21 @@ export function CoachChatPanel({
     const clean = rawText.trim()
     if (clean.length < 2 || sending || userTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
 
-    if (detectCrisis(clean, ru.coachAi.lexicon.crisis)) {
+    const attachThought: CoachThoughtPayload | null =
+      thoughtContext && !thoughtSentRef.current
+        ? {
+            date: thoughtContext.date,
+            situation: thoughtContext.situation,
+            automaticThought: thoughtContext.automaticThought,
+            emotions: thoughtContext.emotions,
+            ...(thoughtContext.distortions?.length ? { distortions: thoughtContext.distortions } : {}),
+          }
+        : null
+
+    const crisisText = attachThought
+      ? `${clean} ${attachThought.situation} ${attachThought.automaticThought} ${attachThought.emotions}`
+      : clean
+    if (detectCrisis(crisisText, ru.coachAi.lexicon.crisis)) {
       setCrisisActive(true)
       return
     }
@@ -291,7 +325,13 @@ export function CoachChatPanel({
 
     try {
       const res = await sendChatTurn(
-        { message: clean, history: historyPayload, brief, snapshot },
+        {
+          message: clean,
+          history: historyPayload,
+          brief,
+          snapshot,
+          ...(attachThought ? { thoughtContext: attachThought } : {}),
+        },
         token,
         controller.signal,
       )
@@ -300,16 +340,19 @@ export function CoachChatPanel({
         return
       }
       if (res?.reply) {
-        let savedNote: { id: string; text: string } | null = null
-        if (res.memoryNote) {
+        if (attachThought) thoughtSentRef.current = true
+        let savedNotes: Array<{ id: string; text: string }> = []
+        if (res.memoryUpdates && res.memoryUpdates.length > 0) {
+          savedNotes = applyMemoryUpdates(res.memoryUpdates).map((u) => ({ id: u.id, text: u.text }))
+        } else if (res.memoryNote) {
           const noteId = addNote(res.memoryNote.category, res.memoryNote.text, 'chat')
-          if (noteId) savedNote = { id: noteId, text: res.memoryNote.text }
+          if (noteId) savedNotes = [{ id: noteId, text: res.memoryNote.text }]
         }
         const turnIdx = seqRef.current++
         const proposals = (res.proposals ?? []).map((p, idx) => ({ ...p, id: `ai-${turnIdx}-${idx}` }))
         setTurns((prev) => [
           ...prev,
-          { id: `a-${turnIdx}`, role: 'assistant', text: res.reply!, proposals, savedNote },
+          { id: `a-${turnIdx}`, role: 'assistant', text: res.reply!, proposals, savedNotes },
         ])
       } else {
         toast(ru.coachAi.chat.error)
@@ -390,7 +433,9 @@ export function CoachChatPanel({
 
   const handleRemoveSavedNote = (turnId: string, noteId: string) => {
     removeNote(noteId)
-    setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, savedNote: null } : t)))
+    setTurns((prev) =>
+      prev.map((t) => (t.id === turnId ? { ...t, savedNotes: withoutSavedNote(t.savedNotes, noteId) } : t)),
+    )
   }
 
   const handleAddManualMemory = () => {
@@ -679,21 +724,25 @@ export function CoachChatPanel({
                         )}
                       </div>
                     )}
-                    {turn.savedNote && (
-                      <div className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary">
-                        <span className="flex min-w-0 items-center gap-0.5">
-                          <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
-                          <span className="truncate">{ru.coachAi.chat.remembered(turn.savedNote.text)}</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSavedNote(turn.id, turn.savedNote!.id)}
-                          className="touch shrink-0 px-1 font-semibold text-accent"
+                    {turn.savedNotes &&
+                      turn.savedNotes.map((sn) => (
+                        <div
+                          key={sn.id}
+                          className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary"
                         >
-                          {ru.coachAi.chat.removeNote}
-                        </button>
-                      </div>
-                    )}
+                          <span className="flex min-w-0 items-center gap-0.5">
+                            <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
+                            <span className="truncate">{ru.coachAi.chat.remembered(sn.text)}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSavedNote(turn.id, sn.id)}
+                            className="touch shrink-0 px-1 font-semibold text-accent"
+                          >
+                            {ru.coachAi.chat.removeNote}
+                          </button>
+                        </div>
+                      ))}
                   </div>
                   {isLastAssistant && renderChipPills()}
                 </div>

@@ -6,7 +6,7 @@
 import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { AiBridgeProposal } from '../engine/coach/bridges'
 import type { CoachBriefV1 } from '../engine/coach/brief'
-import type { ChatSnapshotV2, CoachMemoryCategory } from '../engine/coach/chatContext'
+import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../engine/coach/chatContext'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 
@@ -253,11 +253,20 @@ export interface CoachChatMessage {
   text: string
 }
 
+export interface CoachThoughtPayload {
+  date: string
+  situation: string
+  automaticThought: string
+  emotions: string
+  distortions?: string[]
+}
+
 export interface CoachChatResult {
   crisis: boolean
   reply?: string
   proposals?: AiBridgeProposal[]
   memoryNote?: { category: CoachMemoryCategory; text: string } | null
+  memoryUpdates?: CoachMemoryUpdate[]
 }
 
 export async function sendCoachChatTurn(
@@ -266,6 +275,7 @@ export async function sendCoachChatTurn(
     history: CoachChatMessage[]
     brief?: CoachBriefV1 | null
     snapshot?: ChatSnapshotV2 | null
+    thoughtContext?: CoachThoughtPayload | null
   },
   token: string,
   signal?: AbortSignal,

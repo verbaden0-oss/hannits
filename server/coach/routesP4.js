@@ -7,7 +7,7 @@
  */
 
 import { parseBrief, allowedNumbers } from '../../src/engine/coach/brief.ts'
-import { validateAiProposals, validateMemoryNote } from '../../src/engine/coach/bridges.ts'
+import { validateAiProposals, validateMemoryNote, validateMemoryUpdates } from '../../src/engine/coach/bridges.ts'
 import { detectCrisis } from '../../src/engine/coach/crisis.ts'
 import { validateCoachText } from '../../src/engine/coach/validate.ts'
 import { validateMonthlySummary } from '../../src/engine/coach/monthly.ts'
@@ -318,10 +318,38 @@ export function createCoachP4Handlers({
               typeof m.text === 'string' &&
               m.text.trim().length > 0,
           )
-          .slice(-6)
+          .slice(-8)
       : []
 
-    const allUserTexts = [rawMsg, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join(' ')
+    const rawTc = body?.thoughtContext
+    const parsedTc =
+      rawTc && typeof rawTc === 'object'
+        ? {
+            date: typeof rawTc.date === 'string' ? rawTc.date.trim().slice(0, 20) : '',
+            situation: typeof rawTc.situation === 'string' ? rawTc.situation.trim().slice(0, 300) : '',
+            automaticThought:
+              typeof rawTc.automaticThought === 'string' ? rawTc.automaticThought.trim().slice(0, 300) : '',
+            emotions: typeof rawTc.emotions === 'string' ? rawTc.emotions.trim().slice(0, 160) : '',
+            distortions: Array.isArray(rawTc.distortions)
+              ? rawTc.distortions
+                  .filter((d) => typeof d === 'string' && d.trim().length > 0)
+                  .map((d) => d.trim().slice(0, 40))
+                  .slice(0, 5)
+              : [],
+          }
+        : null
+    const validThoughtContext =
+      parsedTc && (parsedTc.automaticThought.length > 0 || parsedTc.situation.length > 0)
+        ? parsedTc
+        : null
+
+    const allUserTexts = [
+      rawMsg,
+      ...history.filter((m) => m.role === 'user').map((m) => m.text),
+      ...(validThoughtContext
+        ? [validThoughtContext.situation, validThoughtContext.automaticThought, validThoughtContext.emotions]
+        : []),
+    ].join(' ')
     if (detectCrisis(allUserTexts, ru.coachAi.lexicon.crisis)) {
       return response(200, { crisis: true })
     }
@@ -333,15 +361,33 @@ export function createCoachP4Handlers({
     const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 4, 5, 7, 10, 15, 20, 30])
     for (const n of [1, 2, 3, 4, 5, 7, 10, 15, 20, 30]) allowedNums.add(n)
     collectNumbersFromValue(rawMsg, allowedNums)
+    collectNumbersFromValue(history, allowedNums)
+    if (validThoughtContext) collectNumbersFromValue(validThoughtContext, allowedNums)
     if (snapshot) collectNumbersFromValue(snapshot, allowedNums)
 
+    const existingMemoryIds = new Set(
+      Array.isArray(snapshot?.memory)
+        ? snapshot.memory.map((m) => (typeof m?.id === 'string' ? m.id : '')).filter(Boolean)
+        : [],
+    )
     const existingMemoryTexts = Array.isArray(snapshot?.memory)
       ? snapshot.memory.map((m) => (typeof m?.text === 'string' ? m.text : '')).filter(Boolean)
       : []
 
+    const cleanThoughtContext = validThoughtContext
+      ? {
+          date: validThoughtContext.date,
+          situation: scrub(validThoughtContext.situation),
+          automaticThought: scrub(validThoughtContext.automaticThought),
+          emotions: scrub(validThoughtContext.emotions),
+          distortions: validThoughtContext.distortions,
+        }
+      : null
+
     const cleanPayload = {
       message: scrub(rawMsg),
-      history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 320)) })),
+      history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 680)) })),
+      ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
       ...(brief ? { brief } : {}),
       ...(snapshot ? { snapshot } : {}),
     }
@@ -360,15 +406,15 @@ export function createCoachP4Handlers({
           model: models.fast,
           system: SYSTEM_PROMPTS.chat,
           user: userFor('chat', cleanPayload),
-          maxTokens: 520,
+          maxTokens: 950,
           temperature: 0.45,
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
         const text = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
         const val = validateCoachText(text, {
-          maxChars: 320,
-          maxSentences: 6,
+          maxChars: 680,
+          maxSentences: 9,
           allowedNumbers: allowedNums,
           bannedWords: allBanned,
         })
@@ -388,15 +434,38 @@ export function createCoachP4Handlers({
 
         if (val.ok) {
           const proposals = validateAiProposals(res.json?.proposals, snapshot, allBanned)
+          const rawUpdates = Array.isArray(res.json?.memoryUpdates)
+            ? res.json.memoryUpdates
+                .filter((u) => u && typeof u === 'object' && typeof u.text === 'string')
+                .map((u) => ({
+                  ...u,
+                  text: scrub(u.text),
+                  ...(typeof u.reasoning === 'string' ? { reasoning: scrub(u.reasoning) } : {}),
+                }))
+                .filter(
+                  (u) =>
+                    !u.text.includes('[скрыто]') &&
+                    !(typeof u.reasoning === 'string' && u.reasoning.includes('[скрыто]')),
+                )
+            : []
+          const memoryUpdates = validateMemoryUpdates(
+            rawUpdates,
+            existingMemoryIds,
+            existingMemoryTexts,
+            memoryBanned,
+          )
           const rawNote = res.json?.memoryNote
           const scrubbedNote =
             rawNote && typeof rawNote === 'object' && typeof rawNote.text === 'string'
               ? { category: rawNote.category, text: scrub(rawNote.text) }
               : null
-          const memoryNote =
+          let memoryNote =
             scrubbedNote && !scrubbedNote.text.includes('[скрыто]')
               ? validateMemoryNote(scrubbedNote, existingMemoryTexts, memoryBanned)
               : null
+          if (!memoryNote && memoryUpdates.length > 0 && memoryUpdates[0].op === 'add') {
+            memoryNote = { category: memoryUpdates[0].category, text: memoryUpdates[0].text }
+          }
 
           safeRecordEvent({
             ts: now(),
@@ -408,7 +477,7 @@ export function createCoachP4Handlers({
             promptVersion: PROMPT_VERSION,
             latencyMs,
           })
-          chatOutput = { reply: text, proposals, memoryNote }
+          chatOutput = { reply: text, proposals, memoryNote, memoryUpdates }
           break
         }
       } catch (err) {
@@ -438,6 +507,7 @@ export function createCoachP4Handlers({
       reply: chatOutput.reply,
       proposals: chatOutput.proposals,
       memoryNote: chatOutput.memoryNote,
+      memoryUpdates: chatOutput.memoryUpdates,
     })
   }
 
