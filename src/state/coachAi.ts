@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand'
-import type { Lever } from '../engine/coach'
+import type { Lever, ServerRiskWindow } from '../engine/coach'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
 import { detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
@@ -122,7 +122,7 @@ interface CoachAiState {
   recordNudgeDismiss(slotKey: string, token: string | null): void
   recordHabitCheckinOutcome(habitId: string, nowMs?: number): void
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
-  syncPacing(pacing: string | null, token: string | null): void
+  syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]): void
   reset(): void
 }
 
@@ -495,17 +495,19 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       return fetchCoachThought(thought, token, signal)
     },
 
-    syncPacing(pacing: string | null, token: string | null) {
+    syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]) {
       if (pacingTimeout) {
         clearTimeout(pacingTimeout)
         pacingTimeout = null
       }
       if (!token) return
       const settings = get().settings
-      const targetPacing = (settings?.enabled && settings?.push) ? pacing : null
+      const active = Boolean(settings?.enabled && settings?.push)
+      const targetPacing = active ? pacing : null
+      const targetWindows = active ? (riskWindows ?? []) : []
 
       pacingTimeout = setTimeout(() => {
-        void updateCoachState(targetPacing, token).catch(() => {})
+        void updateCoachState(targetPacing, token, targetWindows).catch(() => {})
       }, 10_000)
     },
   }

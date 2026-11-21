@@ -50,4 +50,21 @@ describe('Telegram reminder schedule', () => {
     expect(before[0].key).toBe(after[0].key)
     expect(localClock(Date.parse('2026-03-08T07:30:00Z'), prefs.timezone).time).toBe('03:30')
   })
+  it('emits neutral pre-emptive reminder 45 minutes before riskWindow (#109)', () => {
+    const prefs = { ...DEFAULT_SETTINGS, timezone: 'UTC', habits: false, tasks: false, daily: false }
+    // 2026-11-20 is Friday (weekday 5); risk window at Fri 20:00 triggers at 19:15
+    const hit = selectReminders([], prefs, Date.parse('2026-11-20T19:20:00Z'), {
+      riskWindows: [{ weekday: 5, hour: 20 }],
+    })
+    expect(hit).toHaveLength(1)
+    expect(hit[0]).toMatchObject({ kind: 'riskWindow', key: 'risk:2026-11-20:5:20', url: '/recovery' })
+    expect(hit[0].body).not.toMatch(/срыв|тяг|игр|ставк/i)
+
+    // Midnight rollover: Saturday (6) 00:00 triggers on Friday (5) 23:15
+    const midnightHit = selectReminders([], prefs, Date.parse('2026-11-20T23:20:00Z'), {
+      riskWindows: [{ weekday: 6, hour: 0 }],
+    })
+    expect(midnightHit).toHaveLength(1)
+    expect(midnightHit[0].key).toBe('risk:2026-11-20:6:0')
+  })
 })

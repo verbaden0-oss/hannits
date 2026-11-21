@@ -16,6 +16,16 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 109 — P2: бандит рычагов, окна риска, плитка 2×2 на «Опоре» и упреждающие пуши
+- Сделано:
+  1. Чистый многорукий бандит `src/engine/coach/bandit.ts` (`selectLeverWithBandit` — UCB1 с Beta(1,1) сглаживанием и холодным стартом `< 3` показов), интегрированный в `levers.ts` и `src/state/coach.ts`. Инвариант безопасности сохранён: `afterLapse` и `overload` никогда не проходят через бандит.
+  2. Чистый детектор окон риска `src/engine/coach/riskWindows.ts` (`detectRiskWindows`, `toServerRiskWindows`) строит карту «день недели × 2-часовой слот» локально и отдаёт топ-2 окна.
+  3. На экране «Опора» (`RecoveryTiles.tsx`, `RecoveryScreen.tsx`, `planView.ts`, `ru.ts`) добавлена 4-я плитка «Окна риска» (симметричная сетка 2×2 в блоке истории) со шторкой обзора слотов и кнопкой открытия плана на трудный момент.
+  4. На сервере (`server/coach/db.js`, `routes.js`, `server/telegram/schedule.js`, `service.js`): аддитивная колонка `coach_settings.risk_windows`, валидация пар `{ weekday, hour }` в `PUT /coach/state` и упреждающий нейтральный пуш «Время опоры» за 45 минут до окна риска (включая переход через полночь).
+  5. Написаны тесты `src/engine/coach/adaptive.test.ts` и тест `riskWindow` в `server/telegram/schedule.test.js`.
+- Проверено: `check-coach.js` (14/14), `audit_stride.ts` (0/0), `bun run test` (52 файла, 348 тестов), `eval_gate.ts --no-live` (пройден).
+- Осталось: `#110` (прогноз срыва серии, поиск трения и связки привычек).
+
 ### 2026-11-21 · Gemini · задача 108 — P1: телеметрия `coach_events`, трекинг конверсии, отчёт и Telegram-алерты
 - Сделано:
   1. Серверная телеметрия без ПДн (`server/coach/db.js`, `routes.js`, `push.js`, `server/telegram/store.js`): создана таблица `coach_events` с автоочисткой (90 дн.) и удалением при `DELETE /coach/settings`; фиксируются попадания в кэш, точные причины отказов валидатора (`val.reason`, `validatePushTextReason`), латентность и `PROMPT_VERSION`.

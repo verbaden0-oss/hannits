@@ -58,9 +58,15 @@ export function openCoachDb(db) {
     CREATE INDEX IF NOT EXISTS coach_events_user ON coach_events(user_id, ts);
   `)
 
+  // Аддитивная миграция для обезличенных окон риска (weekday + hour)
+  const settingsCols = new Set(db.query('PRAGMA table_info(coach_settings)').all().map((c) => c.name))
+  if (!settingsCols.has('risk_windows')) {
+    db.exec('ALTER TABLE coach_settings ADD COLUMN risk_windows TEXT')
+  }
+
   return {
     getSettings(userId) {
-      const row = db.query('SELECT enabled, push, tone, consent_at, pacing, pacing_at FROM coach_settings WHERE user_id = ?').get(userId)
+      const row = db.query('SELECT enabled, push, tone, consent_at, pacing, pacing_at, risk_windows FROM coach_settings WHERE user_id = ?').get(userId)
       if (!row) {
         return {
           enabled: false,
@@ -69,7 +75,15 @@ export function openCoachDb(db) {
           consent_at: null,
           pacing: null,
           pacing_at: null,
+          risk_windows: [],
         }
+      }
+      let parsedWindows = []
+      if (row.risk_windows) {
+        try {
+          const arr = JSON.parse(row.risk_windows)
+          if (Array.isArray(arr)) parsedWindows = arr
+        } catch { /* ignore */ }
       }
       return {
         enabled: Boolean(row.enabled),
@@ -78,6 +92,7 @@ export function openCoachDb(db) {
         consent_at: row.consent_at || null,
         pacing: row.pacing || null,
         pacing_at: row.pacing_at || null,
+        risk_windows: parsedWindows,
       }
     },
 
@@ -105,7 +120,15 @@ export function openCoachDb(db) {
       return this.getSettings(userId)
     },
 
-    updatePacing(userId, pacing, nowIso = new Date().toISOString()) {
+    updatePacing(userId, pacing, nowIso = new Date().toISOString(), riskWindows = undefined) {
+      if (riskWindows !== undefined) {
+        db.query(`
+          UPDATE coach_settings
+          SET pacing = ?, pacing_at = ?, risk_windows = ?
+          WHERE user_id = ?
+        `).run(pacing, pacing ? nowIso : null, JSON.stringify(riskWindows), userId)
+        return
+      }
       db.query(`
         UPDATE coach_settings
         SET pacing = ?, pacing_at = ?

@@ -3,7 +3,7 @@
  * Токены авторизации и запросы передаются строго в PocketBase-сессии.
  */
 
-import type { Lever } from '../engine/coach'
+import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { CoachBriefV1 } from '../engine/coach/brief'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 
@@ -137,8 +137,15 @@ export async function deleteCoachSettings(token: string): Promise<void> {
   await coachRequest<{ ok: boolean }>(token, 'settings', 'DELETE')
 }
 
-export async function updateCoachState(pacing: string | null, token: string): Promise<void> {
-  await coachRequest<void>(token, 'state', 'PUT', { pacing })
+export async function updateCoachState(
+  pacing: string | null,
+  token: string,
+  riskWindows?: readonly ServerRiskWindow[],
+): Promise<void> {
+  await coachRequest<void>(token, 'state', 'PUT', {
+    pacing,
+    ...(riskWindows !== undefined ? { riskWindows } : {}),
+  })
 }
 
 export async function fetchCoachLine(brief: CoachBriefV1, token: string): Promise<CoachLineResult | null> {

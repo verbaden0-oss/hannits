@@ -359,7 +359,9 @@ export function RecoveryScreen() {
             ? ru.plan.recovery.urgeTitle
             : historyTab === 'thoughts'
               ? ru.plan.recovery.thoughtsTitle
-              : ru.plan.recovery.reviewsTitle
+              : historyTab === 'riskWindows'
+                ? ru.plan.recovery.tile.historyRiskTitle
+                : ru.plan.recovery.reviewsTitle
         }
       >
         {historyTab === 'urges' && (
@@ -428,6 +430,43 @@ export function RecoveryScreen() {
                 ))}
               </ul>
             )}
+          </div>
+        )}
+
+        {historyTab === 'riskWindows' && (
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-title font-bold">{ru.plan.recovery.tile.historyRiskTitle}</h2>
+            <p className="text-caption text-label-secondary">{ru.plan.recovery.tile.riskSheetHint}</p>
+            {view.riskWindows.length === 0 ? (
+              <p className="text-body text-label-secondary">{ru.plan.recovery.tile.riskSheetEmpty}</p>
+            ) : (
+              <ul className="flex flex-col">
+                {view.riskWindows.map((win, index) => (
+                  <li key={`${win.weekday}-${win.startHour}`} className={['flex flex-col gap-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                    <span className="text-body font-semibold tabular-nums">
+                      {ru.plan.recovery.tile.riskSheetRow(ru.weekdaysLong[win.weekday - 1], win.startHour, win.endHour)}
+                    </span>
+                    <span className="text-caption tabular-nums text-label-secondary">
+                      {ru.plan.recovery.tile.riskSheetCount(
+                        win.count,
+                        win.avgIntensity !== null ? String(win.avgIntensity).replace('.', ',') : null,
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                setHistoryTab(null)
+                setSafetyPracticeKey('safety')
+                setSafetyOpen(true)
+              }}
+            >
+              {ru.plan.recovery.tile.riskSheetPrepare}
+            </Button>
           </div>
         )}
       </Sheet>

@@ -5,6 +5,7 @@
 
 import type { DateString } from '../dates'
 import type { CoachCheckin, CoachFacts, CoachHabit } from './analyze'
+import { selectLeverWithBandit, type LeverCandidate, type LeverStats } from './bandit'
 import { coachLine, type CoachMessage } from './compose'
 import { pacingMode, type PacingMode, type PacingSignals } from './pacing'
 
@@ -43,8 +44,9 @@ export function planCoach(params: {
   seed?: number
   habits?: readonly CoachHabit[]
   checkins?: readonly CoachCheckin[]
+  outcomes?: LeverStats
 }): CoachPlan | null {
-  const { facts, signals, today, hour, tone, seed = 0, habits, checkins } = params
+  const { facts, signals, today, hour, tone, seed = 0, habits, checkins, outcomes } = params
 
   // 1. Determine pacing mode using real habits/checkins when provided
   const habitsInput: readonly CoachHabit[] = habits ?? facts.habits.map((h) => ({
@@ -86,20 +88,24 @@ export function planCoach(params: {
     }
   }
 
-  // 4. Momentum & Steady lever evaluation by priority and minimum tone
+  // 4. Momentum & Steady lever evaluation — collect eligible candidates and personalize via bandit
   const isEvening = hour >= 18
+  const candidates: LeverCandidate[] = []
 
   // Lever: lossAversion (min tone: direct)
   if (isEvening && (effectiveTone === 'direct' || effectiveTone === 'hard')) {
     const riskHabit = facts.openToday.find((h) => h.current >= 3)
     if (riskHabit) {
-      return {
-        message: { kind: 'risk', title: riskHabit.title, streak: riskHabit.current },
-        lever: 'lossAversion',
-        action: { kind: 'miniHabit', habitId: riskHabit.id, minutes: 2 },
-        pacing,
-        urgent: true,
-      }
+      candidates.push({
+        priorRank: 0,
+        plan: {
+          message: { kind: 'risk', title: riskHabit.title, streak: riskHabit.current },
+          lever: 'lossAversion',
+          action: { kind: 'miniHabit', habitId: riskHabit.id, minutes: 2 },
+          pacing,
+          urgent: true,
+        },
+      })
     }
   }
 
@@ -112,42 +118,51 @@ export function planCoach(params: {
     facts.worstWeekdayMisses >= 3 &&
     (effectiveTone === 'direct' || effectiveTone === 'hard')
   ) {
-    return {
-      message: {
-        kind: 'pattern',
-        weekday: facts.todayWeekday,
-        misses: facts.worstWeekdayMisses,
-        taskTitle: facts.stalledTask?.title,
+    candidates.push({
+      priorRank: 1,
+      plan: {
+        message: {
+          kind: 'pattern',
+          weekday: facts.todayWeekday,
+          misses: facts.worstWeekdayMisses,
+          taskTitle: facts.stalledTask?.title,
+        },
+        lever: 'patternExposure',
+        action: null,
+        pacing,
+        urgent: true,
       },
-      lever: 'patternExposure',
-      action: null,
-      pacing,
-      urgent: true,
-    }
+    })
   }
 
   // Lever: futurePacing (min tone: direct)
   if (isEvening && facts.doneToday === 0 && facts.plannedToday > 0 && (effectiveTone === 'direct' || effectiveTone === 'hard')) {
-    return {
-      message: { kind: 'future' },
-      lever: 'futurePacing',
-      action: null,
-      pacing,
-      urgent: false,
-    }
+    candidates.push({
+      priorRank: 2,
+      plan: {
+        message: { kind: 'future' },
+        lever: 'futurePacing',
+        action: null,
+        pacing,
+        urgent: false,
+      },
+    })
   }
 
   // Lever: identityStake (min tone: hard)
   if (effectiveTone === 'hard') {
     const identityHabit = facts.openToday.find((h) => typeof h.identity === 'string' && h.identity.trim().length > 0)
     if (identityHabit) {
-      return {
-        message: { kind: 'identity', title: identityHabit.title, identity: identityHabit.identity!.trim() },
-        lever: 'identityStake',
-        action: null,
-        pacing,
-        urgent: false,
-      }
+      candidates.push({
+        priorRank: 3,
+        plan: {
+          message: { kind: 'identity', title: identityHabit.title, identity: identityHabit.identity!.trim() },
+          lever: 'identityStake',
+          action: null,
+          pacing,
+          urgent: false,
+        },
+      })
     }
   }
 
@@ -157,14 +172,21 @@ export function planCoach(params: {
       (h) => h.rate !== null && h.rate >= 0.85 && h.planned >= 8 && h.level < h.levels - 1
     )
     if (autopilotHabit) {
-      return {
-        message: { kind: 'autopilot', title: autopilotHabit.title },
-        lever: 'momentumChallenge',
-        action: { kind: 'levelUp', habitId: autopilotHabit.id },
-        pacing,
-        urgent: false,
-      }
+      candidates.push({
+        priorRank: 4,
+        plan: {
+          message: { kind: 'autopilot', title: autopilotHabit.title },
+          lever: 'momentumChallenge',
+          action: { kind: 'levelUp', habitId: autopilotHabit.id },
+          pacing,
+          urgent: false,
+        },
+      })
     }
+  }
+
+  if (candidates.length > 0) {
+    return selectLeverWithBandit(candidates, outcomes)
   }
 
   // 5. Fallback to regular V1 coachLine rotation

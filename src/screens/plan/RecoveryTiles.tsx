@@ -1,4 +1,5 @@
 import {
+  Clock,
   Compass,
   HeartHandshake,
   HelpCircle,
@@ -26,7 +27,7 @@ import { haptic } from '../../design/haptics'
 import { cleanStart, type PracticeTileSummary } from '../../engine/recovery'
 import type { RecoveryView } from '../../state/planView'
 
-export type RecoveryHistoryTab = 'urges' | 'thoughts' | 'reviews'
+export type RecoveryHistoryTab = 'urges' | 'thoughts' | 'reviews' | 'riskWindows'
 
 const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; badgeClass: string }> = {
   safety: { icon: ShieldCheck, color: 'var(--color-ring-blue)', badgeClass: 'bg-ring-blue/15 text-ring-blue-label' },
@@ -335,12 +336,16 @@ export interface HistoryTileGridProps {
   onOpenTab: (tab: RecoveryHistoryTab) => void
 }
 
-/** Плиточная сводка истории (3 плитки: 2 в ряд + 1 широкая, тап открывает шторку записей). */
+/** Плиточная сводка истории и наблюдений (симметричная сетка 2×2). */
 export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
   const avgStr = String(view.patterns.average).replace('.', ',')
   const urgesMeta = ru.plan.recovery.tile.historyUrgesMeta(view.urges.length, avgStr)
   const thoughtsMeta = ru.plan.recovery.tile.historyThoughtsMeta(view.thoughts.length)
   const reviewsMeta = ru.plan.recovery.tile.historyReviewsMeta(view.reviews.length)
+  const topRisk = view.riskWindows[0]
+  const riskMeta = topRisk
+    ? ru.plan.recovery.tile.historyRiskSlot(ru.weekdaysShort[topRisk.weekday - 1], topRisk.startHour, topRisk.endHour)
+    : ru.plan.recovery.tile.historyRiskEmpty
 
   return (
     <div className="grid grid-cols-2 gap-1">
@@ -378,7 +383,6 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
       />
       <EntityTile
         flipped={false}
-        wide
         color="var(--color-warning)"
         label={`${ru.plan.recovery.tile.historyReviewsTitle}. ${reviewsMeta}`}
         leading={
@@ -391,6 +395,22 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
         onPress={() => {
           haptic()
           onOpenTab('reviews')
+        }}
+      />
+      <EntityTile
+        flipped={false}
+        color="var(--color-ring-red)"
+        label={`${ru.plan.recovery.tile.historyRiskTitle}. ${riskMeta}`}
+        leading={
+          <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label">
+            <Icon icon={Clock} size={20} />
+          </span>
+        }
+        title={ru.plan.recovery.tile.historyRiskTitle}
+        meta={<span className="truncate tabular-nums">{riskMeta}</span>}
+        onPress={() => {
+          haptic()
+          onOpenTab('riskWindows')
         }}
       />
     </div>

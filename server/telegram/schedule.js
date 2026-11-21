@@ -37,7 +37,7 @@ function due(time, now) {
 
 function title(value) { return String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 180) }
 
-export function selectReminders(records, settings, now) {
+export function selectReminders(records, settings, now, extra = {}) {
   const clock = localClock(now, settings.timezone)
   const tables = { habits: [], tasks: [], checkins: [], skills: [], sessions: [], cards: [], profile: [] }
   for (const row of records) {
@@ -105,6 +105,27 @@ export function selectReminders(records, settings, now) {
         url: '/today',
         text: `Stride · план на сегодня\nПривычки: ${habits.length}\nЗадачи: ${tasks.length}\nПрактики: ${practice}\nКарточки к повторению: ${cards}\nМожно начать с самого маленького шага.`,
       })
+    }
+  }
+  if (Array.isArray(extra?.riskWindows)) {
+    for (const win of extra.riskWindows) {
+      if (!win || !Number.isInteger(win.weekday) || !Number.isInteger(win.hour)) continue
+      const targetMinutes = win.hour * 60 - 45
+      const shiftedDay = targetMinutes < 0 ? (win.weekday === 1 ? 7 : win.weekday - 1) : win.weekday
+      const normalizedMin = targetMinutes < 0 ? targetMinutes + 1440 : targetMinutes
+      const triggerTime = `${String(Math.floor(normalizedMin / 60)).padStart(2, '0')}:${String(normalizedMin % 60).padStart(2, '0')}`
+      if (shiftedDay === clock.weekday && due(triggerTime, clock.time)) {
+        result.push({
+          key: `risk:${clock.date}:${win.weekday}:${win.hour}`,
+          tag: `risk-${win.weekday}-${win.hour}`,
+          kind: 'riskWindow',
+          refId: null,
+          title: 'Stride · Время опоры',
+          body: 'Хороший момент сделать спокойную паузу и заглянуть в свой план.',
+          url: '/recovery',
+          text: 'Stride · Время опоры\nХороший момент сделать спокойную паузу и заглянуть в свой план.',
+        })
+      }
     }
   }
   return result

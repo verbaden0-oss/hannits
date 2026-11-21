@@ -632,11 +632,34 @@ export function createCoachRoutes({
       if (action === 'coach/state') {
         if (request.method !== 'PUT') return response(405, { error: 'method-not-allowed' })
         const body = await request.json().catch(() => null)
-        const pacing = typeof body?.pacing === 'string' ? body.pacing : null
-        db.updatePacing(session.id, pacing, new Date(now()).toISOString())
+        const pacing = typeof body?.pacing === 'string' && ALLOWED_PACING.has(body.pacing) ? body.pacing : null
+        let riskWindows
+        if (Array.isArray(body?.riskWindows)) {
+          riskWindows = body.riskWindows
+            .filter(
+              (w) =>
+                w &&
+                typeof w === 'object' &&
+                Number.isInteger(w.weekday) &&
+                w.weekday >= 1 &&
+                w.weekday <= 7 &&
+                Number.isInteger(w.hour) &&
+                w.hour >= 0 &&
+                w.hour <= 23,
+            )
+            .slice(0, 2)
+            .map((w) => ({ weekday: w.weekday, hour: w.hour }))
+        }
+        db.updatePacing(session.id, pacing, new Date(now()).toISOString(), riskWindows)
         return response(204)
       }
       return response(404, { error: 'not-found' })
+    },
+
+    getRiskWindows(userId) {
+      const settings = db.getSettings(userId)
+      if (!settings?.enabled || !settings?.push) return []
+      return Array.isArray(settings.risk_windows) ? settings.risk_windows : []
     },
 
     async personalizePush(userId, reminder, records, userSettings) {

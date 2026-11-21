@@ -931,11 +931,22 @@ export const ru = {
         historyUrgesTitle: 'Тяга',
         historyThoughtsTitle: 'Мысли',
         historyReviewsTitle: 'Разборы',
+        historyRiskTitle: 'Окна риска',
         historyUrgesMeta: (total: number, avg: string) => (total > 0 ? `${total} · ср. ${avg}/10` : 'Пока нет записей'),
         historyThoughtsMeta: (total: number) =>
           total > 0 ? `${total} ${plural(total, 'разбор', 'разбора', 'разборов')}` : 'Пока нет записей',
         historyReviewsMeta: (total: number) =>
           total > 0 ? `${total} ${plural(total, 'запись', 'записи', 'записей')}` : 'Пока нет записей',
+        historyRiskEmpty: 'Пока мало записей',
+        historyRiskSlot: (dayShort: string, startHour: number, endHour: number) =>
+          `${dayShort} · ${String(startHour).padStart(2, '0')}–${String(endHour).padStart(2, '0')}`,
+        riskSheetHint: 'Часы, в которые в твоём журнале чаще встречалась тяга. Описательная статистика по твоим записям, не прогноз.',
+        riskSheetEmpty: 'Нужно хотя бы две записи о тяге в близкое время, чтобы заметить повторяющийся слот.',
+        riskSheetRow: (dayLong: string, startHour: number, endHour: number) =>
+          `${dayLong}, ${String(startHour).padStart(2, '0')}:00–${String(endHour).padStart(2, '0')}:00`,
+        riskSheetCount: (n: number, avg: string | null) =>
+          avg ? `${n} ${plural(n, 'запись', 'записи', 'записей')} · ср. ${avg}/10` : `${n} ${plural(n, 'запись', 'записи', 'записей')}`,
+        riskSheetPrepare: 'Открыть план на трудный момент',
         enableTileMeta: 'Личный план · только на устройстве',
         openHistory: 'Открыть записи',
         thoughtFallbackTitle: 'Запись о мысли',

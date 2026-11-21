@@ -17,9 +17,11 @@ import {
   analyzeCoach,
   coachLine,
   coachMessages,
+  detectRiskWindows,
   pick,
   planCoach,
   TONE,
+  toServerRiskWindows,
   type CoachInput,
   type CoachMessage,
   type CoachPlan,
@@ -122,6 +124,7 @@ export function useCoach(): CoachView {
   const aiSettings = useCoachAiStore((s) => s.settings)
   const aiLine = useCoachAiStore((s) => s.line)
   const aiInsights = useCoachAiStore((s) => s.insights)
+  const outcomes = useCoachAiStore((s) => s.outcomes)
   const ensureLine = useCoachAiStore((s) => s.ensureLine)
   const ensureWeeklyInsights = useCoachAiStore((s) => s.ensureWeeklyInsights)
   const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
@@ -181,6 +184,7 @@ export function useCoach(): CoachView {
       seed: s,
       habits: input.habits,
       checkins: input.checkins,
+      outcomes,
     })
 
     const prim = p?.message ?? coachLine(f, s, { evening: h >= 18 })
@@ -192,7 +196,7 @@ export function useCoach(): CoachView {
       .map((m, i) => renderLocal(m, s + i))
 
     return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h }
-  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting])
+  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting, outcomes])
 
   const brief = useMemo(() => {
     if (!plan) return null
@@ -256,11 +260,23 @@ export function useCoach(): CoachView {
     void ensureWeeklyInsights(targetWeek, weeklyBrief, token)
   }, [targetWeek, weeklyBrief, token, aiSettings?.enabled, ensureWeeklyInsights])
 
-  // Синхронизация ритма (pacing) для умных push-уведомлений с дебаунсом 10 с
+  const serverRiskWindows = useMemo(() => {
+    if (!recoveryPlan?.enabled) return []
+    const windows = detectRiskWindows(
+      {
+        urges: urges.map((u) => ({ date: u.date, hour: u.hour ?? null, intensity: u.intensity })),
+        lapses: [...(recoveryPlan.relapses ?? []), ...reviews.map((r) => r.date)],
+      },
+      date,
+    )
+    return toServerRiskWindows(windows)
+  }, [recoveryPlan, urges, reviews, date])
+
+  // Синхронизация ритма (pacing) и обезличенных окон риска для упреждающих push-уведомлений с дебаунсом 10 с
   useEffect(() => {
     const pacing = plan?.pacing ?? null
-    syncPacing(pacing, token)
-  }, [plan?.pacing, token, syncPacing])
+    syncPacing(pacing, token, serverRiskWindows)
+  }, [plan?.pacing, token, serverRiskWindows, syncPacing])
 
   const slot = getSlot(hour)
   const bKey = brief ? briefKey(brief) : ''

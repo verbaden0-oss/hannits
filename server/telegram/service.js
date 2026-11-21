@@ -186,7 +186,8 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
           if ((!current?.chat || current.state !== 'linked') && !current?.push_subscription) continue
           store.put({ ...current, credential: vault.encrypt(session.token) })
           const records = await pocketbase.records(session)
-          const reminders = selectReminders(records, current.settings, clock())
+          const riskWindows = coach && typeof coach.getRiskWindows === 'function' ? coach.getRiskWindows(user.id) : []
+          const reminders = selectReminders(records, current.settings, clock(), { riskWindows })
           store.skipRetries(user.id, reminders.map((reminder) => reminder.key), clock())
           let sentAny = false
           for (const reminder of reminders) {

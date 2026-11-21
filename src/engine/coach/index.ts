@@ -18,3 +18,5 @@ export {
   type WeeklyInsightCard,
   type WeeklyBriefInput,
 } from './weekly'
+export { selectLeverWithBandit, type LeverStat, type LeverStats, type LeverCandidate } from './bandit'
+export { detectRiskWindows, toServerRiskWindows, type RiskWindow, type ServerRiskWindow } from './riskWindows'
