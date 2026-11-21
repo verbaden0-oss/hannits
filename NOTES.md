@@ -16,6 +16,19 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 105 — тюнинг промпта и живой замер DeepSeek API
+- Сделано:
+  1. Усилена инструкция краткости в `SYSTEM_PROMPTS.line` (`server/coach/prompts.js`, `PROMPT_VERSION = 2`): модель ориентируется на 70–115 символов, чтобы стабильно укладываться в `limits.maxChars` с первой попытки.
+  2. Скрипт `scripts/dev_tools/coach_eval.ts` синхронизирован с серверным пайплайном (`server/coach/routes.js`): добавлена 1 повторная попытка при невалидном ответе, подробный вывод причины/длины при ошибке и расчёт метрики прохождения с 1-й попытки (`firstAttemptPass`).
+  3. Добавлен вспомогательный скрипт `scripts/dev_tools/set_deepseek_key.ps1` (без секретов) для установки ключа на сервер и локально; ключ записан в `/srv/stride/telegram/coach.env` (`stride-telegram` перезапущен, `/api/telegram/health` отвечает `{"ok":true}`) и локальный `.env`.
+- Проверено:
+  - Живой прогон `bun scripts/dev_tools/coach_eval.ts` (два запуска): 42/42 (100%), с 1-й попытки — 42/42 (100%), P95 задержка — 365 ms / 454 ms (порог ≤ 4000 ms), токены — 23360 / 23405, стоимость — $0.00214 / $0.00215 за 42 кейса.
+  - Офлайн-режим `bun --no-env-file scripts/dev_tools/coach_eval.ts`: 42/42 (100%).
+  - Проверка доступности моделей DeepSeek (`GET /models`): `200 ["deepseek-flash", "deepseek-v4-pro"]`.
+  - `audit_stride.ts` (197 файлов, 0 ошибок, 0 долга), `bun run test` (51 файл, 337 тестов), `bun server/coach/check-coach.js` (13/13), `bun run build` (31 entries, 1213.02 KiB), `eval_gate.ts --no-live` (гейт пройден).
+  - Dry-run компиляция Linux-бинаря `stride-telegram` (`bun-linux-x64-baseline-v1.4.4`): 23 модуля собраны успешно за 15.5 с (при использовании короткого 8.3 ASCII-пути к `--outfile` и `BUN_INSTALL_CACHE_DIR`, так как прямой кириллический путь на Windows вызывает `ENOENT` в Bun 1.4.4).
+- Осталось: деплой нового фронтенда (`dist/`) и обновлённого бинарника `stride-telegram` на боевой сервер (только по подтверждению владельца; сейчас на сервере работает предыдущий бинарник до #98, поэтому `/api/telegram/coach/settings` отдаёт `404`).
+
 ### 2026-11-21 · Gemini · задача 105 — качество Наставника: фикстуры и замеры
 - Сделано:
   1. Создан золотой набор фикстур в каталоге `scripts/dev_tools/coach_fixtures/`:

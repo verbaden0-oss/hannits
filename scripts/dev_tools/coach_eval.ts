@@ -35,6 +35,7 @@ interface EvalResult {
   id: string
   kind: 'line' | 'thought'
   pass: boolean
+  firstAttemptPass?: boolean
   latencyMs: number
   detail: string
   tokens?: number
@@ -107,51 +108,72 @@ for (const item of briefs) {
   let latencyMs = 0
   let tokens = 0
   let costUsd = 0
+  let pass = false
+  let firstAttemptPass = false
+  let detail = ''
 
   if (isLive) {
-    try {
-      const resp = await callDeepSeekLive(SYSTEM_PROMPTS.line, userFor('line', item.brief), 200, 0.7)
-      responseJson = resp.json
-      latencyMs = resp.latencyMs
-      tokens = resp.tokens
-      costUsd = resp.costUsd
-    } catch (err: any) {
-      results.push({
-        id: item.id,
-        kind: 'line',
-        pass: false,
-        latencyMs,
-        detail: `Network error: ${err.message}`,
-      })
-      continue
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const resp = await callDeepSeekLive(SYSTEM_PROMPTS.line, userFor('line', item.brief), 200, 0.7)
+        responseJson = resp.json
+        latencyMs = resp.latencyMs
+        tokens += resp.tokens
+        costUsd += resp.costUsd
+
+        const text = responseJson?.text
+        const lever = responseJson?.lever
+
+        if (!text || typeof text !== 'string') {
+          detail = 'Missing text'
+        } else if (lever !== item.brief.lever) {
+          detail = `Lever mismatch: got ${lever}, want ${item.brief.lever}`
+        } else {
+          const val = validateCoachText(text, {
+            maxChars: item.brief.limits.maxChars,
+            maxSentences: item.brief.limits.maxSentences,
+            allowedNumbers: allowedNumbers(item.brief),
+            bannedWords: ru.coachAi.lexicon.banned,
+          })
+          if (!val.ok) {
+            detail = `Validation failed: ${val.reason} (length ${text.length}/${item.brief.limits.maxChars}): "${text}"`
+          } else {
+            pass = true
+            if (attempt === 0) {
+              firstAttemptPass = true
+            }
+            detail = `OK: [${lever}] "${text.slice(0, 45)}..."`
+            break
+          }
+        }
+      } catch (err: any) {
+        detail = `Network error: ${err.message}`
+      }
     }
   } else {
     responseJson = mocks[item.id]
     latencyMs = Math.floor(Math.random() * 20) + 5
-  }
+    const text = responseJson?.text
+    const lever = responseJson?.lever
 
-  const text = responseJson?.text
-  const lever = responseJson?.lever
-
-  let pass = false
-  let detail = ''
-
-  if (!text || typeof text !== 'string') {
-    detail = 'Missing text'
-  } else if (lever !== item.brief.lever) {
-    detail = `Lever mismatch: got ${lever}, want ${item.brief.lever}`
-  } else {
-    const val = validateCoachText(text, {
-      maxChars: item.brief.limits.maxChars,
-      maxSentences: item.brief.limits.maxSentences,
-      allowedNumbers: allowedNumbers(item.brief),
-      bannedWords: ru.coachAi.lexicon.banned,
-    })
-    if (!val.ok) {
-      detail = `Validation failed: ${val.reason}`
+    if (!text || typeof text !== 'string') {
+      detail = 'Missing text'
+    } else if (lever !== item.brief.lever) {
+      detail = `Lever mismatch: got ${lever}, want ${item.brief.lever}`
     } else {
-      pass = true
-      detail = `OK: [${lever}] "${text.slice(0, 45)}..."`
+      const val = validateCoachText(text, {
+        maxChars: item.brief.limits.maxChars,
+        maxSentences: item.brief.limits.maxSentences,
+        allowedNumbers: allowedNumbers(item.brief),
+        bannedWords: ru.coachAi.lexicon.banned,
+      })
+      if (!val.ok) {
+        detail = `Validation failed: ${val.reason}`
+      } else {
+        pass = true
+        firstAttemptPass = true
+        detail = `OK: [${lever}] "${text.slice(0, 45)}..."`
+      }
     }
   }
 
@@ -159,6 +181,7 @@ for (const item of briefs) {
     id: item.id,
     kind: 'line',
     pass,
+    firstAttemptPass,
     latencyMs,
     detail,
     tokens,
@@ -207,6 +230,7 @@ for (const item of thoughts) {
           id: item.id,
           kind: 'thought',
           pass: false,
+          firstAttemptPass: false,
           latencyMs,
           detail: `Network error: ${err.message}`,
         })
@@ -239,6 +263,7 @@ for (const item of thoughts) {
     id: item.id,
     kind: 'thought',
     pass,
+    firstAttemptPass: pass,
     latencyMs,
     detail,
     tokens,
@@ -261,6 +286,8 @@ for (const r of results) {
 const total = results.length
 const passed = results.filter((r) => r.pass).length
 const passRate = Math.round((passed / total) * 100)
+const firstPassCount = results.filter((r) => r.firstAttemptPass).length
+const firstPassRate = Math.round((firstPassCount / total) * 100)
 
 const latencies = results.map((r) => r.latencyMs).sort((a, b) => a - b)
 const p95Latency = latencies[Math.floor(latencies.length * 0.95)] ?? 0
@@ -271,6 +298,7 @@ console.log(`\n=== Сводка результатов ===`)
 console.log(`Всего тестов:     ${total}`)
 console.log(`Успешно пройдено: ${passed} (${passRate}%)`)
 if (isLive) {
+  console.log(`С 1-й попытки:    ${firstPassCount}/${total} (${firstPassRate}%)`)
   console.log(`P95 задержка:     ${p95Latency} ms`)
   console.log(`Всего токенов:    ${totalTokens}`)
   console.log(`Стоимость USD:    $${totalCost.toFixed(5)}`)
