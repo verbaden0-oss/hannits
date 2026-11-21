@@ -45,7 +45,7 @@ import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { CrisisCard } from '../plan/CrisisCard'
 
-const MAX_USER_TURNS = 8
+const MAX_USER_TURNS = 24
 
 const MANUAL_MEMORY_CATS: readonly CoachMemoryCategory[] = [
   'like',
@@ -178,7 +178,7 @@ function ActionProposalCard({
         </span>
       </div>
       {state.status === 'done' ? (
-        <div className="flex flex-wrap items-center justify-between gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
           <span className="inline-flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-caption font-semibold text-ring-green-label">
             <Icon icon={Check} size={13} />
             <span>{ru.coachAi.chat.applied}</span>
@@ -195,9 +195,9 @@ function ActionProposalCard({
                     onInspect()
                   }}
                   aria-label={ru.coachAi.chat.inspectAdded}
-                  className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-accent/12 text-accent"
+                  className="flex size-7 items-center justify-center rounded-full bg-accent/12 text-accent"
                 >
-                  <Icon icon={Eye} size={16} />
+                  <Icon icon={Eye} size={14} />
                 </motion.button>
               )}
               {state.undo && (
@@ -210,16 +210,16 @@ function ActionProposalCard({
                     onUndo()
                   }}
                   aria-label={ru.coachAi.chat.deleteAdded}
-                  className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-danger/10 text-danger"
+                  className="flex size-7 items-center justify-center rounded-full bg-danger/10 text-danger"
                 >
-                  <Icon icon={Trash2} size={16} />
+                  <Icon icon={Trash2} size={14} />
                 </motion.button>
               )}
             </div>
           )}
         </div>
       ) : (
-        <div className="flex justify-end">
+        <div className="flex justify-end pt-0.5">
           <motion.button
             type="button"
             disabled={state.status === 'busy'}
@@ -229,7 +229,7 @@ function ActionProposalCard({
               haptic()
               onApply()
             }}
-            className="touch shrink-0 rounded-full bg-accent px-2.5 text-caption font-semibold text-on-accent disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center rounded-full bg-accent px-2.5 text-caption font-semibold text-on-accent shadow-sm disabled:opacity-40"
           >
             {state.status === 'busy' ? '…' : ctaLabel}
           </motion.button>
@@ -385,8 +385,13 @@ export function CoachChatPanel({
       } else {
         toast(ru.coachAi.chat.error)
       }
-    } catch {
-      if (!controller.signal.aborted) toast(ru.coachAi.chat.error)
+    } catch (err: unknown) {
+      if (!controller.signal.aborted) {
+        const isRateLimit =
+          (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 429) ||
+          (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'coach-rate-limited')
+        toast(isRateLimit ? ru.coachAi.chat.rateLimited : ru.coachAi.chat.error)
+      }
     } finally {
       setSending(false)
       abortRef.current = null

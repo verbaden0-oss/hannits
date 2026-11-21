@@ -27,7 +27,7 @@ export function CopingHubSheet({
   onDeleteCard,
 }: CopingHubSheetProps) {
   return (
-    <Sheet open={open} onClose={onClose} label={ru.plan.recovery.coping.sectionTitle}>
+    <Sheet open={open} onClose={onClose} fullScreen label={ru.plan.recovery.coping.sectionTitle}>
       <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-title font-bold">{ru.plan.recovery.coping.sectionTitle}</h2>

@@ -5,14 +5,14 @@
 import { ServiceError } from '../telegram/transport.js'
 
 export const USER_DAILY_LIMITS = {
-  line: 40,
-  thought: 100,
-  push: 80,
-  insights: 20,
-  lapse: 30,
-  suggest: 20,
-  chat: 40,
-  monthly: 10,
+  line: 100,
+  thought: 200,
+  push: 100,
+  insights: 40,
+  lapse: 50,
+  suggest: 50,
+  chat: 200,
+  monthly: 20,
 }
 
 export function checkLimits({ db, userId, kind, day, budgetUsd = 30, dailyLimit = 5000 }) {
