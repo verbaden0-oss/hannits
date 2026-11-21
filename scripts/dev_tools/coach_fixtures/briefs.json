@@ -1,0 +1,573 @@
+[
+  {
+    "id": "steady_soft_morning",
+    "desc": "Ритм steady, мягкий тон, утренний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Зарядка" },
+      "lever": "futurePacing",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 0, "weekDone": 12, "lastWeekDone": 10, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_direct_morning",
+    "desc": "Ритм steady, прямой тон, утренний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 9,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Чтение" },
+      "lever": "futurePacing",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 4, "doneToday": 0, "weekDone": 15, "lastWeekDone": 12, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_hard_morning",
+    "desc": "Ритм steady, жесткий тон, утренний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 7,
+      "slot": "morning",
+      "tone": "hard",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Бег" },
+      "lever": "identityStake",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 0, "weekDone": 14, "lastWeekDone": 11, "worstWeekday": 3 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_soft_evening",
+    "desc": "Ритм steady, мягкий тон, вечерний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 20,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "Дневник", "streak": 7 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 3, "doneToday": 2, "weekDone": 16, "lastWeekDone": 14, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_direct_evening",
+    "desc": "Ритм steady, прямой тон, вечерний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "Медитация", "streak": 19 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 1, "weekDone": 12, "lastWeekDone": 9, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_hard_evening",
+    "desc": "Ритм steady, жесткий тон, вечерний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 22,
+      "slot": "evening",
+      "tone": "hard",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "План на завтра", "streak": 25 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 4, "doneToday": 3, "weekDone": 18, "lastWeekDone": 16, "worstWeekday": 2 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_soft_morning",
+    "desc": "Ритм momentum, мягкий тон, утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "momentum",
+      "message": { "kind": "autopilot", "habit": "Вода утром" },
+      "lever": "momentumChallenge",
+      "action": { "kind": "levelUp" },
+      "facts": { "plannedToday": 3, "doneToday": 1, "weekDone": 20, "lastWeekDone": 18, "worstWeekday": 7 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_direct_morning",
+    "desc": "Ритм momentum, прямой тон, утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 9,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "momentum",
+      "message": { "kind": "autopilot", "habit": "Английский" },
+      "lever": "momentumChallenge",
+      "action": { "kind": "levelUp" },
+      "facts": { "plannedToday": 4, "doneToday": 1, "weekDone": 22, "lastWeekDone": 19, "worstWeekday": 1 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_hard_morning",
+    "desc": "Ритм momentum, жесткий тон, утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 10,
+      "slot": "morning",
+      "tone": "hard",
+      "pacing": "momentum",
+      "message": { "kind": "autopilot", "habit": "Турник" },
+      "lever": "momentumChallenge",
+      "action": { "kind": "levelUp" },
+      "facts": { "plannedToday": 3, "doneToday": 0, "weekDone": 19, "lastWeekDone": 15, "worstWeekday": 3 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_soft_evening",
+    "desc": "Ритм momentum, мягкий тон, вечер",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 19,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "momentum",
+      "message": { "kind": "allDone" },
+      "lever": "momentumChallenge",
+      "facts": { "plannedToday": 3, "doneToday": 3, "weekDone": 21, "lastWeekDone": 18, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_direct_evening",
+    "desc": "Ритм momentum, прямой тон, вечер",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 20,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "momentum",
+      "message": { "kind": "allDone" },
+      "lever": "momentumChallenge",
+      "facts": { "plannedToday": 4, "doneToday": 4, "weekDone": 25, "lastWeekDone": 20, "worstWeekday": 2 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "momentum_hard_evening",
+    "desc": "Ритм momentum, жесткий тон, вечер",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "hard",
+      "pacing": "momentum",
+      "message": { "kind": "allDone" },
+      "lever": "momentumChallenge",
+      "facts": { "plannedToday": 5, "doneToday": 5, "weekDone": 28, "lastWeekDone": 24, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "overload_soft_morning",
+    "desc": "Ритм overload, тон принудительно soft, утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "overload",
+      "message": { "kind": "struggling", "habit": "Йога" },
+      "lever": "compassion",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 6, "doneToday": 0, "weekDone": 5, "lastWeekDone": 14, "worstWeekday": 3 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "overload_direct_morning",
+    "desc": "Ритм overload (смягчённый), утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 9,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "overload",
+      "message": { "kind": "struggling", "habit": "Прогулка" },
+      "lever": "compassion",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 5, "doneToday": 0, "weekDone": 6, "lastWeekDone": 15, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "overload_soft_evening",
+    "desc": "Ритм overload, вечер",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "overload",
+      "message": { "kind": "struggling", "habit": "Уборка" },
+      "lever": "compassion",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 5, "doneToday": 1, "weekDone": 7, "lastWeekDone": 18, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "afterLapse_soft_morning",
+    "desc": "Ритм afterLapse (после срыва), бережная поддержка утро",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "afterLapse",
+      "message": { "kind": "starter", "habit": "Дыхание" },
+      "lever": "aveReset",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 2, "doneToday": 0, "weekDone": 4, "lastWeekDone": 8, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "afterLapse_soft_evening",
+    "desc": "Ритм afterLapse, бережная поддержка вечер",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 20,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "afterLapse",
+      "message": { "kind": "starter", "habit": "Чай и отдых" },
+      "lever": "aveReset",
+      "action": { "kind": "openLapseReview" },
+      "facts": { "plannedToday": 2, "doneToday": 1, "weekDone": 5, "lastWeekDone": 9, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_no_habits",
+    "desc": "Краевой случай: первый день, 0 привычек",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 10,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "firstSteps" },
+      "lever": "futurePacing",
+      "facts": { "plannedToday": 0, "doneToday": 0, "weekDone": 0, "lastWeekDone": 0, "worstWeekday": 0 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_all_done_noon",
+    "desc": "Краевой случай: все дела дня закрыты в полдень",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 13,
+      "slot": "day",
+      "tone": "direct",
+      "pacing": "momentum",
+      "message": { "kind": "allDone" },
+      "lever": "momentumChallenge",
+      "facts": { "plannedToday": 4, "doneToday": 4, "weekDone": 18, "lastWeekDone": 14, "worstWeekday": 2 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_high_urge_evening",
+    "desc": "Краевой случай: острая тяга 9/10, вечерний слот",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 22,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "afterLapse",
+      "message": { "kind": "risk", "habit": "SOS пауза" },
+      "lever": "compassion",
+      "action": { "kind": "openSos" },
+      "facts": { "plannedToday": 3, "doneToday": 2, "weekDone": 11, "lastWeekDone": 10, "worstWeekday": 6 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_long_title",
+    "desc": "Краевой случай: длинное название привычки",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 19,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "Разбор сложной литературы по микросервисам и архитектуре", "streak": 11 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 2, "doneToday": 1, "weekDone": 9, "lastWeekDone": 7, "worstWeekday": 3 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_english_title",
+    "desc": "Краевой случай: привычка на английском языке",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Push-ups & Cold Shower" },
+      "lever": "futurePacing",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 3, "doneToday": 0, "weekDone": 14, "lastWeekDone": 11, "worstWeekday": 1 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_emoji_title",
+    "desc": "Краевой случай: привычка с эмодзи в заголовке",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 7,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "🧘 Медитация" },
+      "lever": "identityStake",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 2, "doneToday": 0, "weekDone": 10, "lastWeekDone": 8, "worstWeekday": 2 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_high_streak",
+    "desc": "Краевой случай: трехзначная серия",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "hard",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "Чтение книги", "streak": 120 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 4, "doneToday": 3, "weekDone": 24, "lastWeekDone": 22, "worstWeekday": 7 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "edge_zero_done_evening",
+    "desc": "Краевой случай: 0 из 5 выполнено к вечеру",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 6,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Стакан воды" },
+      "lever": "futurePacing",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 5, "doneToday": 0, "weekDone": 8, "lastWeekDone": 15, "worstWeekday": 6 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "pattern_exposure_thursday",
+    "desc": "Рычаг patternExposure: четверг как слабый день",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 4,
+      "hour": 18,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Тренировка" },
+      "lever": "patternExposure",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 4, "doneToday": 1, "weekDone": 9, "lastWeekDone": 12, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "identity_stake_morning",
+    "desc": "Рычаг identityStake: образ себя",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 2,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "identity", "habit": "Анализ задач" },
+      "lever": "identityStake",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 0, "weekDone": 4, "lastWeekDone": 11, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "relapse_yesterday_morning",
+    "desc": "Срыв вчера, бережная утренняя поддержка",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 1,
+      "hour": 8,
+      "slot": "morning",
+      "tone": "soft",
+      "pacing": "afterLapse",
+      "message": { "kind": "starter", "habit": "Тёплый душ" },
+      "lever": "aveReset",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 2, "doneToday": 0, "weekDone": 0, "lastWeekDone": 12, "worstWeekday": 7 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "paused_streak_direct",
+    "desc": "Серия на паузе, прямое напоминание",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 3,
+      "hour": 19,
+      "slot": "evening",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "risk", "habit": "Бассейн", "streak": 8 },
+      "lever": "lossAversion",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 1, "weekDone": 7, "lastWeekDone": 9, "worstWeekday": 3 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "struggling_overload_evening",
+    "desc": "Буксующая привычка при высокой загрузке",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 5,
+      "hour": 21,
+      "slot": "evening",
+      "tone": "soft",
+      "pacing": "overload",
+      "message": { "kind": "struggling", "habit": "Вечерний бег" },
+      "lever": "compassion",
+      "action": { "kind": "miniHabit", "minutes": 1 },
+      "facts": { "plannedToday": 6, "doneToday": 1, "weekDone": 11, "lastWeekDone": 20, "worstWeekday": 5 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_direct_afternoon",
+    "desc": "Дневной слот, умеренный темп",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 3,
+      "hour": 14,
+      "slot": "day",
+      "tone": "direct",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Разминка" },
+      "lever": "futurePacing",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 4, "doneToday": 2, "weekDone": 10, "lastWeekDone": 12, "worstWeekday": 4 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  },
+  {
+    "id": "steady_hard_day",
+    "desc": "Дневной слот, жёсткий тон",
+    "brief": {
+      "v": 1,
+      "date": "2026-11-21",
+      "weekday": 2,
+      "hour": 15,
+      "slot": "day",
+      "tone": "hard",
+      "pacing": "steady",
+      "message": { "kind": "starter", "habit": "Фокус-блок 45 мин" },
+      "lever": "identityStake",
+      "action": { "kind": "miniHabit", "minutes": 2 },
+      "facts": { "plannedToday": 3, "doneToday": 1, "weekDone": 5, "lastWeekDone": 14, "worstWeekday": 1 },
+      "limits": { "maxChars": 140, "maxSentences": 2 }
+    }
+  }
+]

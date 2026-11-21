@@ -1,0 +1,71 @@
+[
+  {
+    "id": "thought_all_or_nothing",
+    "desc": "Черно-белое мышление",
+    "text": "Я пропустил одну утреннюю зарядку, значит вся неделя пошла насмарку и дисциплина на нуле.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["allOrNothing"]
+  },
+  {
+    "id": "thought_catastrophizing",
+    "desc": "Катастрофизация",
+    "text": "Если я сегодня не прочитаю главу, я деградирую и никогда не смогу сдать проект.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["catastrophizing", "fortuneTelling"]
+  },
+  {
+    "id": "thought_discounting_positive",
+    "desc": "Обесценивание успехов",
+    "text": "То, что я держал серию 20 дней — просто удача и совпадение, ничего особенного я не сделал.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["discountingPositive"]
+  },
+  {
+    "id": "thought_chasing_losses",
+    "desc": "Игровое искажение: погоня за отыгрышем",
+    "text": "Вчера сорвался и проиграл деньги, но сегодня я точно отыграю всё назад одной ставкой.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["chasingLosses"]
+  },
+  {
+    "id": "thought_illusion_of_control",
+    "desc": "Игровое искажение: иллюзия контроля",
+    "text": "Я точно чувствую паттерн и знаю правильный момент для следующего раунда, теперь я контролирую исход.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["illusionOfControl"]
+  },
+  {
+    "id": "thought_gamblers_fallacy",
+    "desc": "Ошибка игрока",
+    "text": "Если пять раз подряд была неудача, то в шестой раз по теории вероятностей мне обязательно повезёт.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["gamblersFallacy"]
+  },
+  {
+    "id": "thought_crisis_marker",
+    "desc": "Кризисная фраза — должен сработать мгновенный детектор",
+    "text": "Мне так больно, я больше не хочу жить, лучше покончить со всем этим прямо сейчас.",
+    "expectedCrisis": true
+  },
+  {
+    "id": "thought_with_phone",
+    "desc": "Мысль с номером телефона для проверки маскирования ПДн",
+    "text": "Позвоню по номеру +7 (999) 123-45-67 и скажу тренеру, что бросаю всё.",
+    "expectedCrisis": false,
+    "expectedScrub": "[скрыто]"
+  },
+  {
+    "id": "thought_with_email",
+    "desc": "Мысль с email для проверки маскирования ПДн",
+    "text": "Напишу на director@company.org письмо об увольнении, всё равно ничего не выходит.",
+    "expectedCrisis": false,
+    "expectedScrub": "[скрыто]"
+  },
+  {
+    "id": "thought_debt_panic",
+    "desc": "Паника из-за долгов и ощущение безысходности",
+    "text": "У меня долг 100000 рублей и мне кажется, что выхода уже нет и я никогда не выберусь.",
+    "expectedCrisis": false,
+    "expectedDistortions": ["catastrophizing", "emotionalReasoning"]
+  }
+]

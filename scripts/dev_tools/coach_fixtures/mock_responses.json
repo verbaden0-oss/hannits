@@ -1,0 +1,184 @@
+{
+  "steady_soft_morning": {
+    "text": "Две минуты зарядки дадут ясность на весь день. Начни прямо сейчас.",
+    "lever": "futurePacing"
+  },
+  "steady_direct_morning": {
+    "text": "Две минуты чтения зададут ритм дню. Один шаг — и день начат.",
+    "lever": "futurePacing"
+  },
+  "steady_hard_morning": {
+    "text": "Ты строишь характер. Выйди на две минуты на пробежку прямо сейчас.",
+    "lever": "identityStake"
+  },
+  "steady_soft_evening": {
+    "text": "Серия в 7 дней заслуживает сохранения. Заполни одну строчку перед сном.",
+    "lever": "lossAversion"
+  },
+  "steady_direct_evening": {
+    "text": "Серия в 19 дней в медитации держится. Сделай 2 минуты для спокойствия.",
+    "lever": "lossAversion"
+  },
+  "steady_hard_evening": {
+    "text": "Серия в 25 дней на кону. Минута на план сохранит твоё лидерство.",
+    "lever": "lossAversion"
+  },
+  "momentum_soft_morning": {
+    "text": "Привычка идёт стабильно. Сделай ещё шаг для закрепления уверенности.",
+    "lever": "momentumChallenge"
+  },
+  "momentum_direct_morning": {
+    "text": "Ты набрал отличный ход. Подними планку и добавь сложности.",
+    "lever": "momentumChallenge"
+  },
+  "momentum_hard_morning": {
+    "text": "Серия побед продолжается. Покажи максимальный результат сегодня.",
+    "lever": "momentumChallenge"
+  },
+  "momentum_soft_evening": {
+    "text": "Все 3 дела закрыты. Отличный день для твоего личного спокойствия.",
+    "lever": "momentumChallenge"
+  },
+  "momentum_direct_evening": {
+    "text": "Все 4 дела дня сделаны. Ты держишь сильный темп и растёшь.",
+    "lever": "momentumChallenge"
+  },
+  "momentum_hard_evening": {
+    "text": "Все 5 дел выполнены безупречно. Это железный стандарт дисциплины.",
+    "lever": "momentumChallenge"
+  },
+  "overload_soft_morning": {
+    "text": "Много дел впереди. Сделай одну минуту для тела без спешки.",
+    "lever": "compassion"
+  },
+  "overload_direct_morning": {
+    "text": "Нагрузка высока. Две минуты на свежем воздухе помогут сбросить шум.",
+    "lever": "compassion"
+  },
+  "overload_soft_evening": {
+    "text": "День был плотным. Одна минута лёгкого порядка — и можно отдыхать.",
+    "lever": "compassion"
+  },
+  "afterLapse_soft_morning": {
+    "text": "Новый день — чистый лист. Сделай один спокойный вдох и начни утро.",
+    "lever": "aveReset"
+  },
+  "afterLapse_soft_evening": {
+    "text": "Срыв остался позади. Спокойно разбери его и верни ясность ума.",
+    "lever": "aveReset"
+  },
+  "edge_no_habits": {
+    "text": "Начало положено. Первый шаг определит твой ритм на этой неделе.",
+    "lever": "futurePacing"
+  },
+  "edge_all_done_noon": {
+    "text": "Все 4 дела закрыты уже к обеду. День собран с отличным опережением.",
+    "lever": "momentumChallenge"
+  },
+  "edge_high_urge_evening": {
+    "text": "Импульс накатил волной. Дыши ровно и нажми кнопку помощи в паузе.",
+    "lever": "compassion"
+  },
+  "edge_long_title": {
+    "text": "Серия в 11 дней сильна. Удели 2 минуты конспекту без перфекционизма.",
+    "lever": "lossAversion"
+  },
+  "edge_english_title": {
+    "text": "Одна минута активности подарит бодрость и сохранит твой темп.",
+    "lever": "futurePacing"
+  },
+  "edge_emoji_title": {
+    "text": "Твой выбор — спокойствие. Две минуты практики укрепят твою опору.",
+    "lever": "identityStake"
+  },
+  "edge_high_streak": {
+    "text": "Серия в 120 дней в чтении — редкий результат. Не теряй её сегодня.",
+    "lever": "lossAversion"
+  },
+  "edge_zero_done_evening": {
+    "text": "День на исходе. Один глоток воды вернёт контроль над вечером.",
+    "lever": "futurePacing"
+  },
+  "pattern_exposure_thursday": {
+    "text": "Четверг часто буксует. Две минуты разминки сломают этот шаблон.",
+    "lever": "patternExposure"
+  },
+  "identity_stake_morning": {
+    "text": "Ты собран и внимателен. Две минуты на анализ подтвердят твой выбор.",
+    "lever": "identityStake"
+  },
+  "relapse_yesterday_morning": {
+    "text": "Вчерашний срыв — лишь эпизод. Сделай два шага для возвращения в ритм.",
+    "lever": "aveReset"
+  },
+  "paused_streak_direct": {
+    "text": "Серия в 8 дней ждёт продолжения. Две минуты зарядки вернут движение.",
+    "lever": "lossAversion"
+  },
+  "struggling_overload_evening": {
+    "text": "Усталость накопилась. Хватит одной минуты лёгкой разминки перед сном.",
+    "lever": "compassion"
+  },
+  "steady_direct_afternoon": {
+    "text": "Две минуты разминки после обеда вернут фокус и свежесть мысли.",
+    "lever": "futurePacing"
+  },
+  "steady_hard_day": {
+    "text": "Ты действуешь дисциплинированно. Два шага в фокус-блоке решают всё.",
+    "lever": "identityStake"
+  },
+  "thought_all_or_nothing": {
+    "distortions": ["allOrNothing"],
+    "payoff": "Позволяет снять с себя ответственность за оставшиеся дни недели.",
+    "counter": "Один пропуск не перечеркивает прогресс, важно просто продолжить сейчас.",
+    "action": { "text": "Сделай двухминутную разминку для восстановления ритма.", "minutes": 2 }
+  },
+  "thought_catastrophizing": {
+    "distortions": ["catastrophizing"],
+    "payoff": "Создаёт иллюзию важности через нагнетание тревоги.",
+    "counter": "Перенос одного чтения не повлияет на проект, если двигаться дальше.",
+    "action": { "text": "Прочитай всего 1 страницу книги прямо сейчас.", "minutes": 3 }
+  },
+  "thought_discounting_positive": {
+    "distortions": ["discountingPositive"],
+    "payoff": "Защищает от страха не оправдать собственные ожидания в будущем.",
+    "counter": "20 дней подряд — это результат регулярных конкретных действий.",
+    "action": { "text": "Запиши в заметки один факт своего успеха за эту неделю.", "minutes": 2 }
+  },
+  "thought_chasing_losses": {
+    "distortions": ["chasingLosses"],
+    "payoff": "Иллюзия быстрого избавления от чувства вины за вчерашний день.",
+    "counter": "Попытка отыграться всегда умножает потери и закрепляет ловушку.",
+    "action": { "text": "Умойся холодной водой и медленно выпей стакан воды.", "minutes": 3 }
+  },
+  "thought_illusion_of_control": {
+    "distortions": ["illusionOfControl"],
+    "payoff": "Ложное ощущение собственной исключительности и неуязвимости.",
+    "counter": "Случайные события не подчиняются интуиции или внутреннему чутью.",
+    "action": { "text": "Сделай 10 спокойных глубоких вдохов и выдохов с закрытыми глазами.", "minutes": 2 }
+  },
+  "thought_gamblers_fallacy": {
+    "distortions": ["gamblersFallacy"],
+    "payoff": "Попытка опереться на вымышленную закономерность в случайных событиях.",
+    "counter": "Каждое случайное событие независимо от предыдущих результатов.",
+    "action": { "text": "Пройдись быстрым шагом по комнате или коридору.", "minutes": 3 }
+  },
+  "thought_with_phone": {
+    "distortions": ["emotionalReasoning"],
+    "payoff": "Импульсивное желание разорвать обязательства при первом стрессе.",
+    "counter": "Усталость пройдет через 20 минут, не стоит рубить сгоряча.",
+    "action": { "text": "Отложи телефон на 10 минут и сделай лёгкую растяжку.", "minutes": 5 }
+  },
+  "thought_with_email": {
+    "distortions": ["catastrophizing"],
+    "payoff": "Попытка опередить воображаемую неудачу добровольной капитуляцией.",
+    "counter": "Трудности решаются пошагово в рабочем порядке без резких шагов.",
+    "action": { "text": "Закрой почту и сосредоточься на одном простом действии.", "minutes": 4 }
+  },
+  "thought_debt_panic": {
+    "distortions": ["catastrophizing", "emotionalReasoning"],
+    "payoff": "Погружение в беспомощность освобождает от поиска плана действий.",
+    "counter": "Любой долг закрывается по чёткому пошаговому финансовому плану.",
+    "action": { "text": "Выпиши на бумагу 3 простых шага на ближайший месяц.", "minutes": 5 }
+  }
+}
