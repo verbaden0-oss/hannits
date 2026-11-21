@@ -12,7 +12,8 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, credential TEXT NOT NULL, chat TEXT UNIQUE,
       settings TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'unlinked',
-      error TEXT, tested_at INTEGER NOT NULL DEFAULT 0
+      error TEXT, tested_at INTEGER NOT NULL DEFAULT 0,
+      push_subscription TEXT
     );
     CREATE TABLE IF NOT EXISTS links (
       hash TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -30,18 +31,21 @@ export function openStore(path) {
   const columns = new Set(db.query('PRAGMA table_info(deliveries)').all().map((column) => column.name))
   if (!columns.has('result')) db.exec('ALTER TABLE deliveries ADD COLUMN result TEXT')
   if (!columns.has('updated_at')) db.exec('ALTER TABLE deliveries ADD COLUMN updated_at INTEGER')
+  const userColumns = new Set(db.query('PRAGMA table_info(users)').all().map((column) => column.name))
+  if (!userColumns.has('push_subscription')) db.exec('ALTER TABLE users ADD COLUMN push_subscription TEXT')
   db.exec('CREATE INDEX IF NOT EXISTS deliveries_recent ON deliveries(user_id, updated_at DESC)')
-  function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings) } : null }
+  function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings), push_subscription: row.push_subscription ? JSON.parse(row.push_subscription) : null } : null }
   const get = (id) => decode(db.query('SELECT * FROM users WHERE id = ?').get(id))
-  const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at) VALUES (?,?,?,?,?,?,?)
+  const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at,push_subscription) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET credential=excluded.credential, chat=excluded.chat, settings=excluded.settings,
-    state=excluded.state, error=excluded.error, tested_at=excluded.tested_at`)
-    .run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0)
+    state=excluded.state, error=excluded.error, tested_at=excluded.tested_at, push_subscription=excluded.push_subscription`)
+    .run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0,
+      user.push_subscription ? (typeof user.push_subscription === 'string' ? user.push_subscription : JSON.stringify(user.push_subscription)) : null)
   return {
     get, put,
     remove(id) { db.query('DELETE FROM users WHERE id = ?').run(id) },
-    users() { return db.query("SELECT * FROM users WHERE chat IS NOT NULL AND state = 'linked' ORDER BY id").all().map(decode) },
-    hasWork(now) { return Boolean(db.query("SELECT 1 FROM users WHERE chat IS NOT NULL AND state = 'linked' LIMIT 1").get() ||
+    users() { return db.query("SELECT * FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) ORDER BY id").all().map(decode) },
+    hasWork(now) { return Boolean(db.query("SELECT 1 FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) LIMIT 1").get() ||
       db.query('SELECT 1 FROM links WHERE expires > ? LIMIT 1').get(now)) },
     pendingExpiry(id) { return db.query('SELECT expires FROM links WHERE user_id = ?').get(id)?.expires ?? 0 },
     link(user, tokenHash, expires) {

@@ -20,9 +20,9 @@ export interface EdgeSwipeProps {
  * наш сработал бы вместе с ним (двойной шаг назад). Там свайп отдаём системе.
  */
 function systemOwnsEdgeSwipe(): boolean {
-  if (typeof navigator === 'undefined') return false
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches === true || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches === true || (navigator as Navigator & { standalone?: boolean }).standalone === true
   return ios && !standalone
 }
 

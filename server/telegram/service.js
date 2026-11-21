@@ -1,11 +1,12 @@
 import { challenge, hash } from './security.js'
 import { DEFAULT_SETTINGS, selectReminders, validateSettings } from './schedule.js'
 import { ServiceError } from './transport.js'
+import { sendWebPush } from './webpush.js'
 
 const PUBLIC_ERRORS = new Set(['auth-required', 'server-unavailable', 'bot-unavailable', 'bot-blocked',
-  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit'])
+  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed'])
 
-export function createService({ store, vault, pocketbase, telegram, configured, clock = () => Date.now() }) {
+export function createService({ store, vault, pocketbase, telegram, configured, vapid, clock = () => Date.now() }) {
   let polling = false
   let scheduling = false
   function userWithSession(session, settings) {
@@ -13,11 +14,12 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
     return previous ? { ...previous, credential: vault.encrypt(session.token) } : {
       id: session.id, credential: vault.encrypt(session.token), chat: null,
       settings: settings ?? { ...DEFAULT_SETTINGS }, state: 'unlinked', error: null, tested_at: 0,
+      push_subscription: null,
     }
   }
   function status(user) {
     return { configured, initialized: Boolean(user), connected: Boolean(user?.chat), state: user?.state ?? 'unlinked',
-      settings: user?.settings ?? { ...DEFAULT_SETTINGS }, error: user?.error ?? null }
+      settings: user?.settings ?? { ...DEFAULT_SETTINGS }, error: user?.error ?? null, hasPush: Boolean(user?.push_subscription) }
   }
   const response = (code, body) => Response.json(body, { status: code, headers: { 'Cache-Control': 'no-store' } })
   async function handle(request) {
@@ -25,8 +27,27 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       const url = new URL(request.url)
       const action = url.pathname.replace(/^\/api\/telegram\/?/, '')
       if (action === 'health' && request.method === 'GET') return response(200, { ok: true })
-      if (!['status', 'history', 'link', 'settings', 'test', 'connection'].includes(action)) return response(404, { error: 'not-found' })
+      if (!['status', 'history', 'link', 'settings', 'test', 'connection', 'push-subscription', 'test-push'].includes(action)) return response(404, { error: 'not-found' })
       const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
+      if (action === 'push-subscription' && request.method === 'POST') {
+        const sub = await request.json().catch(() => null)
+        if (!sub || typeof sub !== 'object' || !sub.endpoint) throw new ServiceError('invalid-settings', 400)
+        const current = store.get(session.id) ?? userWithSession(session)
+        const user = { ...current, push_subscription: sub }
+        store.put(user)
+        return response(200, { ok: true })
+      }
+      if (action === 'test-push' && request.method === 'POST') {
+        const current = store.get(session.id)
+        if (!current?.push_subscription) throw new ServiceError('not-connected', 409)
+        if (!vapid?.publicKey || !vapid?.privateKey) throw new ServiceError('server-unavailable', 503)
+        await sendWebPush(current.push_subscription, {
+          title: 'Stride',
+          body: '🔔 Тестовое уведомление с сервера Stride доставлено!',
+          url: '/today'
+        }, vapid)
+        return response(200, { ok: true })
+      }
       // History stays readable if sending is temporarily disabled. Identity comes only from the verified session.
       if (action === 'history') {
         if (request.method !== 'GET') return response(405, { error: 'method-not-allowed' })
@@ -120,7 +141,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
           if (session.id !== user.id) throw new ServiceError('auth-required', 401)
           // Refresh only the credential, never overwrite settings/disconnection changed during await.
           const current = store.get(user.id)
-          if (!current?.chat || current.state !== 'linked') continue
+          if ((!current?.chat || current.state !== 'linked') && !current?.push_subscription) continue
           store.put({ ...current, credential: vault.encrypt(session.token) })
           const records = await pocketbase.records(session)
           const reminders = selectReminders(records, current.settings, clock())
@@ -128,11 +149,21 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
           let sentAny = false
           for (const reminder of reminders) {
             const latest = store.get(user.id)
-            if (!latest || latest.chat !== current.chat || latest.state !== 'linked' ||
+            if (!latest || (latest.chat !== current.chat && latest.state !== 'linked' && !latest.push_subscription) ||
               JSON.stringify(latest.settings) !== JSON.stringify(current.settings)) break
             if (!store.claim(user.id, reminder.key, clock())) continue
             try {
-              await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+              if (latest.chat && latest.state === 'linked') {
+                await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+              }
+              if (latest.push_subscription && vapid?.publicKey && vapid?.privateKey) {
+                await sendWebPush(latest.push_subscription, {
+                  title: 'Stride',
+                  body: reminder.text.replace(/^Stride · /, ''),
+                  url: '/today',
+                  tag: reminder.key,
+                }, vapid).catch((err) => console.error('Web Push delivery error:', err.message))
+              }
               store.finish(user.id, reminder.key, 'sent', clock())
               sentAny = true
             } catch (error) {

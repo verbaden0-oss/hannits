@@ -15,10 +15,16 @@ if (!secret || secret.length < 32) {
 const path = resolve(process.env.TELEGRAM_DATA_PATH ?? '.local/telegram/notifications.sqlite')
 const store = openStore(path)
 chmodSync(path, 0o600)
+const vapid = (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ? {
+  publicKey: process.env.VAPID_PUBLIC_KEY,
+  privateKey: process.env.VAPID_PRIVATE_KEY,
+  subject: process.env.VAPID_SUBJECT ?? 'mailto:admin@hannits.duckdns.org',
+} : null
 const service = createService({
   store, vault: tokenVault(secret),
   pocketbase: pocketbaseApi(process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090'),
   telegram: telegramApi(token ?? ''), configured: Boolean(token),
+  vapid,
 })
 const server = Bun.serve({
   hostname: process.argv.includes('--public') ? '0.0.0.0' : '127.0.0.1', port: Number(process.env.TELEGRAM_PORT ?? 8099),
