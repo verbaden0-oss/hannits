@@ -1,0 +1,49 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { OPEN_CHAT_EVENT, type ChatSheetOptions } from '../../design/navigation'
+import { useCoach } from '../../state/coach'
+import { useCoachAiStore } from '../../state/coachAi'
+import { useSyncStore } from '../../state/sync'
+import { CoachChatSheet } from '../today/CoachChatSheet'
+
+/**
+ * Глобальная шторка Чата с ИИ-Наставником: вызывается с любой вкладки через openChatSheet().
+ */
+export function ChatHubSheet() {
+  const navigate = useNavigate()
+  const coach = useCoach()
+  const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
+  const hasSession = useSyncStore((s) => Boolean(s.session?.token))
+  const [open, setOpen] = useState(false)
+  const [initialPrompt, setInitialPrompt] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent<ChatSheetOptions>).detail ?? {}
+      setInitialPrompt(detail.prompt ?? null)
+      setOpen(true)
+    }
+    window.addEventListener(OPEN_CHAT_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen)
+  }, [])
+
+  const close = useCallback(() => {
+    setOpen(false)
+    setInitialPrompt(null)
+  }, [])
+
+  return (
+    <CoachChatSheet
+      open={open}
+      onClose={close}
+      brief={coach.brief}
+      snapshot={coach.chatSnapshot}
+      inbox={coach.smartBridge.inbox}
+      chips={coach.smartBridge.chips}
+      canUseAi={aiEnabled && hasSession}
+      initialPrompt={initialPrompt}
+      onNavigate={(to) => navigate(to)}
+      onRecordBridgeEvent={coach.recordBridgeEvent}
+    />
+  )
+}

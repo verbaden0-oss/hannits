@@ -7,7 +7,6 @@ import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { MAX_COACH_MEMORY, useCoachMemoryStore } from '../../state/coachMemory'
 import { useSyncStore } from '../../state/sync'
-import { ProfileButton } from '../shell/ProfileButton'
 import { CoachChatPanel } from '../today/CoachChatSheet'
 
 /** Вкладка «Чат» — полноэкранный командный центр Наставника с SmartBridge и памятью на устройстве. */
@@ -27,7 +26,7 @@ export function ChatScreen() {
     <Screen
       title={ru.screens.chat}
       subtitle={ru.coachAi.chat.subtitle}
-      leading={<ProfileButton />}
+      back="/today"
       trailing={
         <button
           type="button"
@@ -42,7 +41,6 @@ export function ChatScreen() {
           <span>{ru.coachAi.chat.memoryButton(memoryCount, MAX_COACH_MEMORY)}</span>
         </button>
       }
-      tabbed
     >
       <CoachChatPanel
         active

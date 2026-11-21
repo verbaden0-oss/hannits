@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { EdgeSwipe, TabBar, mainTabs } from './design/components'
 import { Confetti } from './screens/shell/Confetti'
+import { ChatHubSheet } from './screens/shell/ChatHubSheet'
 import { CreateHubSheet } from './screens/shell/CreateHubSheet'
 import { ToastHost } from './screens/shell/ToastHost'
 import { backdropScale, useMotion } from './design/motion'
@@ -77,7 +78,7 @@ async function loadAll(): Promise<void> {
   useDeviceStore.getState().adoptLegacyTheme()
 }
 
-const TAB_PATHS = ['/', '/today', '/path', '/plan', '/recovery', '/chat']
+const TAB_PATHS = ['/', '/today', '/plan', '/path', '/recovery']
 
 function isTabPath(pathname: string): boolean {
   return TAB_PATHS.includes(pathname)
@@ -139,6 +140,7 @@ function Shell() {
       </div>
       <TabBar tabs={mainTabs} />
       <CreateHubSheet />
+      <ChatHubSheet />
     </div>
   )
 }
@@ -159,12 +161,12 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
         <Route element={<Shell />}>
           <Route index element={<Navigate to="/today" replace />} />
           <Route path="today" element={<TodayScreen />} />
-          <Route path="path" element={<PathScreen />} />
           <Route path="plan" element={<PlanScreen />} />
+          <Route path="path" element={<PathScreen />} />
           <Route path="recovery" element={<RecoveryScreen />} />
-          <Route path="chat" element={<ChatScreen />} />
           <Route path="skills" element={<Navigate to="/path" replace />} />
         </Route>
+        <Route path="chat" element={<Stacked fallback="/today"><ChatScreen /></Stacked>} />
         <Route path="profile" element={<Stacked fallback="/today"><ProfileScreen /></Stacked>} />
         <Route path="progress" element={<Stacked fallback="/profile"><ProgressScreen /></Stacked>} />
         <Route path="habit/new" element={<Stacked fallback="/today"><HabitBuilderScreen /></Stacked>} />

@@ -16,6 +16,15 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 119 — таб-бар 22 px от низа, 4 плотные вкладки и глобальная шторка Чата
+- Сделано:
+  1. Опущен плавающий таб-бар (`.bottom-tabbar` в `src/index.css`): `bottom: max(var(--stride-tabbar-inset), calc(env(safe-area-inset-bottom) - var(--stride-tabbar-inset)))` — на iPhone 14 Pro (`safe-area-inset-bottom: 34 px`) нижний край капсулы расположен ровно на `22 px` от низа экрана (над полоской «Домой» вместо `46 px`). По той же формуле пересчитан `.pb-tabbar`.
+  2. Состав `mainTabs` (`src/design/components/TabBar.tsx`, `src/App.tsx`): 4 плотные вкладки `Сегодня · План · Путь · Опора`.
+  3. Глобальная шторка Чата с Наставником (`src/design/navigation.tsx`, `src/screens/shell/ChatHubSheet.tsx`, `src/screens/shell/ChatButton.tsx`, `src/App.tsx`): Чат открывается поверх любого экрана через `openChatSheet()`, а прямой маршрут `/chat` сохранён как стековый экран с возвратом `back="/today"`.
+  4. Актуализирован `scripts/dev_tools/ui_layout_regression.mjs` для Windows Chromium (`ms-playwright`) и плиточных компонентов.
+- Проверено: `audit_stride.ts` (0/0), `eval_gate.ts --no-live` (371 passed, PWA ok), `bun run test:ui` (47/47 проверок на 375×844 в светлой/тёмной теме, обычном/крупном шрифте и reduced motion).
+- Осталось: задачи #120–#126 дизайн-прохода.
+
 ### 2026-11-21 · Gemini · задача 118 — единый Bento-стиль EntityTile/FlipTile во всех оставшихся экранах
 - Сделано:
   1. Шторка создания «+ Что создаём?» (`src/screens/shell/CreateHubSheet.tsx`): 5 пунктов создания («Задача», «Цель», «Из базы», «Своя привычка», широкая «Навык или хобби») переведены на `EntityTile` в сетке `grid-cols-2 gap-1`.

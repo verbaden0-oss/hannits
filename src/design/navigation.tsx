@@ -31,6 +31,17 @@ export function openAddSheet(options: AddSheetOptions = {}): void {
   window.dispatchEvent(new CustomEvent<AddSheetOptions>(OPEN_ADD_EVENT, { detail: options }))
 }
 
+/** Событие «открыть глобальную шторку Чата с Наставником» — её ловит каркас приложения. */
+export const OPEN_CHAT_EVENT = 'stride:open-chat'
+
+export interface ChatSheetOptions {
+  prompt?: string | null
+}
+
+export function openChatSheet(options: ChatSheetOptions = {}): void {
+  window.dispatchEvent(new CustomEvent<ChatSheetOptions>(OPEN_CHAT_EVENT, { detail: options }))
+}
+
 /** Память прокрутки вкладок на время сессии (без хранилища: это не данные пользователя). */
 const scrollMemory = new Map<string, number>()
 

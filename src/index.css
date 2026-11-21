@@ -170,12 +170,16 @@
 
 /* Нижний отступ экрана под таб-бар */
 @utility pb-tabbar {
-  padding-bottom: calc(var(--stride-tabbar-height) + var(--stride-tabbar-inset) + env(safe-area-inset-bottom) + var(--stride-space-4));
+  padding-bottom: calc(
+    var(--stride-tabbar-height) +
+      max(var(--stride-tabbar-inset), calc(env(safe-area-inset-bottom) - var(--stride-tabbar-inset))) +
+      var(--stride-space-4)
+  );
 }
 
-/* Плавающий таб-бар: отступ от нижнего края с учётом безопасной зоны */
+/* Плавающий таб-бар: на iPhone 14 Pro (safe-area 34 px) нижний край на 22 px от низа — над полоской «домой» */
 @utility bottom-tabbar {
-  bottom: calc(env(safe-area-inset-bottom) + var(--stride-tabbar-inset));
+  bottom: max(var(--stride-tabbar-inset), calc(env(safe-area-inset-bottom) - var(--stride-tabbar-inset)));
 }
 
 /* Оборот плитки: фон с долей цвета привычки (цвет приходит в --tile-color) */

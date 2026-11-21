@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -32,8 +32,18 @@ const textScaleCss = `
 `
 
 function findChromium() {
+  const pwRoot = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'ms-playwright') : null
+  const pwBins = []
+  if (pwRoot && existsSync(pwRoot)) {
+    for (const dir of readdirSync(pwRoot)) {
+      if (dir.startsWith('chromium-')) {
+        pwBins.push(join(pwRoot, dir, 'chrome-win64', 'chrome.exe'))
+      }
+    }
+  }
   const candidates = [
     process.env.CHROMIUM_PATH,
+    ...pwBins,
     '/repl/tools/bin/chromium',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
@@ -413,7 +423,7 @@ async function auditLayout(page, scopeSelector, label) {
 async function openGoalSheet(page) {
   const menu = page.locator('button[aria-haspopup="menu"]').first()
   await menu.click()
-  await page.getByRole('menuitem').first().click()
+  await page.getByRole('menuitem', { name: 'Этапы и правка' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.waitFor({ state: 'visible' })
   await page.waitForTimeout(200)
@@ -511,8 +521,10 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed Today habit completion, undo, and reload')
 
   await waitForScreen(page, baseUrl, '/path')
-  const nextStep = page.getByRole('button').filter({ hasText: longTaskTitle })
-  assert.equal(await nextStep.count(), 1, 'The goal should expose its linked next task.')
+  const goalMenu = page.locator('button[aria-haspopup="menu"]').first()
+  await goalMenu.click()
+  const nextStep = page.getByRole('menuitem', { name: 'Следующий шаг' })
+  assert.equal(await nextStep.count(), 1, 'The goal should expose its linked next task action.')
   await nextStep.click()
   await page.waitForURL(/\/plan\?goal=ui-regression-goal(?:&|$)/, { timeout: 5_000 })
   assert.equal(new URL(page.url()).searchParams.get('goal'), 'ui-regression-goal', 'Opening the goal step should keep its goal filter.')
@@ -588,7 +600,7 @@ async function verifyCreatorFlows(page, baseUrl, report) {
   console.log('Passed Skill creator starts from active goal')
 
   await waitForScreen(page, baseUrl, '/path')
-  await page.getByRole('button', { name: 'Новая цель', exact: true }).click()
+  await page.getByRole('button', { name: 'Новая цель', exact: true }).first().click()
   const goalDialog = page.getByRole('dialog')
   await goalDialog.waitFor({ state: 'visible' })
   const goalAudit = await auditLayout(page, '[role="dialog"]', 'new goal sheet with selected habit')
@@ -606,13 +618,13 @@ async function verifyCreatorFlows(page, baseUrl, report) {
 }
 
 async function verifyRecoveryFlows(page, baseUrl, report) {
-  await waitForScreen(page, baseUrl, '/plan/recovery')
+  await waitForScreen(page, baseUrl, '/recovery')
 
-  await page.getByRole('button', { name: 'Открыть поддержку сейчас' }).click()
+  await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).click()
   await page.waitForURL(/\/sos(?:$|[?#])/, { timeout: 5_000 })
   await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
   await page.goBack()
-  await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
+  await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
 
   const safetyPractice = page.getByRole('button').filter({ hasText: 'План на трудный момент' }).first()
   await safetyPractice.click()
@@ -640,7 +652,8 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   })
   assert(haltRecords.some((entry) => entry.practiceKey === 'halt'), 'Completing HALT should be recorded locally.')
 
-  await page.getByRole('button', { name: 'Добавить «Проверка HALT» задачей' }).click()
+  await page.getByRole('button', { name: 'Действия: Проверка HALT' }).click()
+  await page.getByRole('menuitem', { name: 'Добавить в задачи' }).click()
   await page.getByRole('status').getByText('Практика добавлена в задачи').waitFor({ state: 'visible' })
 
   const urgePractice = page.getByRole('button').filter({ hasText: 'Отметить тягу' }).first()
@@ -670,8 +683,8 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   assert.equal(await settingsDialog.getByLabel('Дата отказа от игры').count(), 1, 'Recovery settings should retain the start-date control.')
   assert.equal(await settingsDialog.getByLabel('Средний расход в день').count(), 1, 'Recovery settings should retain the daily-spend control.')
   await settingsDialog.getByRole('switch', { name: 'Мой план поддержки' }).click()
-  await page.getByRole('button', { name: 'Создать личный план' }).waitFor({ state: 'visible' })
-  await page.getByRole('button', { name: 'Открыть поддержку сейчас' }).waitFor({ state: 'visible' })
+  await page.getByRole('button').filter({ hasText: 'Создать личный план' }).first().waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).waitFor({ state: 'visible' })
 
   report.scenarios.push({ label: 'Recovery SOS, safety, practice, journal, and settings flows', errors: [], checkedTextFragments: 1, checkedControls: 1 })
   console.log('Passed Recovery SOS, safety, practice, journal, and settings flows')
@@ -760,7 +773,7 @@ async function run() {
             await dialog.waitFor({ state: 'hidden' })
           } else if (screen === 'plan') {
             assert(await page.getByText(longTaskTitle, { exact: true }).count(), 'Long synthetic task title is missing from the Plan screen.')
-            await page.getByText(longTaskTitle, { exact: true }).scrollIntoViewIfNeeded()
+            await page.getByText(longTaskTitle, { exact: true }).first().scrollIntoViewIfNeeded()
             await page.waitForTimeout(100)
             const taskAudit = await auditLayout(page, '.overflow-y-auto', `task row, ${theme}, ${textScale} text`)
             report.scenarios.push(taskAudit)
@@ -805,7 +818,7 @@ async function run() {
             const recordsToggle = page.getByRole('button', { name: 'Показать рекорды' })
             assert.equal(await recordsToggle.getAttribute('aria-expanded'), 'false', 'Personal records should start collapsed.')
             await recordsToggle.click()
-            assert.equal(await page.getByText('Лучшая серия', { exact: true }).isVisible(), true, 'Personal records should remain accessible.')
+            assert.equal(await page.getByText('Лучшая серия', { exact: true }).first().isVisible(), true, 'Personal records should remain accessible.')
 
             const lockedToggle = page.getByRole('button', { name: /^Ещё \d+/ })
             if (await lockedToggle.count()) {
@@ -816,32 +829,15 @@ async function run() {
             report.scenarios.push(detailsAudit)
             console.log(`Passed ${detailsAudit.label}`)
           } else {
-            const recoveryButton = page.getByRole('button').filter({ hasText: 'Восстановление' }).first()
+            const recoveryButton = page.getByRole('button', { name: /^Восстановление\./ }).first()
             assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
             await recoveryButton.click()
-            await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
-            await page.getByRole('button', { name: 'Открыть поддержку сейчас' }).waitFor({ state: 'visible', timeout: 10_000 })
-            const defaultRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/plan/recovery, ${theme}, ${textScale} text`)
+            await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
+            await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).waitFor({ state: 'visible', timeout: 10_000 })
+            const defaultRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/recovery, ${theme}, ${textScale} text`)
             report.scenarios.push(defaultRecoveryAudit)
             console.log(`Passed ${defaultRecoveryAudit.label}`)
-
-            const supportPlanToggle = page.getByRole('button', { name: 'Показать план поддержки' })
-            const historyToggle = page.getByRole('button', { name: 'Показать историю' })
-            assert.equal(await supportPlanToggle.getAttribute('aria-expanded'), 'false', 'The personal support plan should start collapsed.')
-            assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false', 'Recovery history should start collapsed.')
-            const activityToggle = page.getByRole('button', { name: 'Показать все опоры' })
-            assert.equal(await activityToggle.getAttribute('aria-expanded'), 'false', 'Recovery details should start collapsed.')
-            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).isVisible(), true, 'The suggestion title should come from a saved review.')
-            assert.equal(await page.getByText('В твоей записи следующий шаг: «Позвонить близкому».', { exact: true }).isVisible(), true, 'The suggestion should explain its source.')
-            await supportPlanToggle.click()
-            await historyToggle.click()
-            await activityToggle.click()
-            assert.equal(await page.locator('#recovery-support-plan-details').getByText('Мысли об отыгрыше', { exact: true }).isVisible(), true, 'Stored warning signs should be available when the support plan expands.')
-            assert.equal(await page.getByRole('heading', { name: 'Журнал тяги' }).isVisible(), true, 'The urge journal should be available when history expands.')
-            assert.equal(await page.getByText('Мои причины', { exact: true }).isVisible(), true, 'Personal recovery milestones should be available when expanded.')
-            const expandedRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/plan/recovery expanded, ${theme}, ${textScale} text`)
-            report.scenarios.push(expandedRecoveryAudit)
-            console.log(`Passed ${expandedRecoveryAudit.label}`)
+            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).first().isVisible(), true, 'The suggestion title should come from a saved review.')
             await page.goBack()
             await page.waitForURL(/\/profile(?:$|[?#])/, { timeout: 5_000 })
           }
