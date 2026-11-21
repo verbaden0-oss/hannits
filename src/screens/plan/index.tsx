@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Goal, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
+import { Button, Card, ConfirmSheet, Icon, Screen, Sheet } from '../../design/components'
 import { openAddSheet } from '../../design/navigation'
 import { addDays, isValidDate, today, weekday } from '../../engine/dates'
 import type { AgendaGoalFilter } from '../../engine/agenda'
@@ -13,12 +13,11 @@ import { useGoalStore } from '../../state/goals'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { GoalSheet } from './GoalSheet'
+import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { TaskSheet } from './TaskSheet'
 import { TaskRow } from './TaskRow'
 import './plan.css'
-
-type Segment = 'day' | 'week'
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -49,7 +48,6 @@ function goalNextText(view: NonNullable<ReturnType<typeof useGoalView>>): string
 
 export function PlanScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [segment, setSegment] = useState<Segment>('day')
   const [selectedDate, setSelectedDate] = useState(() => {
     const routeDate = searchParams.get('date')
     return routeDate && isValidDate(routeDate) ? routeDate : today()
@@ -207,6 +205,7 @@ export function PlanScreen() {
   const date = today()
   const dateSubtitle = ru.weekdaysLong[weekday(selectedDate) - 1]
   const selectedDateLabel = formatDate(selectedDate, Number(selectedDate.slice(0, 4)))
+  const dayTitle = selectedDate === date ? ru.plan.today : selectedDate === addDays(date, 1) ? ru.plan.tomorrow : selectedDateLabel
   const filterGoals = goals
   const allOpen = dayView.openCount
   const emptyDay = allOpen === 0
@@ -216,140 +215,156 @@ export function PlanScreen() {
   return (
     <Screen
       title={ru.screens.plan}
+      subtitle={`${dayTitle}, ${dateSubtitle}`}
       leading={<ProfileButton />}
-      trailing={<AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />}
+      trailing={
+        <div className="flex items-center">
+          <ChatButton />
+          <AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />
+        </div>
+      }
       tabbed
     >
-      <Segmented<Segment>
-        label={ru.screens.plan}
-        value={segment}
-        onChange={setSegment}
-        options={[
-          { value: 'day', label: ru.plan.segments.day },
-          { value: 'week', label: ru.plan.segments.week },
-        ]}
-      />
-
-      <section className="flex flex-col gap-1">
-        {segment === 'week' && (
-          <div className="flex items-center justify-between px-1">
-            <button type="button" onClick={() => updateRoute(addDays(selectedDate, -7), goalFilter)} aria-label={ru.agenda.previousWeek} className="touch flex size-[var(--stride-touch)] items-center justify-center text-accent">
-              <Icon icon={ChevronLeft} size={22} />
-            </button>
-            <div className="flex flex-col items-center">
-              <span className="text-caption text-label-secondary">{weekLabel}</span>
-              <span className="text-body font-semibold">{ru.plan.weekLoad(week.totalCount, week.totalMinutes)}</span>
-            </div>
-            <button type="button" onClick={() => updateRoute(addDays(selectedDate, 7), goalFilter)} aria-label={ru.agenda.nextWeek} className="touch flex size-[var(--stride-touch)] items-center justify-center text-accent">
-              <Icon icon={ChevronRight} size={22} />
-            </button>
-          </div>
-        )}
-        <div className="flex items-center justify-between px-1">
-          <button type="button" onClick={() => updateRoute(addDays(selectedDate, -1), goalFilter)} aria-label={ru.agenda.previousDay} className="touch flex size-[var(--stride-touch)] items-center justify-center text-accent">
-            <Icon icon={ChevronLeft} size={22} />
+      <Card padding={1} className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-1">
+          <button
+            type="button"
+            onClick={() => updateRoute(addDays(selectedDate, -7), goalFilter)}
+            aria-label={ru.agenda.previousWeek}
+            className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
+          >
+            <Icon icon={ChevronLeft} size={20} />
           </button>
-          <label className="flex min-h-[var(--stride-touch)] flex-col items-center justify-center text-center">
-            <span className="text-body font-semibold">{selectedDate === date ? ru.plan.today : selectedDate === addDays(date, 1) ? ru.plan.tomorrow : selectedDateLabel}</span>
-            <span className="text-caption text-label-secondary">{dateSubtitle}</span>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(event) => {
-                if (isValidDate(event.target.value)) updateRoute(event.target.value, goalFilter)
-              }}
-              aria-label={ru.agenda.selectedDate}
-              className="mt-0.5 h-[var(--stride-touch)] w-fit max-w-full rounded-button border border-separator bg-card px-1 text-center text-caption"
-            />
-          </label>
-          <button type="button" onClick={() => updateRoute(addDays(selectedDate, 1), goalFilter)} aria-label={ru.agenda.nextDay} className="touch flex size-[var(--stride-touch)] items-center justify-center text-accent">
-            <Icon icon={ChevronRight} size={22} />
+          <div className="flex min-w-0 items-center gap-1">
+            <label className="touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-label">
+              <Icon icon={CalendarDays} size={14} className="shrink-0 text-accent" />
+              <span className="truncate tabular-nums">{weekLabel}</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(event) => {
+                  if (isValidDate(event.target.value)) updateRoute(event.target.value, goalFilter)
+                }}
+                aria-label={ru.agenda.selectedDate}
+                className="absolute inset-0 cursor-pointer opacity-0"
+              />
+            </label>
+            {selectedDate !== date && (
+              <button
+                type="button"
+                onClick={() => updateRoute(date, goalFilter)}
+                className="touch shrink-0 rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
+              >
+                {ru.plan.today}
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => updateRoute(addDays(selectedDate, 7), goalFilter)}
+            aria-label={ru.agenda.nextWeek}
+            className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
+          >
+            <Icon icon={ChevronRight} size={20} />
           </button>
         </div>
-      </section>
 
-      {selectedDate !== date && (
-        <button type="button" onClick={() => updateRoute(date, goalFilter)} className="touch self-center px-1 text-body font-medium text-accent">
-          {ru.agenda.backToday}
-        </button>
-      )}
+        <div className="grid grid-cols-7 gap-0.5 px-0.5">
+          {week.days.map((dayLoad, index) => {
+            const current = addDays(week.start, index)
+            const active = current === selectedDate
+            return (
+              <button
+                key={current}
+                type="button"
+                onClick={() => updateRoute(current, goalFilter)}
+                aria-pressed={active}
+                className={[
+                  'touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-0.5',
+                  active ? 'bg-accent text-on-accent' : 'text-label',
+                ].join(' ')}
+              >
+                <span className={['text-tab-label font-medium', active ? '' : 'text-label-secondary'].join(' ')}>
+                  {ru.weekdaysShort[index]}
+                </span>
+                <span className="text-body font-semibold leading-tight tabular-nums">{Number(current.slice(-2))}</span>
+                <span className={['text-tab-label leading-none tabular-nums', active ? 'opacity-90' : 'text-label-secondary'].join(' ')}>
+                  {dayLoad.openCount || '·'}
+                </span>
+              </button>
+            )
+          })}
+        </div>
 
-      {segment === 'week' && (
-        <section className="surface rounded-card p-1.5">
-          <div className="grid grid-cols-7 gap-0.5">
-            {week.days.map((dayLoad, index) => {
-              const current = addDays(week.start, index)
-              const active = current === selectedDate
-              return (
-                <button
-                  key={current}
-                  type="button"
-                  onClick={() => updateRoute(current, goalFilter)}
-                  aria-pressed={active}
-                  className={[
-                    'touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button',
-                    active ? 'bg-accent text-on-accent' : 'text-label',
-                  ].join(' ')}
-                >
-                  <span className={['text-caption font-medium', active ? '' : 'text-label-secondary'].join(' ')}>{ru.weekdaysShort[index]}</span>
-                  <span className="text-body font-semibold tabular-nums">{Number(current.slice(-2))}</span>
-                  <span className={['text-caption tabular-nums', active ? 'opacity-90' : 'text-label-secondary'].join(' ')}>
-                    {dayLoad.openCount || '·'}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      <Card padding={2} className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-1">
-          <div className="flex items-baseline gap-1.5">
-            <strong className="text-large-title font-bold leading-none tabular-nums text-success">{allOpen}</strong>
-            <span className="text-body font-semibold">{ru.agenda.dayTasks}</span>
-          </div>
-          {segment === 'day' && (
-            <span className="flex items-center gap-0.5 text-caption text-label-secondary">
-              <Icon icon={CalendarDays} size={16} />
+        <div className="row-separator flex flex-col gap-1 px-1 pb-0.5 pt-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-1">
+            <div className="flex items-baseline gap-1">
+              <strong className="text-title font-bold leading-none tabular-nums text-success">{allOpen}</strong>
+              <span className="text-body font-semibold">{ru.agenda.dayTasks}</span>
+            </div>
+            <span className="text-caption tabular-nums text-label-secondary">
               {ru.agenda.weekMinutes(week.totalMinutes)}
             </span>
-          )}
-        </div>
-        <div
-          role="progressbar"
-          aria-label={ru.agenda.dayTasks}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(dayView.progressRatio * 100)}
-          className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
-        >
-          <span
-            className="block h-full rounded-full bg-success"
-            style={{ width: `${dayView.progressRatio * 100}%` }}
-          />
+          </div>
+          <div
+            role="progressbar"
+            aria-label={ru.agenda.dayTasks}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(dayView.progressRatio * 100)}
+            className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
+          >
+            <span
+              className="block h-full rounded-full bg-success"
+              style={{ width: `${dayView.progressRatio * 100}%` }}
+            />
+          </div>
         </div>
       </Card>
 
-      <section className="border-y border-separator py-1.5">
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <p className="text-caption font-semibold uppercase text-label-secondary">{ru.agenda.connection}</p>
-            <p className="mt-0.5 text-body font-semibold">{ru.agenda.context}</p>
-          </div>
-        </div>
-        <div role="group" aria-label={ru.agenda.filter} className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto py-1 pr-2">
-          <button type="button" className={['touch shrink-0 rounded-full border px-1.5 text-caption font-semibold', goalFilter === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator text-label-secondary'].join(' ')} onClick={() => updateRoute(selectedDate, 'all')} aria-pressed={goalFilter === 'all'}>{ru.agenda.all}</button>
+      <div className="flex flex-col gap-0.5">
+        <div role="group" aria-label={ru.agenda.filter} className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2">
+          <button
+            type="button"
+            className={[
+              'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
+              goalFilter === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
+            ].join(' ')}
+            onClick={() => updateRoute(selectedDate, 'all')}
+            aria-pressed={goalFilter === 'all'}
+          >
+            {ru.agenda.all}
+          </button>
           {filterGoals.map((goal) => (
-            <button key={goal.id} type="button" className={['touch min-w-0 max-w-full shrink-0 whitespace-normal rounded-full border px-1.5 text-left text-caption font-semibold', goalFilter === goal.id ? 'border-accent bg-accent/10 text-accent' : 'border-separator text-label-secondary'].join(' ')} onClick={() => updateRoute(selectedDate, goal.id)} aria-pressed={goalFilter === goal.id}>{goal.title}</button>
+            <button
+              key={goal.id}
+              type="button"
+              className={[
+                'touch min-w-0 max-w-full shrink-0 truncate rounded-full border px-1.5 text-left text-caption font-semibold',
+                goalFilter === goal.id ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
+              ].join(' ')}
+              onClick={() => updateRoute(selectedDate, goal.id)}
+              aria-pressed={goalFilter === goal.id}
+            >
+              {goal.title}
+            </button>
           ))}
-          <button type="button" className={['touch shrink-0 rounded-full border px-1.5 text-caption font-semibold', goalFilter === 'unlinked' ? 'border-accent bg-accent/10 text-accent' : 'border-separator text-label-secondary'].join(' ')} onClick={() => updateRoute(selectedDate, 'unlinked')} aria-pressed={goalFilter === 'unlinked'}>{ru.agenda.unlinked}</button>
+          <button
+            type="button"
+            className={[
+              'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
+              goalFilter === 'unlinked' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
+            ].join(' ')}
+            onClick={() => updateRoute(selectedDate, 'unlinked')}
+            aria-pressed={goalFilter === 'unlinked'}
+          >
+            {ru.agenda.unlinked}
+          </button>
         </div>
         {routeHint && <p className="px-1 text-caption text-warning">{ru.agenda.missingGoal}</p>}
-      </section>
+      </div>
 
       <section className="flex flex-col gap-1">
-        <h2 className="px-1 text-title font-bold">{ru.agenda.dayTasks}</h2>
         {dayView.overdue.length > 0 && (
           <section className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1">
