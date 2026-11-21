@@ -109,7 +109,7 @@ const service = createService({
   vault: { encrypt: (v) => v, decrypt: (v) => v },
   pocketbase,
   telegram: async () => ({}),
-  configured: false,
+  configured: true,
   coach: coachRoutes,
   clock: () => mockTime,
 })
@@ -385,9 +385,74 @@ for (const logLine of logs) {
   assert.ok(!logLine.includes('тренировку'), 'в логах не должно быть текста мысли')
   assert.ok(!logLine.includes('покончить с собой'), 'в логах не должно быть текста мысли')
   assert.ok(!logLine.includes('lossAversion'), 'в логах не должно быть тела ответа модели')
-  assert.match(logLine, /^\[coach\] (?:line|thought), [^,]+, \d+ms, hit=\d+, miss=\d+, out=\d+, outcome=/, 'формат лога должен быть строгим')
+  assert.match(logLine, /^\[coach\] (?:line|thought|push), [^,]+, \d+ms, hit=\d+, miss=\d+, out=\d+, outcome=/, 'формат лога должен быть строгим')
 }
 console.log('   OK: в логах нет тел запросов, ответов или персональных данных')
+
+// 13. Проверка живых текстов пушей (#103): вызов только после claim и дедупликация за 5 тиков
+console.log('12. Проверка живых текстов пушей и дедупликации (5 тиков)...')
+const pushUserId = 'user-push-test'
+const pushSession = { id: pushUserId, token: 'token-push' }
+const originalAuth = pocketbase.authenticate
+pocketbase.authenticate = async (token) => {
+  if (token === 'push-jwt') return pushSession
+  return originalAuth(token)
+}
+
+store.put({
+  id: pushUserId,
+  credential: 'push-jwt',
+  chat: 'chat-push-123',
+  state: 'linked',
+  settings: { habits: true, tasks: true, daily: false, dailyTime: '08:00', timezone: 'UTC' },
+  error: null,
+  tested_at: 0,
+  push_subscription: null,
+})
+
+coachDb.putSettings(pushUserId, {
+  enabled: true,
+  push: true,
+  tone: 'direct',
+  pacing: 'steady',
+  pacing_at: new Date(mockTime).toISOString(),
+})
+
+pocketbase.records = async () => [
+  { tbl: 'habits', data: { id: 'h_push', title: 'Медитация', days: [6], time: '10:00', mini: '1 мин' }, deleted: false }
+]
+
+mockFetchCount = 0
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        title: 'Время медитации',
+        body: '1 минута спокойствия перед началом дня.',
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 50, prompt_cache_miss_tokens: 10, completion_tokens: 20 }
+}
+
+// Запускаем runNotifications 5 тиков подряд с тем же временем
+for (let i = 0; i < 5; i++) {
+  await service.runNotifications()
+}
+
+assert.equal(mockFetchCount, 1, 'модель для одного напоминания за 5 тиков должна быть вызвана ровно один раз (благодаря claim)')
+console.log('   OK: дедупликация пушей за 5 тиков работает, модель вызвана ровно 1 раз')
+
+// Проверка PUT coach/state
+const stateRes = await callApi('/api/telegram/coach/state', {
+  method: 'PUT',
+  token: 'push-jwt',
+  body: { pacing: 'overload' },
+})
+assert.equal(stateRes.status, 204, 'PUT coach/state должен возвращать 204')
+const updatedSettings = coachDb.getSettings(pushUserId)
+assert.equal(updatedSettings.pacing, 'overload', 'pacing должен обновиться в БД')
+console.log('   OK: PUT coach/state успешно сохраняет режим ритма')
 
 // Очистка временной директории
 store.close()

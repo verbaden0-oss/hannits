@@ -15,6 +15,7 @@ import {
   fetchCoachThought,
   getCoachSettings,
   saveCoachSettings,
+  updateCoachState,
   type CoachSettings,
   type CoachThoughtResult,
 } from '../db/coach'
@@ -80,6 +81,7 @@ interface CoachAiState {
   dismissNudge(slotKey: string): void
   isNudgeDismissed(slotKey: string): boolean
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
+  syncPacing(pacing: string | null, token: string | null): void
 }
 
 function isCachedLine(v: unknown): v is CachedCoachLine {
@@ -98,6 +100,8 @@ function isCoachSettings(v: unknown): v is CoachSettings {
   const s = v as Partial<CoachSettings>
   return typeof s.enabled === 'boolean' && typeof s.push === 'boolean' && typeof s.tone === 'string'
 }
+
+let pacingTimeout: ReturnType<typeof setTimeout> | null = null
 
 export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
@@ -255,6 +259,20 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       }
 
       return fetchCoachThought(thought, token, signal)
+    },
+
+    syncPacing(pacing: string | null, token: string | null) {
+      if (pacingTimeout) {
+        clearTimeout(pacingTimeout)
+        pacingTimeout = null
+      }
+      if (!token) return
+      const settings = get().settings
+      const targetPacing = (settings?.enabled && settings?.push) ? pacing : null
+
+      pacingTimeout = setTimeout(() => {
+        void updateCoachState(targetPacing, token).catch(() => {})
+      }, 10_000)
     },
   }
 })

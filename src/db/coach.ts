@@ -136,6 +136,10 @@ export async function deleteCoachSettings(token: string): Promise<void> {
   await coachRequest<{ ok: boolean }>(token, 'settings', 'DELETE')
 }
 
+export async function updateCoachState(pacing: string | null, token: string): Promise<void> {
+  await coachRequest<void>(token, 'state', 'PUT', { pacing })
+}
+
 export async function fetchCoachLine(brief: CoachBriefV1, token: string): Promise<CoachLineResult | null> {
   return coachRequest<CoachLineResult>(token, 'line', 'POST', { brief }, 12_000)
 }

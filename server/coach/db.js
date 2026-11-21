@@ -86,6 +86,14 @@ export function openCoachDb(db) {
       return this.getSettings(userId)
     },
 
+    updatePacing(userId, pacing, nowIso = new Date().toISOString()) {
+      db.query(`
+        UPDATE coach_settings
+        SET pacing = ?, pacing_at = ?
+        WHERE user_id = ?
+      `).run(pacing, pacing ? nowIso : null, userId)
+    },
+
     deleteSettings(userId) {
       db.transaction(() => {
         db.query('DELETE FROM coach_settings WHERE user_id = ?').run(userId)

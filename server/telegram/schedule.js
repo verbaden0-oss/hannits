@@ -61,6 +61,8 @@ export function selectReminders(records, settings, now) {
     result.push({
       key: `habit:${habit.id}:${clock.date}:${habit.time}`,
       tag: `habit-${habit.id}`,
+      kind: 'habit',
+      refId: habit.id,
       title: `Пора: ${titleText}`,
       body: bodyText,
       url: '/today',
@@ -73,6 +75,8 @@ export function selectReminders(records, settings, now) {
     result.push({
       key: `task:${task.id}:${clock.date}:${task.time}`,
       tag: `task-${task.id}`,
+      kind: 'task',
+      refId: task.id,
       title: `Задача на ${task.time}`,
       body: taskTitle,
       url: '/today',
@@ -94,6 +98,8 @@ export function selectReminders(records, settings, now) {
       result.push({
         key: `daily:${clock.date}`,
         tag: `daily-${clock.date}`,
+        kind: 'daily',
+        refId: null,
         title: 'Stride · План на сегодня',
         body: bodyText,
         url: '/today',

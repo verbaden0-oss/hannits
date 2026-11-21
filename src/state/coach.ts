@@ -118,6 +118,7 @@ export function useCoach(): CoachView {
   const ensureLine = useCoachAiStore((s) => s.ensureLine)
   const dismissNudge = useCoachAiStore((s) => s.dismissNudge)
   const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
+  const syncPacing = useCoachAiStore((s) => s.syncPacing)
 
   const toneSetting = aiSettings?.tone ?? 'direct'
 
@@ -204,6 +205,12 @@ export function useCoach(): CoachView {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [brief, token, userName, aiSettings?.enabled, ensureLine])
+
+  // Синхронизация ритма (pacing) для умных push-уведомлений с дебаунсом 10 с
+  useEffect(() => {
+    const pacing = plan?.pacing ?? null
+    syncPacing(pacing, token)
+  }, [plan?.pacing, token, syncPacing])
 
   const slot = getSlot(hour)
   const bKey = brief ? briefKey(brief) : ''

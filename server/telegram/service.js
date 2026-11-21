@@ -199,9 +199,26 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
               let deliveredPush = false
               let lastError = null
 
+              let effectiveReminder = reminder
+              if (coach && typeof coach.personalizePush === 'function') {
+                try {
+                  const personalized = await coach.personalizePush(user.id, reminder, records, current.settings)
+                  if (personalized) {
+                    effectiveReminder = {
+                      ...reminder,
+                      title: personalized.title || reminder.title,
+                      body: personalized.body || reminder.body,
+                      text: personalized.text || `${personalized.title}\n${personalized.body}`,
+                    }
+                  }
+                } catch {
+                  // При любой ошибке или таймауте используется шаблон
+                }
+              }
+
               if (latest.chat && latest.state === 'linked') {
                 try {
-                  await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+                  await telegram('sendMessage', { chat_id: latest.chat, text: effectiveReminder.text })
                   deliveredTelegram = true
                 } catch (err) {
                   lastError = err
@@ -211,10 +228,10 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
               if (latest.push_subscription && vapid?.publicKey && vapid?.privateKey) {
                 try {
                   await sendWebPush(latest.push_subscription, {
-                    title: reminder.title || 'Stride',
-                    body: reminder.body || reminder.text.replace(/^Stride · /, ''),
-                    url: reminder.url || '/today',
-                    tag: reminder.tag || reminder.key,
+                    title: effectiveReminder.title || 'Stride',
+                    body: effectiveReminder.body || effectiveReminder.text.replace(/^Stride · /, ''),
+                    url: effectiveReminder.url || '/today',
+                    tag: effectiveReminder.tag || effectiveReminder.key,
                   }, vapid)
                   deliveredPush = true
                 } catch (err) {

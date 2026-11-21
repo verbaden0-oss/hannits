@@ -10,6 +10,7 @@ import { ru } from '../../src/content/ru.ts'
 import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { personalizePush } from './push.js'
 import { ServiceError } from '../telegram/transport.js'
 
 function getSlotExpiryIso(currentTimeMs) {
@@ -285,7 +286,28 @@ export function createCoachRoutes({
       if (action === 'coach/thought') {
         return handleThought(request, session)
       }
+      if (action === 'coach/state') {
+        if (request.method !== 'PUT') return response(405, { error: 'method-not-allowed' })
+        const body = await request.json().catch(() => null)
+        const pacing = typeof body?.pacing === 'string' ? body.pacing : null
+        db.updatePacing(session.id, pacing, new Date(now()).toISOString())
+        return response(204)
+      }
       return response(404, { error: 'not-found' })
+    },
+
+    async personalizePush(userId, reminder, records, userSettings) {
+      if (!enabled || !deepseek) return null
+      return personalizePush({
+        userId,
+        reminder,
+        records,
+        userSettings,
+        coachDb: db,
+        deepseek,
+        model: models.fast,
+        now,
+      })
     },
   }
 }
