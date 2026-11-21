@@ -1,6 +1,6 @@
 # Research Notes: Positive app-review themes for Stride
 
-**Status:** researching
+**Status:** complete
 **Depth:** Quick
 
 ## Plan
@@ -14,20 +14,20 @@
 
 | # | Area | Status | Sources |
 |---|---|---|---|
-| 1 | Habit tracking and routine builders | pending | -- |
-| 2 | Goal planning and progress displays | pending | -- |
-| 3 | CBT, journaling, and gambling recovery | pending | -- |
+| 1 | Habit tracking and routine builders | done | 7 |
+| 2 | Goal planning and progress displays | done | 10 |
+| 3 | CBT, journaling, and gambling recovery | done | 5 |
 
 ## Coverage Checklist
 
-- [ ] What do sampled users praise about creating and tracking habits?
-- [ ] Which review themes relate to useful reminders, flexible targets, and visible progress?
-- [ ] What do users praise or criticize about goal planning and multi-step routines?
-- [ ] What do users value in CBT journals and gambling-recovery apps?
-- [ ] Which recurring complaints point to overload, paywalls, unwanted reminders, or unreliable records?
-- [ ] Do Ukrainian storefront reviews surface language, currency, or localization expectations?
-- [ ] Which preferences are user-review themes, and which claims require separate clinical evidence?
-- [ ] What concrete, testable principles should guide Stride's tiles, recommendations, and recovery buttons?
+- [x] Habit tracking: sample reviews praise simplicity and customization; this is not population-wide frequency. [@habitkit-us-reviews] [@habitify-ua-reviews]
+- [x] Reminders, flexible targets, and progress: sample contains requests about schedules, milestones, and correcting progress. [@productive-ua-reviews] [@goalmap-us-reviews] [@strides-ua-reviews]
+- [x] Goal planning: sample praises linking goals and tasks, and breaking larger aims into steps; editing friction also appears. [@griply-ua-reviews] [@structured-us-reviews]
+- [x] CBT/recovery: sample points to short check-ins, thought organization, and supportive resources; no efficacy claim is made. [@mindshift-us-reviews] [@clarity-us-reviews] [@evive-us-reviews]
+- [x] Complaints: sample includes paywall friction, complexity, reminders, and data/history concerns; these are unverified reports about other apps. [@productive-ua-reviews] [@griply-us-reviews] [@gambling-calendar-us-reviews]
+- [x] Ukrainian storefronts raise language/localization signals, but the sample is too small to infer broad preferences; currency choice comes from the owner. [@habitica-ua-reviews] [@structured-ua-reviews] [@goalmap-ua-reviews]
+- [x] Review sentiment is separated from clinical evidence; no independent CBT evidence was obtained in this run.
+- [x] Product recommendations for simple tiles, goal links, editable progress, and short recovery actions are in `research/app-review-ux.md`.
 
 ## Findings Log
 
@@ -35,22 +35,36 @@ _[@key] markers reference sources in research/sources.json; they become numbered
 
 ### Habit tracking and routine builders
 
-[To be filled after source collection.]
+- Initial source collection complete: UA App Store feeds for Productive, Habitica, and Habitify; sampled listings and review counts are not treated as population statistics.
+- Repeated sample theme: people praise clear, low-clutter trackers and meaningful customization; separate feeds also contain requests for flexible schedules and progress corrections. [@habitkit-us-reviews] [@habitify-ua-reviews] [@productive-ua-reviews] [@strides-ua-reviews]
+- Game mechanics appear specifically in Habitica praise; do not generalize them as a requirement for Stride. [@habitica-ua-reviews]
+- Complaints about subscription access, missing localization, and unreliable history occur in the sample; current app behavior is not independently verified. [@productive-ua-reviews] [@habitica-ua-reviews] [@habitify-ua-reviews]
 
 ### Goal planning and progress displays
 
-[To be filled after source collection.]
+- Initial source collection complete: Structured, Griply, GoalMap, Goals Wizard, Strides, and HabitKit review feeds across UA and US storefronts.
+- Reviewers describe value in linking goals, projects, habits, and daily tasks, and in breaking long-term aims into steps. [@griply-ua-reviews] [@goalmap-us-reviews]
+- Reviews praise clean, understandable plans; other entries ask for milestones and clearer progress displays or complain about repeated editing and visual clutter. [@habitkit-us-reviews] [@goalmap-us-reviews] [@structured-ua-reviews]
+- Reports about complex editing, lost progress, or date behavior are individual app reports and need product-side verification. [@griply-us-reviews] [@structured-us-reviews] [@strides-ua-reviews]
 
 ### CBT, journaling, and gambling recovery
 
-[To be filled after source collection.]
+- Initial source collection complete: MindShift CBT, Clarity, Evive, RecoverMe, and Gambling Addiction Calendar listings and recent review feeds.
+- Sampled reviews praise short check-ins, simple thought organization, progress views, and supportive community; some users ask for more practical or audio options, reminders, or clearer milestones. [@mindshift-us-reviews] [@clarity-us-reviews] [@evive-us-reviews] [@gambling-calendar-us-reviews]
+- A review feed returned no RecoverMe entries, so it provides no sentiment evidence. Product listing claims are not independent evidence. [@recoverme-us-reviews]
+- No independent clinical evidence was obtained in this run; product reviews and descriptions are not evidence of treatment effectiveness.
 
 ## Conflicts & Open Questions
 
-- The integrated web-search callback returned HTTP 402. Public App Store Search and Customer Reviews feeds are an accessible fallback; their sample and locale limits must be explicit.
-- Star ratings are store-level aggregates; recent review feeds are small, non-random samples and cannot establish global frequency.
+- The integrated web-search callback returned HTTP 402. Apple App Store Search, Lookup, and Customer Reviews feeds were used as a fallback; their sample and storefront limits must be explicit.
+- Habitica/Stride/Structured reviews contain mixed language and platform-specific localization comments; they do not prove what all Ukrainian users prefer.
+- Goal links, filled grids, and milestone markers are praised or requested by individual reviewers; they are design hypotheses, not evidence of improved completion.
+- Reports about lost progress, syncing, and date handling are unverified user reports, not confirmed defects in the reviewed apps.
+- Gambling recovery and CBT claims in product descriptions are developer statements; no independent clinical or privacy audit was available.
 
 ## Gaps
 
-- App Store review feeds may not expose older reviews or representative Ukrainian samples.
-- Google Play review content may be inaccessible; if so, note this limitation rather than infer cross-platform sentiment.
+- App Store review feeds are self-selected snapshots and may not expose older or representative Ukrainian samples.
+- Google Play review content and dedicated skill-learning apps were not included; do not describe the findings as cross-platform or skill-app patterns.
+- No independent clinical evidence was reviewed; efficacy and clinical suitability remain outside this report.
+- The integrated search callback returned HTTP 402; Apple public feeds were the fallback.

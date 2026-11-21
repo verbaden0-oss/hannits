@@ -14,3 +14,17 @@ mtime_ms = 1795219392080
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:c0b16d29-6ff5-44c7-85b3-cbde83b52574/04b46bd3-caef-409c-b696-d2d9ab2919ec/63f52660-bfa3-45ad-8d89-05e503d3f323"
 storage_version_token = "1795219395616889"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "cvnrGc7oLXAnNztP4H2I5"
+uri = "file://research/app-review-ux.md"
+type = "text"
+title = "Аудит отзывов и UX-паттернов"
+description = "Краткий анализ 17 публичных источников с ограничениями выборки и конкретными рекомендациями для Stride."
+logical_id = "b0a1d23a-713a-4675-a45a-7bc4c3802f09"
+content_hash = "sha256:9d1ae86a74e9ec650237a7e90f06a99e238e82cb2d0820e8889a8bdc8ff4c490"
+size = 23684
+mtime_ms = 1795222409941
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:c0b16d29-6ff5-44c7-85b3-cbde83b52574/b0a1d23a-713a-4675-a45a-7bc4c3802f09/0e66e72f-6103-430f-882f-40e12468e5bf"
+storage_version_token = "1795222510173158"
+content_type = "text/markdown"

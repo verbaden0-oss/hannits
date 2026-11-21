@@ -1,0 +1,157 @@
+{
+  "sources": [
+    {
+      "key": "productive-ua-reviews",
+      "title": "Productive — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=983826477/sortBy=mostRecent/json?l=en-GB",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/habits-productive-reviews.md"
+    },
+    {
+      "key": "habitica-ua-reviews",
+      "title": "Habitica — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=994882113/sortBy=mostRecent/json?l=en-GB",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/habits-habitica-reviews.md"
+    },
+    {
+      "key": "habitify-ua-reviews",
+      "title": "Habitify — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=1111447047/sortBy=mostRecent/json?l=en-GB",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/habits-habitify-reviews.md"
+    },
+    {
+      "key": "habitkit-us-reviews",
+      "title": "HabitKit — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=6443918070/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/habitkit-us-appstore-reviews.md"
+    },
+    {
+      "key": "strides-ua-reviews",
+      "title": "Strides — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=672401817/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/strides-ua-appstore-reviews.md"
+    },
+    {
+      "key": "structured-ua-reviews",
+      "title": "Structured — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=1499198946/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/structured-ua-appstore-reviews.md"
+    },
+    {
+      "key": "structured-us-reviews",
+      "title": "Structured — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1499198946/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/structured-us-appstore-reviews.md"
+    },
+    {
+      "key": "griply-ua-reviews",
+      "title": "Griply — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=1556692747/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/griply-ua-appstore-reviews.md"
+    },
+    {
+      "key": "griply-us-reviews",
+      "title": "Griply — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1556692747/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/griply-us-appstore-reviews.md"
+    },
+    {
+      "key": "goalmap-us-reviews",
+      "title": "GoalMap — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1555022550/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/goalmap-us-appstore-reviews.md"
+    },
+    {
+      "key": "goalmap-ua-reviews",
+      "title": "GoalMap — Ukraine App Store customer reviews",
+      "url": "https://itunes.apple.com/ua/rss/customerreviews/id=1555022550/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/goalmap-ua-appstore-reviews.md"
+    },
+    {
+      "key": "goals-wizard-us-reviews",
+      "title": "Goals Wizard — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=901800555/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/goals-us-appstore-reviews.md"
+    },
+    {
+      "key": "mindshift-us-reviews",
+      "title": "MindShift CBT — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=634684825/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/cbt-gambling-appstore-evidence.md"
+    },
+    {
+      "key": "clarity-us-reviews",
+      "title": "Clarity — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1010391170/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/cbt-gambling-appstore-evidence.md"
+    },
+    {
+      "key": "evive-us-reviews",
+      "title": "Evive — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=6450926060/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/cbt-gambling-appstore-evidence.md"
+    },
+    {
+      "key": "recoverme-us-reviews",
+      "title": "RecoverMe — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1530165509/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/cbt-gambling-appstore-evidence.md"
+    },
+    {
+      "key": "gambling-calendar-us-reviews",
+      "title": "Gambling Addiction Calendar — US App Store customer reviews",
+      "url": "https://itunes.apple.com/us/rss/customerreviews/id=1112385176/sortBy=mostRecent/json",
+      "publicationDate": null,
+      "retrieved": "2026-11-21",
+      "tier": "Tier 3 — self-selected user reviews",
+      "evidencePath": "research/sources/cbt-gambling-appstore-evidence.md"
+    }
+  ]
+}
