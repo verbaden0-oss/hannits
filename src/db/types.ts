@@ -270,6 +270,11 @@ export interface RecoveryPracticeEvent {
   completedAt: string
 }
 
+export interface SupportContact {
+  name: string
+  phone: string
+}
+
 /**
  * План восстановления — одна запись «me». Хранится только на устройстве:
  * таблица не входит в SYNCED_TABLES; переносится только в личном JSON-файле.
@@ -293,6 +298,8 @@ export interface RecoveryPlan {
   barriers: string[]
   /** История завершённых практик без отдельной формы; отсутствует в старых записях. */
   practiceHistory?: RecoveryPracticeEvent[]
+  /** Контакт экстренной поддержки («Кому позвонить, когда тяжело»). */
+  supportContact?: SupportContact | null
   updatedAt?: number
 }
 
@@ -321,6 +328,12 @@ export interface ThoughtRecord {
   balancedThought: string
   action: string
   createdAt: string
+  /** Распознанные когнитивные искажения (до 3). */
+  distortions?: string[]
+  /** Вторичная выгода мысли (до 160 символов). */
+  payoff?: string
+  /** Создана с поддержкой ИИ. */
+  aiAssisted?: boolean
 }
 
 /** Запись журнала тяги (localStorage, не синхронизируется). `at` — ISO-время, если известно. */

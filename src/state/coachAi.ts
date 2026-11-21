@@ -7,18 +7,31 @@
 import { create } from 'zustand'
 import type { Lever } from '../engine/coach'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
+import { detectCrisis } from '../engine/coach/crisis'
+import { ru } from '../content/ru'
 import {
   deleteCoachSettings,
   fetchCoachLine,
+  fetchCoachThought,
   getCoachSettings,
   saveCoachSettings,
   type CoachSettings,
+  type CoachThoughtResult,
 } from '../db/coach'
 import { readJSON, writeJSON } from './local'
 
 const COACH_LINE_KEY = 'stride:coach-line'
 const COACH_SETTINGS_KEY = 'stride:coach-settings'
 const COACH_NUDGE_DISMISSED_KEY = 'stride:coach-nudge-dismissed'
+export const THOUGHT_CONSENT_KEY = 'stride:thought-consent'
+
+export function hasThoughtConsent(): boolean {
+  return readJSON<boolean>(THOUGHT_CONSENT_KEY, (v): v is boolean => typeof v === 'boolean') === true
+}
+
+export function acceptThoughtConsent(): void {
+  writeJSON(THOUGHT_CONSENT_KEY, true)
+}
 
 export type CoachSlot = 'morning' | 'day' | 'evening' | 'night'
 
@@ -58,12 +71,15 @@ interface CoachAiState {
   line: CachedCoachLine | null
   pendingKey: string | null
   dismissedSlot: string | null
+  hasThoughtConsent: boolean
+  setThoughtConsent(accepted: boolean): void
   loadSettings(token: string | null): Promise<void>
   updateSettings(patch: Partial<CoachSettings>, token: string | null): Promise<void>
   disableCoach(token: string | null): Promise<void>
   ensureLine(brief: CoachBriefV1, token: string | null, userName?: string): Promise<void>
   dismissNudge(slotKey: string): void
   isNudgeDismissed(slotKey: string): boolean
+  analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
 }
 
 function isCachedLine(v: unknown): v is CachedCoachLine {
@@ -87,12 +103,19 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
   const initialSettings = readJSON<CoachSettings>(COACH_SETTINGS_KEY, isCoachSettings)
   const initialDismissed = readJSON<string>(COACH_NUDGE_DISMISSED_KEY, (v): v is string => typeof v === 'string')
+  const initialThoughtConsent = hasThoughtConsent()
 
   return {
     settings: initialSettings,
     line: initialCache,
     pendingKey: null,
     dismissedSlot: initialDismissed,
+    hasThoughtConsent: initialThoughtConsent,
+
+    setThoughtConsent(accepted: boolean) {
+      writeJSON(THOUGHT_CONSENT_KEY, accepted)
+      set({ hasThoughtConsent: accepted })
+    },
 
     async loadSettings(token: string | null) {
       if (!token) return
@@ -218,6 +241,20 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       } catch {
         set({ pendingKey: null })
       }
+    },
+
+    async analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null> {
+      // 1. Проверка кризиса на устройстве до любого обращения к сети
+      if (detectCrisis(thought, ru.coachAi.lexicon.crisis)) {
+        return { crisis: true }
+      }
+
+      // 2. Если нет токена или офлайн — сетевой запрос не отправляется
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+
+      return fetchCoachThought(thought, token, signal)
     },
   }
 })

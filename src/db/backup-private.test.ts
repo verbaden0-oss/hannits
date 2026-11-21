@@ -170,4 +170,69 @@ describe('локальные записи в резервной копии', () 
     await db.thoughtRecords.add(thought)
     expect(await db._outbox.toArray()).toEqual([])
   })
+
+  it('экспортирует и импортирует контакт экстренной поддержки и разбор мыслей с ИИ-полями', async () => {
+    const planWithContact: RecoveryPlan = {
+      ...plan,
+      supportContact: { name: 'Друг', phone: '+7 999 123-45-67' },
+    }
+    const thoughtWithAi: ThoughtRecord = {
+      ...thought,
+      id: 'thought-ai',
+      distortions: ['catastrophizing', 'allOrNothing'],
+      payoff: 'Позволяет отложить сложный звонок',
+      aiAssisted: true,
+    }
+    await db.recoveryPlan.put(planWithContact)
+    await db.thoughtRecords.add(thoughtWithAi)
+
+    const backup = await exportBackup()
+    await resetPrivateState()
+    await importBackup(backup, 'replace')
+
+    expect(await db.recoveryPlan.get('me')).toEqual(planWithContact)
+    expect(await db.thoughtRecords.get('thought-ai')).toEqual(thoughtWithAi)
+  })
+
+  it('отклоняет некорректные идентификаторы когнитивных искажений в копии', async () => {
+    const backup = await exportBackup()
+    const corrupt = {
+      ...backup,
+      privateData: {
+        version: 1 as const,
+        recoveryPlan: [plan],
+        lapseReviews: [],
+        thoughtRecords: [
+          {
+            ...thought,
+            distortions: ['notAValidDistortion'],
+          },
+        ],
+        urges: [],
+      },
+    }
+
+    expect(() => validateBackup(corrupt)).toThrow('corrupt-private-data')
+  })
+
+  it('отклоняет некорректный контакт экстренной поддержки при превышении длины', async () => {
+    const backup = await exportBackup()
+    const corrupt = {
+      ...backup,
+      privateData: {
+        version: 1 as const,
+        recoveryPlan: [
+          {
+            ...plan,
+            supportContact: { name: 'A'.repeat(61), phone: '+7 999' },
+          },
+        ],
+        lapseReviews: [],
+        thoughtRecords: [],
+        urges: [],
+      },
+    }
+
+    expect(() => validateBackup(corrupt)).toThrow('corrupt-private-data')
+  })
 })

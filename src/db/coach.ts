@@ -41,12 +41,26 @@ export class CoachError extends Error {
   }
 }
 
+function combineSignals(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  if (!signal) return timeoutSignal
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([timeoutSignal, signal])
+  }
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  timeoutSignal.addEventListener('abort', onAbort, { once: true })
+  signal.addEventListener('abort', onAbort, { once: true })
+  return controller.signal
+}
+
 export async function coachRequest<T>(
   token: string,
   path: string,
   method = 'GET',
   body?: unknown,
   timeoutMs = 12_000,
+  signal?: AbortSignal,
 ): Promise<T | null> {
   let response: Response
   try {
@@ -57,10 +71,13 @@ export async function coachRequest<T>(
         'Content-Type': 'application/json',
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: combineSignals(timeoutMs, signal),
       cache: 'no-store',
     })
-  } catch {
+  } catch (err: unknown) {
+    if (signal?.aborted) {
+      throw new CoachError('coach-aborted', 499)
+    }
     throw new CoachError('coach-unavailable', 503)
   }
 
@@ -123,6 +140,10 @@ export async function fetchCoachLine(brief: CoachBriefV1, token: string): Promis
   return coachRequest<CoachLineResult>(token, 'line', 'POST', { brief }, 12_000)
 }
 
-export async function fetchCoachThought(thought: string, token: string): Promise<CoachThoughtResult | null> {
-  return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, 20_000)
+export async function fetchCoachThought(
+  thought: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachThoughtResult | null> {
+  return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, 20_000, signal)
 }

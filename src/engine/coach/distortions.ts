@@ -28,3 +28,8 @@ export type DistortionId = (typeof DISTORTIONS)[number]
 export function isDistortionId(id: unknown): id is DistortionId {
   return typeof id === 'string' && (DISTORTIONS as readonly string[]).includes(id)
 }
+
+/** Pure helper to toggle a distortion in a list. */
+export function toggleDistortion(list: readonly string[], id: string): string[] {
+  return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
+}

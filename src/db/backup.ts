@@ -18,6 +18,7 @@ import type {
   UrgeEntry,
 } from './types'
 import { migrateStages } from './migrations'
+import { isDistortionId } from '../engine/coach/distortions'
 
 export interface Backup {
   app: 'stride'
@@ -116,6 +117,11 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
             Number.isFinite(Date.parse(entry.completedAt))) &&
           uniqueIds(row.practiceHistory)
         )) &&
+        (row.supportContact === undefined || row.supportContact === null || (
+          isRecord(row.supportContact) &&
+          str(row.supportContact.name) && (row.supportContact.name as string).length <= 60 &&
+          str(row.supportContact.phone) && (row.supportContact.phone as string).length <= 30
+        )) &&
         (row.updatedAt === undefined || num(row.updatedAt)))) return false
   if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.whatHappened) &&
@@ -125,7 +131,14 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
       str(row.id) && date(row.date) && str(row.situation) &&
       str(row.automaticThought) && str(row.emotions) && str(row.evidenceFor) &&
       str(row.evidenceAgainst) && str(row.balancedThought) && str(row.action) &&
-      date(row.createdAt)) || !uniqueIds(thoughtRecords)) return false
+      date(row.createdAt) &&
+      (row.distortions === undefined || (
+        Array.isArray(row.distortions) &&
+        row.distortions.length <= 15 &&
+        row.distortions.every(isDistortionId)
+      )) &&
+      (row.payoff === undefined || (str(row.payoff) && (row.payoff as string).length <= 500)) &&
+      (row.aiAssisted === undefined || typeof row.aiAssisted === 'boolean')) || !uniqueIds(thoughtRecords)) return false
   return Array.isArray(urges) && urges.length <= 30 && urges.every((row) => isRecord(row) &&
     date(row.date) && str(row.urge) && num(row.intensity) && Number(row.intensity) >= 1 && Number(row.intensity) <= 10 &&
     strOrNull(row.emotion) &&

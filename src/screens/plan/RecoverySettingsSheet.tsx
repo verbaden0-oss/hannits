@@ -148,6 +148,53 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
           </label>
         </div>
 
+        {/* Контакт экстренной поддержки («Кому позвонить, когда тяжело») */}
+        <div className="flex flex-col gap-0.5 rounded-field bg-card/60 p-1">
+          <span className="text-body font-semibold">{ru.coachAi.recoverySettings.contactTitle}</span>
+          <span className="text-caption text-label-secondary">{ru.coachAi.recoverySettings.contactHint}</span>
+          <div className="mt-0.5 flex flex-col gap-1">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">
+                {ru.coachAi.recoverySettings.contactNameLabel}
+              </span>
+              <input
+                className="field bg-background"
+                value={plan.supportContact?.name ?? ''}
+                maxLength={60}
+                placeholder={ru.coachAi.recoverySettings.contactNamePlaceholder}
+                onChange={(e) => {
+                  const name = e.target.value
+                  const currentPhone = plan.supportContact?.phone ?? ''
+                  void update({
+                    supportContact: name || currentPhone ? { name, phone: currentPhone } : null,
+                  })
+                }}
+                aria-label={ru.coachAi.recoverySettings.contactNameLabel}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">
+                {ru.coachAi.recoverySettings.contactPhoneLabel}
+              </span>
+              <input
+                type="tel"
+                className="field bg-background"
+                value={plan.supportContact?.phone ?? ''}
+                maxLength={30}
+                placeholder={ru.coachAi.recoverySettings.contactPhonePlaceholder}
+                onChange={(e) => {
+                  const phone = e.target.value
+                  const currentName = plan.supportContact?.name ?? ''
+                  void update({
+                    supportContact: currentName || phone ? { name: currentName, phone } : null,
+                  })
+                }}
+                aria-label={ru.coachAi.recoverySettings.contactPhoneLabel}
+              />
+            </label>
+          </div>
+        </div>
+
         <ListEditor
           title={ru.plan.recovery.valuesTitle}
           hint={ru.plan.recovery.valuesHint}
