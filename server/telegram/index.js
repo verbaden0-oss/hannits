@@ -66,7 +66,7 @@ const service = createService({
 })
 const server = Bun.serve({
   hostname: process.argv.includes('--public') ? '0.0.0.0' : '127.0.0.1', port: Number(process.env.TELEGRAM_PORT ?? 8099),
-  maxRequestBodySize: 16 * 1024, development: false,
+  maxRequestBodySize: 64 * 1024, development: false,
   fetch(request, srv) {
     if (request.url.includes('/api/telegram/coach/')) {
       try { srv.timeout(request, 45) } catch { /* ignore if not supported */ }
