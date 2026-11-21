@@ -173,9 +173,9 @@ describe('плиточные сводки восстановления (#106)', 
     const summaries = practiceTileSummaries(setup, urges, [], thoughts, '2026-11-25')
     expect(summaries).toEqual([
       { key: 'thought', doneToday: false, lastDate: '2026-11-24', daysAgo: 1, count: 2 },
-      { key: 'safety', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 1 },
-      { key: 'halt', doneToday: false, lastDate: '2026-11-22', daysAgo: 3, count: 1 },
       { key: 'urge', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 2 },
+      { key: 'halt', doneToday: false, lastDate: '2026-11-22', daysAgo: 3, count: 1 },
+      { key: 'safety', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 1 },
       { key: 'lapse', doneToday: false, lastDate: null, daysAgo: null, count: 0 },
     ])
     expect(topThoughtDistortion(thoughts)).toBe('allOrNothing')

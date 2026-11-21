@@ -44,13 +44,21 @@ const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; ba
 export interface SosTileProps {
   supportPhone?: string | null
   supportName?: string | null
+  size?: 'default' | 'compact' | 'mini'
   onOpenSos: () => void
   onRecordUrge?: () => void
   onOpenSettings?: () => void
 }
 
 /** Широкая плитка SOS — всегда первая, 1 тап открывает «Серфинг тяги». */
-export function SosTile({ supportPhone, supportName, onOpenSos, onRecordUrge, onOpenSettings }: SosTileProps) {
+export function SosTile({
+  supportPhone,
+  supportName,
+  size = 'mini',
+  onOpenSos,
+  onRecordUrge,
+  onOpenSettings,
+}: SosTileProps) {
   const items: ActionMenuItem[] = []
   if (onRecordUrge) {
     items.push({ id: 'urge', icon: Waves, label: ru.plan.recovery.tile.sosRecordUrge, onSelect: onRecordUrge })
@@ -73,6 +81,7 @@ export function SosTile({ supportPhone, supportName, onOpenSos, onRecordUrge, on
     <EntityTile
       flipped={false}
       wide
+      size={size}
       color="var(--color-ring-blue)"
       label={`${ru.plan.recovery.sosTitle}. ${ru.plan.recovery.sosHint}`}
       leading={
@@ -121,13 +130,21 @@ export function EnableRecoveryTile({ onEnable }: EnableRecoveryTileProps) {
 export interface RhythmTileProps {
   view: RecoveryView
   flipped: boolean
+  size?: 'default' | 'compact' | 'mini'
   onToggleFlip: () => void
   onOpenMilestones: () => void
   onOpenSettings: () => void
 }
 
 /** Плитка ритма: лицо — активность за 7 дней и вехи опор; оборот — чистые дни и сэкономленная сумма. */
-export function RhythmTile({ view, flipped, onToggleFlip, onOpenMilestones, onOpenSettings }: RhythmTileProps) {
+export function RhythmTile({
+  view,
+  flipped,
+  size = 'compact',
+  onToggleFlip,
+  onOpenMilestones,
+  onOpenSettings,
+}: RhythmTileProps) {
   const start = cleanStart(view.plan)
   const money = view.saved === null ? null : `${view.saved.toLocaleString('ru-RU')} ${view.plan.currency}`
   const progress =
@@ -142,7 +159,7 @@ export function RhythmTile({ view, flipped, onToggleFlip, onOpenMilestones, onOp
           <Icon icon={ShieldCheck} size={20} />
         </span>
       </div>
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
+      <span className="mt-auto truncate text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
       <span className="truncate text-caption tabular-nums text-label-secondary">
         {ru.plan.recovery.tile.rhythmMeta(
           view.progress.activeDaysLast7Days,
@@ -150,7 +167,7 @@ export function RhythmTile({ view, flipped, onToggleFlip, onOpenMilestones, onOp
           view.progress.totalMilestones,
         )}
       </span>
-      <span className="mt-1 h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
+      <span className="mt-0.5 h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
         <span
           className="block h-full rounded-full bg-ring-green"
           style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
@@ -179,6 +196,7 @@ export function RhythmTile({ view, flipped, onToggleFlip, onOpenMilestones, onOp
   return (
     <FlipTile
       flipped={flipped}
+      size={size}
       color="var(--color-ring-green)"
       label={`${ru.plan.recovery.activity.weekTitle}. ${ru.plan.recovery.cleanDays(view.days)}`}
       onPress={() => {
@@ -194,13 +212,14 @@ export function RhythmTile({ view, flipped, onToggleFlip, onOpenMilestones, onOp
 
 export interface NextStepTileProps {
   view: RecoveryView
+  size?: 'default' | 'compact' | 'mini'
   onAction: () => void
   onExplain: () => void
   onAddStepTask?: () => void
 }
 
 /** Плитка динамической рекомендации движка восстановления. */
-export function NextStepTile({ view, onAction, onExplain, onAddStepTask }: NextStepTileProps) {
+export function NextStepTile({ view, size = 'compact', onAction, onExplain, onAddStepTask }: NextStepTileProps) {
   const { key } = view.recommendation
   const title = ru.plan.recovery.recommendation.title[key]
   const actionText = ru.plan.recovery.recommendation.action[key]
@@ -215,6 +234,7 @@ export function NextStepTile({ view, onAction, onExplain, onAddStepTask }: NextS
   return (
     <EntityTile
       flipped={false}
+      size={size}
       color="var(--color-accent)"
       label={`${title}. ${actionText}`}
       leading={
@@ -236,12 +256,13 @@ export function NextStepTile({ view, onAction, onExplain, onAddStepTask }: NextS
 export interface PracticeTileProps {
   summary: PracticeTileSummary
   wide?: boolean
+  size?: 'default' | 'compact' | 'mini'
   onOpen: () => void
   onAddTask: () => void
 }
 
 /** Плитка практики: переворачивается на «Сделано», если выполнена сегодня. */
-export function PracticeTile({ summary, wide = false, onOpen, onAddTask }: PracticeTileProps) {
+export function PracticeTile({ summary, wide = false, size = 'compact', onOpen, onAddTask }: PracticeTileProps) {
   const visual = PRACTICE_VISUAL[summary.key]
   const title = ru.plan.recovery.practice[summary.key].title
   const metaText = summary.doneToday
@@ -258,6 +279,7 @@ export function PracticeTile({ summary, wide = false, onOpen, onAddTask }: Pract
   return (
     <EntityTile
       wide={wide}
+      size={size}
       flipped={summary.doneToday}
       color={visual.color}
       label={`${title}. ${metaText}`}
@@ -282,13 +304,22 @@ export interface SupportPlanTileProps {
   view: RecoveryView
   flipped: boolean
   wide?: boolean
+  size?: 'default' | 'compact' | 'mini'
   onToggleFlip: () => void
   onOpenFull: () => void
   onOpenSettings: () => void
 }
 
 /** Плитка личного плана опоры с переворотом на ценности. */
-export function SupportPlanTile({ view, flipped, wide = false, onToggleFlip, onOpenFull, onOpenSettings }: SupportPlanTileProps) {
+export function SupportPlanTile({
+  view,
+  flipped,
+  wide = false,
+  size = 'compact',
+  onToggleFlip,
+  onOpenFull,
+  onOpenSettings,
+}: SupportPlanTileProps) {
   const { pillars, plan } = view
   const metaText =
     pillars.total > 0
@@ -325,6 +356,7 @@ export function SupportPlanTile({ view, flipped, wide = false, onToggleFlip, onO
   return (
     <FlipTile
       wide={wide}
+      size={size}
       flipped={flipped}
       color="var(--color-accent)"
       label={`${ru.plan.recovery.supportPlanTitle}. ${metaText}`}
@@ -358,6 +390,7 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
   return (
     <div className="grid grid-cols-2 gap-1">
       <EntityTile
+        size="compact"
         flipped={false}
         color="var(--color-ring-blue)"
         label={`${ru.plan.recovery.tile.historyUrgesTitle}. ${urgesMeta}`}
@@ -374,6 +407,7 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
         }}
       />
       <EntityTile
+        size="compact"
         flipped={false}
         color="var(--color-accent)"
         label={`${ru.plan.recovery.tile.historyThoughtsTitle}. ${thoughtsMeta}`}
@@ -390,6 +424,7 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
         }}
       />
       <EntityTile
+        size="compact"
         flipped={false}
         color="var(--color-warning)"
         label={`${ru.plan.recovery.tile.historyReviewsTitle}. ${reviewsMeta}`}
@@ -406,6 +441,7 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
         }}
       />
       <EntityTile
+        size="compact"
         flipped={false}
         color="var(--color-ring-red)"
         label={`${ru.plan.recovery.tile.historyRiskTitle}. ${riskMeta}`}
@@ -425,31 +461,75 @@ export function HistoryTileGrid({ view, onOpenTab }: HistoryTileGridProps) {
   )
 }
 
+export interface CopingHubTileProps {
+  count: number
+  onOpenHub: () => void
+  onCreateNew: () => void
+}
+
+/** Компактная плитка-хаб «Coping-карты» на главном экране Опоры. */
+export function CopingHubTile({ count, onOpenHub, onCreateNew }: CopingHubTileProps) {
+  const metaText = ru.plan.recovery.coping.hubMeta(count)
+  const items: ActionMenuItem[] = [
+    { id: 'open', icon: ShieldCheck, label: ru.plan.recovery.coping.hubOpenAll, onSelect: onOpenHub },
+    { id: 'create', icon: Plus, label: ru.plan.recovery.coping.addTileTitle, onSelect: onCreateNew },
+  ]
+
+  return (
+    <EntityTile
+      size="compact"
+      flipped={false}
+      color="var(--color-ring-green)"
+      label={`${ru.plan.recovery.coping.hubTitle}. ${metaText}`}
+      leading={
+        <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+          <Icon icon={ShieldCheck} size={20} />
+        </span>
+      }
+      title={ru.plan.recovery.coping.hubTitle}
+      meta={<span className="truncate text-ring-green-label">{metaText}</span>}
+      onPress={() => {
+        haptic()
+        onOpenHub()
+      }}
+      menu={{ label: ru.today.tileMore(ru.plan.recovery.coping.hubTitle), items }}
+    />
+  )
+}
+
 export interface CopingCardTileProps {
   card: CopingCard
   wide?: boolean
+  size?: 'default' | 'compact' | 'mini'
   onOpen: () => void
   onEdit: () => void
   onDelete: () => void
 }
 
 /** Плитка Coping-карты в стиле привычек: тап открывает карту, «…» — правка или удаление. */
-export function CopingCardTile({ card, wide = false, onOpen, onEdit, onDelete }: CopingCardTileProps) {
+export function CopingCardTile({ card, wide = false, size = 'compact', onOpen, onEdit, onDelete }: CopingCardTileProps) {
   const items: ActionMenuItem[] = [
     { id: 'open', icon: ShieldCheck, label: ru.plan.recovery.coping.openAction, onSelect: onOpen },
     { id: 'edit', icon: Pencil, label: ru.plan.recovery.coping.editAction, onSelect: onEdit },
     { id: 'delete', icon: Trash2, label: ru.plan.recovery.coping.deleteAction, danger: true, dividerBefore: true, onSelect: onDelete },
   ]
+  const preview = card.thought || card.trigger
 
   return (
     <EntityTile
       wide={wide}
+      size={size}
       flipped={false}
       color={habitColor(card.color)}
-      label={`${card.title}. ${card.thought}`}
+      label={`${card.title}. ${preview}`}
       leading={<HabitIcon name={card.icon} color={card.color} />}
       title={card.title}
-      meta={<span className="truncate">{card.thought}</span>}
+      meta={
+        <span className="flex min-w-0 items-center gap-0.5 truncate">
+          {card.source === 'coach' && <Icon icon={Sparkles} size={12} className="shrink-0 text-accent" />}
+          <span className="truncate">{preview}</span>
+        </span>
+      }
       onPress={() => {
         haptic()
         onOpen()
@@ -461,14 +541,16 @@ export function CopingCardTile({ card, wide = false, onOpen, onEdit, onDelete }:
 
 export interface AddCopingTileProps {
   wide?: boolean
+  size?: 'default' | 'compact' | 'mini'
   onPress: () => void
 }
 
 /** Плитка добавления новой Coping-карты. */
-export function AddCopingTile({ wide = false, onPress }: AddCopingTileProps) {
+export function AddCopingTile({ wide = false, size = 'mini', onPress }: AddCopingTileProps) {
   return (
     <EntityTile
       wide={wide}
+      size={size}
       muted
       flipped={false}
       color="var(--color-accent)"

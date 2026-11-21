@@ -20,6 +20,8 @@ export interface FlipTileProps {
   wide?: boolean
   /** Выше обычной — для плитки с текстом. */
   tall?: boolean
+  /** Размер плитки: default (156px), tall (184px), compact (120px), mini (76px). */
+  size?: 'default' | 'tall' | 'compact' | 'mini'
   /** Приглушённая плитка (не по плану). */
   muted?: boolean
   /** Кнопка в правом верхнем углу поверх плитки (например, «ещё»); вне основной кнопки — без вложенных кнопок. */
@@ -30,10 +32,39 @@ export interface FlipTileProps {
  * Плитка, которая переворачивается в 3D при нажатии: лицо — что сделать, оборот — что сделано.
  * При reduced-motion поворот заменяется сменой прозрачности.
  */
-export function FlipTile({ flipped, front, back, label, onPress, toggle = false, pressed, color, wide = false, tall = false, muted = false, corner }: FlipTileProps) {
+export function FlipTile({
+  flipped,
+  front,
+  back,
+  label,
+  onPress,
+  toggle = false,
+  pressed,
+  color,
+  wide = false,
+  tall = false,
+  size,
+  muted = false,
+  corner,
+}: FlipTileProps) {
   const m = useMotion()
+  const resolvedSize = size ?? (tall ? 'tall' : 'default')
+  const heightClass =
+    resolvedSize === 'mini'
+      ? 'h-[var(--stride-tile-mini)]'
+      : resolvedSize === 'compact'
+        ? 'h-[var(--stride-tile-compact)]'
+        : resolvedSize === 'tall'
+          ? 'h-[var(--stride-tile-tall)]'
+          : 'h-[var(--stride-tile-height)]'
+  const padClass =
+    resolvedSize === 'mini'
+      ? 'px-2 py-1.5'
+      : resolvedSize === 'compact'
+        ? 'p-1.5'
+        : 'p-2'
   const style = (color ? { '--tile-color': color } : {}) as CSSProperties
-  const face = 'absolute inset-0 flex flex-col overflow-hidden rounded-tile p-2 backface-hidden'
+  const face = `absolute inset-0 flex flex-col overflow-hidden rounded-tile ${padClass} backface-hidden`
 
   return (
     <motion.div layout="position" transition={m.spring} className={['relative', wide ? 'col-span-2' : '', muted ? 'opacity-60' : ''].join(' ')} style={style}>
@@ -46,7 +77,7 @@ export function FlipTile({ flipped, front, back, label, onPress, toggle = false,
         onClick={onPress}
         className={[
           'block w-full text-left perspective-[var(--stride-tile-perspective)]',
-          tall ? 'h-[var(--stride-tile-tall)]' : 'h-[var(--stride-tile-height)]',
+          heightClass,
         ].join(' ')}
       >
         <motion.div

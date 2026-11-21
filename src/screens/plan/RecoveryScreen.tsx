@@ -14,12 +14,12 @@ import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CopingCardEditorSheet } from './CopingCardEditorSheet'
 import { CopingCardViewSheet } from './CopingCardViewSheet'
+import { CopingHubSheet } from './CopingHubSheet'
 import { LapseReviewSheet } from './LapseReviewSheet'
 import { QuickUrgeSheet } from './QuickUrgeSheet'
 import { RecoverySettingsSheet } from './RecoverySettingsSheet'
 import {
-  AddCopingTile,
-  CopingCardTile,
+  CopingHubTile,
   EnableRecoveryTile,
   HistoryTileGrid,
   NextStepTile,
@@ -68,6 +68,8 @@ export function RecoveryScreen() {
   const [lapseOpen, setLapseOpen] = useState(false)
   const [thoughtHubOpen, setThoughtHubOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
+  const [copingHubOpen, setCopingHubOpen] = useState(false)
+  const [returnToCopingHub, setReturnToCopingHub] = useState(false)
   const [viewingCard, setViewingCard] = useState<CopingCard | null>(null)
   const [editingCard, setEditingCard] = useState<CopingCard | null>(null)
   const [cardEditorOpen, setCardEditorOpen] = useState(false)
@@ -97,12 +99,9 @@ export function RecoveryScreen() {
       setSafetyPracticeKey('safety')
       setSafetyOpen(true)
     } else if (target === 'coping') {
-      const targetCard = cardId ? view.copingCards.find((c) => c.id === cardId) ?? view.copingCards[0] ?? null : view.copingCards[0] ?? null
+      const targetCard = cardId ? view.copingCards.find((c) => c.id === cardId) ?? null : null
       if (targetCard) setViewingCard(targetCard)
-      else {
-        setEditingCard(null)
-        setCardEditorOpen(true)
-      }
+      else setCopingHubOpen(true)
     }
     const next = new URLSearchParams(searchParams)
     next.delete('open')
@@ -204,6 +203,8 @@ export function RecoveryScreen() {
   const nextMilestone = view.progress.milestones.find(({ complete }) => !complete)
   const latestReviews = [...view.reviews].reverse().slice(0, 6)
   const latestThoughts = [...view.thoughts].reverse().slice(0, 6)
+  const thoughtPractice = view.practices[0]
+  const otherPractices = view.practices.slice(1)
 
   return (
     <Screen
@@ -228,12 +229,13 @@ export function RecoveryScreen() {
         </div>
       }
     >
-      <section className="flex flex-col gap-1" aria-labelledby="recovery-now-heading">
+      <section ref={practicesRef} className="flex flex-col gap-1 scroll-mt-2" aria-labelledby="recovery-tools-heading">
         <SectionTitle>
-          <span id="recovery-now-heading">{ru.plan.recovery.tile.nowTitle}</span>
+          <span id="recovery-tools-heading">{ru.plan.recovery.tile.toolsTitle}</span>
         </SectionTitle>
         <div className="grid grid-cols-2 gap-1">
           <SosTile
+            size="mini"
             supportName={plan.supportContact?.name}
             supportPhone={plan.supportContact?.phone}
             onOpenSos={() => navigate('/sos')}
@@ -243,7 +245,42 @@ export function RecoveryScreen() {
               setSettingsOpen(true)
             }}
           />
+          {thoughtPractice && (
+            <PracticeTile
+              size="compact"
+              summary={thoughtPractice}
+              onOpen={() => openPractice(thoughtPractice.key)}
+              onAddTask={() => addPractice(thoughtPractice.key)}
+            />
+          )}
+          <CopingHubTile
+            count={view.copingCards.length}
+            onOpenHub={() => setCopingHubOpen(true)}
+            onCreateNew={() => {
+              setReturnToCopingHub(true)
+              setEditingCard(null)
+              setCardEditorOpen(true)
+            }}
+          />
+          {otherPractices.map((summary) => (
+            <PracticeTile
+              key={summary.key}
+              size="compact"
+              summary={summary}
+              onOpen={() => openPractice(summary.key)}
+              onAddTask={() => addPractice(summary.key)}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-1" aria-labelledby="recovery-rhythm-heading">
+        <SectionTitle>
+          <span id="recovery-rhythm-heading">{ru.plan.recovery.tile.rhythmPlanTitle}</span>
+        </SectionTitle>
+        <div className="grid grid-cols-2 gap-1">
           <RhythmTile
+            size="compact"
             view={view}
             flipped={rhythmFlipped}
             onToggleFlip={() => setRhythmFlipped((v) => !v)}
@@ -254,6 +291,7 @@ export function RecoveryScreen() {
             }}
           />
           <NextStepTile
+            size="compact"
             view={view}
             onAction={recommendationAction}
             onExplain={() => setWhyStepOpen(true)}
@@ -269,25 +307,9 @@ export function RecoveryScreen() {
                 : undefined
             }
           />
-        </div>
-      </section>
-
-      <section ref={practicesRef} className="flex flex-col gap-1 scroll-mt-2" aria-labelledby="recovery-practices-heading">
-        <SectionTitle>
-          <span id="recovery-practices-heading">{ru.plan.recovery.practicesTitle}</span>
-        </SectionTitle>
-        <div className="grid grid-cols-2 gap-1">
-          {view.practices.map((summary) => (
-            <PracticeTile
-              key={summary.key}
-              wide={summary.key === 'thought'}
-              summary={summary}
-              onOpen={() => openPractice(summary.key)}
-              onAddTask={() => addPractice(summary.key)}
-            />
-          ))}
           <SupportPlanTile
             wide
+            size="compact"
             view={view}
             flipped={pillarsFlipped}
             onToggleFlip={() => setPillarsFlipped((v) => !v)}
@@ -295,33 +317,6 @@ export function RecoveryScreen() {
             onOpenSettings={() => {
               setSettingsFocus(null)
               setSettingsOpen(true)
-            }}
-          />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-1" aria-labelledby="recovery-coping-heading">
-        <SectionTitle>
-          <span id="recovery-coping-heading">{ru.plan.recovery.coping.sectionTitle}</span>
-        </SectionTitle>
-        <div className="grid grid-cols-2 gap-1">
-          {view.copingCards.map((card) => (
-            <CopingCardTile
-              key={card.id}
-              card={card}
-              onOpen={() => setViewingCard(card)}
-              onEdit={() => {
-                setEditingCard(card)
-                setCardEditorOpen(true)
-              }}
-              onDelete={() => setDeletingCard(card)}
-            />
-          ))}
-          <AddCopingTile
-            wide={view.copingCards.length % 2 === 0}
-            onPress={() => {
-              setEditingCard(null)
-              setCardEditorOpen(true)
             }}
           />
         </div>
@@ -593,12 +588,35 @@ export function RecoveryScreen() {
         onDiscussWithCoach={discussThought}
       />
       <ThoughtRecordSheet open={thoughtOpen} onClose={() => setThoughtOpen(false)} />
+      <CopingHubSheet
+        open={copingHubOpen}
+        onClose={() => setCopingHubOpen(false)}
+        cards={view.copingCards}
+        onCreateNew={() => {
+          setCopingHubOpen(false)
+          setReturnToCopingHub(true)
+          setEditingCard(null)
+          setCardEditorOpen(true)
+        }}
+        onOpenCard={(card) => {
+          setCopingHubOpen(false)
+          setViewingCard(card)
+        }}
+        onEditCard={(card) => {
+          setCopingHubOpen(false)
+          setReturnToCopingHub(true)
+          setEditingCard(card)
+          setCardEditorOpen(true)
+        }}
+        onDeleteCard={(card) => setDeletingCard(card)}
+      />
       <CopingCardViewSheet
         open={viewingCard !== null}
         card={viewingCard}
         onClose={() => setViewingCard(null)}
         onEdit={(card) => {
           setViewingCard(null)
+          setReturnToCopingHub(true)
           setEditingCard(card)
           setCardEditorOpen(true)
         }}
@@ -611,7 +629,10 @@ export function RecoveryScreen() {
       <CopingCardEditorSheet
         open={cardEditorOpen}
         card={editingCard}
-        onClose={() => setCardEditorOpen(false)}
+        onClose={() => {
+          setCardEditorOpen(false)
+          setReturnToCopingHub(false)
+        }}
         onSave={async (data) => {
           if (editingCard) {
             await updateCopingCard(editingCard.id, data)
@@ -619,6 +640,10 @@ export function RecoveryScreen() {
             await addCopingCard({ ...data, source: 'user' })
           }
           toast(ru.plan.recovery.coping.savedToast)
+          if (returnToCopingHub) {
+            setReturnToCopingHub(false)
+            setCopingHubOpen(true)
+          }
         }}
       />
       <ConfirmSheet

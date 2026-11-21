@@ -17,6 +17,8 @@ export interface EntityTileProps {
   strikethrough?: boolean
   /** На всю ширину сетки (две колонки). */
   wide?: boolean
+  /** Размер плитки: default (156px), compact (120px) или mini (76px, горизонтальная строка). */
+  size?: 'default' | 'compact' | 'mini'
   /** CSS-цвет оттенка оборота и полосы прогресса. */
   color?: string
   /** Подпись для экранного чтеца. */
@@ -50,6 +52,7 @@ export function EntityTile({
   muted = false,
   strikethrough = false,
   wide = false,
+  size = 'default',
   color,
   label,
   onPress,
@@ -61,7 +64,20 @@ export function EntityTile({
   doneMeta,
   menu,
 }: EntityTileProps) {
-  const frontFace = (
+  const isMini = size === 'mini'
+  const isCompact = size === 'compact'
+
+  const frontFace = isMini ? (
+    <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
+      <div className="shrink-0">{leading}</div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className={['truncate text-body font-semibold', strikethrough ? 'line-through opacity-75' : ''].join(' ')}>
+          {title}
+        </span>
+        <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
+      </div>
+    </div>
+  ) : (
     <>
       <div className="flex items-start pr-5">{leading}</div>
       <span className={['mt-auto line-clamp-2 text-body font-semibold', strikethrough ? 'line-through opacity-75' : ''].join(' ')}>
@@ -79,13 +95,29 @@ export function EntityTile({
     </>
   )
 
-  const defaultBack = (
-    <>
+  const defaultBack = isMini ? (
+    <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
       <span
-        className="flex size-[var(--stride-tile-check)] items-center justify-center rounded-full text-on-accent"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-on-accent"
         style={{ backgroundColor: color ?? 'var(--color-accent)' }}
       >
-        <Icon icon={Check} size={26} strokeWidth={3} />
+        <Icon icon={Check} size={20} strokeWidth={3} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body font-semibold">{title}</span>
+        {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
+      </div>
+    </div>
+  ) : (
+    <>
+      <span
+        className={[
+          'flex items-center justify-center rounded-full text-on-accent',
+          isCompact ? 'size-8' : 'size-[var(--stride-tile-check)]',
+        ].join(' ')}
+        style={{ backgroundColor: color ?? 'var(--color-accent)' }}
+      >
+        <Icon icon={Check} size={isCompact ? 20 : 26} strokeWidth={3} />
       </span>
       <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
       {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
@@ -99,6 +131,7 @@ export function EntityTile({
       pressed={pressed}
       muted={muted}
       wide={wide}
+      size={size}
       color={color}
       label={label}
       onPress={onPress}

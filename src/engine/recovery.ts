@@ -178,7 +178,7 @@ export function recoveryRecommendation(
     : { key: 'start-small', observations: 0, nextStep: null }
 }
 
-const PRACTICE_ORDER: readonly PracticeKey[] = ['thought', 'safety', 'halt', 'urge', 'lapse']
+const PRACTICE_ORDER: readonly PracticeKey[] = ['thought', 'urge', 'halt', 'safety', 'lapse']
 
 export interface PracticeTileSummary {
   key: PracticeKey

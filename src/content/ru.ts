@@ -941,6 +941,14 @@ export const ru = {
       },
       coping: {
         sectionTitle: 'Coping-карты',
+        hubTitle: 'Coping-карты',
+        hubMeta: (count: number) =>
+          count > 0 ? `${count} ${plural(count, 'карта', 'карты', 'карт')} · открыть` : 'Создать первую',
+        hubSubtitle: (count: number) =>
+          count > 0
+            ? `${count} ${plural(count, 'карточка опоры', 'карточки опоры', 'карточек опоры')} на трудный момент`
+            : 'Короткие карточки опоры на трудный момент',
+        hubOpenAll: 'Открыть все карты',
         addTileTitle: 'Новая Coping-карта',
         addTileMeta: 'Создать карточку опоры',
         emptyHint: 'Собери карточку совладания: что срабатывает, что важно помнить и один конкретный шаг.',
@@ -974,6 +982,8 @@ export const ru = {
       reviewsEmpty: 'Разборов пока нет',
       tile: {
         nowTitle: 'Сейчас',
+        toolsTitle: 'Инструменты',
+        rhythmPlanTitle: 'Ритм и план',
         sosMeta: 'Пауза и дыхание · открыть',
         sosRecordUrge: 'Записать тягу',
         sosCallContact: (name: string) => `Позвонить · ${name}`,
