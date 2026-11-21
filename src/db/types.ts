@@ -231,6 +231,8 @@ export interface Task {
   /** Порядок внутри дня. */
   sortOrder: number
   createdAt: string
+  /** Сколько раз открытая задача переносилась вперёд. Поле без индекса — миграция не нужна. */
+  postponedCount?: number
   /** Метка изменения для синхронизации — ставит база сама. */
   updatedAt?: number
 }

@@ -40,6 +40,7 @@ const TONE_DOT: Record<CoachTone, string> = {
   warn: 'bg-warning',
   win: 'bg-ring-green',
   grow: 'bg-ring-blue',
+  care: 'bg-ring-red',
 }
 
 export function ProgressScreen() {

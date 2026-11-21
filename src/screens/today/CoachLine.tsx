@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Sparkles, ShieldAlert, PartyPopper, Compass } from 'lucide-react'
+import { Sparkles, ShieldAlert, PartyPopper, Compass, HeartHandshake } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Icon } from '../../design/components'
@@ -13,6 +13,7 @@ const TONE_STYLE: Record<CoachTone, { icon: LucideIcon; wrap: string; accent: st
   warn: { icon: ShieldAlert, wrap: 'bg-warning/15', accent: 'text-warning' },
   win: { icon: PartyPopper, wrap: 'bg-ring-green/15', accent: 'text-ring-green-label' },
   grow: { icon: Sparkles, wrap: 'bg-ring-blue/15', accent: 'text-ring-blue-label' },
+  care: { icon: HeartHandshake, wrap: 'bg-ring-red/15', accent: 'text-ring-red-label' },
 }
 
 /** Реплика Наставника на «Сегодня»: мягкая карточка со значком по тону и текстом. */

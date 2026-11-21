@@ -22,6 +22,10 @@ export interface CoachHabit {
   levels: number
   /** Текущая серия (из хранилища). */
   current: number
+  /** Серия на паузе или заморожена. */
+  paused?: boolean
+  /** Формулировка идентичности («Я строю систему...»). */
+  identity?: string | null
 }
 
 export interface CoachCheckin {
@@ -35,6 +39,7 @@ export interface CoachInput {
   checkins: readonly CoachCheckin[]
   sessions: readonly { date: DateString; minutes: number }[]
   reflections: readonly { date: DateString; mood: number }[]
+  tasks?: readonly { id: string; title: string; status: string; postponedCount?: number }[]
 }
 
 export interface HabitStat {
@@ -48,6 +53,8 @@ export interface HabitStat {
   levels: number
   /** Запланирована сегодня и ещё не отмечена. */
   openToday: boolean
+  paused?: boolean
+  identity?: string | null
 }
 
 export interface CoachFacts {
@@ -57,6 +64,8 @@ export interface CoachFacts {
   weekdayRate: Record<Weekday, number | null>
   bestWeekday: Weekday | null
   worstWeekday: Weekday | null
+  /** Число пропусков в худший день недели за окно анализа. */
+  worstWeekdayMisses: number
   plannedToday: number
   doneToday: number
   /** Все запланированные сегодня закрыты. */
@@ -69,6 +78,8 @@ export interface CoachFacts {
   lastWeekDone: number
   /** Настроение выше в дни с практикой? diff — разница средних, null — данных мало. */
   moodPracticeDiff: number | null
+  /** Открытая задача с >= 3 переносами вперёд. */
+  stalledTask?: { id: string; title: string; postponedCount: number } | null
 }
 
 const isDone = (s: CheckinStatus): boolean => s === 'done' || s === 'mini'
@@ -124,6 +135,8 @@ export function analyzeCoach(input: CoachInput, today: DateString): CoachFacts {
       level: h.level,
       levels: h.levels,
       openToday: scheduledToday && !doneToday,
+      paused: h.paused,
+      identity: h.identity,
     })
   }
 
@@ -134,11 +147,15 @@ export function analyzeCoach(input: CoachInput, today: DateString): CoachFacts {
   const rated = (Object.entries(weekdayRate) as [string, number | null][]).filter(([, r]) => r !== null) as [string, number][]
   const bestWeekday = rated.length >= 3 ? (Number(rated.reduce((a, b) => (b[1] > a[1] ? b : a))[0]) as Weekday) : null
   const worstWeekday = rated.length >= 3 ? (Number(rated.reduce((a, b) => (b[1] < a[1] ? b : a))[0]) as Weekday) : null
+  const worstWeekdayMisses = worstWeekday !== null ? Math.max(0, wdPlanned[worstWeekday] - wdDone[worstWeekday]) : 0
 
   const scheduledToday = active.filter((h) => h.createdAt <= today && h.days.includes(todayWeekday))
   const plannedToday = scheduledToday.length
   const doneToday = scheduledToday.filter((h) => doneByHabit.get(h.id)?.has(today)).length
   const openToday = stats.filter((s) => s.openToday).sort((a, b) => b.current - a.current)
+
+  const stalled = input.tasks?.find((t) => t.status === 'open' && (t.postponedCount ?? 0) >= 3)
+  const stalledTask = stalled ? { id: stalled.id, title: stalled.title, postponedCount: stalled.postponedCount! } : null
 
   return {
     totalCheckins,
@@ -146,6 +163,7 @@ export function analyzeCoach(input: CoachInput, today: DateString): CoachFacts {
     weekdayRate,
     bestWeekday,
     worstWeekday,
+    worstWeekdayMisses,
     plannedToday,
     doneToday,
     allDoneToday: plannedToday > 0 && doneToday === plannedToday,
@@ -154,6 +172,7 @@ export function analyzeCoach(input: CoachInput, today: DateString): CoachFacts {
     weekDone: countWeek(input.checkins, today, 0),
     lastWeekDone: countWeek(input.checkins, today, -1),
     moodPracticeDiff: moodPractice(input, from, today),
+    stalledTask,
   }
 }
 

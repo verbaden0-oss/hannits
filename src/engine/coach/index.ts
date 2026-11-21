@@ -1,2 +1,8 @@
 export { analyzeCoach, type CoachInput, type CoachHabit, type CoachCheckin, type CoachFacts, type HabitStat } from './analyze'
 export { coachMessages, coachLine, pick, TONE, type CoachMessage, type CoachTone } from './compose'
+export { pacingMode, computeMomentumRate, type PacingMode, type PacingSignals } from './pacing'
+export { planCoach, type Lever, type CoachAction, type CoachPlan, type CoachToneSetting } from './levers'
+export { buildBrief, parseBrief, briefKey, allowedNumbers, slotForHour, type CoachBriefV1 } from './brief'
+export { validateCoachText, countSentences, type CoachValidationRules, type ValidationResult } from './validate'
+export { detectCrisis, normalizeCrisisText } from './crisis'
+export { DISTORTIONS, isDistortionId, type DistortionId } from './distortions'

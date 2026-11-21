@@ -16,6 +16,24 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 99 — движок Наставника V2: режимы, рычаги, бриф, валидатор
+- Сделано: 
+  1. В `src/engine/coach/compose.ts` добавлены новые виды `CoachMessage` (`care`, `reset`, `pattern`, `identity`, `future`) и тон `'care'`.
+  2. В `src/engine/coach/analyze.ts` добавлены `paused` и `identity` для привычек, а также `worstWeekdayMisses` и `stalledTask` в факты ритма.
+  3. Создан модуль `src/engine/coach/pacing.ts` для чистой детерминированной оценки темпа с соблюдением строгого приоритета: `afterLapse` > `overload` > `momentum` > `steady`.
+  4. Создан модуль `src/engine/coach/levers.ts` (`planCoach`): детерминированный выбор рычагов (`lossAversion`, `patternExposure`, `futurePacing`, `identityStake`, `momentumChallenge`, `compassion`, `aveReset`) с защитой от давления в режимах `overload` и `afterLapse` и блокировкой жестких рычагов при мягком тоне.
+  5. Создан модуль `src/engine/coach/brief.ts`: строгая сборка `buildBrief` с белым списком полей (без имен, заметок и личных данных), `parseBrief`, `briefKey` (FNV-1a хэш) и `allowedNumbers`.
+  6. Создан модуль `src/engine/coach/validate.ts`: валидация сгенерированного текста (лимиты длины, предложений, запрет markdown/ссылок, CJK, проверка авторизованных чисел и стоп-слов).
+  7. Созданы модули `src/engine/coach/crisis.ts` (детектор фраз кризиса с защитой фразы «вскрыть мысль») и `src/engine/coach/distortions.ts` (реестр 15 искажений: 11 классических КПТ + 4 игровых).
+  8. В `src/content/ru.ts` добавлены тексты новых видов сообщений, справочник искажений, стоп-лексиконы (`crisis`, `banned`, `pushBanned`, `gamblingActions`) и описания тонов.
+  9. В `src/db/types.ts`, `src/engine/tasks.ts` и `src/state/tasks.ts` добавлено поле `Task.postponedCount` с автоинкрементом при переносе открытой задачи вперёд.
+  10. В `src/state/coach.ts` интегрирован сбор `PacingSignals` и вызов `planCoach`, функция возвращает `{ line, cards, plan }`.
+  11. В `CoachLine.tsx` и `ProgressScreen` добавлена поддержка стиля тона `care` (иконка `HeartHandshake`, токен `bg-ring-red`).
+  12. Написано 38 новых тестов в `src/engine/coach/coach_v2.test.ts`.
+- Проверено: `audit_stride.ts` (0 ошибок, 0 долга), 297/297 тестов Vitest (46 файлов), сборка `bun run build` (tsc + vite без ошибок), `eval_gate.ts --no-live` (гейт пройден).
+- [решение]: В режимах `overload` и `afterLapse` тон принудительно переключается на `soft`, запрещая любые рычаги давления. Фраза «вскрыть мысль» нормализуется безопасно и не активирует кризисный протокол.
+- Осталось: этап 2 (#100) — серверный мост DeepSeek в `server/coach/`.
+
 ### 2026-11-21 · Gemini · задача 98 — подготовка сервиса уведомлений к ИИ-наставнику
 - Сделано: 
   1. В `deploy/setup-telegram.sh` добавлено подключение `EnvironmentFile=-/srv/stride/telegram/coach.env` в systemd-юнит `stride-telegram.service`.

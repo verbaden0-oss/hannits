@@ -81,7 +81,15 @@ export function completeTask(task: Task, at: string): Task {
 
 /** Вернуть задачу в работу и перенести на дату. */
 export function rescheduleTask(task: Task, date: DateString): Task {
-  return { ...task, date, status: task.status === 'done' ? 'open' : task.status, completedAt: task.status === 'done' ? null : task.completedAt }
+  const isPostponed = task.status === 'open' && task.date !== null && date > task.date
+  const postponedCount = isPostponed ? (task.postponedCount ?? 0) + 1 : task.postponedCount
+  return {
+    ...task,
+    date,
+    status: task.status === 'done' ? 'open' : task.status,
+    completedAt: task.status === 'done' ? null : task.completedAt,
+    ...(postponedCount !== undefined ? { postponedCount } : {}),
+  }
 }
 
 /** Минуты запланированных (не отменённых) задач. */

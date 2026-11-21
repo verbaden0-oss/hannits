@@ -81,6 +81,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
   async update(id, patch) {
     const task = get().tasks.find((t) => t.id === id)
     if (!task) return
+    const isPostponed = patch.date !== undefined && task.date !== null && patch.date !== null && patch.date > task.date && task.status === 'open'
+    const postponedCount = isPostponed ? (task.postponedCount ?? 0) + 1 : (task.postponedCount)
     const next: Task = {
       ...task,
       ...patch,
@@ -91,6 +93,7 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       habitId: patch.habitId !== undefined ? patch.habitId || null : task.habitId,
       skillId: patch.skillId !== undefined ? patch.skillId || null : task.skillId,
       practiceKey: patch.practiceKey !== undefined ? patch.practiceKey ?? null : task.practiceKey,
+      ...(postponedCount !== undefined ? { postponedCount } : {}),
     }
     await db.tasks.put(next)
     set({ tasks: await refresh() })

@@ -6,7 +6,7 @@
 import type { Weekday } from '../dates'
 import type { CoachFacts, HabitStat } from './analyze'
 
-export type CoachTone = 'calm' | 'warn' | 'win' | 'grow'
+export type CoachTone = 'calm' | 'warn' | 'win' | 'grow' | 'care'
 
 export type CoachMessage =
   | { kind: 'firstSteps' }
@@ -18,6 +18,11 @@ export type CoachMessage =
   | { kind: 'bestDay'; weekday: Weekday }
   | { kind: 'momentum'; delta: number }
   | { kind: 'moodPractice'; higher: boolean }
+  | { kind: 'care' }
+  | { kind: 'reset' }
+  | { kind: 'pattern'; weekday: Weekday; misses: number; taskTitle?: string }
+  | { kind: 'identity'; title: string; identity: string }
+  | { kind: 'future' }
 
 export const TONE: Record<CoachMessage['kind'], CoachTone> = {
   firstSteps: 'calm',
@@ -29,6 +34,11 @@ export const TONE: Record<CoachMessage['kind'], CoachTone> = {
   bestDay: 'calm',
   momentum: 'win',
   moodPractice: 'grow',
+  care: 'care',
+  reset: 'care',
+  pattern: 'warn',
+  identity: 'grow',
+  future: 'calm',
 }
 
 const AUTOPILOT_RATE = 0.85
