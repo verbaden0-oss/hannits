@@ -662,6 +662,18 @@ export function createCoachRoutes({
       return Array.isArray(settings.risk_windows) ? settings.risk_windows : []
     },
 
+    recordTgAction(userId, outcome) {
+      if (!userId || !outcome) return
+      safeRecordEvent({
+        ts: now(),
+        userId,
+        event: 'tg_action',
+        kind: 'telegram',
+        source: 'telegram',
+        outcome,
+      })
+    },
+
     async personalizePush(userId, reminder, records, userSettings) {
       if (!enabled || !deepseek) return null
       return personalizePush({

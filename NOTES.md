@@ -16,6 +16,17 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 111 — P3: интерактивный Telegram-бот с inline-кнопками и записью в PocketBase
+- Сделано:
+  1. Хранилище (`server/telegram/store.js`): добавлен `getByChat(chat)` и таблица `tg_callbacks` (безопасный fallback-реестр на случай ID длиннее 64 байт, привязанный к `user_id`, с очисткой в `clean`).
+  2. Транспорт PocketBase (`server/telegram/transport.js`): добавлены `remoteRecordId(userId, tbl, rid)` (байт-в-байт совпадает с `src/db/sync/api.ts:remoteId`) и `putRecord(session, ...)` (`PATCH → POST` с авторазрешением LWW-расхождения часов или мягко удалённых строк через `GET` + повторный `PATCH`).
+  3. Обработчик кнопок (`server/telegram/callbacks.js`, `schedule.js`, `service.js`):
+     - В `runNotifications` к Telegram-напоминаниям привычек крепятся кнопки `[✅ Сделал] [⚡ Мини] [⏭ Не сегодня]`, к задачам — `[✅ Готово] [📅 На завтра]`.
+     - В `pollUpdates` включён `allowed_updates: ['message', 'callback_query']` и добавлен `handleCallbackQuery` с проверкой приватного чата (`chat.type === 'private'`, `from.id === chat.id`), статуса привязки, переиспользованием legacy `rid` чекина, поддержкой `targetCount` для счётчиков, сохранением всех 16 полей задачи и `postponedCount++`, снятием кнопок (`editMessageText`/`editMessageReplyMarkup`) и телеметрией `tg_action` в `coach_events` (`server/coach/routes.js`).
+  4. Написаны 7 тестов в `server/telegram/callback.test.js`, проверяющих все инварианты и валидацию через клиентский `isValidRecord`.
+- Проверено: `check-service.js` PASS, `check-coach.js` (14/14), `eval_gate.ts --no-live` (audit 0/0, 358 passed, build & PWA ok).
+- Осталось: `#112` (P4: CI + автоконтроль качества, ДБТ-цепочка срыва, умный конструктор привычек, короткий диалог и итог месяца).
+
 ### 2026-11-21 · Gemini · задача 110 — P2: прогноз срыва серии, поиск трения и связки привычек
 - Сделано:
   1. Чистый модуль предиктивной и диагностической аналитики `src/engine/coach/friction.ts` (экспортирован в `src/engine/coach/index.ts`):

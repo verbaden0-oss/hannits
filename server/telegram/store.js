@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite'
+import { randomBytes } from 'node:crypto'
 import { mkdirSync, chmodSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -24,6 +25,12 @@ export function openStore(path) {
       key TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY(user_id, key)
     );
+    CREATE TABLE IF NOT EXISTS tg_callbacks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      payload TEXT NOT NULL,
+      expires INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     PRAGMA foreign_keys = ON;
   `)
@@ -34,8 +41,10 @@ export function openStore(path) {
   const userColumns = new Set(db.query('PRAGMA table_info(users)').all().map((column) => column.name))
   if (!userColumns.has('push_subscription')) db.exec('ALTER TABLE users ADD COLUMN push_subscription TEXT')
   db.exec('CREATE INDEX IF NOT EXISTS deliveries_recent ON deliveries(user_id, updated_at DESC)')
+  db.exec('CREATE INDEX IF NOT EXISTS tg_callbacks_expires ON tg_callbacks(expires)')
   function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings), push_subscription: row.push_subscription ? JSON.parse(row.push_subscription) : null } : null }
   const get = (id) => decode(db.query('SELECT * FROM users WHERE id = ?').get(id))
+  const getByChat = (chat) => decode(db.query('SELECT * FROM users WHERE chat = ?').get(String(chat)))
   const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at,push_subscription) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET credential=excluded.credential, chat=excluded.chat, settings=excluded.settings,
     state=excluded.state, error=excluded.error, tested_at=excluded.tested_at, push_subscription=excluded.push_subscription`)
@@ -43,7 +52,7 @@ export function openStore(path) {
       user.push_subscription ? (typeof user.push_subscription === 'string' ? user.push_subscription : JSON.stringify(user.push_subscription)) : null)
   return {
     rawDb: db,
-    get, put,
+    get, getByChat, put,
     remove(id) { db.query('DELETE FROM users WHERE id = ?').run(id) },
     users() { return db.query("SELECT * FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) ORDER BY id").all().map(decode) },
     hasWork(now) { return Boolean(db.query("SELECT 1 FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) LIMIT 1").get() ||
@@ -103,10 +112,22 @@ export function openStore(path) {
         return { kind, state, at: row.updated_at ?? row.at, attempts: row.attempts }
       })
     },
+    saveCallback(userId, payload, expires) {
+      const id = randomBytes(8).toString('hex')
+      db.query('INSERT INTO tg_callbacks(id, user_id, payload, expires) VALUES (?, ?, ?, ?)')
+        .run(id, userId, JSON.stringify(payload), expires)
+      return id
+    },
+    readCallback(id, userId, now) {
+      const row = db.query('SELECT payload FROM tg_callbacks WHERE id = ? AND user_id = ? AND expires > ?').get(id, userId, now)
+      if (!row) return null
+      try { return JSON.parse(row.payload) } catch { return null }
+    },
     meta(key) { return db.query('SELECT value FROM metadata WHERE key = ?').get(key)?.value ?? null },
     setMeta(key, value) { db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)) },
     clean(now) {
       db.query('DELETE FROM links WHERE expires < ?').run(now)
+      db.query('DELETE FROM tg_callbacks WHERE expires < ?').run(now)
       db.query('DELETE FROM deliveries WHERE at < ?').run(now - 45 * 86400_000)
       const nowIso = new Date(now).toISOString()
       const purgeDay = new Date(now - 400 * 86400_000).toISOString().slice(0, 10)

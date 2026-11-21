@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 /** Never propagate provider URLs, request bodies, JWTs or bot tokens into errors/logs. */
 export class ServiceError extends Error {
   constructor(code, status = 503, retryAfter = 0) {
@@ -6,6 +8,11 @@ export class ServiceError extends Error {
     this.status = status
     this.retryAfter = retryAfter
   }
+}
+
+/** Deterministic 15-char PocketBase ID matching src/db/sync/api.ts:remoteId. */
+export function remoteRecordId(userId, tbl, rid) {
+  return createHash('sha256').update(`${userId}|${tbl}|${rid}`).digest('hex').slice(0, 15)
 }
 
 export function telegramApi(token, fetcher = fetch) {
@@ -39,16 +46,26 @@ export function pocketbaseApi(baseUrl, fetcher = fetch) {
     throw new Error('Remote POCKETBASE_URL requires HTTPS')
   }
   const origin = base.href.replace(/\/$/, '')
-  async function request(path, token, method = 'GET') {
+  async function rawRequest(path, token, method = 'GET', body = undefined) {
+    const headers = { Authorization: token }
+    const init = { method, headers, signal: AbortSignal.timeout(15_000), redirect: 'error' }
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+      init.body = JSON.stringify(body)
+    }
     let response
     try {
-      response = await fetcher(`${origin}/api${path}`, {
-        method, headers: { Authorization: token }, signal: AbortSignal.timeout(15_000), redirect: 'error',
-      })
+      response = await fetcher(`${origin}/api${path}`, init)
     } catch { throw new ServiceError('server-unavailable') }
-    if ([400, 401, 403].includes(response.status)) throw new ServiceError('auth-required', 401)
-    if (!response.ok) throw new ServiceError('server-unavailable')
-    try { return await response.json() } catch { throw new ServiceError('server-unavailable') }
+    let parsed = null
+    try { parsed = await response.json() } catch { parsed = null }
+    return { status: response.status, ok: response.ok, body: parsed }
+  }
+  async function request(path, token, method = 'GET') {
+    const res = await rawRequest(path, token, method)
+    if ([400, 401, 403].includes(res.status)) throw new ServiceError('auth-required', 401)
+    if (!res.ok || res.body === null) throw new ServiceError('server-unavailable')
+    return res.body
   }
   return {
     async authenticate(token) {
@@ -73,6 +90,35 @@ export function pocketbaseApi(baseUrl, fetcher = fetch) {
         if (body.items.length < 500) return records
         if (page >= 200) throw new ServiceError('record-limit', 503)
       }
+    },
+    async putRecord(user, { tbl, rid, data, deleted = false, clientUpdatedAt }) {
+      const id = remoteRecordId(user.id, tbl, rid)
+      const patch = { data, deleted, clientUpdatedAt }
+      const upd = await rawRequest(`/collections/stride_records/records/${id}`, user.token, 'PATCH', patch)
+      if (upd.status === 200) return { ok: true, id, clientUpdatedAt }
+      if (upd.status === 401 || upd.status === 403) throw new ServiceError('auth-required', 401)
+      if (upd.status !== 404) throw new ServiceError('server-unavailable')
+
+      const create = await rawRequest('/collections/stride_records/records', user.token, 'POST', {
+        id, user: user.id, tbl, rid, data, deleted, clientUpdatedAt,
+      })
+      if (create.status === 200) return { ok: true, id, clientUpdatedAt }
+      if (create.status === 401 || create.status === 403) throw new ServiceError('auth-required', 401)
+      if (create.status === 400) {
+        // Record already exists (e.g. soft-deleted or newer clock on server): read server LWW timestamp and retry PATCH once.
+        const existing = await rawRequest(`/collections/stride_records/records/${id}`, user.token, 'GET')
+        if (existing.status === 200 && existing.body && existing.body.user === user.id) {
+          const prevTs = typeof existing.body.clientUpdatedAt === 'number' ? existing.body.clientUpdatedAt : 0
+          const nextTs = Math.max(clientUpdatedAt, prevTs + 1)
+          const bumpedData = data && typeof data === 'object' ? { ...data, updatedAt: nextTs } : data
+          const retry = await rawRequest(`/collections/stride_records/records/${id}`, user.token, 'PATCH', {
+            data: bumpedData, deleted, clientUpdatedAt: nextTs,
+          })
+          if (retry.status === 200) return { ok: true, id, clientUpdatedAt: nextTs }
+          if (retry.status === 401 || retry.status === 403) throw new ServiceError('auth-required', 401)
+        }
+      }
+      throw new ServiceError('server-unavailable')
     },
   }
 }
