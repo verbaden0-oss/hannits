@@ -14,8 +14,9 @@ export function validateSettings(value) {
 }
 
 export function localClock(now, timezone) {
+  const safeZone = validTimezone(timezone) ? timezone : 'UTC'
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: safeZone, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(now).map((p) => [p.type, p.value]))
   const date = `${parts.year}-${parts.month}-${parts.day}`

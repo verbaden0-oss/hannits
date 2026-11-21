@@ -164,9 +164,10 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
 
   syncNow() {
     // Один проход за раз: повторные вызовы ждут текущий.
+    if (running) return running
     const controller = new AbortController()
     abortController = controller
-    running ??= (async () => {
+    running = (async () => {
       const signal = controller.signal
       let session = get().session
       if (!session) return
@@ -200,7 +201,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
       }
     })().finally(() => {
       running = null
-      if (abortController === controller) abortController = null
+      abortController = null
     })
     return running
   },

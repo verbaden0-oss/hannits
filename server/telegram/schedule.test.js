@@ -15,6 +15,11 @@ describe('Telegram reminder schedule', () => {
     expect(validateSettings({ ...settings, dailyTime: '24:01' })).toBeNull()
     expect(validateSettings({ ...settings, tasks: 'yes' })).toBeNull()
   })
+  it('falls back to UTC on invalid or missing timezone in localClock', () => {
+    expect(localClock(now, 'invalid/time_zone')).toEqual(localClock(now, 'UTC'))
+    expect(localClock(now, null)).toEqual(localClock(now, 'UTC'))
+    expect(localClock(now, undefined)).toEqual(localClock(now, 'UTC'))
+  })
   it('selects habits, timed tasks and summary in the user timezone', () => {
     expect(localClock(now, settings.timezone)).toEqual({ date: '2026-11-20', time: '08:30', weekday: 5 })
     expect(selectReminders(records, settings, now).map((r) => r.key)).toEqual([
