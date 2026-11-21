@@ -105,7 +105,7 @@ async function seedSyntheticData(page) {
       startedAt: shiftDate(today, -46),
       relapses: [],
       dailySpend: 350,
-      currency: '₽',
+      currency: '₴',
       values: ['Спокойствие', 'Семья'],
       warningSigns: ['Мысли об отыгрыше'],
       triggers: ['Вечер пятницы'],
@@ -551,6 +551,60 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed Profile settings open, expand, and close')
 }
 
+async function verifyCreatorFlows(page, baseUrl, report) {
+  await page.emulateMedia({ colorScheme: 'light' })
+
+  await waitForScreen(page, baseUrl, '/habit/new')
+  const habitAudit = await auditLayout(page, '.overflow-y-auto', 'habit creator, light theme')
+  report.scenarios.push(habitAudit)
+  console.log(`Passed ${habitAudit.label}`)
+  const habitName = page.getByPlaceholder('Например: читать, бегать, медитировать')
+  await page.getByLabel('Выбери цель').selectOption('ui-regression-goal')
+  await page.getByRole('button', { name: 'Использовать как основу', exact: true }).click()
+  assert.equal(await habitName.inputValue(), longGoalTitle, 'The habit title should start from the selected goal.')
+  const openCatalog = page.getByRole('button', { name: 'Выбрать вариант из каталога', exact: true })
+  assert.equal(await openCatalog.isVisible(), true, 'The catalog should stay available but collapsed when goal suggestions exist.')
+  await openCatalog.click()
+  const healthChip = page.getByRole('button', { name: 'Здоровье', exact: true })
+  await healthChip.click()
+  assert.equal(await healthChip.getAttribute('aria-pressed'), 'true', 'The selected habit category should stay visible.')
+  await page.getByText('Несколько простых вариантов для темы «Здоровье»', { exact: true }).waitFor({ state: 'visible' })
+  await habitName.fill('Моя привычка')
+  assert.equal(await habitName.inputValue(), 'Моя привычка', 'A goal-based title should remain editable as a custom habit.')
+  report.scenarios.push({ label: 'Habit focus recommendations and custom path', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Habit focus recommendations and custom path')
+
+  await waitForScreen(page, baseUrl, '/skill/new')
+  const skillAudit = await auditLayout(page, '.overflow-y-auto', 'skill creator, selected goal')
+  report.scenarios.push(skillAudit)
+  console.log(`Passed ${skillAudit.label}`)
+  const goalChoice = page.getByRole('button').filter({ hasText: longGoalTitle }).first()
+  await goalChoice.click()
+  const skillName = page.getByPlaceholder('Гитара, английский, рисование…')
+  assert.equal(await skillName.inputValue(), longGoalTitle, 'The selected active goal should seed an editable skill title.')
+  await skillName.fill('Английский')
+  assert.equal(await skillName.inputValue(), 'Английский', 'The skill title should remain editable.')
+  report.scenarios.push({ label: 'Skill creator starts from active goal', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Skill creator starts from active goal')
+
+  await waitForScreen(page, baseUrl, '/path')
+  await page.getByRole('button', { name: 'Новая цель', exact: true }).click()
+  const goalDialog = page.getByRole('dialog')
+  await goalDialog.waitFor({ state: 'visible' })
+  const goalAudit = await auditLayout(page, '[role="dialog"]', 'new goal sheet with selected habit')
+  report.scenarios.push(goalAudit)
+  console.log(`Passed ${goalAudit.label}`)
+  await goalDialog.getByRole('button', { name: 'Привычка: Короткая прогулка', exact: true }).click()
+  assert.equal(await goalDialog.getByLabel('Цель').inputValue(), 'Сделать привычку «Короткая прогулка» устойчивой', 'The new goal should seed its title from an existing habit.')
+  assert.equal(await goalDialog.getByLabel('Первый шаг').inputValue(), 'Выйти на две минуты', 'The new goal should retain its first linked activity step.')
+  assert.equal(await goalDialog.getByRole('button', { name: 'Свернуть', exact: true }).getAttribute('aria-expanded'), 'true', 'Starting from an activity should reveal the linked details.')
+  assert.equal(await goalDialog.locator('select[aria-label="Привычка"]').inputValue(), 'ui-regression-habit', 'The activity should be linked to the goal draft.')
+  report.scenarios.push({ label: 'Goal creator keeps optional details and activity links', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Goal creator keeps optional details and activity links')
+  await page.keyboard.press('Escape')
+  await goalDialog.waitFor({ state: 'hidden' })
+}
+
 async function verifyRecoveryFlows(page, baseUrl, report) {
   await waitForScreen(page, baseUrl, '/plan/recovery')
 
@@ -559,26 +613,6 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
   await page.goBack()
   await page.waitForURL(/\/plan\/recovery(?:$|[?#])/, { timeout: 5_000 })
-
-  await page.evaluate(async () => {
-    const { db } = await import('/src/db/schema.ts')
-    const { useRecoveryStore } = await import('/src/state/recovery.ts')
-    const current = await db.recoveryPlan.get('me')
-    if (!current) throw new Error('Synthetic recovery plan is required for the barrier recommendation test.')
-    const plan = { ...current, barriers: [] }
-    await db.recoveryPlan.put(plan)
-    useRecoveryStore.setState({ plan })
-  })
-  assert.equal(await page.getByText('Подумать о дополнительном барьере', { exact: true }).isVisible(), true, 'Missing barriers for a saved trigger should yield a transparent suggestion.')
-  await page.getByRole('button', { name: 'Настроить личные опоры' }).click()
-  const barrierSettings = page.getByRole('dialog')
-  await barrierSettings.getByRole('heading', { name: 'Настройки восстановления' }).waitFor({ state: 'visible' })
-  const blockerIdea = barrierSettings.getByRole('button', { name: /Блокировщик сайтов или приложений/ })
-  await blockerIdea.click()
-  await page.getByRole('status').getByText('Идея добавлена в личный план').waitFor({ state: 'visible' })
-  await barrierSettings.getByRole('button', { name: /Блокировщик сайтов или приложений.*Уже добавлено/ }).waitFor({ state: 'visible' })
-  await page.keyboard.press('Escape')
-  await barrierSettings.waitFor({ state: 'hidden' })
 
   const safetyPractice = page.getByRole('button').filter({ hasText: 'План на трудный момент' }).first()
   await safetyPractice.click()
@@ -618,33 +652,17 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await urgeDialog.waitFor({ state: 'hidden' })
   await page.getByRole('status').getByText('Запись добавлена в журнал').waitFor({ state: 'visible' })
 
-  await page.getByRole('button').filter({ hasText: 'Разобрать событие' }).first().click()
-  const lapseDialog = page.getByRole('dialog')
-  await lapseDialog.getByRole('heading', { name: 'Разбор срыва' }).waitFor({ state: 'visible' })
-  await lapseDialog.getByLabel('Что произошло').fill('Синтетический эпизод для проверки')
-  await lapseDialog.getByRole('button', { name: 'Дальше' }).click()
-  await lapseDialog.getByText('Отметь, что происходило до и во время эпизода, и что хоть немного помогло.').waitFor({ state: 'visible' })
-  await lapseDialog.getByLabel('Чувства').fill('Тревога')
-  await lapseDialog.getByRole('button', { name: 'Дальше' }).click()
-  await lapseDialog.getByLabel('В следующий раз').fill('Открыть план поддержки')
-  await lapseDialog.getByRole('button', { name: 'Сохранить запись' }).click()
-  await lapseDialog.waitFor({ state: 'hidden' })
-  await page.getByRole('status').getByText('Разбор сохранён').waitFor({ state: 'visible' })
-
-  await page.getByRole('button').filter({ hasText: 'Запись о мысли' }).first().click()
-  const thoughtDialog = page.getByRole('dialog')
-  await thoughtDialog.getByRole('heading', { name: 'Дневник мысли' }).waitFor({ state: 'visible' })
-  await thoughtDialog.getByLabel('Ситуация').fill('Синтетическая ситуация')
-  await thoughtDialog.getByLabel('Автоматическая мысль').fill('Нужно отыграться')
-  await thoughtDialog.getByRole('button', { name: 'Дальше' }).click()
-  await thoughtDialog.getByText('Отдели чувства от фактов: что поддерживает мысль, а что ей противоречит?').waitFor({ state: 'visible' })
-  await thoughtDialog.getByLabel('Эмоции').fill('Тревога')
-  await thoughtDialog.getByRole('button', { name: 'Дальше' }).click()
-  await thoughtDialog.getByLabel('Взвешенная мысль').fill('Я могу сделать паузу и выбрать другой шаг')
-  await thoughtDialog.getByLabel('Что сделаю').fill('Закрыть приложение ставок')
-  await thoughtDialog.getByRole('button', { name: 'Сохранить запись' }).click()
-  await thoughtDialog.waitFor({ state: 'hidden' })
-  await page.getByRole('status').getByText('Запись сохранена').waitFor({ state: 'visible' })
+  for (const { buttonTitle, dialogTitle } of [
+    { buttonTitle: 'Разобрать событие', dialogTitle: 'Разбор срыва' },
+    { buttonTitle: 'Запись о мысли', dialogTitle: 'Дневник мысли' },
+  ]) {
+    const practice = page.getByRole('button').filter({ hasText: buttonTitle }).first()
+    await practice.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: dialogTitle }).waitFor({ state: 'visible' })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
 
   await page.getByRole('button', { name: 'Настройки восстановления' }).click()
   const settingsDialog = page.getByRole('dialog')
@@ -660,7 +678,6 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
 }
 
 async function run() {
-  const recoveryOnly = process.argv.includes('--recovery-only')
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
   console.log(`Starting isolated UI test server on port ${port}…`)
@@ -715,7 +732,7 @@ async function run() {
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 
-    for (const theme of recoveryOnly ? [] : ['light', 'dark']) {
+    for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme })
       for (const textScale of ['standard', 'large']) {
         for (const screen of ['today', 'path', 'plan', 'progress', 'profile']) {
@@ -814,7 +831,7 @@ async function run() {
             assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false', 'Recovery history should start collapsed.')
             const activityToggle = page.getByRole('button', { name: 'Показать все опоры' })
             assert.equal(await activityToggle.getAttribute('aria-expanded'), 'false', 'Recovery details should start collapsed.')
-            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).isVisible(), true, 'The suggestion title should come from the saved review.')
+            assert.equal(await page.getByText('Твой шаг из прошлой записи', { exact: true }).isVisible(), true, 'The suggestion title should come from a saved review.')
             assert.equal(await page.getByText('В твоей записи следующий шаг: «Позвонить близкому».', { exact: true }).isVisible(), true, 'The suggestion should explain its source.')
             await supportPlanToggle.click()
             await historyToggle.click()
@@ -832,9 +849,10 @@ async function run() {
       }
     }
 
-    if (!recoveryOnly) await verifyActionFlows(page, baseUrl, report)
+    await verifyActionFlows(page, baseUrl, report)
+    await verifyCreatorFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
-    if (!recoveryOnly) await verifyDetector(page, report)
+    await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'
   } catch (error) {

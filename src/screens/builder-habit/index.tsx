@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Lightbulb } from 'lucide-react'
 import type { CatalogItem, Weekday } from '../../db/types'
@@ -19,7 +19,9 @@ import {
   habitColor,
   type HabitColor,
 } from '../../design/components'
+import { habitGoalSeeds } from '../../engine/creatorSuggestions'
 import { useHabitStore } from '../../state/habits'
+import { useGoalStore } from '../../state/goals'
 import { enableNotifications } from '../../state/reminders'
 import { useUiStore } from '../../state/ui'
 import { CatalogPicker } from './CatalogPicker'
@@ -61,8 +63,10 @@ export function HabitBuilderScreen() {
   const location = useLocation()
   const source = (location.state as { source?: string } | null)?.source ?? 'custom'
   const addCustom = useHabitStore((s) => s.addCustom)
+  const goals = useGoalStore((s) => s.goals)
   const toast = useUiStore((s) => s.toast)
 
+  const goalSeeds = useMemo(() => habitGoalSeeds(goals), [goals])
   const [step, setStep] = useState(1)
   const [item, setItem] = useState<CatalogItem | null>(null)
   const [title, setTitle] = useState('')
@@ -204,6 +208,8 @@ export function HabitBuilderScreen() {
           onSelect={pick}
           onCustom={custom ? undefined : startCustom}
           searchLabel={custom ? ru.habitBuilder.searchInBase : undefined}
+          goalSeeds={goalSeeds}
+          onGoalSeed={startCustom}
         />
       </Wizard>
     )

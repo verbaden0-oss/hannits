@@ -1,0 +1,167 @@
+@import 'tailwindcss' source('./');
+
+/* Stride design tokens copied for this isolated mockup group. */
+:root {
+  color-scheme: light;
+  --stride-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif;
+  --stride-text-large-title: 34px;
+  --stride-text-large-title-line: 41px;
+  --stride-text-title: 22px;
+  --stride-text-title-line: 28px;
+  --stride-text-body: 17px;
+  --stride-text-body-line: 22px;
+  --stride-text-caption: 13px;
+  --stride-text-caption-line: 18px;
+  --stride-color-background: #f2f1f7;
+  --stride-color-card: #ffffff;
+  --stride-color-scrim: rgba(0, 0, 0, 0.4);
+  --stride-color-label: #000000;
+  --stride-color-label-secondary: rgba(60, 60, 67, 0.72);
+  --stride-color-separator: rgba(60, 60, 67, 0.29);
+  --stride-color-card-edge: rgba(60, 60, 67, 0.08);
+  --stride-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --stride-color-accent: #007aff;
+  --stride-color-on-accent: #ffffff;
+  --stride-color-ring-red: #ff375f;
+  --stride-color-ring-green: #30d158;
+  --stride-color-ring-blue: #64d2ff;
+  --stride-color-fill: rgba(120, 120, 128, 0.16);
+  --stride-color-danger: #d70015;
+  --stride-color-warning: #c93400;
+  --stride-color-success: #248a3d;
+  --stride-color-ring-red-label: #d30f45;
+  --stride-color-ring-green-label: #248a3d;
+  --stride-color-ring-blue-label: #0071a4;
+  --stride-color-habit-blue: #007aff;
+  --stride-color-habit-red: #ff375f;
+  --stride-color-habit-green: #30d158;
+  --stride-color-habit-orange: #ff9f0a;
+  --stride-color-habit-yellow: #ffcc00;
+  --stride-color-habit-purple: #bf5af2;
+  --stride-color-habit-teal: #40c8e0;
+  --stride-color-habit-indigo: #5e5ce6;
+  --stride-signature-height: 160px;
+  --stride-list-icon: 36px;
+  --stride-touch: 44px;
+  --stride-button-height: 50px;
+  --stride-sheet-handle-width: 36px;
+  --stride-radius-card: 20px;
+  --stride-radius-button: 14px;
+  --stride-space-1: 8px;
+  --stride-space-2: 16px;
+  --stride-space-3: 24px;
+  --stride-space-4: 32px;
+  --stride-glass-blur: 20px;
+  --stride-glass-saturate: 180%;
+  --stride-chip-height: 34px;
+  --stride-step-dot: 28px;
+  --stride-swatch: 30px;
+  --stride-textarea-min: 96px;
+  --stride-toggle-width: 51px;
+  --stride-toggle-height: 31px;
+  --stride-control-inset: 2px;
+  --stride-radius-segment: 12px;
+  --stride-slider-track: 4px;
+  --stride-slider-thumb: 28px;
+  --stride-sheet-handle-height: 5px;
+  --stride-progress-height: 4px;
+  --stride-field-pad-y: 12px;
+  --stride-color-knob: #ffffff;
+  --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --stride-color-background: #0e1016;
+  --stride-color-card: #1b1e27;
+  --stride-color-label: #ffffff;
+  --stride-color-label-secondary: rgba(235, 235, 245, 0.62);
+  --stride-color-separator: rgba(84, 84, 88, 0.6);
+  --stride-color-card-edge: rgba(255, 255, 255, 0.07);
+  --stride-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --stride-color-accent: #0a84ff;
+  --stride-color-fill: rgba(120, 120, 128, 0.32);
+  --stride-color-danger: #ff453a;
+  --stride-color-warning: #ff9f0a;
+  --stride-color-success: #30d158;
+  --stride-color-ring-red-label: #ff375f;
+  --stride-color-ring-green-label: #30d158;
+  --stride-color-ring-blue-label: #64d2ff;
+}
+
+@theme {
+  --font-sans: var(--stride-font-family);
+  --spacing: 8px;
+  --text-large-title: var(--stride-text-large-title);
+  --text-large-title--line-height: var(--stride-text-large-title-line);
+  --text-title: var(--stride-text-title);
+  --text-title--line-height: var(--stride-text-title-line);
+  --text-body: var(--stride-text-body);
+  --text-body--line-height: var(--stride-text-body-line);
+  --text-caption: var(--stride-text-caption);
+  --text-caption--line-height: var(--stride-text-caption-line);
+  --color-background: var(--stride-color-background);
+  --color-card: var(--stride-color-card);
+  --color-scrim: var(--stride-color-scrim);
+  --color-label: var(--stride-color-label);
+  --color-label-secondary: var(--stride-color-label-secondary);
+  --color-separator: var(--stride-color-separator);
+  --color-accent: var(--stride-color-accent);
+  --color-on-accent: var(--stride-color-on-accent);
+  --color-ring-green-label: var(--stride-color-ring-green-label);
+  --color-fill: var(--stride-color-fill);
+  --color-danger: var(--stride-color-danger);
+  --color-warning: var(--stride-color-warning);
+  --radius-card: var(--stride-radius-card);
+  --radius-button: var(--stride-radius-button);
+}
+
+@utility touch { min-width: var(--stride-touch); min-height: var(--stride-touch); }
+@utility surface {
+  background-color: var(--color-card);
+  border: 1px solid var(--stride-color-card-edge);
+  box-shadow: var(--stride-shadow-card);
+}
+@utility field {
+  width: 100%;
+  min-height: var(--stride-touch);
+  border-radius: var(--stride-radius-button);
+  background-color: var(--color-card);
+  padding: var(--stride-field-pad-y) var(--stride-space-2);
+  outline: none;
+  border: 1px solid transparent;
+  &:focus { border-color: var(--color-accent); }
+  &::placeholder { color: var(--color-label-secondary); }
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+@utility row-separator-icon {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: calc(var(--stride-space-2) * 2 + var(--stride-list-icon));
+    height: 1px;
+    background-color: var(--color-separator);
+    transform: scaleY(0.5);
+    transform-origin: top;
+  }
+}
+
+.stride-creators, .stride-creators * { box-sizing: border-box; }
+.stride-creators {
+  height: 100dvh;
+  color: var(--color-label);
+  background: var(--color-background);
+  font-family: var(--stride-font-family);
+  font-size: var(--stride-text-body);
+  line-height: var(--stride-text-body-line);
+  -webkit-font-smoothing: antialiased;
+}
+.stride-creators * { min-width: 0; }
+.stride-creators button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.stride-creators :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

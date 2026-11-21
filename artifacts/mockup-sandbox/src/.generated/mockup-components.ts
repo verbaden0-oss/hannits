@@ -3,6 +3,12 @@ type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/onboarding-identity/IdentityCards.tsx": () => import("../components/mockups/onboarding-identity/IdentityCards.tsx"),
   "./components/mockups/onboarding-identity/IdentityCompass.tsx": () => import("../components/mockups/onboarding-identity/IdentityCompass.tsx"),
+  "./components/mockups/stride-creators/GoalCurrent.tsx": () => import("../components/mockups/stride-creators/GoalCurrent.tsx"),
+  "./components/mockups/stride-creators/GoalRecommended.tsx": () => import("../components/mockups/stride-creators/GoalRecommended.tsx"),
+  "./components/mockups/stride-creators/HabitCurrent.tsx": () => import("../components/mockups/stride-creators/HabitCurrent.tsx"),
+  "./components/mockups/stride-creators/HabitRecommended.tsx": () => import("../components/mockups/stride-creators/HabitRecommended.tsx"),
+  "./components/mockups/stride-creators/SkillCurrent.tsx": () => import("../components/mockups/stride-creators/SkillCurrent.tsx"),
+  "./components/mockups/stride-creators/SkillRecommended.tsx": () => import("../components/mockups/stride-creators/SkillRecommended.tsx"),
   "./components/mockups/stride-logo-directions/OpenImpulse.tsx": () => import("../components/mockups/stride-logo-directions/OpenImpulse.tsx"),
   "./components/mockups/stride-logo-directions/RouteWaypoint.tsx": () => import("../components/mockups/stride-logo-directions/RouteWaypoint.tsx"),
   "./components/mockups/stride-logo-directions/SingleMilestone.tsx": () => import("../components/mockups/stride-logo-directions/SingleMilestone.tsx"),

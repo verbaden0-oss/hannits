@@ -15,7 +15,7 @@ export const defaultRecoveryPlan: RecoveryPlan = {
   startedAt: null,
   relapses: [],
   dailySpend: null,
-  currency: '₽',
+  currency: '₴',
   values: [],
   warningSigns: [],
   triggers: [],

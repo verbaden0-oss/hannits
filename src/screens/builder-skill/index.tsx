@@ -6,6 +6,8 @@ import { ru } from '../../content/ru'
 import { Button, Card, Icon, Segmented, Slider, WeekdayPicker, Wizard } from '../../design/components'
 import { burnoutRisk, checkGoal } from '../../engine/goal'
 import { planWeeks } from '../../engine/plan'
+import { activeCreatorGoals } from '../../engine/creatorSuggestions'
+import { useGoalStore } from '../../state/goals'
 import { previewPlan, useSkillStore } from '../../state/skills'
 import { useUiStore } from '../../state/ui'
 import { useGoBack } from '../../design/navigation'
@@ -26,6 +28,7 @@ function CheckLine({ ok, label }: { ok: boolean; label: string }) {
 export function SkillBuilderScreen() {
   const navigate = useNavigate()
   const create = useSkillStore((s) => s.create)
+  const goals = useGoalStore((s) => s.goals)
   const toast = useUiStore((s) => s.toast)
 
   const [step, setStep] = useState(1)
@@ -37,7 +40,10 @@ export function SkillBuilderScreen() {
   const [stageWeeks, setStageWeeks] = useState(3)
   const [goal, setGoal] = useState('')
   const [saving, setSaving] = useState(false)
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null)
 
+  const activeGoals = useMemo(() => activeCreatorGoals(goals), [goals])
+  const selectedGoal = activeGoals.find((item) => item.id === selectedGoalId)
   const realKind: SkillKind = kind === 'hobby' ? 'hobby' : 'skill'
   const stages = useMemo(
     () => previewPlan({ kind: realKind, startLevel: level, minutesPerSession: minutes, days, stageWeeks }),
@@ -91,6 +97,44 @@ export function SkillBuilderScreen() {
             { value: 'habit', label: ru.skillBuilder.kinds.habit },
           ]}
         />
+        {kind !== 'habit' && activeGoals.length > 0 && (
+          <Card className="flex flex-col gap-1">
+            <div>
+              <p className="text-body font-semibold">{ru.skillBuilder.goalStartsTitle}</p>
+              <p className="text-caption text-label-secondary">{ru.skillBuilder.goalStartsHint}</p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {activeGoals.slice(0, 3).map((item) => {
+                const selected = selectedGoalId === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGoalId(item.id)
+                      setTitle(item.title)
+                    }}
+                    aria-pressed={selected}
+                    className={[
+                      'touch flex min-h-[var(--stride-touch)] items-center gap-1 rounded-card border px-1.5 py-1 text-left',
+                      selected ? 'border-accent bg-accent/10' : 'border-separator bg-background',
+                    ].join(' ')}
+                  >
+                    <Icon icon={selected ? CheckCircle2 : Circle} size={18} className={selected ? 'text-accent' : 'text-label-secondary'} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-medium">{item.title}</span>
+                      {item.why && <span className="text-caption text-label-secondary">{item.why}</span>}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {selectedGoal && <p className="text-caption text-label-secondary">{ru.skillBuilder.goalSeedReason(selectedGoal.title)}</p>}
+          </Card>
+        )}
+        {kind !== 'habit' && activeGoals.length === 0 && (
+          <p className="px-1 text-caption text-label-secondary">{ru.skillBuilder.noActiveGoals}</p>
+        )}
         {kind === 'habit' ? (
           <Card className="flex flex-col items-start gap-1.5">
             <p className="text-body text-label-secondary">{ru.skillBuilder.habitRedirect}</p>
@@ -104,7 +148,6 @@ export function SkillBuilderScreen() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={ru.skillBuilder.titlePlaceholder}
-            autoFocus
           />
         )}
       </Wizard>

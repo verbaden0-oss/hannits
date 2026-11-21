@@ -8,7 +8,7 @@ const plan: RecoveryPlan = {
   startedAt: '2026-11-01',
   relapses: ['2026-11-10', '2026-11-20'],
   dailySpend: 250,
-  currency: '₽',
+  currency: '₴',
   values: [],
   warningSigns: [],
   triggers: [],

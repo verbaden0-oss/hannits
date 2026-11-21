@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, ChevronUp, Plus, Trash2, X } from 'lucide-react'
 import type { Goal } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Icon, Sheet } from '../../design/components'
+import { goalCreatorSeeds } from '../../engine/creatorSuggestions'
 import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
 import { useSkillStore } from '../../state/skills'
@@ -42,6 +43,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  const { habit: suggestedHabit, skill: suggestedSkill } = useMemo(() => goalCreatorSeeds(habits, skills), [habits, skills])
 
   useEffect(() => {
     if (!active) return
@@ -53,8 +55,8 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
     setFirstStep('')
     setMilestoneText('')
     setDraftMilestones([])
-    // При редактировании существующей цели с этапами раскрываем «Дополнительно», при создании — держим форму чистой.
-    setAdvanced(Boolean(goal && (goal.milestones.length > 0 || goal.why || goal.habitId || goal.skillId)))
+    // При редактировании цели с дополнительными данными раскрываем детали; новую цель начинаем с главного.
+    setAdvanced(Boolean(goal && (goal.milestones.length > 0 || goal.why || goal.targetDate || goal.habitId || goal.skillId)))
     setConfirmDelete(false)
   }, [active, goal?.id])
 
@@ -64,6 +66,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
 
   let extraCount = 0
   if (why.trim()) extraCount += 1
+  if (targetDate) extraCount += 1
   if (habitId) extraCount += 1
   if (skillId) extraCount += 1
   const milestoneCount = goal ? goal.milestones.length : draftMilestones.length
@@ -107,6 +110,20 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
 
   const done = goal?.status === 'done'
   const moreLabel = advanced ? ru.plan.goal.less : extraCount > 0 ? ru.plan.goal.moreCount(extraCount) : ru.plan.goal.more
+  const startFromHabit = () => {
+    if (!suggestedHabit) return
+    setHabitId(suggestedHabit.id)
+    if (!title.trim()) setTitle(ru.plan.goal.fromHabit(suggestedHabit.title))
+    if (!firstStep.trim()) setFirstStep(suggestedHabit.mini)
+    setAdvanced(true)
+  }
+  const startFromSkill = () => {
+    if (!suggestedSkill) return
+    setSkillId(suggestedSkill.id)
+    if (!title.trim()) setTitle(ru.plan.goal.fromSkill(suggestedSkill.title))
+    if (!firstStep.trim() && suggestedSkill.goal.trim()) setFirstStep(suggestedSkill.goal)
+    setAdvanced(true)
+  }
 
   return (
     <>
@@ -121,32 +138,8 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
             onChange={(e) => setTitle(e.target.value)}
             placeholder={ru.plan.goal.titlePlaceholder}
             aria-label={ru.plan.goal.titleLabel}
-            autoFocus
           />
         </label>
-
-        <div className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.dateLabel}</span>
-          <div className="relative flex items-center">
-            <input
-              type="date"
-              className={['field bg-background', targetDate ? 'pr-5' : ''].join(' ')}
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              aria-label={ru.plan.goal.dateLabel}
-            />
-            {targetDate && (
-              <button
-                type="button"
-                onClick={() => setTargetDate('')}
-                aria-label={ru.plan.goal.clearDate}
-                className="touch absolute right-0 flex items-center justify-center text-label-secondary"
-              >
-                <Icon icon={X} size={16} />
-              </button>
-            )}
-          </div>
-        </div>
 
         {!goal && (
           <label className="flex flex-col gap-0.5">
@@ -159,6 +152,43 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
               aria-label={ru.plan.goal.firstStepLabel}
             />
           </label>
+        )}
+
+        {!goal && !advanced && (suggestedHabit || suggestedSkill) && (
+          <section className="flex flex-col gap-0.5" aria-label={ru.plan.goal.startFromActivity}>
+            <div>
+              <p className="text-body font-semibold">{ru.plan.goal.startFromActivity}</p>
+              <p className="text-caption text-label-secondary">{ru.plan.goal.startFromActivityHint}</p>
+            </div>
+            {suggestedHabit && (
+              <button
+                type="button"
+                onClick={startFromHabit}
+                aria-label={`${ru.plan.goal.habitSeedLabel}: ${suggestedHabit.title}`}
+                className="touch flex min-h-[var(--stride-touch)] items-center gap-1.5 rounded-card border border-separator bg-card px-1.5 py-1 text-left"
+              >
+                <span className="flex flex-1 flex-col">
+                  <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.habitSeedLabel}</span>
+                  <span className="text-body font-medium">{suggestedHabit.title}</span>
+                </span>
+                <Icon icon={Plus} size={18} className="text-accent" />
+              </button>
+            )}
+            {suggestedSkill && (
+              <button
+                type="button"
+                onClick={startFromSkill}
+                aria-label={`${ru.plan.goal.skillSeedLabel}: ${suggestedSkill.title}`}
+                className="touch flex min-h-[var(--stride-touch)] items-center gap-1.5 rounded-card border border-separator bg-card px-1.5 py-1 text-left"
+              >
+                <span className="flex flex-1 flex-col">
+                  <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.skillSeedLabel}</span>
+                  <span className="text-body font-medium">{suggestedSkill.title}</span>
+                </span>
+                <Icon icon={Plus} size={18} className="text-accent" />
+              </button>
+            )}
+          </section>
         )}
 
         <button
@@ -184,6 +214,29 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                 aria-label={ru.plan.goal.whyLabel}
               />
             </label>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.dateLabel}</span>
+              <div className="relative flex items-center">
+                <input
+                  type="date"
+                  className={['field bg-background', targetDate ? 'pr-5' : ''].join(' ')}
+                  value={targetDate}
+                  onChange={(e) => setTargetDate(e.target.value)}
+                  aria-label={ru.plan.goal.dateLabel}
+                />
+                {targetDate && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetDate('')}
+                    aria-label={ru.plan.goal.clearDate}
+                    className="touch absolute right-0 flex items-center justify-center text-label-secondary"
+                  >
+                    <Icon icon={X} size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
 
             <div className="flex gap-1">
               <label className="flex flex-1 flex-col gap-0.5">
