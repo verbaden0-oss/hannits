@@ -16,6 +16,19 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 133 (выкладка) — деплой фронтенда и `stride-telegram` (`PROMPT_VERSION = 6`) на `hannits.duckdns.org`
+- Сделано:
+  1. Выложен статический фронтенд `#133` (`dist/`, `assets/index-BAi1coPH.js`, `assets/index-CwdMdnza.css`) через `deploy\deploy.ps1` на `hannits.duckdns.org` (`/srv/stride/dist`).
+  2. Собран (с `bun-linux-x64-baseline`) и атомарно обновлён бинарник `/srv/stride/telegram/stride-telegram` (включая `server/coach/prompts.js` `PROMPT_VERSION = 6`), сервис `stride-telegram` перезапущен.
+  3. Созданы резервные копии на VPS: `/srv/stride/backups/stride-dist-20261121_214945.tar.gz`, `/srv/stride/backups/stride-project-20261121_214945.tar.gz`, `/srv/stride/backups/telegram-v6-20261121_215154/stride-telegram`.
+- Проверено:
+  - Сервисы на VPS: `stride-telegram`, `stride-pocketbase`, `nginx` — `active`.
+  - Локальные пробы на VPS: `http://127.0.0.1:8099/api/telegram/health` → `200`, `/api/telegram/coach/settings` (напрямую и через nginx `:8080`) → `401`.
+  - `python scripts/verify_live.py` — PASS (все 8 маршрутов, PWA/SW, все 8 ассетов включая `index-BAi1coPH.js`, заголовки безопасности).
+  - `bun scripts/dev_tools/eval_gate.ts --only=live` — `ГЕЙТ ПРОЙДЕН` (на сайте та же сборка, что в `dist`).
+  - HTTPS снаружи: `https://hannits.duckdns.org/api/telegram/health` → `200`, `https://hannits.duckdns.org/api/telegram/coach/settings` → `401`, соседний сервис `https://ccpptt.duckdns.org/` → `200` (не затронут).
+- Осталось: нет (задача `#133` полностью выложена и проверена).
+
 ### 2026-11-21 · Gemini · задача 133 — анимации кнопок и чата, сохранение переписки, подсказки внизу и КПТ-апгрейд (`PROMPT_VERSION = 6`)
 - Сделано:
   1. Единые пружинные анимации (`src/design/motion.ts`, `Segmented.tsx`, `Toggle.tsx`, `ActionMenu.tsx`, `Sheet.tsx`, `ChatButton.tsx`, `ProfileButton.tsx`): добавлены `pressIconScale`, `pressSoftScale`, `bubbleUser`, `bubbleAssistant`, `chipPop`, микро-нажатия на кнопки шапки/закрытия/меню/сегментов и пульсирующий индикатор предложений на `ChatButton` (с полным уважением `prefers-reduced-motion`).
