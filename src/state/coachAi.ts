@@ -31,7 +31,9 @@ import {
   type CoachThoughtResult,
 } from '../db/coach'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
+import type { ChatSnapshotV2 } from '../engine/coach/chatContext'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
+import { useCoachMemoryStore } from './coachMemory'
 import { readJSON, writeJSON } from './local'
 
 const COACH_LINE_KEY = 'stride:coach-line'
@@ -144,10 +146,20 @@ interface CoachAiState {
   analyzeLapse(input: CoachLapseInput, token: string | null, signal?: AbortSignal): Promise<CoachLapseResult | null>
   suggestHabits(goalTitle: string, token: string | null, signal?: AbortSignal): Promise<CoachSuggestHabitsResult | null>
   sendChatTurn(
-    params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+    params: {
+      message: string
+      history: CoachChatMessage[]
+      brief?: CoachBriefV1 | null
+      snapshot?: ChatSnapshotV2 | null
+    },
     token: string | null,
     signal?: AbortSignal,
   ): Promise<CoachChatResult | null>
+  recordBridgeEvent(
+    event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed',
+    actionKind: string,
+    token: string | null,
+  ): void
   syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]): void
   reset(): void
 }
@@ -422,6 +434,7 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       writeJSON(COACH_NUDGE_DISMISSED_KEY, null)
       writeJSON(COACH_OUTCOMES_KEY, null)
       writeJSON(COACH_LAST_SHOWN_KEY, null)
+      useCoachMemoryStore.getState().resetAll()
       set({
         settings: null,
         line: null,
@@ -581,7 +594,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     },
 
     async sendChatTurn(
-      params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+      params: {
+        message: string
+        history: CoachChatMessage[]
+        brief?: CoachBriefV1 | null
+        snapshot?: ChatSnapshotV2 | null
+      },
       token: string | null,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
@@ -593,6 +611,23 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         return null
       }
       return sendCoachChatTurn(params, token, signal)
+    },
+
+    recordBridgeEvent(
+      event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed',
+      actionKind: string,
+      token: string | null,
+    ) {
+      const activeToken = token ?? lastKnownToken
+      if (!activeToken || !get().settings?.enabled) return
+      void sendCoachEvent(
+        {
+          event,
+          outcome: actionKind,
+          source: 'ai',
+        },
+        activeToken,
+      )
     },
 
     syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]) {

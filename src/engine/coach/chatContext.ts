@@ -381,7 +381,7 @@ export function deriveAutoMemoryFacts(params: {
   pairs: readonly HabitPair[]
   bestWeekday: Weekday | null
   worstWeekday: Weekday | null
-  weekdayRate: Record<number, number>
+  weekdayRate: Record<number, number | null>
 }): AutoMemoryFact[] {
   const out: AutoMemoryFact[] = []
 

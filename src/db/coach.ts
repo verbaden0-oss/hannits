@@ -4,7 +4,9 @@
  */
 
 import type { Lever, ServerRiskWindow } from '../engine/coach'
+import type { AiBridgeProposal } from '../engine/coach/bridges'
 import type { CoachBriefV1 } from '../engine/coach/brief'
+import type { ChatSnapshotV2, CoachMemoryCategory } from '../engine/coach/chatContext'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 
@@ -175,7 +177,15 @@ export async function fetchCoachInsights(
 }
 
 export interface CoachClientEvent {
-  event: 'nudge_shown' | 'nudge_action' | 'nudge_dismissed' | 'nudge_outcome' | 'line_shown'
+  event:
+    | 'nudge_shown'
+    | 'nudge_action'
+    | 'nudge_dismissed'
+    | 'nudge_outcome'
+    | 'line_shown'
+    | 'bridge_applied'
+    | 'bridge_undone'
+    | 'bridge_dismissed'
   lever?: Lever | null
   pacing?: string | null
   tone?: 'soft' | 'direct' | 'hard'
@@ -246,14 +256,21 @@ export interface CoachChatMessage {
 export interface CoachChatResult {
   crisis: boolean
   reply?: string
+  proposals?: AiBridgeProposal[]
+  memoryNote?: { category: CoachMemoryCategory; text: string } | null
 }
 
 export async function sendCoachChatTurn(
-  params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+  params: {
+    message: string
+    history: CoachChatMessage[]
+    brief?: CoachBriefV1 | null
+    snapshot?: ChatSnapshotV2 | null
+  },
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachChatResult | null> {
-  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 20_000, signal)
+  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 22_000, signal)
 }
 
 export interface CoachMonthlyResult {

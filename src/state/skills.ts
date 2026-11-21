@@ -72,7 +72,7 @@ interface SkillState {
   load(): Promise<void>
   create(input: NewSkillInput): Promise<string>
   addSession(skillId: string, input: NewSessionInput): Promise<void>
-  addCard(skillId: string, front: string, back: string): Promise<void>
+  addCard(skillId: string, front: string, back: string): Promise<string>
   removeCard(cardId: string): Promise<void>
   reviewCard(cardId: string, success: boolean): Promise<void>
   /** Принятое предложение: переход на следующий этап. */
@@ -210,6 +210,7 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
     }
     await db.cards.add(card)
     set({ cards: await db.cards.toArray() })
+    return card.id
   },
 
   async removeCard(cardId) {

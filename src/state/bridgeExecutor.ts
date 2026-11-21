@@ -1,0 +1,276 @@
+/**
+ * Safe executor for all SmartBridge & Agentic Coach Chat actions with full Undo support (#114).
+ * Strictly mutates through existing Zustand stores (preserving sync outbox & recovery device-only isolation).
+ */
+
+import { ru } from '../content/ru'
+import type { CheckinStatus, Task } from '../db/types'
+import { today } from '../engine/dates'
+import type { BridgeAction, BridgeNavigateTarget } from '../engine/coach/bridges'
+import { useGoalStore } from './goals'
+import { useHabitStore } from './habits'
+import { useRecoveryStore } from './recovery'
+import { useSkillStore } from './skills'
+import { useTaskStore } from './tasks'
+import { useCoachMemoryStore } from './coachMemory'
+
+export interface BridgeExecutionResult {
+  ok: boolean
+  label: string
+  undo?: () => Promise<void>
+}
+
+export async function executeBridgeAction(
+  action: BridgeAction,
+  opts: {
+    bridgeId?: string
+    onNavigate?: (to: BridgeNavigateTarget) => void
+    onTelemetry?: (event: 'bridge_applied' | 'bridge_undone', actionKind: string) => void
+  } = {},
+): Promise<BridgeExecutionResult> {
+  const markApplied = () => {
+    if (opts.bridgeId) {
+      useCoachMemoryStore.getState().markBridgeApplied(opts.bridgeId, action.kind)
+    }
+    opts.onTelemetry?.('bridge_applied', action.kind)
+  }
+
+  const wrapUndo = (fn: () => Promise<void>) => async () => {
+    await fn()
+    if (opts.bridgeId) {
+      useCoachMemoryStore.getState().clearBridgeApplied(opts.bridgeId)
+    }
+    opts.onTelemetry?.('bridge_undone', action.kind)
+  }
+
+  switch (action.kind) {
+    case 'create_task': {
+      const taskStore = useTaskStore.getState()
+      const createdId = await taskStore.add({
+        title: action.title,
+        date: action.date,
+        time: action.time ?? null,
+        durationMin: action.durationMin ?? null,
+        priority: action.priority ?? 2,
+        goalId: action.goalId ?? null,
+        skillId: action.skillId ?? null,
+        practiceKey: action.practiceKey ?? null,
+        remind: action.remind ?? Boolean(action.time),
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_task,
+        undo: wrapUndo(async () => {
+          await useTaskStore.getState().remove(createdId)
+        }),
+      }
+    }
+
+    case 'split_task': {
+      const taskStore = useTaskStore.getState()
+      const original = taskStore.tasks.find((t) => t.id === action.taskId)
+      if (!original) return { ok: false, label: ru.common.saveError }
+      const originalSnapshot: Task = { ...original }
+      const createdIds: string[] = []
+      for (const step of action.steps) {
+        const id = await useTaskStore.getState().add({
+          title: step.title,
+          date: step.date,
+          durationMin: step.durationMin ?? 10,
+          priority: original.priority,
+          goalId: original.goalId,
+          habitId: original.habitId,
+          skillId: original.skillId,
+          remind: false,
+        })
+        createdIds.push(id)
+      }
+      await useTaskStore.getState().remove(original.id)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.split_task,
+        undo: wrapUndo(async () => {
+          for (const id of createdIds) {
+            await useTaskStore.getState().remove(id)
+          }
+          await useTaskStore.getState().putSnapshot(originalSnapshot)
+        }),
+      }
+    }
+
+    case 'reschedule_tasks': {
+      const taskStore = useTaskStore.getState()
+      const snapshots: Task[] = []
+      for (const id of action.taskIds) {
+        const found = taskStore.tasks.find((t) => t.id === id)
+        if (!found) continue
+        snapshots.push({ ...found })
+        if (action.guiltFree !== false) {
+          await useTaskStore.getState().rescheduleGuiltFree(id, action.targetDate)
+        } else {
+          await useTaskStore.getState().reschedule(id, action.targetDate)
+        }
+      }
+      if (snapshots.length === 0) return { ok: false, label: ru.common.saveError }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.reschedule_tasks,
+        undo: wrapUndo(async () => {
+          for (const snap of snapshots) {
+            await useTaskStore.getState().putSnapshot(snap)
+          }
+        }),
+      }
+    }
+
+    case 'mark_mini': {
+      const habitStore = useHabitStore.getState()
+      const todayStr = today()
+      const prevStatus = new Map<string, CheckinStatus | null>()
+      for (const id of action.habitIds) {
+        const exists = habitStore.habits.some((h) => h.id === id && !h.archived)
+        if (!exists) continue
+        const existingCheckin = habitStore.checkins.find((c) => c.habitId === id && c.date === todayStr)
+        prevStatus.set(id, existingCheckin?.status ?? null)
+        await useHabitStore.getState().mark(id, 'mini')
+      }
+      if (prevStatus.size === 0) return { ok: false, label: ru.common.saveError }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.mark_mini,
+        undo: wrapUndo(async () => {
+          for (const [habitId, old] of prevStatus.entries()) {
+            if (old === null || old === 'progress') {
+              await useHabitStore.getState().clearToday(habitId)
+            } else {
+              await useHabitStore.getState().mark(habitId, old)
+            }
+          }
+        }),
+      }
+    }
+
+    case 'create_habit': {
+      const habitId = await useHabitStore.getState().addCustom({
+        title: action.title,
+        mini: action.mini,
+        full: action.full,
+        anchor: action.anchor ?? null,
+        fallback: action.fallback ?? null,
+        time: action.time ?? null,
+        days: [1, 2, 3, 4, 5, 6, 7],
+        color: 'blue',
+        icon: 'sparkles',
+      })
+      let prevGoalHabitId: string | null | undefined = undefined
+      if (action.goalId) {
+        const goal = useGoalStore.getState().goals.find((g) => g.id === action.goalId)
+        if (goal) {
+          prevGoalHabitId = goal.habitId
+          await useGoalStore.getState().update(goal.id, { habitId })
+        }
+      }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_habit,
+        undo: wrapUndo(async () => {
+          if (action.goalId && prevGoalHabitId !== undefined) {
+            await useGoalStore.getState().update(action.goalId, { habitId: prevGoalHabitId })
+          }
+          await useHabitStore.getState().removeForever(habitId)
+        }),
+      }
+    }
+
+    case 'update_habit': {
+      const existing = useHabitStore.getState().habits.find((h) => h.id === action.habitId)
+      if (!existing) return { ok: false, label: ru.common.saveError }
+      const prevPatch = {
+        anchor: existing.anchor,
+        time: existing.time,
+        level: existing.level,
+        fallback: existing.fallback,
+        obstacle: existing.obstacle ?? null,
+      }
+      await useHabitStore.getState().update(existing.id, action.patch)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.update_habit,
+        undo: wrapUndo(async () => {
+          await useHabitStore.getState().update(existing.id, prevPatch)
+        }),
+      }
+    }
+
+    case 'link_goal': {
+      const goal = useGoalStore.getState().goals.find((g) => g.id === action.goalId)
+      if (!goal) return { ok: false, label: ru.common.saveError }
+      const prev = { habitId: goal.habitId, skillId: goal.skillId }
+      await useGoalStore.getState().update(goal.id, {
+        ...(action.habitId !== undefined ? { habitId: action.habitId } : {}),
+        ...(action.skillId !== undefined ? { skillId: action.skillId } : {}),
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.link_goal,
+        undo: wrapUndo(async () => {
+          await useGoalStore.getState().update(goal.id, prev)
+        }),
+      }
+    }
+
+    case 'add_skill_cards': {
+      const skill = useSkillStore.getState().skills.find((s) => s.id === action.skillId)
+      if (!skill) return { ok: false, label: ru.common.saveError }
+      const cardIds: string[] = []
+      for (const c of action.cards) {
+        const id = await useSkillStore.getState().addCard(skill.id, c.front, c.back)
+        cardIds.push(id)
+      }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.add_skill_cards(cardIds.length),
+        undo: wrapUndo(async () => {
+          for (const id of cardIds) {
+            await useSkillStore.getState().removeCard(id)
+          }
+        }),
+      }
+    }
+
+    case 'add_recovery_item': {
+      const plan = useRecoveryStore.getState().plan
+      const currentList = plan[action.field]
+      if (currentList.includes(action.text)) {
+        markApplied()
+        return { ok: true, label: ru.coachAi.bridge.executed.add_recovery_item }
+      }
+      await useRecoveryStore.getState().update({ [action.field]: [...currentList, action.text] })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.add_recovery_item,
+        undo: wrapUndo(async () => {
+          const latest = useRecoveryStore.getState().plan[action.field]
+          await useRecoveryStore.getState().update({
+            [action.field]: latest.filter((x) => x !== action.text),
+          })
+        }),
+      }
+    }
+
+    case 'navigate': {
+      opts.onNavigate?.(action.to)
+      opts.onTelemetry?.('bridge_applied', action.kind)
+      return { ok: true, label: ru.coachAi.bridge.executed.navigate }
+    }
+  }
+}

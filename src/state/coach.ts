@@ -15,16 +15,24 @@ import { useEffect, useMemo } from 'react'
 import { currentHour, today, diffDays, type Weekday } from '../engine/dates'
 import {
   analyzeCoach,
+  buildChatSnapshot,
   coachLine,
   coachMessages,
+  deriveAutoMemoryFacts,
   detectFriction,
   detectHabitPairs,
   detectRiskWindows,
   detectStreakRisks,
   pick,
   planCoach,
+  selectDailyBridges,
   TONE,
   toServerRiskWindows,
+  type BridgeAction,
+  type BridgeCandidate,
+  type BridgeDomain,
+  type ChatChipKind,
+  type ChatSnapshotV2,
   type CoachInput,
   type CoachMessage,
   type CoachPlan,
@@ -38,6 +46,7 @@ import { buildBrief, briefKey, type CoachBriefV1 } from '../engine/coach/brief'
 import { buildMonthlyBrief, getInsightTargetMonth } from '../engine/coach/monthly'
 import { buildWeeklyBrief, getInsightTargetWeek, type WeeklyInsightCard } from '../engine/coach/weekly'
 import { ru } from '../content/ru'
+import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
 import { useProfileStore } from './profile'
@@ -45,10 +54,27 @@ import { useRecoveryStore } from './recovery'
 import { useTaskStore } from './tasks'
 import { useSyncStore } from './sync'
 import { useCoachAiStore, getSlot } from './coachAi'
+import { useCoachMemoryStore } from './coachMemory'
 
 export interface CoachText {
   text: string
   tone: CoachTone
+}
+
+export interface BridgeViewItem {
+  id: string
+  domain: BridgeDomain
+  title: string
+  ctaLabel: string
+  action: BridgeAction
+  /** If present and AI chat is enabled, tapping CTA opens chat pre-seeded with this request. */
+  chatSeedPrompt?: string
+}
+
+export interface SmartBridgeView {
+  primary: BridgeViewItem | null
+  inbox: BridgeViewItem[]
+  chips: ChatChipKind[]
 }
 
 export interface CoachView {
@@ -62,6 +88,14 @@ export interface CoachView {
   aiMonthly: { month: string; letter: string } | null
   /** Текущий агрегированный бриф для контекста диалога. */
   brief: CoachBriefV1 | null
+  /** Компактный срез всех таблиц и 7-дневного лога для Чат-Диспетчера. */
+  chatSnapshot: ChatSnapshotV2
+  /** Единый движок проактивных предложений SmartBridge. */
+  smartBridge: SmartBridgeView
+  /** Скрыть предложение SmartBridge на 7 дней. */
+  dismissBridge: (item: BridgeViewItem) => void
+  /** Телеметрия применения/отмены карточки SmartBridge. */
+  recordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
   /** Детерминированный план Наставника V2. */
   plan: CoachPlan | null
   /** Источник реплики: 'ai' или локальный движок 'local'. */
@@ -123,12 +157,95 @@ function renderLocal(m: CoachMessage, seed: number): CoachText {
   return { text: pick(variantsOf(m), seed), tone: TONE[m.kind] }
 }
 
+function renderBridgeCandidate(c: BridgeCandidate): BridgeViewItem {
+  const b = ru.coachAi.bridge
+  switch (c.reasonKind) {
+    case 'gentleDay':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.gentleDayTitle(c.nonUrgentTasksCount, c.openHabitsCount),
+        ctaLabel: b.gentleDayCta(c.nonUrgentTasksCount),
+        action: c.action,
+      }
+    case 'riskShield':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.riskShieldTitle(c.riskHour, c.shieldTime, c.skillTitle),
+        ctaLabel: b.riskShieldCta,
+        action: c.action,
+      }
+    case 'stuckTask':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.stuckTaskTitle(c.taskTitle, c.postponedCount),
+        ctaLabel: b.stuckTaskCta,
+        action: c.action,
+        chatSeedPrompt: b.stuckTaskPrompt(c.taskTitle),
+      }
+    case 'simplifyHabit':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.simplifyHabitTitle(c.habitTitle, c.miniRate),
+        ctaLabel: b.simplifyHabitCta,
+        action: c.action,
+      }
+    case 'orphanGoalMilestone':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.orphanGoalMsTitle(c.goalTitle, c.milestoneTitle),
+        ctaLabel: b.orphanGoalMsCta,
+        action: c.action,
+      }
+    case 'orphanGoalHabit':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.orphanGoalHabitTitle(c.goalTitle),
+        ctaLabel: b.orphanGoalHabitCta,
+        action: c.action,
+        chatSeedPrompt: b.orphanGoalHabitPrompt(c.goalTitle),
+      }
+    case 'pairAnchor':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.pairAnchorTitle(c.anchorTitle, c.targetTitle, c.ratePct),
+        ctaLabel: b.pairAnchorCta,
+        action: c.action,
+      }
+    case 'timeDrift':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.timeDriftTitle(c.habitTitle, c.oldTime, c.newTime),
+        ctaLabel: b.timeDriftCta(c.newTime),
+        action: c.action,
+      }
+    case 'skillCards':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.skillCardsTitle(c.skillTitle),
+        ctaLabel: b.skillCardsCta,
+        action: c.action,
+        chatSeedPrompt: b.skillCardsPrompt(c.skillTitle, c.lastFocus),
+      }
+  }
+}
+
 /** Готовая реплика дня и выводы Наставника. */
 export function useCoach(): CoachView {
   const habits = useHabitStore((s) => s.habits)
   const checkins = useHabitStore((s) => s.checkins)
   const streaks = useHabitStore((s) => s.streaks)
+  const skills = useSkillStore((s) => s.skills)
   const sessions = useSkillStore((s) => s.sessions)
+  const goals = useGoalStore((s) => s.goals)
   const reflections = useProfileStore((s) => s.reflections)
   const userName = useProfileStore((s) => s.profile.name)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
@@ -150,7 +267,15 @@ export function useCoach(): CoachView {
   const recordImpression = useCoachAiStore((s) => s.recordImpression)
   const recordNudgeAction = useCoachAiStore((s) => s.recordNudgeAction)
   const recordNudgeDismiss = useCoachAiStore((s) => s.recordNudgeDismiss)
+  const recordBridgeEventRaw = useCoachAiStore((s) => s.recordBridgeEvent)
   const syncPacing = useCoachAiStore((s) => s.syncPacing)
+
+  const memoryNotes = useCoachMemoryStore((s) => s.notes)
+  const bridgeDismissedMap = useCoachMemoryStore((s) => s.dismissed)
+  const bridgeAppliedMap = useCoachMemoryStore((s) => s.applied)
+  const bridgeHistory = useCoachMemoryStore((s) => s.history)
+  const syncAutoFacts = useCoachMemoryStore((s) => s.syncAutoFacts)
+  const dismissBridgeStore = useCoachMemoryStore((s) => s.dismissBridge)
 
   const toneSetting = aiSettings?.tone ?? 'direct'
 
@@ -313,17 +438,153 @@ export function useCoach(): CoachView {
     void ensureMonthlySummary(targetMonth.month, monthlyBrief, token)
   }, [targetMonth.month, monthlyBrief, token, aiSettings?.enabled, ensureMonthlySummary])
 
-  const serverRiskWindows = useMemo(() => {
+  const detectedRiskWindows = useMemo(() => {
     if (!recoveryPlan?.enabled) return []
-    const windows = detectRiskWindows(
+    return detectRiskWindows(
       {
         urges: urges.map((u) => ({ date: u.date, hour: u.hour ?? null, intensity: u.intensity })),
         lapses: [...(recoveryPlan.relapses ?? []), ...reviews.map((r) => r.date)],
       },
       date,
     )
-    return toServerRiskWindows(windows)
   }, [recoveryPlan, urges, reviews, date])
+
+  const serverRiskWindows = useMemo(() => toServerRiskWindows(detectedRiskWindows), [detectedRiskWindows])
+
+  const chatSnapshot = useMemo(
+    () =>
+      buildChatSnapshot({
+        today: date,
+        weekday: facts.todayWeekday,
+        hour,
+        pacing: plan?.pacing ?? 'steady',
+        tone: toneSetting,
+        habits: habits.map((h) => ({
+          id: h.id,
+          title: h.title,
+          mini: h.mini,
+          time: h.time,
+          anchor: h.anchor,
+          fallback: h.fallback,
+          days: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
+          createdAt: h.createdAt,
+          archived: h.archived,
+          level: h.level,
+          levels: h.progression.length,
+          progression: h.progression,
+          current: streaks[h.id]?.current ?? 0,
+          paused: streaks[h.id]?.paused ?? false,
+          identity: h.identity,
+        })),
+        checkins: checkins.map((c) => ({
+          habitId: c.habitId,
+          date: c.date,
+          status: c.status,
+          updatedAt: c.updatedAt,
+        })),
+        tasks: tasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+          date: t.date,
+          time: t.time,
+          priority: t.priority,
+          postponedCount: t.postponedCount,
+          goalId: t.goalId,
+          completedAt: t.completedAt,
+          practiceKey: t.practiceKey,
+        })),
+        goals: goals.map((g) => ({
+          id: g.id,
+          title: g.title,
+          status: g.status,
+          habitId: g.habitId,
+          skillId: g.skillId,
+          milestones: g.milestones,
+        })),
+        skills: skills.map((s) => ({
+          id: s.id,
+          title: s.title,
+          minutesPerSession: s.minutesPerSession,
+          stages: s.stages,
+          currentStage: s.currentStage,
+        })),
+        sessions: sessions.map((s) => ({
+          skillId: s.skillId,
+          date: s.date,
+          minutes: s.minutes,
+          focus: s.focus,
+          rating: s.rating,
+        })),
+        reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
+        recoveryEnabled: Boolean(recoveryPlan?.enabled),
+        riskWindows: detectedRiskWindows,
+        memory: memoryNotes,
+        coachHistory: bridgeHistory,
+        hourOfMs: (ms) => new Date(ms).getHours(),
+      }),
+    [
+      date,
+      facts.todayWeekday,
+      hour,
+      plan?.pacing,
+      toneSetting,
+      habits,
+      streaks,
+      checkins,
+      tasks,
+      goals,
+      skills,
+      sessions,
+      reflections,
+      recoveryPlan?.enabled,
+      detectedRiskWindows,
+      memoryNotes,
+      bridgeHistory,
+    ],
+  )
+
+  useEffect(() => {
+    const autoFacts = deriveAutoMemoryFacts({
+      snapshot: chatSnapshot,
+      pairs: habitPairs,
+      bestWeekday: facts.bestWeekday,
+      worstWeekday: facts.worstWeekday,
+      weekdayRate: facts.weekdayRate,
+    })
+    syncAutoFacts(autoFacts)
+  }, [chatSnapshot, habitPairs, facts.bestWeekday, facts.worstWeekday, facts.weekdayRate, syncAutoFacts])
+
+  const smartBridge = useMemo<SmartBridgeView>(() => {
+    const nowMs = Date.now()
+    const dismissedSet = new Set(Object.entries(bridgeDismissedMap).filter(([, exp]) => exp > nowMs).map(([k]) => k))
+    const appliedSet = new Set(Object.entries(bridgeAppliedMap).filter(([, exp]) => exp > nowMs).map(([k]) => k))
+    const highUrgeToday = urges.some((u) => u.date === date && u.intensity >= 7)
+    const raw = selectDailyBridges({
+      snapshot: chatSnapshot,
+      pairs: habitPairs,
+      highUrgeToday,
+      dismissedIds: dismissedSet,
+      appliedIds: appliedSet,
+      shieldDefaultTitle: ru.coachAi.bridge.shieldDefaultTitle,
+      pairAnchorText: ru.coachAi.bridge.pairAnchor,
+    })
+    return {
+      primary: raw.primary ? renderBridgeCandidate(raw.primary) : null,
+      inbox: raw.inbox.map(renderBridgeCandidate),
+      chips: raw.chips,
+    }
+  }, [chatSnapshot, habitPairs, urges, date, bridgeDismissedMap, bridgeAppliedMap])
+
+  const recordBridgeEvent = (
+    event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed',
+    actionKind: string,
+  ) => recordBridgeEventRaw(event, actionKind, token)
+
+  const dismissBridge = (item: BridgeViewItem) => {
+    dismissBridgeStore(item.id, item.action.kind)
+    recordBridgeEvent('bridge_dismissed', item.action.kind)
+  }
 
   // Синхронизация ритма (pacing) и обезличенных окон риска для упреждающих push-уведомлений с дебаунсом 10 с
   useEffect(() => {
@@ -385,6 +646,10 @@ export function useCoach(): CoachView {
     aiInsights: aiInsightsCards,
     aiMonthly: aiMonthlyCard,
     brief,
+    chatSnapshot,
+    smartBridge,
+    dismissBridge,
+    recordBridgeEvent,
     plan,
     source,
     urgent,
