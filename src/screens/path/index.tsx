@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
   ArchiveRestore,
+  BarChart3,
   BookOpen,
   ChevronRight,
   Flame,
@@ -36,17 +37,20 @@ import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
 import { usePath } from '../../state/path'
 import type { GoalView } from '../../state/planView'
+import { useProgress } from '../../state/progress'
 import { useSkillList } from '../../state/skillViews'
 import { useUiStore } from '../../state/ui'
 import { HabitEditSheet } from '../today/HabitEditSheet'
 import { HistoryDots } from '../today/HabitTile'
 import { GoalSheet } from '../plan/GoalSheet'
+import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { GoalCard } from './GoalCard'
 
-type PathFilter = 'goals' | 'habits' | 'skills'
+type PathFilter = 'all' | 'goals' | 'habits' | 'skills'
 
 const FILTERS = [
+  { value: 'all', label: ru.categories.all },
   { value: 'goals', label: ru.plan.segments.goals },
   { value: 'habits', label: ru.path.habits },
   { value: 'skills', label: ru.path.skills },
@@ -68,6 +72,7 @@ export function PathScreen() {
   const allHabits = useHabitStore((state) => state.habits)
   const skills = useSkillList()
   const links = useDevelopmentLinks()
+  const progress = useProgress()
   const allGoals = useGoalStore((state) => state.goals)
   const setGoalStatus = useGoalStore((state) => state.setStatus)
   const archiveHabit = useHabitStore((state) => state.archive)
@@ -75,7 +80,7 @@ export function PathScreen() {
   const removeHabitForever = useHabitStore((state) => state.removeForever)
   const toast = useUiStore((state) => state.toast)
 
-  const [filter, setFilter] = useState<PathFilter>('goals')
+  const [filter, setFilter] = useState<PathFilter>('all')
   const [flippedGoalId, setFlippedGoalId] = useState<string | null>(null)
   const [flippedHabitId, setFlippedHabitId] = useState<string | null>(null)
   const [flippedSkillId, setFlippedSkillId] = useState<string | null>(null)
@@ -136,18 +141,21 @@ export function PathScreen() {
   )
 
   const headerAction =
-    filter === 'goals'
+    filter === 'all' || filter === 'goals'
       ? ru.plan.addGoal
       : filter === 'habits'
         ? ru.path.addHabit
         : ru.skills.add
   const addItem = () => {
-    if (filter === 'goals') openGoal(null)
+    if (filter === 'all' || filter === 'goals') openGoal(null)
     else if (filter === 'habits') navigate('/habit/new', { state: { source: 'catalog' } })
     else navigate('/skill/new')
   }
 
   const otherGoalsCount = links.paused.length + links.completed.length
+  const showGoals = filter === 'all' || filter === 'goals'
+  const showHabits = filter === 'all' || filter === 'habits'
+  const showSkills = filter === 'all' || filter === 'skills'
 
   return (
     <Screen
@@ -155,16 +163,51 @@ export function PathScreen() {
       subtitle={ru.pathLayout.hint}
       tabbed
       leading={<ProfileButton />}
-      trailing={<AddButton label={headerAction} onClick={addItem} />}
+      trailing={
+        <div className="flex items-center">
+          <ChatButton />
+          <AddButton label={headerAction} onClick={addItem} />
+        </div>
+      }
     >
       <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-1">
+          <EntityTile
+            wide
+            flipped={false}
+            color="var(--color-ring-green)"
+            label={ru.profile.rhythmOpen}
+            onPress={() => navigate('/progress')}
+            leading={
+              <div className="flex w-full items-center justify-between gap-1">
+                <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                  <Icon icon={BarChart3} size={20} />
+                </span>
+                <span className="flex items-center gap-1 text-caption font-semibold tabular-nums text-label-secondary">
+                  <span className="inline-flex items-center gap-0.5 text-warning">
+                    <Icon icon={Flame} size={13} />
+                    {progress.records.bestStreak}
+                  </span>
+                  <span>·</span>
+                  <span>{progress.records.doneDays}</span>
+                  <span>·</span>
+                  <span className="text-ring-green-label">
+                    {ru.progress.earnedOf(progress.earnedCount, progress.achievements.length)}
+                  </span>
+                </span>
+              </div>
+            }
+            title={ru.profile.progressRowTitle}
+            meta={<span className="truncate">{ru.profile.progressRowHint}</span>}
+            progress={progress.achievements.length > 0 ? progress.earnedCount / progress.achievements.length : null}
+          />
+        </div>
+
         <Segmented options={FILTERS} value={filter} onChange={setFilter} label={ru.pathLayout.directions} />
 
-        {filter === 'goals' && (
+        {showGoals && (
           <section className="flex flex-col gap-1.5">
-            <SectionTitle trailing={<AddButton label={ru.plan.addGoal} onClick={() => openGoal(null)} />}>
-              {ru.pathLayout.goalsTitle}
-            </SectionTitle>
+            <SectionTitle>{ru.pathLayout.goalsTitle}</SectionTitle>
 
             {links.active.length === 0 && otherGoalsCount === 0 && (
               <Card padding={2} className="flex flex-col items-start gap-1">
@@ -201,18 +244,9 @@ export function PathScreen() {
           </section>
         )}
 
-        {filter === 'habits' && (
+        {showHabits && (
           <section className="flex flex-col gap-1.5">
-            <SectionTitle
-              trailing={
-                <AddButton
-                  label={ru.path.addHabit}
-                  onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}
-                />
-              }
-            >
-              {ru.path.habits}
-            </SectionTitle>
+            <SectionTitle>{ru.path.habits}</SectionTitle>
 
             {habits.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
@@ -347,11 +381,9 @@ export function PathScreen() {
           </section>
         )}
 
-        {filter === 'skills' && (
+        {showSkills && (
           <section className="flex flex-col gap-1.5">
-            <SectionTitle trailing={<AddButton label={ru.skills.add} onClick={() => navigate('/skill/new')} />}>
-              {ru.path.skills}
-            </SectionTitle>
+            <SectionTitle>{ru.path.skills}</SectionTitle>
 
             {skills.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
