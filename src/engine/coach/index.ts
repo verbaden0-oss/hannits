@@ -29,3 +29,29 @@ export {
   type MonthlyBriefV1,
   type MonthlyBriefInput,
 } from './monthly'
+export {
+  buildChatSnapshot,
+  deriveAutoMemoryFacts,
+  type AutoMemoryFact,
+  type ChatSnapshotInput,
+  type ChatSnapshotV2,
+  type CoachMemoryCategory,
+  type CoachMemoryItem,
+  type SnapshotGoal,
+  type SnapshotHabit,
+  type SnapshotSkill,
+  type SnapshotTask,
+} from './chatContext'
+export {
+  selectDailyBridges,
+  selectChatChips,
+  validateAiProposals,
+  validateMemoryNote,
+  type AiBridgeProposal,
+  type BridgeAction,
+  type BridgeCandidate,
+  type BridgeDomain,
+  type BridgeNavigateTarget,
+  type ChatChipKind,
+  type DailyBridgesResult,
+} from './bridges'

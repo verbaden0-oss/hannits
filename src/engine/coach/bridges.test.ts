@@ -1,0 +1,253 @@
+import { describe, it, expect } from 'vitest'
+import {
+  buildChatSnapshot,
+  deriveAutoMemoryFacts,
+  selectDailyBridges,
+  validateAiProposals,
+  validateMemoryNote,
+  type ChatSnapshotInput,
+} from './index'
+
+function makeInput(overrides: Partial<ChatSnapshotInput> = {}): ChatSnapshotInput {
+  return {
+    today: '2026-11-21',
+    weekday: 6,
+    hour: 15,
+    pacing: 'steady',
+    tone: 'direct',
+    habits: [
+      {
+        id: 'h1',
+        title: 'Чтение',
+        mini: '1 страница',
+        time: '08:00',
+        anchor: null,
+        fallback: 'Аудио 2 мин',
+        days: [1, 2, 3, 4, 5, 6, 7],
+        createdAt: '2026-10-01',
+        archived: false,
+        level: 1,
+        levels: 3,
+        current: 5,
+        paused: false,
+        progression: ['1 страница', '10 минут', '20 минут'],
+      },
+      {
+        id: 'h2',
+        title: 'Чай вечером',
+        mini: 'Стакан воды',
+        time: '21:00',
+        anchor: null,
+        fallback: null,
+        days: [1, 2, 3, 4, 5, 6, 7],
+        createdAt: '2026-10-01',
+        archived: false,
+        level: 0,
+        levels: 2,
+        current: 3,
+        paused: false,
+      },
+    ],
+    checkins: [
+      { habitId: 'h1', date: '2026-11-15', status: 'mini', updatedAt: 1 },
+      { habitId: 'h1', date: '2026-11-16', status: 'mini', updatedAt: 2 },
+      { habitId: 'h1', date: '2026-11-17', status: 'mini', updatedAt: 3 },
+      { habitId: 'h1', date: '2026-11-18', status: 'mini', updatedAt: 4 },
+      { habitId: 'h1', date: '2026-11-19', status: 'done', updatedAt: 5 },
+      { habitId: 'h1', date: '2026-11-20', status: 'mini', updatedAt: 6 },
+    ],
+    tasks: [
+      {
+        id: 't1',
+        title: 'Сдать отчёт',
+        status: 'open',
+        date: '2026-11-21',
+        time: null,
+        priority: 2,
+        postponedCount: 3,
+        goalId: null,
+      },
+    ],
+    goals: [
+      {
+        id: 'g1',
+        title: 'Выучить английский',
+        status: 'active',
+        habitId: null,
+        skillId: null,
+        milestones: [{ id: 'm1', title: 'Пройти вводный тест', done: false }],
+      },
+    ],
+    skills: [
+      {
+        id: 's1',
+        title: 'Гитара',
+        minutesPerSession: 15,
+        stages: [{ minutes: 15 }],
+        currentStage: 0,
+      },
+    ],
+    sessions: [
+      { skillId: 's1', date: '2026-11-19', minutes: 15, focus: 'Смена аккордов Am-C', rating: 7 },
+    ],
+    reflections: [
+      { date: '2026-11-20', mood: 4 },
+    ],
+    recoveryEnabled: true,
+    riskWindows: [
+      { weekday: 6, startHour: 20, endHour: 22, count: 3, avgIntensity: 7.5, score: 6 },
+    ],
+    hourOfMs: () => 21,
+    ...overrides,
+  }
+}
+
+describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
+  it('builds compact 7-day behavioral digest with median actual hour and mini rate', () => {
+    const snap = buildChatSnapshot(makeInput())
+    expect(snap.v).toBe(2)
+    expect(snap.habits[0].log7d).toBe('mmmmdm.')
+    expect(snap.habits[0].actualHour).toBe(21)
+    expect(snap.habits[0].miniRate14d).toBe(83)
+    expect(snap.recoveryMeta).toEqual({
+      enabled: true,
+      riskWindowHourToday: 20,
+      hasRiskWindowGap: true,
+    })
+    expect(snap.skills[0].lastFocus).toBe('Смена аккордов Am-C')
+  })
+
+  it('derives deterministic auto-memory facts without duplicates', () => {
+    const snap = buildChatSnapshot(makeInput())
+    const facts = deriveAutoMemoryFacts({
+      snapshot: snap,
+      pairs: [
+        { anchorHabitId: 'h2', anchorTitle: 'Чай вечером', targetHabitId: 'h1', targetTitle: 'Чтение', ratePct: 88, coDays: 6 },
+      ],
+      bestWeekday: 2,
+      worstWeekday: 5,
+      weekdayRate: { 2: 0.9, 5: 0.4 },
+    })
+    expect(facts.length).toBeGreaterThanOrEqual(3)
+    expect(facts.some((f) => f.kind === 'bestWeekday')).toBe(true)
+    expect(facts.some((f) => f.kind === 'habitPair')).toBe(true)
+    expect(facts.some((f) => f.kind === 'habitActualHour' && f.hour === 21)).toBe(true)
+  })
+
+  it('prioritizes risk shield and suppresses productivity proposals in afterLapse/overload safety mode', () => {
+    // Normal mode: risk shield (90) beats stuckTask (84), simplifyHabit (78), orphanGoal (72)
+    const normalSnap = buildChatSnapshot(makeInput())
+    const normalRes = selectDailyBridges({
+      snapshot: normalSnap,
+      pairs: [],
+      shieldDefaultTitle: 'Пауза и прогулка',
+      pairAnchorText: (t) => `после «${t}»`,
+    })
+    expect(normalRes.primary?.reasonKind).toBe('riskShield')
+    expect(normalRes.inbox.map((i) => i.reasonKind)).toEqual(['riskShield', 'stuckTask'])
+
+    // Safety mode (overload): ONLY gentleDay & riskShield allowed — zero stuckTask/orphanGoal/simplifyHabit
+    const safeSnap = buildChatSnapshot(makeInput({ pacing: 'overload', riskWindows: [] }))
+    const safeRes = selectDailyBridges({
+      snapshot: safeSnap,
+      pairs: [],
+      shieldDefaultTitle: 'Пауза и прогулка',
+      pairAnchorText: (t) => `после «${t}»`,
+    })
+    expect(safeRes.primary?.reasonKind).toBe('gentleDay')
+    expect(safeRes.inbox.every((c) => c.reasonKind === 'gentleDay' || c.reasonKind === 'riskShield')).toBe(true)
+    expect(safeRes.chips).not.toContain('splitStuckTask')
+    expect(safeRes.chips).not.toContain('habitForGoal')
+  })
+
+  it('respects 7-day dismissed cooldown and surfaces pairAnchor / timeDrift when higher ones dismissed', () => {
+    const snap = buildChatSnapshot(makeInput({ riskWindows: [], tasks: [], goals: [] }))
+    const res = selectDailyBridges({
+      snapshot: snap,
+      pairs: [
+        { anchorHabitId: 'h2', anchorTitle: 'Чай вечером', targetHabitId: 'h1', targetTitle: 'Чтение', ratePct: 88, coDays: 6 },
+      ],
+      dismissedIds: new Set(['simplify_habit:h1:1']),
+      shieldDefaultTitle: 'Пауза и прогулка',
+      pairAnchorText: (t) => `после «${t}»`,
+    })
+    expect(res.primary?.reasonKind).toBe('pairAnchor')
+    expect(res.inbox[1]?.reasonKind).toBe('timeDrift')
+  })
+
+  it('strictly validates AI proposals against snapshot ID allowlists and drops hallucinated or unsafe actions', () => {
+    const snap = buildChatSnapshot(makeInput())
+    const raw = [
+      // Valid split_task on real task t1
+      {
+        title: 'Разбить «Сдать отчёт» на 2 шага',
+        ctaLabel: 'Разбить задачу',
+        action: {
+          kind: 'split_task',
+          taskId: 't1',
+          steps: [
+            { title: 'Открыть таблицу и собрать цифры', date: '2026-11-21', durationMin: 10 },
+            { title: 'Отправить черновик коллеге', date: '2026-11-22', durationMin: 10 },
+          ],
+        },
+      },
+      // Hallucinated habitId -> MUST be dropped
+      {
+        title: 'Сменить время',
+        ctaLabel: 'Перенести',
+        action: { kind: 'update_habit', habitId: 'fake-id-999', patch: { time: '21:00' } },
+      },
+      // Gambling banned word -> MUST be dropped
+      {
+        title: 'Сделать ставку',
+        ctaLabel: 'Открыть',
+        action: { kind: 'create_task', title: 'Поставить ставку вечером', date: '2026-11-21' },
+      },
+      // Valid add_skill_cards on real skill s1
+      {
+        title: 'Карточки по аккордам',
+        ctaLabel: 'Добавить 2 карточки',
+        action: {
+          kind: 'add_skill_cards',
+          skillId: 's1',
+          cards: [
+            { front: 'Аккорд Am', back: 'x02210' },
+            { front: 'Аккорд C', back: 'x32010' },
+          ],
+        },
+      },
+    ]
+
+    const validated = validateAiProposals(raw, snap, ['ставка', 'слабак'])
+    expect(validated).toHaveLength(2)
+    expect(validated[0].action.kind).toBe('split_task')
+    expect(validated[1].action.kind).toBe('add_skill_cards')
+  })
+
+  it('validates memoryNote rejecting PII, links, duplicates, and unsafe words', () => {
+    expect(
+      validateMemoryNote(
+        { category: 'schedule', text: 'По средам поздние созвоны до 21:00' },
+        ['Лучший день — вторник'],
+        ['ставка'],
+      ),
+    ).toEqual({ category: 'schedule', text: 'По средам поздние созвоны до 21:00' })
+
+    // Duplicate rejected
+    expect(
+      validateMemoryNote(
+        { category: 'schedule', text: 'по средам поздние созвоны до 21:00' },
+        ['По средам поздние созвоны до 21:00'],
+        [],
+      ),
+    ).toBeNull()
+
+    // Phone / email / link rejected
+    expect(
+      validateMemoryNote({ category: 'trigger', text: 'Звонить другу +7 999 123-45-67' }, [], []),
+    ).toBeNull()
+    expect(
+      validateMemoryNote({ category: 'preference', text: 'Смотреть https://example.com вечером' }, [], []),
+    ).toBeNull()
+  })
+})
