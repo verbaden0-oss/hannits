@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openCoachDb } from './db.js'
 import { scrub } from './scrub.js'
-import { checkLimits } from './limits.js'
+import { checkLimits, USER_DAILY_LIMITS } from './limits.js'
 import { createDeepSeek } from './deepseek.js'
 import { createCoachRoutes } from './routes.js'
 import { openStore } from '../telegram/store.js'
@@ -283,11 +283,11 @@ assert.equal(mockFetchCount, 0, 'при открытом предохранит�
 deepseek.resetCircuit()
 mockFetchStatus = 200
 
-// 9. Проверка лимита пользователя (line: 4 в день)
+// 9. Проверка лимита пользователя (line: 40 в день)
 console.log('8. Проверка дневного лимита запросов...')
-// Запишем использование для достижения лимита 4
+// Запишем использование для достижения дневного лимита
 const today = new Date(mockTime).toISOString().slice(0, 10)
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < USER_DAILY_LIMITS.line; i++) {
   coachDb.recordUsage({ day: today, userId: 'alice', kind: 'line', model: 'deepseek-flash' })
 }
 const resRateLimited = await callApi('/api/telegram/coach/line', {

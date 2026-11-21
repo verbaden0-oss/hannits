@@ -41,8 +41,8 @@ const coach = createCoachRoutes({
     deep: process.env.COACH_MODEL_DEEP ?? 'deepseek-v4-pro',
   },
   limitsConfig: {
-    dailyLimit: Number(process.env.COACH_DAILY_LIMIT ?? 500),
-    budgetUsd: Number(process.env.COACH_BUDGET_USD ?? 3),
+    dailyLimit: Number(process.env.COACH_DAILY_LIMIT ?? 5000),
+    budgetUsd: Number(process.env.COACH_BUDGET_USD ?? 30),
   },
 })
 

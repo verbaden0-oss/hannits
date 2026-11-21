@@ -5,13 +5,13 @@
 import { ServiceError } from '../telegram/transport.js'
 
 export const USER_DAILY_LIMITS = {
-  line: 4,
-  thought: 10,
-  push: 8,
-  insights: 2,
+  line: 40,
+  thought: 100,
+  push: 80,
+  insights: 20,
 }
 
-export function checkLimits({ db, userId, kind, day, budgetUsd = 3, dailyLimit = 500 }) {
+export function checkLimits({ db, userId, kind, day, budgetUsd = 30, dailyLimit = 5000 }) {
   // 1. Месячный бюджет
   const monthPrefix = `${day.slice(0, 7)}%`
   const monthlyUsd = db.getMonthlyUsd(monthPrefix)
