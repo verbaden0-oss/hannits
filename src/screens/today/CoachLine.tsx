@@ -68,7 +68,10 @@ export function CoachLine({
         animate="animate"
         exit="exit"
         transition={m.spring}
-        className="surface flex items-center justify-between gap-1.5 rounded-card p-1.5"
+        className={[
+          'surface flex gap-1.5 rounded-card p-1.5',
+          bridge ? 'flex-col' : 'items-center justify-between',
+        ].join(' ')}
       >
         <div className="flex min-w-0 flex-1 items-start gap-1.5">
           <span
@@ -89,11 +92,11 @@ export function CoachLine({
                 </span>
               )}
             </span>
-            <p className="line-clamp-2 text-body leading-snug">{displayText}</p>
+            <p className="line-clamp-2 text-sm leading-snug">{displayText}</p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className={['flex shrink-0 items-center gap-0.5', bridge ? 'justify-end' : ''].join(' ')}>
           {bridge && onBridgeApply && (
             <button
               type="button"

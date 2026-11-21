@@ -26,7 +26,7 @@ export function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+var(--stride-touch))] z-[80] flex flex-col items-center gap-1 px-2"
+      className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-[80] flex flex-col items-center gap-1 px-2 pt-1.5"
     >
       <AnimatePresence>
         {toasts.slice(0, VISIBLE).map((t) => (
@@ -39,7 +39,7 @@ export function ToastHost() {
             exit={{ opacity: 0, y: -24 }}
             transition={m.spring}
             onClick={() => dismiss(t.id)}
-            className="glass pointer-events-auto flex max-w-full items-center gap-1.5 rounded-card border border-separator py-1.5 pl-2.5 pr-2.5 text-body font-medium shadow-lg"
+            className="glass pointer-events-auto flex max-w-full items-center gap-1.5 rounded-card border border-separator py-1 pl-2.5 pr-2.5 text-sm font-medium shadow-lg"
           >
             <ToastTimer id={t.id} ms={t.action ? TOAST_ACTION_MS : TOAST_MS} />
             <span className="text-center">{t.message}</span>

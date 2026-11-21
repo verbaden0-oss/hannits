@@ -7,6 +7,7 @@ const loads = vi.hoisted(() => ({
   profile: vi.fn<() => Promise<void>>(),
   tasks: vi.fn<() => Promise<void>>(),
   goals: vi.fn<() => Promise<void>>(),
+  coachMemory: vi.fn<() => Promise<void>>(),
 }))
 
 vi.mock('./habits', () => ({ useHabitStore: { getState: () => ({ load: loads.habits }) } }))
@@ -14,6 +15,7 @@ vi.mock('./skills', () => ({ useSkillStore: { getState: () => ({ load: loads.ski
 vi.mock('./profile', () => ({ useProfileStore: { getState: () => ({ load: loads.profile }) } }))
 vi.mock('./tasks', () => ({ useTaskStore: { getState: () => ({ load: loads.tasks }) } }))
 vi.mock('./goals', () => ({ useGoalStore: { getState: () => ({ load: loads.goals }) } }))
+vi.mock('./coachMemory', () => ({ useCoachMemoryStore: { getState: () => ({ load: loads.coachMemory }) } }))
 
 beforeEach(() => {
   for (const load of Object.values(loads)) load.mockReset().mockResolvedValue(undefined)

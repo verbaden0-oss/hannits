@@ -54,7 +54,15 @@ export async function setDataOwner(db: StrideDB, userId: string): Promise<void> 
 
 /** Есть ли на устройстве пользовательские данные (не считая пустого профиля). */
 export async function hasLocalData(db: StrideDB): Promise<boolean> {
-  const counts = await Promise.all([db.habits.count(), db.skills.count(), db.checkins.count(), db.reflections.count(), db.tasks.count(), db.goals.count()])
+  const counts = await Promise.all([
+    db.habits.count(),
+    db.skills.count(),
+    db.checkins.count(),
+    db.reflections.count(),
+    db.tasks.count(),
+    db.goals.count(),
+    db.coachMemory.count(),
+  ])
   return counts.some((n) => n > 0)
 }
 
@@ -167,8 +175,10 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
 
   const cursorKey = `cursor:${session.userId}`
   const initialKey = `initial:${session.userId}`
+  const v5Key = `v5_synced:${session.userId}`
   let cursor = (await getMeta(db, cursorKey)) ?? ''
   const initial = (await getMeta(db, initialKey)) === null
+  const v5Pending = (await getMeta(db, v5Key)) === null
 
   // 1. Подтянуть всё новое с сервера.
   const remote: RemoteRecord[] = []
@@ -191,9 +201,10 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
   }
 
   if (signal?.aborted) return { pulled: remote.length, applied, pushed: 0, rejected: 0 }
-  if (initial) {
+  if (initial || v5Pending) {
     await enqueueLocalOnly(db, seen, now())
-    await setMeta(db, initialKey, String(now()))
+    if (initial) await setMeta(db, initialKey, String(now()))
+    if (v5Pending) await setMeta(db, v5Key, String(now()))
   }
 
   // 3. Отправить очередь пачками (один запрос на пачку — не упираемся в лимит частоты сервера).

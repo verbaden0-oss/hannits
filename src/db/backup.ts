@@ -36,6 +36,8 @@ export interface Backup {
     /** Нет в копиях версий < 4 — при чтении подставляется пустой список. */
     tasks: unknown[]
     goals: unknown[]
+    /** Нет в копиях версий < 5 — при чтении подставляется пустой список. */
+    coachMemory?: unknown[]
   }
   /** Локальные записи восстановления для резервной копии; поле отсутствует в старых файлах. */
   privateData?: {
@@ -49,7 +51,7 @@ export interface Backup {
 
 /** Полный снимок базы. */
 export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
-  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, recoveryPlan, lapseReviews, thoughtRecords] = await Promise.all([
+  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory, recoveryPlan, lapseReviews, thoughtRecords] = await Promise.all([
     db.catalog.toArray(),
     db.habits.toArray(),
     db.checkins.toArray(),
@@ -60,6 +62,7 @@ export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
     db.profile.toArray(),
     db.tasks.toArray(),
     db.goals.toArray(),
+    db.coachMemory.toArray(),
     db.recoveryPlan.toArray(),
     db.lapseReviews.toArray(),
     db.thoughtRecords.toArray(),
@@ -68,7 +71,7 @@ export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
     app: 'stride',
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    data: { catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals },
+    data: { catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory },
     privateData: { version: 1, recoveryPlan, lapseReviews, thoughtRecords, urges },
   }
 }
@@ -180,6 +183,7 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
     str(r.id) && str(r.title) && GOAL_STATUSES.includes(r.status) && dateOrNull(r.targetDate) && strOrNull(r.habitId) &&
     strOrNull(r.skillId) && Array.isArray(r.milestones) &&
     r.milestones.every((m) => isRecord(m) && str(m.id) && str(m.title) && typeof m.done === 'boolean') && date(r.createdAt),
+  coachMemory: (r) => str(r.id) && 'data' in r,
 }
 
 /** Почему файл копии не подошёл. Текст для человека — `ru.profile.importErrors[code]` (слой данных не знает текстов). */
@@ -217,6 +221,8 @@ function parseBackup(value: unknown): Backup {
   // Копии версий < 4 не знают о «Плане»: это не повреждение, просто пустые списки.
   if (data.tasks === undefined) data.tasks = []
   if (data.goals === undefined) data.goals = []
+  // Копии версий < 5 не знают о памяти ИИ: подставляем пустой список.
+  if (data.coachMemory === undefined) data.coachMemory = []
   const keys = Object.keys(shape) as (keyof Backup['data'])[]
   for (const key of keys) {
     const rows = data[key]

@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand'
+import { db } from '../db/schema'
 import { ru } from '../content/ru'
 import { today } from '../engine/dates'
 import type { AiBridgeProposal } from '../engine/coach/bridges'
@@ -50,6 +51,7 @@ interface CoachMemoryState {
   applied: Record<string, number>
   history: BridgeHistory
   chatTurns: StoredChatTurn[]
+  load(): Promise<void>
   syncAutoFacts(facts: readonly AutoMemoryFact[]): void
   addNote(
     category: CoachMemoryCategory,
@@ -152,6 +154,14 @@ function pushUniqueHead(list: readonly string[], item: string, limit = 8): strin
   return [item, ...list.filter((x) => x !== item)].slice(0, limit)
 }
 
+function persistCoachRecord(id: string, data: unknown): void {
+  try {
+    db.coachMemory.put({ id, data }).catch(() => undefined)
+  } catch {
+    // ignore
+  }
+}
+
 export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
   notes: readJSON<CoachMemoryItem[]>(MEMORY_KEY, isNoteList) ?? [],
   mutedAutoIds: readJSON<string[]>(MUTED_AUTO_KEY, isStringList) ?? [],
@@ -159,6 +169,53 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
   applied: readJSON<Record<string, number>>(APPLIED_KEY, isExpiryMap) ?? {},
   history: readJSON<BridgeHistory>(HISTORY_KEY, isHistory) ?? { acceptedKinds: [], dismissedKinds: [] },
   chatTurns: readJSON<StoredChatTurn[]>(CHAT_HISTORY_KEY, isChatTurnList) ?? [],
+
+  async load() {
+    try {
+      const rows = await db.coachMemory.toArray()
+      if (rows.length > 0) {
+        let notes = get().notes
+        let chatTurns = get().chatTurns
+        let history = get().history
+        let mutedAutoIds = get().mutedAutoIds
+        let dismissed = get().dismissed
+        let applied = get().applied
+
+        for (const row of rows) {
+          if (row.id === 'notes' && isNoteList(row.data)) {
+            notes = row.data
+            writeJSON(MEMORY_KEY, notes)
+          } else if (row.id === 'chatTurns' && isChatTurnList(row.data)) {
+            chatTurns = row.data
+            writeJSON(CHAT_HISTORY_KEY, chatTurns)
+          } else if (row.id === 'history' && isHistory(row.data)) {
+            history = row.data
+            writeJSON(HISTORY_KEY, history)
+          } else if (row.id === 'mutedAuto' && isStringList(row.data)) {
+            mutedAutoIds = row.data
+            writeJSON(MUTED_AUTO_KEY, mutedAutoIds)
+          } else if (row.id === 'dismissed' && isExpiryMap(row.data)) {
+            dismissed = row.data
+            writeJSON(DISMISSED_KEY, dismissed)
+          } else if (row.id === 'applied' && isExpiryMap(row.data)) {
+            applied = row.data
+            writeJSON(APPLIED_KEY, applied)
+          }
+        }
+        set({ notes, chatTurns, history, mutedAutoIds, dismissed, applied })
+      } else {
+        const state = get()
+        if (state.notes.length > 0) persistCoachRecord('notes', state.notes)
+        if (state.chatTurns.length > 0) persistCoachRecord('chatTurns', state.chatTurns)
+        if (state.history.acceptedKinds.length > 0 || state.history.dismissedKinds.length > 0) {
+          persistCoachRecord('history', state.history)
+        }
+        if (state.mutedAutoIds.length > 0) persistCoachRecord('mutedAuto', state.mutedAutoIds)
+      }
+    } catch {
+      // ignore
+    }
+  },
 
   syncAutoFacts(facts) {
     const state = get()
@@ -191,6 +248,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
 
     const combined = [...customNotes.slice(0, MAX_CUSTOM_NOTES), ...nextAuto].slice(0, MAX_COACH_MEMORY)
     writeJSON(MEMORY_KEY, combined)
+    persistCoachRecord('notes', combined)
     set({ notes: combined })
   },
 
@@ -216,6 +274,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
           : n,
       )
       writeJSON(MEMORY_KEY, nextNotes)
+      persistCoachRecord('notes', nextNotes)
       set({ notes: nextNotes })
       return existing.id
     }
@@ -236,6 +295,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     const auto = state.notes.filter((n) => n.source === 'auto').slice(0, MAX_AUTO_NOTES)
     const next = [...custom, ...auto].slice(0, MAX_COACH_MEMORY)
     writeJSON(MEMORY_KEY, next)
+    persistCoachRecord('notes', next)
     set({ notes: next })
     return id
   },
@@ -344,6 +404,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     const auto = workingNotes.filter((n) => n.source === 'auto').slice(0, MAX_AUTO_NOTES)
     const next = [...custom, ...auto].slice(0, MAX_COACH_MEMORY)
     writeJSON(MEMORY_KEY, next)
+    persistCoachRecord('notes', next)
     set({ notes: next })
     return appliedResults
   },
@@ -356,8 +417,10 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     if (target?.source === 'auto' && !nextMuted.includes(id)) {
       nextMuted = [...nextMuted, id].slice(-40)
       writeJSON(MUTED_AUTO_KEY, nextMuted)
+      persistCoachRecord('mutedAuto', nextMuted)
     }
     writeJSON(MEMORY_KEY, nextNotes)
+    persistCoachRecord('notes', nextNotes)
     set({ notes: nextNotes, mutedAutoIds: nextMuted })
   },
 
@@ -366,6 +429,8 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     const nextMuted = [...new Set([...get().mutedAutoIds, ...autoIds])].slice(-40)
     writeJSON(MEMORY_KEY, [])
     writeJSON(MUTED_AUTO_KEY, nextMuted)
+    persistCoachRecord('notes', [])
+    persistCoachRecord('mutedAuto', nextMuted)
     set({ notes: [], mutedAutoIds: nextMuted })
   },
 
@@ -373,11 +438,13 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     const resolved = typeof next === 'function' ? next(get().chatTurns) : next
     const trimmed = resolved.slice(-MAX_STORED_CHAT_TURNS)
     writeJSON(CHAT_HISTORY_KEY, trimmed)
+    persistCoachRecord('chatTurns', trimmed)
     set({ chatTurns: trimmed })
   },
 
   clearChatHistory() {
     writeJSON(CHAT_HISTORY_KEY, null)
+    persistCoachRecord('chatTurns', [])
     set({ chatTurns: [] })
   },
 
@@ -390,6 +457,8 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     }
     writeJSON(DISMISSED_KEY, nextDismissed)
     writeJSON(HISTORY_KEY, nextHistory)
+    persistCoachRecord('dismissed', nextDismissed)
+    persistCoachRecord('history', nextHistory)
     set({ dismissed: nextDismissed, history: nextHistory })
   },
 
@@ -402,6 +471,8 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     }
     writeJSON(APPLIED_KEY, nextApplied)
     writeJSON(HISTORY_KEY, nextHistory)
+    persistCoachRecord('applied', nextApplied)
+    persistCoachRecord('history', nextHistory)
     set({ applied: nextApplied, history: nextHistory })
   },
 
@@ -409,6 +480,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     const nextApplied = { ...get().applied }
     delete nextApplied[id]
     writeJSON(APPLIED_KEY, nextApplied)
+    persistCoachRecord('applied', nextApplied)
     set({ applied: nextApplied })
   },
 
@@ -435,6 +507,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     writeJSON(APPLIED_KEY, null)
     writeJSON(HISTORY_KEY, null)
     writeJSON(CHAT_HISTORY_KEY, null)
+    db.coachMemory.clear().catch(() => undefined)
     set({
       notes: [],
       mutedAutoIds: [],
@@ -445,3 +518,5 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     })
   },
 }))
+
+void useCoachMemoryStore.getState().load()

@@ -362,3 +362,10 @@ export interface UrgeEntry {
   /** Местный час записи 0–23 (считается при сохранении, чтобы движок оставался чистым). */
   hour?: number
 }
+
+/** Запись памяти или истории чата Наставника в БД для облачной синхронизации. */
+export interface CoachMemoryRecord {
+  id: string
+  data: unknown
+  updatedAt?: number
+}

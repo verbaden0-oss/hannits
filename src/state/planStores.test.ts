@@ -45,10 +45,11 @@ describe('задачи: хранилище', () => {
   })
 })
 
-describe('приватность восстановления', () => {
-  it('задачи и цели синхронизируются, recovery-таблицы — нет', () => {
+describe('облачная синхронизация данных', () => {
+  it('задачи, цели и память ИИ синхронизируются, recovery-таблицы приватны', () => {
     expect(SYNCED_TABLES).toContain('tasks')
     expect(SYNCED_TABLES).toContain('goals')
+    expect(SYNCED_TABLES).toContain('coachMemory')
     expect(SYNCED_TABLES).not.toContain('recoveryPlan')
     expect(SYNCED_TABLES).not.toContain('lapseReviews')
     expect(SYNCED_TABLES).not.toContain('thoughtRecords')

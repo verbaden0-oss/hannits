@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import type {
   CatalogItem,
   Checkin,
+  CoachMemoryRecord,
   Goal,
   Habit,
   LapseReview,
@@ -20,7 +21,7 @@ import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './cha
 export * from './types'
 
 /** Версия схемы: каждое изменение — новая версия с upgrade, старые не редактируются (PLAN §6). */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /**
  * База `stride`.
@@ -28,6 +29,7 @@ export const SCHEMA_VERSION = 4
  * v2 — этапы навыков хранят ключ `key` вместо русского названия (тексты — в ru.ts).
  * v3 — синхронизация: очередь изменений `_outbox` и служебная `_sync` (changeTracking.ts).
  * v4 — «План»: задачи и цели (синхронизируются) и локальные таблицы восстановления.
+ * v5 — облачная синхронизация для всех данных: Опора (план, мысли, срывы, тяга) и память ИИ Наставника.
  */
 export class StrideDB extends Dexie {
   catalog!: EntityTable<CatalogItem, 'id'>
@@ -43,6 +45,7 @@ export class StrideDB extends Dexie {
   recoveryPlan!: EntityTable<RecoveryPlan, 'id'>
   lapseReviews!: EntityTable<LapseReview, 'id'>
   thoughtRecords!: EntityTable<ThoughtRecord, 'id'>
+  coachMemory!: EntityTable<CoachMemoryRecord, 'id'>
   _outbox!: EntityTable<OutboxEntry, 'key'>
   _sync!: EntityTable<SyncMeta, 'key'>
 
@@ -75,6 +78,9 @@ export class StrideDB extends Dexie {
       recoveryPlan: 'id',
       lapseReviews: 'id, date',
       thoughtRecords: 'id, date',
+    })
+    this.version(5).stores({
+      coachMemory: 'id',
     })
     this.use(changeTrackingMiddleware)
   }

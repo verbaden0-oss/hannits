@@ -10,6 +10,7 @@ import { useProfileStore } from './profile'
 import { reloadSyncedStores } from './reload'
 import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
+import { useCoachMemoryStore } from './coachMemory'
 
 const session: Session = { token: 'test-only', userId: 'local-fixture', email: 'unused@example.test' }
 
@@ -112,5 +113,36 @@ describe('reloadSyncedStores с настоящими локальными хра
     expect(useTaskStore.getState().tasks).toEqual([])
     expect(useGoalStore.getState().loaded).toBe(true)
     expect(useTaskStore.getState().loaded).toBe(true)
+  })
+
+  it('синхронизирует память ИИ и историю сообщений в обе стороны', async () => {
+    const memoryNote = { id: 'chat:1', category: 'like' as const, text: 'Любит утро', source: 'chat' as const, createdAt: '2026-11-20', updatedAt: '2026-11-20' }
+    const chatTurn = { id: 'u-1', role: 'user' as const, text: 'Привет!' }
+    remoteRows.push(
+      {
+        id: 'fixture-memory-notes',
+        tbl: 'coachMemory',
+        rid: 'notes',
+        data: { id: 'notes', data: [memoryNote] },
+        deleted: false,
+        clientUpdatedAt: 1000,
+        updated: '2026-11-20 10:00:00.003Z',
+      },
+      {
+        id: 'fixture-memory-chat',
+        tbl: 'coachMemory',
+        rid: 'chatTurns',
+        data: { id: 'chatTurns', data: [chatTurn] },
+        deleted: false,
+        clientUpdatedAt: 1000,
+        updated: '2026-11-20 10:00:00.004Z',
+      },
+    )
+
+    await syncOnce(db, api, session, () => 2000)
+    await reloadSyncedStores()
+
+    expect(useCoachMemoryStore.getState().notes).toEqual([memoryNote])
+    expect(useCoachMemoryStore.getState().chatTurns).toEqual([chatTurn])
   })
 })

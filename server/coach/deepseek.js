@@ -78,7 +78,17 @@ export function createDeepSeek({ apiKey, baseUrl = 'https://api.deepseek.com', f
         }
 
         if (response.status === 400) {
-          outcome = 'blocked'
+          let errTag = 'blocked'
+          try {
+            const errJson = await response.json()
+            const code = errJson?.error?.code || errJson?.error?.type
+            if (typeof code === 'string' && code.length > 0 && code.length <= 48) {
+              errTag = `blocked:${code}`
+            }
+          } catch {
+            // ignore non-json error body
+          }
+          outcome = errTag
           throw new ServiceError('coach-blocked', 400)
         }
 

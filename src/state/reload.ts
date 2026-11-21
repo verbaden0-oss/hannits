@@ -4,6 +4,7 @@ import { useHabitStore } from './habits'
 import { useProfileStore } from './profile'
 import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
+import { useCoachMemoryStore } from './coachMemory'
 
 export async function reloadSyncedStores(): Promise<void> {
   await Promise.all([
@@ -12,5 +13,6 @@ export async function reloadSyncedStores(): Promise<void> {
     useProfileStore.getState().load(),
     useTaskStore.getState().load(),
     useGoalStore.getState().load(),
+    useCoachMemoryStore.getState().load(),
   ])
 }

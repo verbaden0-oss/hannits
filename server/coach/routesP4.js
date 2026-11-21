@@ -411,10 +411,11 @@ export function createCoachP4Handlers({
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
-        const text = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
+        const rawText = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
+        const text = rawText.replace(/[*_`#]+/g, '').replace(/\s{2,}/g, ' ').trim()
         const val = validateCoachText(text, {
-          maxChars: 680,
-          maxSentences: 9,
+          maxChars: 850,
+          maxSentences: 11,
           allowedNumbers: allowedNums,
           bannedWords: allBanned,
         })
@@ -500,7 +501,25 @@ export function createCoachP4Handlers({
         promptVersion: PROMPT_VERSION,
         reason: lastFailReason,
       })
-      return response(204)
+      const fallbackReply =
+        lastFailReason === 'coach-blocked' || lastFailReason.startsWith('banned-word')
+          ? 'Слышу, как много сейчас злости и жёсткой самокритики. Промах или усталость не делают тебя плохим человеком — как ты поддержал бы близкого друга в такой же момент? Можем разобрать эту мысль по КПТ.'
+          : 'Сейчас сложно удержать фокус, давай без лишнего давления. Выбери один самый маленький шаг на пару минут или разберём тревожную мысль в дневнике.'
+      return response(200, {
+        crisis: false,
+        reply: fallbackReply,
+        proposals: [
+          {
+            id: 'fallback-thought',
+            domain: 'recovery',
+            title: 'Разобрать автоматическую мысль по КПТ',
+            ctaLabel: 'Открыть дневник',
+            action: { kind: 'navigate', to: '/recovery?open=thought' },
+          },
+        ],
+        memoryNote: null,
+        memoryUpdates: [],
+      })
     }
     return response(200, {
       crisis: false,

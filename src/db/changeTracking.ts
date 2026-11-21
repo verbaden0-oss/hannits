@@ -12,7 +12,18 @@
 
 import type { DBCore, DBCoreMutateRequest, DBCoreTable, DBCoreTransaction, Middleware } from 'dexie'
 
-export const SYNCED_TABLES = ['habits', 'checkins', 'skills', 'sessions', 'cards', 'reflections', 'profile', 'tasks', 'goals'] as const
+export const SYNCED_TABLES = [
+  'habits',
+  'checkins',
+  'skills',
+  'sessions',
+  'cards',
+  'reflections',
+  'profile',
+  'tasks',
+  'goals',
+  'coachMemory',
+] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
 
 export function isSyncedTable(name: string): name is SyncedTable {
