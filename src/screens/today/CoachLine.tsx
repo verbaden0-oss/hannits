@@ -44,7 +44,7 @@ export interface CoachLineProps {
   onBridgeDismiss?: (item: BridgeViewItem) => void
 }
 
-/** Реплика Наставника на «Сегодня»: мягкая карточка + 1 встроенное предложение SmartBridge + вход в чат. */
+/** Реплика Наставника на «Сегодня»: максимум 1 подсказка дня (SmartBridge или реплика) + вход в Чат. */
 export function CoachLine({
   line,
   source = 'local',
@@ -56,20 +56,21 @@ export function CoachLine({
 }: CoachLineProps) {
   const m = useMotion()
   const style = TONE_STYLE[line.tone]
-  const BridgeIcon = bridge ? DOMAIN_ICON[bridge.domain] : Sparkles
+  const LeadingIcon = bridge ? DOMAIN_ICON[bridge.domain] : style.icon
+  const displayText = bridge ? bridge.title : line.text
 
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
-        key={line.text}
+        key={displayText}
         variants={m.fade}
         initial="initial"
         animate="animate"
         exit="exit"
         transition={m.spring}
-        className="surface flex flex-col gap-1.5 rounded-card p-2"
+        className="surface flex items-center justify-between gap-1.5 rounded-card p-1.5"
       >
-        <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-1.5">
           <span
             className={[
               'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
@@ -77,69 +78,61 @@ export function CoachLine({
               style.accent,
             ].join(' ')}
           >
-            <Icon icon={style.icon} size={20} />
+            <Icon icon={LeadingIcon} size={20} />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center justify-between gap-1">
-              <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
-                <span>{ru.coach.title}</span>
-                {source === 'ai' && (
-                  <span className="rounded bg-accent/15 px-1 py-0.5 text-caption font-bold leading-none text-accent">
-                    {ru.coachAi.badge}
-                  </span>
-                )}
-              </span>
-              {onAsk && (
-                <button
-                  type="button"
-                  onClick={onAsk}
-                  aria-label={ru.coachAi.chat.openAria}
-                  className="touch -my-1.5 -mr-1 flex items-center gap-1 rounded-full px-1.5 text-caption font-semibold text-accent"
-                >
-                  <span className="relative flex items-center">
-                    <Icon icon={MessageCircle} size={16} />
-                    {hasInbox && (
-                      <span
-                        className="absolute -right-0.5 -top-0.5 size-1 rounded-full bg-accent"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </span>
-                  <span>{ru.coachAi.chat.open}</span>
-                </button>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
+              <span>{ru.coach.title}</span>
+              {source === 'ai' && (
+                <span className="rounded bg-accent/15 px-1 py-0.5 text-caption font-bold leading-none text-accent">
+                  {ru.coachAi.badge}
+                </span>
               )}
-            </div>
-            <p className="text-body leading-snug">{line.text}</p>
+            </span>
+            <p className="line-clamp-2 text-body leading-snug">{displayText}</p>
           </div>
         </div>
 
-        {bridge && onBridgeApply && (
-          <div className="flex items-center justify-between gap-1 rounded-field bg-fill px-1.5 py-1">
-            <div className="flex min-w-0 flex-1 items-center gap-1">
-              <Icon icon={BridgeIcon} size={15} className="shrink-0 text-accent" />
-              <span className="line-clamp-2 text-caption text-label">{bridge.title}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => onBridgeApply(bridge)}
-                className="touch rounded-full bg-card px-1.5 text-caption font-semibold text-accent"
-              >
-                {bridge.ctaLabel}
-              </button>
-              {onBridgeDismiss && (
-                <button
-                  type="button"
-                  onClick={() => onBridgeDismiss(bridge)}
-                  aria-label={ru.coachAi.bridge.dismissAria}
-                  className="touch flex items-center justify-center text-label-secondary"
-                >
-                  <Icon icon={X} size={15} />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {bridge && onBridgeApply && (
+            <button
+              type="button"
+              onClick={() => onBridgeApply(bridge)}
+              className="touch rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
+            >
+              {bridge.ctaLabel}
+            </button>
+          )}
+          {bridge && onBridgeDismiss && (
+            <button
+              type="button"
+              onClick={() => onBridgeDismiss(bridge)}
+              aria-label={ru.coachAi.bridge.dismissAria}
+              className="touch flex items-center justify-center text-label-secondary"
+            >
+              <Icon icon={X} size={15} />
+            </button>
+          )}
+          {onAsk && (
+            <button
+              type="button"
+              onClick={onAsk}
+              aria-label={ru.coachAi.chat.openAria}
+              className="touch flex items-center gap-0.5 rounded-full px-1 text-caption font-semibold text-accent"
+            >
+              <span className="relative flex items-center">
+                <Icon icon={MessageCircle} size={17} />
+                {hasInbox && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 size-1 rounded-full bg-accent"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+              {!bridge && <span>{ru.coachAi.chat.open}</span>}
+            </button>
+          )}
+        </div>
       </motion.div>
     </AnimatePresence>
   )

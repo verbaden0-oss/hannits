@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Icon } from '../../design/components'
+import { Card, Icon } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import type { CoachAction, CoachTone } from '../../engine/coach'
 import type { CoachText } from '../../state/coach'
@@ -62,9 +62,9 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
       transition={m.spring}
       className="w-full"
     >
-      <Card padding={2} className={['flex flex-col gap-2 border shadow-sm', cfg.border].join(' ')}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2">
+      <Card padding={2} className={['flex flex-col gap-1 border shadow-sm', cfg.border].join(' ')}>
+        <div className="flex items-start justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-start gap-1.5">
             <span
               className={[
                 'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
@@ -74,7 +74,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
             >
               <Icon icon={cfg.icon} size={20} />
             </span>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
                 <span>{ru.coach.title}</span>
                 {source === 'ai' && (
@@ -86,7 +86,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
               <p className="text-body font-medium leading-snug">{line.text}</p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center">
+          <div className="-my-1 -mr-1 flex shrink-0 items-center">
             {onAsk && (
               <button
                 type="button"
@@ -110,7 +110,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
               type="button"
               onClick={onDismiss}
               aria-label={ru.common.close}
-              className="touch flex shrink-0 items-center justify-center text-label-tertiary transition-colors hover:text-label-primary"
+              className="touch flex shrink-0 items-center justify-center text-label-secondary"
             >
               <Icon icon={X} size={18} />
             </button>
@@ -118,14 +118,15 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
         </div>
 
         {action && onAction && (
-          <div className="flex pt-1">
-            <Button
-              className="w-full"
+          <div className="flex justify-end">
+            <button
+              type="button"
               onClick={() => onAction(action)}
+              className="touch flex items-center gap-1 rounded-full bg-accent px-2 text-caption font-semibold text-on-accent"
             >
-              <Icon icon={Zap} size={16} />
+              <Icon icon={Zap} size={15} />
               <span>{actionLabel(action)}</span>
-            </Button>
+            </button>
           </div>
         )}
       </Card>

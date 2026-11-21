@@ -16,6 +16,14 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 120 — экран «Сегодня»: плитки привычек на первом экране и 1 подсказка ИИ
+- Сделано:
+  1. Сводка дня (`src/screens/today/index.tsx`, `src/screens/today/PlanCard.tsx`): строка ближайшей задачи встроена третьим рядом (`row-separator`) внутрь карточки колец и полосы недели вместо отдельного прямоугольника сверху.
+  2. Правило «максимум 1 подсказка ИИ на экране» (`src/screens/today/CoachLine.tsx`, `src/screens/today/CoachNudge.tsx`): убран второй серый этаж `SmartBridge` из `CoachLine` (карточка показывает одну главную подсказку с пилюлей действия и входом в шторку `openChatSheet`); кнопка действия в `CoachNudge` переведена в компактную пилюлю, исправлен токен `text-label-secondary`.
+  3. Шапка «Сегодня» (`src/screens/today/index.tsx`): иконки `ChatButton`, `+` и `SOS` выровнены в один ряд с единым размером `22 px`. Плитки привычек (`HabitTile`) поднялись на первый экран.
+- Проверено: `audit_stride.ts` (0/0), `eval_gate.ts --no-live` (371 passed), `bun run test:ui` (47/47 проверок на 375×844).
+- Осталось: задачи #121–#126.
+
 ### 2026-11-21 · Gemini · задача 119 — таб-бар 22 px от низа, 4 плотные вкладки и глобальная шторка Чата
 - Сделано:
   1. Опущен плавающий таб-бар (`.bottom-tabbar` в `src/index.css`): `bottom: max(var(--stride-tabbar-inset), calc(env(safe-area-inset-bottom) - var(--stride-tabbar-inset)))` — на iPhone 14 Pro (`safe-area-inset-bottom: 34 px`) нижний край капсулы расположен ровно на `22 px` от низа экрана (над полоской «Домой» вместо `46 px`). По той же формуле пересчитан `.pb-tabbar`.

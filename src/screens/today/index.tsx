@@ -39,7 +39,7 @@ import {
 } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { haptic } from '../../design/haptics'
-import { openAddSheet } from '../../design/navigation'
+import { openAddSheet, openChatSheet } from '../../design/navigation'
 import { currentHour, weekday } from '../../engine/dates'
 import { useToday, type TodayHabit } from '../../state/today'
 import { useHabitStore } from '../../state/habits'
@@ -48,6 +48,7 @@ import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
 import { WeekStrip } from './WeekStrip'
+import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
@@ -132,7 +133,7 @@ export function TodayScreen() {
   const canOpenChat = aiEnabled && hasSession
 
   const openChatWith = (prompt: string | null = null) => {
-    navigate('/chat', prompt ? { state: { prompt } } : undefined)
+    openChatSheet({ prompt })
   }
 
   const handleInlineBridge = (item: BridgeViewItem) => {
@@ -315,28 +316,58 @@ export function TodayScreen() {
       tabbed
       leading={<ProfileButton />}
       trailing={
-        <div className="flex items-center gap-1">
+        <div className="flex items-center">
+          <ChatButton />
           <button
             type="button"
             onClick={() => openAddSheet()}
             aria-label={ru.add.button}
             className="touch flex items-center justify-center text-accent"
           >
-            <Icon icon={Plus} size={24} />
+            <Icon icon={Plus} size={22} />
           </button>
           <button
             type="button"
             onClick={() => navigate('/sos')}
             aria-label={ru.today.sosOpen}
-            className="touch flex items-center justify-center gap-0.5 rounded-full bg-ring-blue/15 px-1 text-ring-blue-label"
+            className="touch flex items-center justify-center text-ring-blue-label"
           >
-            <Icon icon={LifeBuoy} size={20} />
-            <span className="text-caption font-semibold">{ru.today.sosQuick}</span>
+            <Icon icon={LifeBuoy} size={22} />
           </button>
         </div>
       }
     >
-      <PlanCard />
+      <Card padding={2} className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <RingStack
+            label={`${ru.today.ringHabits}, ${ru.today.ringPractice}, ${ru.today.ringReflection}`}
+            rings={[
+              { ...view.rings.red, color: 'var(--color-ring-red)' },
+              { ...view.rings.green, color: 'var(--color-ring-green)' },
+              { ...view.rings.blue, color: 'var(--color-ring-blue)' },
+            ]}
+            size={68}
+          />
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-2 gap-y-1">
+            <RingLegend
+              className="text-ring-red-label"
+              label={ru.today.ringHabits}
+              value={view.rings.red.hasPlan ? ru.today.ringOf(view.doneHabits, view.plannedHabits) : ru.today.ringNothing}
+            />
+            <RingLegend
+              className="text-ring-green-label"
+              label={ru.today.ringPractice}
+              value={view.rings.green.hasPlan ? ru.today.ringMinutes(view.doneMinutes, view.plannedMinutes) : ru.today.ringNothing}
+            />
+          </div>
+        </div>
+        {view.hasWeekHistory && (
+          <div className="row-separator pt-1.5">
+            <WeekStrip days={view.week} />
+          </div>
+        )}
+        <PlanCard />
+      </Card>
 
       {isUrgentActive && coach.line ? (
         <CoachNudge
@@ -359,37 +390,6 @@ export function TodayScreen() {
           onBridgeDismiss={coach.dismissBridge}
         />
       ) : null}
-
-      <Card padding={2} className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <RingStack
-            label={`${ru.today.ringHabits}, ${ru.today.ringPractice}, ${ru.today.ringReflection}`}
-            rings={[
-              { ...view.rings.red, color: 'var(--color-ring-red)' },
-              { ...view.rings.green, color: 'var(--color-ring-green)' },
-              { ...view.rings.blue, color: 'var(--color-ring-blue)' },
-            ]}
-            size={76}
-          />
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-2 gap-y-1">
-            <RingLegend
-              className="text-ring-red-label"
-              label={ru.today.ringHabits}
-              value={view.rings.red.hasPlan ? ru.today.ringOf(view.doneHabits, view.plannedHabits) : ru.today.ringNothing}
-            />
-            <RingLegend
-              className="text-ring-green-label"
-              label={ru.today.ringPractice}
-              value={view.rings.green.hasPlan ? ru.today.ringMinutes(view.doneMinutes, view.plannedMinutes) : ru.today.ringNothing}
-            />
-          </div>
-        </div>
-        {view.hasWeekHistory && (
-          <div className="row-separator pt-2">
-            <WeekStrip days={view.week} />
-          </div>
-        )}
-      </Card>
 
       {view.habits.length === 0 ? (
         <Card padding={3} className="flex flex-col items-start gap-1.5">
