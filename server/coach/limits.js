@@ -1,0 +1,34 @@
+/**
+ * server/coach/limits.js — проверка лимитов и бюджета Наставника.
+ */
+
+import { ServiceError } from '../telegram/transport.js'
+
+export const USER_DAILY_LIMITS = {
+  line: 4,
+  thought: 10,
+  push: 8,
+  insights: 2,
+}
+
+export function checkLimits({ db, userId, kind, day, budgetUsd = 3, dailyLimit = 500 }) {
+  // 1. Месячный бюджет
+  const monthPrefix = `${day.slice(0, 7)}%`
+  const monthlyUsd = db.getMonthlyUsd(monthPrefix)
+  if (monthlyUsd >= budgetUsd) {
+    throw new ServiceError('coach-budget-exceeded', 429)
+  }
+
+  // 2. Глобальный дневной лимит
+  const globalCalls = db.getGlobalDailyCalls(day)
+  if (globalCalls >= dailyLimit) {
+    throw new ServiceError('coach-rate-limited', 429)
+  }
+
+  // 3. Лимит пользователя на этот вид запроса в текущий день
+  const userKindLimit = USER_DAILY_LIMITS[kind] ?? 10
+  const userCalls = db.getDailyCalls(day, userId, kind)
+  if (userCalls >= userKindLimit) {
+    throw new ServiceError('coach-rate-limited', 429)
+  }
+}

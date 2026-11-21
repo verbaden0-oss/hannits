@@ -16,6 +16,23 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 100 — серверный мост DeepSeek для Наставника
+- Сделано:
+  1. В `server/coach/db.js` реализованы SQLite-таблицы (`coach_settings`, `coach_cache`, `coach_usage`) в базе `notifications.sqlite`: методы CRUD для настроек пользователя, кэширования ответов по слотам, учета токенов и расходов в USD, а также автоочистки устаревшего кэша и записей старше 400 дней.
+  2. В `server/coach/scrub.js` создан модуль маскирования персональных данных (email, телефоны `+7/8...`, номера банковских карт / 13-19 цифр, веб-ссылки и `@handles`).
+  3. В `server/coach/limits.js` настроена проверка лимитов: дневных лимитов пользователя (line: 4, thought: 10, push: 8), глобального лимита сервера (`COACH_DAILY_LIMIT`, default 500) и месячного бюджета (`COACH_BUDGET_USD`, default $3).
+  4. В `server/coach/prompts.js` зафиксированы байт-в-байт неизменные системные промпты (`PROMPT_VERSION = 1`) для максимального попадания в context caching DeepSeek, а динамический контекст передается через `userFor`.
+  5. В `server/coach/deepseek.js` создан HTTP-клиент DeepSeek: поддержка моделей `deepseek-flash` и `deepseek-v4-pro`, таймауты `AbortSignal.timeout`, расчет стоимости по токенам (включая cache hit/miss), предохранитель в памяти (circuit breaker на 1 час при статусе 402 Insufficient Balance), строгий аудит логов без записи тел запросов/ответов, токенов и ПДн.
+  6. В `server/coach/routes.js` реализован диспетчер маршрутов:
+     - `GET/PUT/DELETE /api/telegram/coach/settings` (валидация тонов, удаление кэша и usage пользователя);
+     - `POST /api/telegram/coach/line` (проверка согласия и лимитов, чтение кэша слота, вызов модели, валидация текста и рычага, сохранение в кэш);
+     - `POST /api/telegram/coach/thought` (мгновенный возврат `{ crisis: true }` без вызова модели при кризисных мыслях, scrub ПДн, валидация КПТ-ответа: до 3 искажений, лимиты символов, блокировка азартных действий в `action.text`).
+  7. В `server/telegram/service.js`, `server/telegram/index.js` и `server/telegram/store.js` интегрирован модуль Наставника: перехват маршрутов `/api/telegram/coach/*` с проверкой сессии PocketBase до бота, флаг `'coach'` в `GET /health`, чтение переменных из `coach.env`.
+  8. Написан тестовый сценарий `server/coach/check-coach.js` (11 тестовых блоков) и Vitest-тест `server/coach/coach.test.js`.
+- Проверено: `audit_stride.ts` (0 ошибок, 0 долга), 298/298 тестов Vitest (47 файлов), сборка `bun run build` (tsc + vite 0 ошибок), `eval_gate.ts --no-live` (гейт пройден).
+- [решение]: В `hasGamblingWords` применен стемминг корней слов («ставк», «отыгр»), исключающий пропуск азартных действий из-за грамматических падежей и окончаний. Предохранитель при 402 взводится на 1 час и отсекает сетевые запросы мгновенно.
+- Осталось: этап 3 (#101) — гибридный Наставник в приложении (`coachAi.ts`, `CoachNudge`, шторки настроек и согласия).
+
 ### 2026-11-21 · Gemini · задача 99 — движок Наставника V2: режимы, рычаги, бриф, валидатор
 - Сделано: 
   1. В `src/engine/coach/compose.ts` добавлены новые виды `CoachMessage` (`care`, `reset`, `pattern`, `identity`, `future`) и тон `'care'`.

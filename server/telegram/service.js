@@ -4,7 +4,8 @@ import { ServiceError } from './transport.js'
 import { sendWebPush } from './webpush.js'
 
 const PUBLIC_ERRORS = new Set(['auth-required', 'server-unavailable', 'bot-unavailable', 'bot-blocked',
-  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed', 'push-expired'])
+  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed', 'push-expired',
+  'coach-disabled', 'coach-consent-required', 'coach-unavailable', 'coach-rate-limited', 'coach-budget-exceeded', 'coach-blocked', 'coach-bad-output'])
 
 function isValidPushEndpoint(endpoint) {
   if (typeof endpoint !== 'string' || endpoint.length > 500) return false
@@ -21,7 +22,7 @@ function isValidPushEndpoint(endpoint) {
   }
 }
 
-export function createService({ store, vault, pocketbase, telegram, configured, vapid, clock = () => Date.now(), version = '0.1.0' }) {
+export function createService({ store, vault, pocketbase, telegram, configured, vapid, coach, clock = () => Date.now(), version = '0.1.0' }) {
   let polling = false
   let scheduling = false
   function userWithSession(session, settings) {
@@ -41,7 +42,15 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
     try {
       const url = new URL(request.url)
       const action = url.pathname.replace(/^\/api\/telegram\/?/, '')
-      if (action === 'health' && request.method === 'GET') return response(200, { ok: true, version, features: ['webpush'] })
+      if (action === 'health' && request.method === 'GET') {
+        const features = ['webpush']
+        if (coach) features.push('coach')
+        return response(200, { ok: true, version, features })
+      }
+      if (action.startsWith('coach/')) {
+        const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
+        return coach ? await coach.dispatch(request, action, session) : response(503, { error: 'coach-disabled' })
+      }
       if (!['status', 'history', 'link', 'settings', 'test', 'connection', 'push-subscription', 'test-push'].includes(action)) return response(404, { error: 'not-found' })
       const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
       if (action === 'push-subscription' && request.method === 'POST') {

@@ -4,6 +4,9 @@ import { openStore } from './store.js'
 import { tokenVault } from './security.js'
 import { pocketbaseApi, telegramApi } from './transport.js'
 import { createService } from './service.js'
+import { openCoachDb } from '../coach/db.js'
+import { createDeepSeek } from '../coach/deepseek.js'
+import { createCoachRoutes } from '../coach/routes.js'
 import pkg from '../../package.json' with { type: 'json' }
 
 process.umask(0o077)
@@ -21,11 +24,34 @@ const vapid = (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ? 
   privateKey: process.env.VAPID_PRIVATE_KEY,
   subject: process.env.VAPID_SUBJECT ?? 'mailto:admin@hannits.duckdns.org',
 } : null
+
+const coachDb = openCoachDb(store.rawDb)
+const coachApiKey = process.env.DEEPSEEK_API_KEY
+const coachEnabled = (process.env.COACH_ENABLED === '1' || process.env.COACH_ENABLED === 'true') && Boolean(coachApiKey)
+const coachDeepseek = coachApiKey ? createDeepSeek({
+  apiKey: coachApiKey,
+  baseUrl: process.env.COACH_BASE_URL ?? 'https://api.deepseek.com',
+}) : null
+const coach = createCoachRoutes({
+  db: coachDb,
+  deepseek: coachDeepseek,
+  enabled: coachEnabled,
+  models: {
+    fast: process.env.COACH_MODEL_FAST ?? 'deepseek-flash',
+    deep: process.env.COACH_MODEL_DEEP ?? 'deepseek-v4-pro',
+  },
+  limitsConfig: {
+    dailyLimit: Number(process.env.COACH_DAILY_LIMIT ?? 500),
+    budgetUsd: Number(process.env.COACH_BUDGET_USD ?? 3),
+  },
+})
+
 const service = createService({
   store, vault: tokenVault(secret),
   pocketbase: pocketbaseApi(process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090'),
   telegram: telegramApi(token ?? ''), configured: Boolean(token),
   vapid,
+  coach,
   version: pkg.version,
 })
 const server = Bun.serve({

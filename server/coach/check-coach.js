@@ -1,0 +1,396 @@
+/**
+ * server/coach/check-coach.js — стресс-тесты и верификация серверного слоя Наставника.
+ * Запуск: bun server/coach/check-coach.js
+ */
+
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openCoachDb } from './db.js'
+import { scrub } from './scrub.js'
+import { checkLimits } from './limits.js'
+import { createDeepSeek } from './deepseek.js'
+import { createCoachRoutes } from './routes.js'
+import { openStore } from '../telegram/store.js'
+import { createService } from '../telegram/service.js'
+import { ServiceError } from '../telegram/transport.js'
+
+console.log('--- Наставник V2: Проверка серверного моста DeepSeek ---')
+
+// 1. Тесты модуля scrub.js
+console.log('1. Проверка scrub.js...')
+const rawText = 'Позвони мне на +7 (999) 123-45-67 или 89110001122, напиши test.user@mail.com или @my_handle. Вот ссылка: https://casino.com/play и www.scam.org. Моя карта 4276 1234 5678 9012. Хочу сделать 5 минут перерыв.'
+const scrubbed = scrub(rawText)
+assert.ok(!scrubbed.includes('+7 (999) 123-45-67'), 'телефон +7 должен быть скрыт')
+assert.ok(!scrubbed.includes('89110001122'), 'телефон 89... должен быть скрыт')
+assert.ok(!scrubbed.includes('test.user@mail.com'), 'email должен быть скрыт')
+assert.ok(!scrubbed.includes('@my_handle'), 'никнейм должен быть скрыт')
+assert.ok(!scrubbed.includes('https://casino.com/play'), 'http ссылка должна быть скрыта')
+assert.ok(!scrubbed.includes('www.scam.org'), 'www ссылка должна быть скрыта')
+assert.ok(!scrubbed.includes('4276 1234 5678 9012'), 'номер карты должен быть скрыт')
+assert.ok(scrubbed.includes('5 минут'), 'обычные числа должны сохраняться')
+console.log('   OK: scrub.js корректно маскирует все виды ПДн')
+
+// 2. Изолированная тестовая среда для БД и сервиса
+const testDir = mkdtempSync(join(tmpdir(), 'stride-coach-test-'))
+const dbPath = join(testDir, 'test.sqlite')
+const store = openStore(dbPath)
+const coachDb = openCoachDb(store.rawDb)
+
+let mockTime = Date.parse('2026-11-21T10:00:00Z')
+const logs = []
+const customLogger = (msg) => logs.push(msg)
+
+let mockFetchStatus = 200
+let mockFetchPayload = null
+let mockFetchCount = 0
+let mockFetchDelay = 0
+
+const mockFetcher = async (url, options) => {
+  mockFetchCount++
+  if (mockFetchDelay > 0) {
+    await new Promise((r) => setTimeout(r, mockFetchDelay))
+  }
+  if (mockFetchStatus === 402) {
+    return new Response(JSON.stringify({ error: { message: 'Insufficient Balance' } }), { status: 402 })
+  }
+  if (mockFetchStatus === 429) {
+    return new Response(JSON.stringify({ error: { message: 'Rate limit reached' } }), { status: 429 })
+  }
+  if (mockFetchStatus === 500) {
+    return new Response('Internal Server Error', { status: 500 })
+  }
+  if (mockFetchStatus === 200) {
+    return new Response(JSON.stringify(mockFetchPayload ?? {
+      choices: [{
+        message: {
+          content: JSON.stringify({ text: 'Держи серию 5 дней, ты делаешь это ради себя.', lever: 'lossAversion' })
+        }
+      }],
+      usage: {
+        prompt_cache_hit_tokens: 100,
+        prompt_cache_miss_tokens: 50,
+        completion_tokens: 30
+      }
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return new Response('', { status: mockFetchStatus })
+}
+
+const deepseek = createDeepSeek({
+  apiKey: 'test-key-ds-12345',
+  fetcher: mockFetcher,
+  now: () => mockTime,
+  log: customLogger,
+})
+
+const coachRoutes = createCoachRoutes({
+  db: coachDb,
+  deepseek,
+  enabled: true,
+  now: () => mockTime,
+})
+
+const sessionAlice = { id: 'alice', token: 'token-alice' }
+const sessionBob = { id: 'bob', token: 'token-bob' }
+
+const pocketbase = {
+  async authenticate(token) {
+    if (token === 'alice-jwt') return sessionAlice
+    if (token === 'bob-jwt') return sessionBob
+    throw new ServiceError('auth-required', 401)
+  }
+}
+
+const service = createService({
+  store,
+  vault: { encrypt: (v) => v, decrypt: (v) => v },
+  pocketbase,
+  telegram: async () => ({}),
+  configured: false,
+  coach: coachRoutes,
+  clock: () => mockTime,
+})
+
+async function callApi(path, options = {}) {
+  const req = new Request(`http://127.0.0.1:8099${path}`, {
+    method: options.method ?? 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: options.token ? `Bearer ${options.token}` : '',
+      ...(options.headers ?? {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  })
+  const res = await service.handle(req)
+  const text = await res.text()
+  let body = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    body = text
+  }
+  return { status: res.status, body }
+}
+
+// 3. Тесты авторизации и health
+console.log('2. Проверка авторизации и health...')
+const healthRes = await callApi('/api/telegram/health')
+assert.equal(healthRes.status, 200)
+assert.deepEqual(healthRes.body.features, ['webpush', 'coach'], 'health должен содержать coach')
+
+const unauthSettings = await callApi('/api/telegram/coach/settings')
+assert.equal(unauthSettings.status, 401, 'запрос без токена должен вернуть 401 auth-required')
+
+// 4. Тесты CRUD настроек
+console.log('3. Проверка настроек Наставника (GET, PUT, DELETE)...')
+const initSettings = await callApi('/api/telegram/coach/settings', { token: 'alice-jwt' })
+assert.equal(initSettings.status, 200)
+assert.equal(initSettings.body.settings.enabled, false)
+assert.equal(initSettings.body.settings.tone, 'direct')
+
+const updateSettings = await callApi('/api/telegram/coach/settings', {
+  method: 'PUT',
+  token: 'alice-jwt',
+  body: { enabled: true, push: true, tone: 'soft' },
+})
+assert.equal(updateSettings.status, 200)
+assert.equal(updateSettings.body.settings.enabled, true)
+assert.equal(updateSettings.body.settings.push, true)
+assert.equal(updateSettings.body.settings.tone, 'soft')
+
+// 5. Тест line без согласия
+console.log('4. Проверка POST /coach/line...')
+const sampleBrief = {
+  v: 1,
+  date: '2026-11-21',
+  weekday: 6,
+  hour: 10,
+  slot: 'morning',
+  tone: 'direct',
+  pacing: 'steady',
+  message: {
+    kind: 'streakFreeze',
+    streak: 5,
+  },
+  lever: 'lossAversion',
+  action: null,
+  facts: {
+    plannedToday: 3,
+    doneToday: 1,
+    weekDone: 15,
+    lastWeekDone: 20,
+    worstWeekday: 4,
+    bestWeekday: 1,
+    streak: 5,
+  },
+  limits: {
+    maxChars: 120,
+    maxSentences: 2,
+  },
+}
+
+// У Боба нет согласия
+const bobLine = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { brief: sampleBrief },
+})
+assert.equal(bobLine.status, 403, 'без согласия должен вернуться 403 coach-consent-required')
+
+// У Алисы есть согласие -> успешный вызов
+mockFetchStatus = 200
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({ text: 'Держи серию 5 дней, ты делаешь это ради себя.', lever: 'lossAversion' })
+    }
+  }],
+  usage: {
+    prompt_cache_hit_tokens: 100,
+    prompt_cache_miss_tokens: 50,
+    completion_tokens: 25
+  }
+}
+
+mockFetchCount = 0
+const aliceLine = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: sampleBrief },
+})
+assert.equal(aliceLine.status, 200)
+assert.equal(aliceLine.body.lever, 'lossAversion')
+assert.equal(aliceLine.body.text, 'Держи серию 5 дней, ты делаешь это ради себя.')
+assert.equal(mockFetchCount, 1, 'модель должна быть вызвана 1 раз')
+
+// 6. Попадание в кэш без вызова модели
+console.log('5. Проверка кэширования line...')
+const aliceLineCached = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: sampleBrief },
+})
+assert.equal(aliceLineCached.status, 200)
+assert.equal(aliceLineCached.body.text, 'Держи серию 5 дней, ты делаешь это ради себя.')
+assert.equal(mockFetchCount, 1, 'при повторном запросе вызов fetcher не должен происходить!')
+
+// 7. Проверка валидации: выдуманное число -> повтор -> 204
+console.log('6. Проверка валидатора line (неразрешённое число -> 204)...')
+const briefWithNumbers = {
+  ...sampleBrief,
+  hour: 11,
+  facts: { ...sampleBrief.facts, streak: 7 }, // briefKey отличается
+}
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({ text: 'Серия 999 дней выглядит мощно.', lever: 'lossAversion' }) // 999 нет в брифе
+    }
+  }]
+}
+const lineInvalidNumber = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: briefWithNumbers },
+})
+assert.equal(lineInvalidNumber.status, 204, 'при выдуманном числе должен вернуться 204 No Content')
+
+// 8. Проверка 402 и предохранителя
+console.log('7. Проверка 402 Payment Required и предохранителя...')
+mockFetchStatus = 402
+mockFetchCount = 0
+const briefFor402 = { ...sampleBrief, hour: 13 }
+const res402 = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: briefFor402 },
+})
+assert.equal(res402.status, 503, 'при 402 возвращается 503 coach-unavailable')
+assert.equal(deepseek.isCircuitOpen(), true, 'предохранитель должен быть взведён')
+
+// Следующий вызов сразу падает без обращения к сети
+mockFetchCount = 0
+const resCircuitBlocked = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: { ...sampleBrief, hour: 14 } },
+})
+assert.equal(resCircuitBlocked.status, 503)
+assert.equal(mockFetchCount, 0, 'при открытом предохранителе сеть не должна опрашиваться')
+deepseek.resetCircuit()
+mockFetchStatus = 200
+
+// 9. Проверка лимита пользователя (line: 4 в день)
+console.log('8. Проверка дневного лимита запросов...')
+// Запишем использование для достижения лимита 4
+const today = new Date(mockTime).toISOString().slice(0, 10)
+for (let i = 0; i < 3; i++) {
+  coachDb.recordUsage({ day: today, userId: 'alice', kind: 'line', model: 'deepseek-flash' })
+}
+const resRateLimited = await callApi('/api/telegram/coach/line', {
+  method: 'POST',
+  token: 'alice-jwt',
+  body: { brief: { ...sampleBrief, hour: 15 } },
+})
+assert.equal(resRateLimited.status, 429, 'при превышении дневного лимита должен возвращаться 429')
+
+// 10. Проверка эндпоинта thought
+console.log('9. Проверка POST /coach/thought...')
+// Активируем Боба для проверки thought
+await callApi('/api/telegram/coach/settings', {
+  method: 'PUT',
+  token: 'bob-jwt',
+  body: { enabled: true },
+})
+
+// Кризисная мысль -> fetcher не вызывается, ответ { crisis: true }
+mockFetchCount = 0
+const crisisThought = await callApi('/api/telegram/coach/thought', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { thought: 'Я не могу больше жить, хочу покончить с собой.' },
+})
+assert.equal(crisisThought.status, 200)
+assert.equal(crisisThought.body.crisis, true, 'должен определиться кризис')
+assert.equal(mockFetchCount, 0, 'при кризисе сеть не должна вызываться')
+
+// Обычная мысль -> успешный ответ КПТ
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        distortions: ['allOrNothing'],
+        payoff: 'Кажется, что если всё потеряно, можно расслабиться.',
+        counter: 'Один пропуск не перечёркивает предыдущие результаты.',
+        action: { text: 'Сделай 10 глубоких вдохов.', minutes: 2 }
+      })
+    }
+  }],
+  usage: {
+    prompt_cache_hit_tokens: 50,
+    prompt_cache_miss_tokens: 150,
+    completion_tokens: 40
+  }
+}
+const normalThought = await callApi('/api/telegram/coach/thought', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { thought: 'Я пропустил одну тренировку, теперь всё пропало.' },
+})
+assert.equal(normalThought.status, 200)
+assert.equal(normalThought.body.crisis, false)
+assert.deepEqual(normalThought.body.distortions, ['allOrNothing'])
+assert.equal(normalThought.body.action.minutes, 2)
+
+// Запрещенные азартные действия в ответе модели -> 204
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        distortions: ['chasingLosses'],
+        payoff: 'Желание отыграться.',
+        counter: 'Игра приведёт к ещё большим потерям.',
+        action: { text: 'Сделай ставку на спорт прямо сейчас.', minutes: 5 } // Запрещено!
+      })
+    }
+  }]
+}
+const gamblingThought = await callApi('/api/telegram/coach/thought', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { thought: 'Надо отыграть потерянные деньги.' },
+})
+assert.equal(gamblingThought.status, 204, 'при наличии азартных действий в action должен быть 204')
+
+// 11. Проверка очистки данных пользователя при DELETE /coach/settings
+console.log('10. Проверка DELETE /coach/settings (очистка настроек, кэша и usage)...')
+const deleteRes = await callApi('/api/telegram/coach/settings', {
+  method: 'DELETE',
+  token: 'bob-jwt',
+})
+assert.equal(deleteRes.status, 200)
+const bobClearedSettings = coachDb.getSettings('bob')
+assert.equal(bobClearedSettings.enabled, false, 'настройки должны быть сброшены')
+const bobUsage = coachDb.getDailyCalls(today, 'bob', 'thought')
+assert.equal(bobUsage, 0, 'usage пользователя должен быть удалён')
+
+// 12. Проверка безопасности логов (отсутствие тел запросов/ответов, токенов, ПДн)
+console.log('11. Проверка безопасности логов...')
+assert.ok(logs.length > 0, 'логи должны формироваться')
+for (const logLine of logs) {
+  assert.ok(!logLine.includes('test-key-ds'), 'в логах не должно быть API-ключа')
+  assert.ok(!logLine.includes('тренировку'), 'в логах не должно быть текста мысли')
+  assert.ok(!logLine.includes('покончить с собой'), 'в логах не должно быть текста мысли')
+  assert.ok(!logLine.includes('lossAversion'), 'в логах не должно быть тела ответа модели')
+  assert.match(logLine, /^\[coach\] (?:line|thought), [^,]+, \d+ms, hit=\d+, miss=\d+, out=\d+, outcome=/, 'формат лога должен быть строгим')
+}
+console.log('   OK: в логах нет тел запросов, ответов или персональных данных')
+
+// Очистка временной директории
+store.close()
+rmSync(testDir, { recursive: true, force: true })
+
+console.log('PASS: Все серверные тесты Наставника успешно пройдены!')

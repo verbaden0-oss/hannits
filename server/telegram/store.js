@@ -42,6 +42,7 @@ export function openStore(path) {
     .run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0,
       user.push_subscription ? (typeof user.push_subscription === 'string' ? user.push_subscription : JSON.stringify(user.push_subscription)) : null)
   return {
+    rawDb: db,
     get, put,
     remove(id) { db.query('DELETE FROM users WHERE id = ?').run(id) },
     users() { return db.query("SELECT * FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) ORDER BY id").all().map(decode) },
@@ -107,6 +108,12 @@ export function openStore(path) {
     clean(now) {
       db.query('DELETE FROM links WHERE expires < ?').run(now)
       db.query('DELETE FROM deliveries WHERE at < ?').run(now - 45 * 86400_000)
+      const nowIso = new Date(now).toISOString()
+      const purgeDay = new Date(now - 400 * 86400_000).toISOString().slice(0, 10)
+      try {
+        db.query('DELETE FROM coach_cache WHERE expires <= ?').run(nowIso)
+        db.query('DELETE FROM coach_usage WHERE day < ?').run(purgeDay)
+      } catch { /* tables might not exist yet if coach not initialized */ }
     },
     close() { db.close() },
   }
