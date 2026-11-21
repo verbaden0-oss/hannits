@@ -20,3 +20,4 @@ export {
 } from './weekly'
 export { selectLeverWithBandit, type LeverStat, type LeverStats, type LeverCandidate } from './bandit'
 export { detectRiskWindows, toServerRiskWindows, type RiskWindow, type ServerRiskWindow } from './riskWindows'
+export { detectStreakRisks, detectFriction, detectHabitPairs, type StreakRiskItem, type FrictionItem, type HabitPair } from './friction'

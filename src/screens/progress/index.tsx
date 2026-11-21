@@ -67,7 +67,8 @@ export function ProgressScreen() {
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
   const hasAiInsights = Boolean(coach.aiInsights && coach.aiInsights.length === 3)
-  const hasInsights = hasAiInsights || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
+  const hasAdaptive = coach.streakRisks.length > 0 || coach.frictionItems.length > 0 || coach.habitPairs.length > 0
+  const hasInsights = hasAiInsights || hasAdaptive || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
     <Screen title={ru.screens.progress} leading={<ProfileButton />} tabbed>
@@ -214,6 +215,33 @@ export function ProgressScreen() {
               <Card padding={2} className="flex items-start gap-1.5">
                 <Icon icon={Lightbulb} size={20} className="text-warning" />
                 <p className="text-body">{ru.progress.moodInsight(formatDecimal(Math.abs(moodInsight.diff)), moodInsight.diff > 0)}</p>
+              </Card>
+            )}
+            {hasAdaptive && (
+              <Card padding={1} className="flex flex-col">
+                <h3 className="px-1 pt-1 text-body font-semibold">{ru.progress.adaptiveTitle}</h3>
+                {coach.streakRisks.map((item) => (
+                  <div key={`risk-${item.habitId}`} className="row-separator flex items-start gap-1.5 p-1">
+                    <span className="mt-0.5 size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+                    <p className="text-body">{ru.progress.streakRiskItem(item.title, item.streak)}</p>
+                  </div>
+                ))}
+                {coach.frictionItems.map((item) => (
+                  <div key={`fric-${item.kind}-${item.id}`} className="row-separator flex items-start gap-1.5 p-1">
+                    <span className="mt-0.5 size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                    <p className="text-body">
+                      {item.kind === 'habitMini'
+                        ? ru.progress.frictionHabitItem(item.title, item.metric)
+                        : ru.progress.frictionTaskItem(item.title, item.metric)}
+                    </p>
+                  </div>
+                ))}
+                {coach.habitPairs.map((pair) => (
+                  <div key={`pair-${pair.anchorHabitId}-${pair.targetHabitId}`} className="row-separator flex items-start gap-1.5 p-1">
+                    <span className="mt-0.5 size-1.5 shrink-0 rounded-full bg-ring-green" aria-hidden="true" />
+                    <p className="text-body">{ru.progress.habitPairItem(pair.anchorTitle, pair.targetTitle, pair.ratePct)}</p>
+                  </div>
+                ))}
               </Card>
             )}
             {votes.length > 0 && (

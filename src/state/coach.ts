@@ -17,7 +17,10 @@ import {
   analyzeCoach,
   coachLine,
   coachMessages,
+  detectFriction,
+  detectHabitPairs,
   detectRiskWindows,
+  detectStreakRisks,
   pick,
   planCoach,
   TONE,
@@ -26,7 +29,10 @@ import {
   type CoachMessage,
   type CoachPlan,
   type CoachTone,
+  type FrictionItem,
+  type HabitPair,
   type PacingSignals,
+  type StreakRiskItem,
 } from '../engine/coach'
 import { buildBrief, briefKey } from '../engine/coach/brief'
 import { buildWeeklyBrief, getInsightTargetWeek, type WeeklyInsightCard } from '../engine/coach/weekly'
@@ -63,6 +69,12 @@ export interface CoachView {
   dismissNudge: () => void
   /** Зафиксировать клик по кнопке действия плашки Наставника (телеметрия и обучение рычагов). */
   onNudgeAction: (actionKind: string) => void
+  /** Прогноз риска срыва серии на сегодня. */
+  streakRisks: StreakRiskItem[]
+  /** Привычки и задачи с высоким трением. */
+  frictionItems: FrictionItem[]
+  /** Устойчивые связки привычек (co-occurrence). */
+  habitPairs: HabitPair[]
 }
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -135,7 +147,7 @@ export function useCoach(): CoachView {
 
   const toneSetting = aiSettings?.tone ?? 'direct'
 
-  const { facts, plan, primary, cards, seed, date, hour } = useMemo(() => {
+  const { facts, plan, primary, cards, seed, date, hour, streakRisks, frictionItems, habitPairs } = useMemo(() => {
     const d = today()
     const input: CoachInput = {
       habits: habits.map((h) => ({
@@ -195,7 +207,11 @@ export function useCoach(): CoachView {
       .slice(0, 3)
       .map((m, i) => renderLocal(m, s + i))
 
-    return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h }
+    const streakRisks = detectStreakRisks(input.checkins, f, input.reflections, d)
+    const frictionItems = detectFriction(input.habits, input.checkins, input.tasks ?? [], d)
+    const habitPairs = detectHabitPairs(input.habits, input.checkins, d)
+
+    return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h, streakRisks, frictionItems, habitPairs }
   }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting, outcomes])
 
   const brief = useMemo(() => {
@@ -333,5 +349,8 @@ export function useCoach(): CoachView {
     dismissed,
     dismissNudge: dismiss,
     onNudgeAction,
+    streakRisks,
+    frictionItems,
+    habitPairs,
   }
 }

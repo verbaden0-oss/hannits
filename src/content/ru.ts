@@ -1125,11 +1125,20 @@ export const ru = {
     votesTitle: 'Голоса за нового себя',
     votesHint: 'Каждая отметка — голос за того, кем ты становишься.',
     votes: (n: number) => `${n} ${plural(n, 'голос', 'голоса', 'голосов')}`,
-      insightsHint: 'Наставник, настроение и личные голоса',
-      insightsShow: 'Показать наблюдения',
-      insightsHide: 'Скрыть наблюдения',
-      recordsShow: 'Показать рекорды',
-      recordsHide: 'Скрыть рекорды',
+    insightsHint: 'Наставник, настроение и личные голоса',
+    insightsShow: 'Показать наблюдения',
+    insightsHide: 'Скрыть наблюдения',
+    adaptiveTitle: 'Закономерности и трение',
+    streakRiskItem: (title: string, streak: number) =>
+      `«${title}» (серия ${streak} ${plural(streak, 'день', 'дня', 'дней')}) — сегодня риск срыва; хватит и мини-версии`,
+    frictionHabitItem: (title: string, pct: number) =>
+      `«${title}»: ${pct}% отметок — мини-версии. Возможно, полная планка сейчас велика`,
+    frictionTaskItem: (title: string, count: number) =>
+      `«${title}» переносилась ${count} ${plural(count, 'раз', 'раза', 'раз')} — стоит разбить на маленький шаг`,
+    habitPairItem: (anchor: string, target: string, pct: number) =>
+      `Связка: когда есть «${anchor}», «${target}» выполняется в ${pct}% дней`,
+    recordsShow: 'Показать рекорды',
+    recordsHide: 'Скрыть рекорды',
     weekHabits: 'Отметок',
     weekPractice: 'Практики',
     weekMood: 'Настроение',
