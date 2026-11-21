@@ -672,15 +672,41 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
 
   for (const { buttonTitle, dialogTitle } of [
     { buttonTitle: 'Разобрать событие', dialogTitle: 'Разбор срыва' },
-    { buttonTitle: 'Запись о мысли', dialogTitle: 'Дневник мысли' },
+    { buttonTitle: 'Запись о мысли', dialogTitle: 'Дневник мыслей' },
   ]) {
     const practice = page.getByRole('button').filter({ hasText: buttonTitle }).first()
     await practice.click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('dialog', { name: dialogTitle })
     await dialog.getByRole('heading', { name: dialogTitle }).waitFor({ state: 'visible' })
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
   }
+
+  const thoughtHubTile = page.getByRole('button').filter({ hasText: 'Запись о мысли' }).first()
+  await thoughtHubTile.click()
+  const thoughtHubDialog = page.getByRole('dialog', { name: 'Дневник мыслей' })
+  await thoughtHubDialog.waitFor({ state: 'visible' })
+  await thoughtHubDialog.getByRole('button', { name: /Записать мысль/ }).click()
+  await thoughtHubDialog.waitFor({ state: 'hidden' })
+  const thoughtFormDialog = page.getByRole('dialog', { name: 'Дневник мысли' })
+  await thoughtFormDialog.getByRole('heading', { name: 'Дневник мысли' }).waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await thoughtFormDialog.waitFor({ state: 'hidden' })
+
+  await page.getByRole('button').filter({ hasText: 'Новая Coping-карта' }).first().click()
+  const copingEditor = page.getByRole('dialog', { name: 'Новая Coping-карта' })
+  await copingEditor.getByRole('heading', { name: 'Новая Coping-карта' }).waitFor({ state: 'visible' })
+  await copingEditor.getByLabel('Название').fill('Вечерний баланс')
+  await copingEditor.getByLabel('Когда срабатывает').fill('Усталость в 21:00')
+  await copingEditor.getByLabel('Опорная мысль').fill('Импульс пройдёт через 10 минут')
+  await copingEditor.getByLabel('Шаг прямо сейчас').fill('Выпить стакан воды')
+  await copingEditor.getByRole('button', { name: 'Сохранить' }).click()
+  await copingEditor.waitFor({ state: 'hidden' })
+  await page.getByRole('button').filter({ hasText: 'Вечерний баланс' }).first().click()
+  const copingViewer = page.getByRole('dialog', { name: 'Вечерний баланс' })
+  await copingViewer.getByRole('heading', { name: 'Вечерний баланс' }).waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await copingViewer.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'Настройки восстановления' }).click()
   const settingsDialog = page.getByRole('dialog')

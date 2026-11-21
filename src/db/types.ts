@@ -275,6 +275,20 @@ export interface SupportContact {
   phone: string
 }
 
+/** Coping-карта (карточка быстрого совладания на устройстве). */
+export interface CopingCard {
+  id: string
+  title: string
+  trigger: string
+  thought: string
+  action: string
+  color: string
+  icon: string
+  source: 'user' | 'coach'
+  createdAt: string
+  updatedAt: string
+}
+
 /**
  * План восстановления — одна запись «me». Хранится только на устройстве:
  * таблица не входит в SYNCED_TABLES; переносится только в личном JSON-файле.
@@ -300,6 +314,8 @@ export interface RecoveryPlan {
   practiceHistory?: RecoveryPracticeEvent[]
   /** Контакт экстренной поддержки («Кому позвонить, когда тяжело»). */
   supportContact?: SupportContact | null
+  /** Личные Coping-карты (только на устройстве). */
+  copingCards?: CopingCard[]
   updatedAt?: number
 }
 

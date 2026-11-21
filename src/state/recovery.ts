@@ -5,7 +5,7 @@
 
 import { create } from 'zustand'
 import { db } from '../db/schema'
-import type { LapseReview, PracticeKey, RecoveryPlan, RecoveryPracticeEvent, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { CopingCard, LapseReview, PracticeKey, RecoveryPlan, RecoveryPracticeEvent, ThoughtRecord, UrgeEntry } from '../db/types'
 import { today } from '../engine/dates'
 import { clearUrges, urgeLog } from './urges'
 
@@ -21,9 +21,13 @@ export const defaultRecoveryPlan: RecoveryPlan = {
   triggers: [],
   barriers: [],
   practiceHistory: [],
+  copingCards: [],
 }
 
 const MAX_RECOVERY_PRACTICE_HISTORY = 200
+const MAX_COPING_CARDS = 100
+
+export type CopingCardInput = Omit<CopingCard, 'id' | 'createdAt' | 'updatedAt'>
 
 interface RecoveryState {
   loaded: boolean
@@ -41,12 +45,22 @@ interface RecoveryState {
   addRelapse(date: string): Promise<void>
   saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<void>
   saveThought(record: Omit<ThoughtRecord, 'id' | 'createdAt'>): Promise<void>
+  removeThought(id: string): Promise<void>
+  addCopingCard(input: CopingCardInput): Promise<string>
+  updateCopingCard(id: string, patch: Partial<CopingCardInput>): Promise<void>
+  removeCopingCard(id: string): Promise<void>
   clear(): Promise<void>
 }
 
 async function loadPlan(): Promise<RecoveryPlan> {
   const saved = await db.recoveryPlan.get('me')
-  if (saved) return { ...saved, practiceHistory: saved.practiceHistory ?? [] }
+  if (saved) {
+    return {
+      ...saved,
+      practiceHistory: saved.practiceHistory ?? [],
+      copingCards: saved.copingCards ?? [],
+    }
+  }
   await db.recoveryPlan.add(defaultRecoveryPlan)
   return defaultRecoveryPlan
 }
@@ -118,6 +132,74 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
     const saved: ThoughtRecord = { ...record, id: crypto.randomUUID(), createdAt: today() }
     await db.thoughtRecords.add(saved)
     set({ thoughts: [...get().thoughts, saved] })
+  },
+
+  async removeThought(id) {
+    await db.thoughtRecords.delete(id)
+    set({ thoughts: get().thoughts.filter((t) => t.id !== id) })
+  },
+
+  async addCopingCard(input) {
+    const nowDate = today()
+    const card: CopingCard = {
+      id: crypto.randomUUID(),
+      title: input.title.trim(),
+      trigger: input.trigger.trim(),
+      thought: input.thought.trim(),
+      action: input.action.trim(),
+      color: input.color,
+      icon: input.icon,
+      source: input.source,
+      createdAt: nowDate,
+      updatedAt: nowDate,
+    }
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      const nextCards = [card, ...(current.copingCards ?? [])].slice(0, MAX_COPING_CARDS)
+      next = { ...current, copingCards: nextCards, id: 'me' }
+      await db.recoveryPlan.put(next)
+    })
+    if (!next) throw new Error('Coping card was not saved')
+    set({ plan: next })
+    return card.id
+  },
+
+  async updateCopingCard(id, patch) {
+    const nowDate = today()
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      const cards = (current.copingCards ?? []).map((card) =>
+        card.id === id
+          ? {
+              ...card,
+              ...(patch.title !== undefined ? { title: patch.title.trim() || card.title } : {}),
+              ...(patch.trigger !== undefined ? { trigger: patch.trigger.trim() } : {}),
+              ...(patch.thought !== undefined ? { thought: patch.thought.trim() } : {}),
+              ...(patch.action !== undefined ? { action: patch.action.trim() } : {}),
+              ...(patch.color !== undefined ? { color: patch.color } : {}),
+              ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+              ...(patch.source !== undefined ? { source: patch.source } : {}),
+              updatedAt: nowDate,
+            }
+          : card,
+      )
+      next = { ...current, copingCards: cards, id: 'me' }
+      await db.recoveryPlan.put(next)
+    })
+    if (next) set({ plan: next })
+  },
+
+  async removeCopingCard(id) {
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      const cards = (current.copingCards ?? []).filter((card) => card.id !== id)
+      next = { ...current, copingCards: cards, id: 'me' }
+      await db.recoveryPlan.put(next)
+    })
+    if (next) set({ plan: next })
   },
 
   async clear() {

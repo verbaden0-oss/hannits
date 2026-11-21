@@ -120,7 +120,7 @@ describe('полный экспорт и импорт локальных зап�
     expect(await db.lapseReviews.toArray()).toEqual([review])
     expect(await db.thoughtRecords.toArray()).toEqual([thought])
     expect(urgeLog()).toEqual([urge])
-    expect(useRecoveryStore.getState().plan).toEqual({ ...plan, practiceHistory: [] })
+    expect(useRecoveryStore.getState().plan).toEqual({ ...plan, practiceHistory: [], copingCards: [] })
     expect(useRecoveryStore.getState().reviews).toEqual([review])
     expect(useRecoveryStore.getState().thoughts).toEqual([thought])
     const synchronizedTables = (await db._outbox.toArray()).map((entry) => entry.table)
@@ -227,5 +227,27 @@ describe('полный экспорт и импорт локальных зап�
 
     expect(await db.recoveryPlan.get('me')).toEqual({ ...plan, values: ['Текущие записи'] })
     expect(urgeLog()).toEqual([oldUrge])
+  })
+
+  it('сохраняет coping-карты в личной копии и поддерживает создание/удаление в сторе', async () => {
+    const cardId = await useRecoveryStore.getState().addCopingCard({
+      title: 'Вечерняя пауза',
+      trigger: 'Усталость в 21:00',
+      thought: 'Импульс длится 10 минут',
+      action: 'Выйти пройтись на 5 минут',
+      color: 'blue',
+      icon: 'shield-check',
+      source: 'user',
+    })
+    const backup = await createBackup()
+    expect(backup.privateData?.recoveryPlan[0].copingCards).toHaveLength(1)
+    expect(backup.privateData?.recoveryPlan[0].copingCards?.[0].id).toBe(cardId)
+
+    await useRecoveryStore.getState().removeCopingCard(cardId)
+    expect(useRecoveryStore.getState().plan.copingCards).toEqual([])
+
+    await importData(jsonFile(backup), 'replace')
+    expect(useRecoveryStore.getState().plan.copingCards).toHaveLength(1)
+    expect(useRecoveryStore.getState().plan.copingCards?.[0].title).toBe('Вечерняя пауза')
   })
 })

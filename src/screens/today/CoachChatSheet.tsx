@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
+import type { ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage } from '../../db/coach'
 import type {
   AiBridgeProposal,
@@ -70,6 +71,7 @@ export interface CoachChatPanelProps {
   chips: ChatChipKind[]
   canUseAi: boolean
   initialPrompt?: string | null
+  thoughtContext?: ChatThoughtContext | null
   onNavigate: (to: BridgeNavigateTarget) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }
@@ -83,6 +85,7 @@ export interface CoachChatSheetProps {
   chips: ChatChipKind[]
   canUseAi: boolean
   initialPrompt?: string | null
+  thoughtContext?: ChatThoughtContext | null
   onNavigate: (to: BridgeNavigateTarget) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }

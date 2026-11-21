@@ -17,13 +17,15 @@ export interface SheetProps {
   label?: string
   /** Закреплённая нижняя панель (кнопка сохранения) — не уезжает при прокрутке полей. */
   footer?: ReactNode
+  /** Открыть во весь экран (для Чата Наставника и полноэкранного просмотра Coping-карты). */
+  fullScreen?: boolean
 }
 
 /**
  * Шторка снизу: тянется за «ручку» (зона 44 px сверху), закрывается свайпом вниз,
  * касанием фона и клавишей Esc. Поля и прокрутка внутри не утаскивают шторку.
  */
-export function Sheet({ open, onClose, onExitComplete, children, label, footer }: SheetProps) {
+export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false }: SheetProps) {
   const m = useMotion()
   const controls = useDragControls()
   const panel = useRef<HTMLDivElement>(null)
@@ -59,38 +61,57 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer }
             aria-modal="true"
             aria-label={label}
             tabIndex={-1}
-            className="absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none"
+            className={
+              fullScreen
+                ? 'absolute inset-0 flex h-[100dvh] flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+            }
             variants={m.sheet}
             initial="initial"
             animate="animate"
             exit="exit"
             transition={m.spring}
-            drag="y"
+            drag={fullScreen ? false : 'y'}
             dragListener={false}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 100 || info.velocity.y > 500) onClose()
+              if (!fullScreen && (info.offset.y > 100 || info.velocity.y > 500)) onClose()
             }}
           >
-            <div
-              className="relative flex h-[var(--stride-touch)] shrink-0 cursor-grab touch-none items-start justify-center pt-1"
-              onPointerDown={(e) => controls.start(e)}
-            >
-              <div className="h-[var(--stride-sheet-handle-height)] w-[var(--stride-sheet-handle-width)] rounded-full bg-separator" />
-              <button
-                type="button"
-                aria-label={ru.common.close}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={onClose}
-                className="touch absolute right-1 top-0 flex items-center justify-center rounded-full text-label-secondary"
+            {fullScreen ? (
+              <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-end px-1">
+                <button
+                  type="button"
+                  aria-label={ru.common.close}
+                  onClick={onClose}
+                  className="touch flex items-center justify-center rounded-full text-label-secondary"
+                >
+                  <X size={22} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <div
+                className="relative flex h-[var(--stride-touch)] shrink-0 cursor-grab touch-none items-start justify-center pt-1"
+                onPointerDown={(e) => controls.start(e)}
               >
-                <X size={20} aria-hidden="true" />
-              </button>
-            </div>
+                <div className="h-[var(--stride-sheet-handle-height)] w-[var(--stride-sheet-handle-width)] rounded-full bg-separator" />
+                <button
+                  type="button"
+                  aria-label={ru.common.close}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={onClose}
+                  className="touch absolute right-1 top-0 flex items-center justify-center rounded-full text-label-secondary"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+              <div className={fullScreen ? 'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'}>
+                {children}
+              </div>
               {footer && <div className="shrink-0 px-2 pb-2 pt-1">{footer}</div>}
             </div>
           </motion.div>

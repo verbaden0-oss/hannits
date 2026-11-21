@@ -1,6 +1,6 @@
 /** Восстановление: «чистый путь», сэкономленные деньги и описательная статистика тяги. Чистые функции. */
 
-import type { HaltKey, LapseReview, PracticeKey, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { CopingCard, HaltKey, LapseReview, PracticeKey, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { diffDays, weekday, type DateString } from './dates'
 
 /** Последняя дата срыва (или null). */
@@ -178,7 +178,7 @@ export function recoveryRecommendation(
     : { key: 'start-small', observations: 0, nextStep: null }
 }
 
-const PRACTICE_ORDER: readonly PracticeKey[] = ['safety', 'halt', 'urge', 'thought', 'lapse']
+const PRACTICE_ORDER: readonly PracticeKey[] = ['thought', 'safety', 'halt', 'urge', 'lapse']
 
 export interface PracticeTileSummary {
   key: PracticeKey
@@ -259,4 +259,40 @@ export function topThoughtDistortion(thoughts: readonly ThoughtRecord[]): string
     }
   }
   return bestId
+}
+
+/** Записи дневника мыслей, отсортированные от новых к старым. */
+export function sortThoughtsDesc(thoughts: readonly ThoughtRecord[]): ThoughtRecord[] {
+  return [...thoughts].sort((a, b) => {
+    if (b.date !== a.date) return b.date > a.date ? 1 : -1
+    if (b.createdAt !== a.createdAt) return b.createdAt > a.createdAt ? 1 : -1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
+}
+
+/** Уникальные даты записей дневника мыслей от новых к старым. */
+export function thoughtDates(thoughts: readonly ThoughtRecord[]): DateString[] {
+  const seen = new Set<DateString>()
+  const out: DateString[] = []
+  for (const item of sortThoughtsDesc(thoughts)) {
+    if (!seen.has(item.date)) {
+      seen.add(item.date)
+      out.push(item.date)
+    }
+  }
+  return out
+}
+
+/** Записи дневника мыслей за выбранный день или все дни. */
+export function thoughtsForFilter(thoughts: readonly ThoughtRecord[], selectedDate: DateString | 'all'): ThoughtRecord[] {
+  const sorted = sortThoughtsDesc(thoughts)
+  return selectedDate === 'all' ? sorted : sorted.filter((item) => item.date === selectedDate)
+}
+
+/** Coping-карты, отсортированные по последнему обновлению от новых к старым. */
+export function sortCopingCards(cards: readonly CopingCard[]): CopingCard[] {
+  return [...cards].sort((a, b) => {
+    if (b.updatedAt !== a.updatedAt) return b.updatedAt > a.updatedAt ? 1 : -1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
 }

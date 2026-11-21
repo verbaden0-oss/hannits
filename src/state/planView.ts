@@ -13,7 +13,10 @@ import {
   recoveryRecommendation,
   savedMoney,
   sobrietyDays,
+  sortCopingCards,
+  sortThoughtsDesc,
   supportPlanPillarsCount,
+  thoughtDates,
   topThoughtDistortion,
   urgePatterns,
   type PracticeTileSummary,
@@ -23,7 +26,7 @@ import {
   type UrgePatterns,
 } from '../engine/recovery'
 import { detectRiskWindows, type RiskWindow } from '../engine/coach/riskWindows'
-import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { CopingCard, LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
 import { useRecoveryStore } from './recovery'
@@ -153,6 +156,9 @@ export interface RecoveryView {
   highUrges: number
   reviews: LapseReview[]
   thoughts: ThoughtRecord[]
+  thoughtsSorted: ThoughtRecord[]
+  thoughtDates: string[]
+  copingCards: CopingCard[]
   urges: UrgeEntry[]
   progress: RecoveryProgress
   recommendation: RecoveryRecommendation
@@ -179,6 +185,9 @@ export function useRecoveryView(): RecoveryView {
       highUrges: recentHighUrges(urges, date, 7),
       reviews,
       thoughts,
+      thoughtsSorted: sortThoughtsDesc(thoughts),
+      thoughtDates: thoughtDates(thoughts),
+      copingCards: sortCopingCards(plan.copingCards ?? []),
       urges,
       progress: recoveryProgress(plan, urges, reviews, thoughts, date),
       recommendation: recoveryRecommendation(plan, urges, reviews, thoughts, date),

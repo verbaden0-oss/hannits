@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, Settings } from 'lucide-react'
-import type { PracticeKey } from '../../db/types'
+import type { CopingCard, PracticeKey, ThoughtRecord } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { Button, Card, ConfirmSheet, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { openChatSheet } from '../../design/navigation'
 import { today } from '../../engine/dates'
 import { useRecoveryView } from '../../state/planView'
 import { useRecoveryStore } from '../../state/recovery'
@@ -11,10 +12,14 @@ import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
+import { CopingCardEditorSheet } from './CopingCardEditorSheet'
+import { CopingCardViewSheet } from './CopingCardViewSheet'
 import { LapseReviewSheet } from './LapseReviewSheet'
 import { QuickUrgeSheet } from './QuickUrgeSheet'
 import { RecoverySettingsSheet } from './RecoverySettingsSheet'
 import {
+  AddCopingTile,
+  CopingCardTile,
   EnableRecoveryTile,
   HistoryTileGrid,
   NextStepTile,
@@ -25,6 +30,7 @@ import {
   type RecoveryHistoryTab,
 } from './RecoveryTiles'
 import { SafetyPlanSheet } from './SafetyPlanSheet'
+import { ThoughtHubSheet } from './ThoughtHubSheet'
 import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 
 function Chips({ items }: { items: readonly string[] }) {
@@ -49,6 +55,10 @@ export function RecoveryScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
+  const removeThought = useRecoveryStore((s) => s.removeThought)
+  const addCopingCard = useRecoveryStore((s) => s.addCopingCard)
+  const updateCopingCard = useRecoveryStore((s) => s.updateCopingCard)
+  const removeCopingCard = useRecoveryStore((s) => s.removeCopingCard)
   const addTask = useTaskStore((s) => s.add)
   const toast = useUiStore((s) => s.toast)
 
@@ -56,7 +66,12 @@ export function RecoveryScreen() {
   const [safetyOpen, setSafetyOpen] = useState(false)
   const [urgeOpen, setUrgeOpen] = useState(false)
   const [lapseOpen, setLapseOpen] = useState(false)
+  const [thoughtHubOpen, setThoughtHubOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
+  const [viewingCard, setViewingCard] = useState<CopingCard | null>(null)
+  const [editingCard, setEditingCard] = useState<CopingCard | null>(null)
+  const [cardEditorOpen, setCardEditorOpen] = useState(false)
+  const [deletingCard, setDeletingCard] = useState<CopingCard | null>(null)
   const [rhythmFlipped, setRhythmFlipped] = useState(false)
   const [pillarsFlipped, setPillarsFlipped] = useState(false)
   const [milestonesOpen, setMilestonesOpen] = useState(false)
@@ -69,27 +84,51 @@ export function RecoveryScreen() {
 
   const plan = view.plan
 
-  // Поддержка прямых ссылок ?open=thought|lapse|urge|safety (например, из плашки Наставника).
+  // Поддержка прямых ссылок ?open=thought|lapse|urge|safety|coping (из плашек и глазика Чата).
   useEffect(() => {
     const target = searchParams.get('open')
     if (!target) return
-    if (target === 'thought') setThoughtOpen(true)
+    const cardId = searchParams.get('card')
+    if (target === 'thought') setThoughtHubOpen(true)
+    else if (target === 'thought-new') setThoughtOpen(true)
     else if (target === 'lapse') setLapseOpen(true)
     else if (target === 'urge') setUrgeOpen(true)
     else if (target === 'safety') {
       setSafetyPracticeKey('safety')
       setSafetyOpen(true)
+    } else if (target === 'coping') {
+      const targetCard = cardId ? view.copingCards.find((c) => c.id === cardId) ?? view.copingCards[0] ?? null : view.copingCards[0] ?? null
+      if (targetCard) setViewingCard(targetCard)
+      else {
+        setEditingCard(null)
+        setCardEditorOpen(true)
+      }
     }
     const next = new URLSearchParams(searchParams)
     next.delete('open')
+    next.delete('card')
     setSearchParams(next, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, view.copingCards])
 
-  const addPractice = (key: PracticeKey) => {
-    const title = ru.plan.recovery.practice[key].title
-    void addTask({ title, date: today(), practiceKey: key })
-      .then(() => toast(ru.plan.recovery.practiceAdded))
-      .catch(() => toast(ru.common.saveError))
+  const discussThought = (thought: ThoughtRecord) => {
+    setThoughtHubOpen(false)
+    setHistoryTab(null)
+    const dateLabel = formatDate(thought.date, Number(thought.date.slice(0, 4)))
+    const core = (thought.automaticThought || thought.situation || '').trim().slice(0, 200)
+    openChatSheet({
+      prompt: ru.plan.recovery.thoughtHub.promptFromThought(dateLabel, core),
+      thoughtContext: {
+        id: thought.id,
+        date: thought.date,
+        situation: thought.situation,
+        automaticThought: thought.automaticThought,
+        emotions: thought.emotions,
+        evidenceFor: thought.evidenceFor,
+        evidenceAgainst: thought.evidenceAgainst,
+        balancedThought: thought.balancedThought,
+        distortions: thought.distortions,
+      },
+    })
   }
 
   const openPractice = (key: PracticeKey) => {
@@ -98,7 +137,7 @@ export function RecoveryScreen() {
       setSafetyOpen(true)
     } else if (key === 'urge') setUrgeOpen(true)
     else if (key === 'lapse') setLapseOpen(true)
-    else setThoughtOpen(true)
+    else setThoughtHubOpen(true)
   }
 
   const recommendationAction = () => {
@@ -118,6 +157,13 @@ export function RecoveryScreen() {
     } else {
       practicesRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     }
+  }
+
+  const addPractice = (key: PracticeKey) => {
+    const title = ru.plan.recovery.practice[key].title
+    void addTask({ title, date: today(), practiceKey: key })
+      .then(() => toast(ru.plan.recovery.practiceAdded))
+      .catch(() => toast(ru.common.saveError))
   }
 
   if (!plan.enabled) {
@@ -234,12 +280,14 @@ export function RecoveryScreen() {
           {view.practices.map((summary) => (
             <PracticeTile
               key={summary.key}
+              wide={summary.key === 'thought'}
               summary={summary}
               onOpen={() => openPractice(summary.key)}
               onAddTask={() => addPractice(summary.key)}
             />
           ))}
           <SupportPlanTile
+            wide
             view={view}
             flipped={pillarsFlipped}
             onToggleFlip={() => setPillarsFlipped((v) => !v)}
@@ -252,11 +300,44 @@ export function RecoveryScreen() {
         </div>
       </section>
 
+      <section className="flex flex-col gap-1" aria-labelledby="recovery-coping-heading">
+        <SectionTitle>
+          <span id="recovery-coping-heading">{ru.plan.recovery.coping.sectionTitle}</span>
+        </SectionTitle>
+        <div className="grid grid-cols-2 gap-1">
+          {view.copingCards.map((card) => (
+            <CopingCardTile
+              key={card.id}
+              card={card}
+              onOpen={() => setViewingCard(card)}
+              onEdit={() => {
+                setEditingCard(card)
+                setCardEditorOpen(true)
+              }}
+              onDelete={() => setDeletingCard(card)}
+            />
+          ))}
+          <AddCopingTile
+            wide={view.copingCards.length % 2 === 0}
+            onPress={() => {
+              setEditingCard(null)
+              setCardEditorOpen(true)
+            }}
+          />
+        </div>
+      </section>
+
       <section className="flex flex-col gap-1" aria-labelledby="recovery-history-heading">
         <SectionTitle>
           <span id="recovery-history-heading">{ru.plan.recovery.historyTitle}</span>
         </SectionTitle>
-        <HistoryTileGrid view={view} onOpenTab={setHistoryTab} />
+        <HistoryTileGrid
+          view={view}
+          onOpenTab={(tab) => {
+            if (tab === 'thoughts') setThoughtHubOpen(true)
+            else setHistoryTab(tab)
+          }}
+        />
       </section>
 
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
@@ -495,7 +576,67 @@ export function RecoveryScreen() {
       <SafetyPlanSheet open={safetyOpen} onClose={() => setSafetyOpen(false)} onUrge={() => setUrgeOpen(true)} practiceKey={safetyPracticeKey} />
       <QuickUrgeSheet open={urgeOpen} onClose={() => setUrgeOpen(false)} />
       <LapseReviewSheet open={lapseOpen} onClose={() => setLapseOpen(false)} />
+      <ThoughtHubSheet
+        open={thoughtHubOpen}
+        onClose={() => setThoughtHubOpen(false)}
+        thoughts={view.thoughtsSorted}
+        thoughtDates={view.thoughtDates}
+        onNewThought={() => {
+          setThoughtHubOpen(false)
+          setThoughtOpen(true)
+        }}
+        onDeleteThought={(id) => {
+          void removeThought(id)
+            .then(() => toast(ru.plan.recovery.thoughtHub.deletedToast))
+            .catch(() => toast(ru.common.saveError))
+        }}
+        onDiscussWithCoach={discussThought}
+      />
       <ThoughtRecordSheet open={thoughtOpen} onClose={() => setThoughtOpen(false)} />
+      <CopingCardViewSheet
+        open={viewingCard !== null}
+        card={viewingCard}
+        onClose={() => setViewingCard(null)}
+        onEdit={(card) => {
+          setViewingCard(null)
+          setEditingCard(card)
+          setCardEditorOpen(true)
+        }}
+        onAddTask={(card) => {
+          void addTask({ title: card.action, date: today(), practiceKey: 'thought' })
+            .then(() => toast(ru.plan.recovery.coping.taskAddedToast))
+            .catch(() => toast(ru.common.saveError))
+        }}
+      />
+      <CopingCardEditorSheet
+        open={cardEditorOpen}
+        card={editingCard}
+        onClose={() => setCardEditorOpen(false)}
+        onSave={async (data) => {
+          if (editingCard) {
+            await updateCopingCard(editingCard.id, data)
+          } else {
+            await addCopingCard({ ...data, source: 'user' })
+          }
+          toast(ru.plan.recovery.coping.savedToast)
+        }}
+      />
+      <ConfirmSheet
+        open={deletingCard !== null}
+        title={ru.plan.recovery.coping.deleteConfirmTitle(deletingCard?.title ?? '')}
+        message={ru.plan.recovery.coping.deleteConfirmHint}
+        confirmLabel={ru.plan.recovery.coping.deleteAction}
+        danger
+        onClose={() => setDeletingCard(null)}
+        onConfirm={() => {
+          if (deletingCard) {
+            void removeCopingCard(deletingCard.id)
+              .then(() => toast(ru.plan.recovery.coping.deletedToast))
+              .catch(() => toast(ru.common.saveError))
+          }
+          setDeletingCard(null)
+        }}
+      />
       <RecoverySettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} focus={settingsFocus} />
     </Screen>
   )

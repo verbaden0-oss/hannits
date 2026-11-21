@@ -122,6 +122,16 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
           str(row.supportContact.name) && (row.supportContact.name as string).length <= 60 &&
           str(row.supportContact.phone) && (row.supportContact.phone as string).length <= 30
         )) &&
+        (row.copingCards === undefined || (
+          Array.isArray(row.copingCards) &&
+          row.copingCards.length <= 100 &&
+          row.copingCards.every((card) => isRecord(card) &&
+            str(card.id) && str(card.title) && str(card.trigger) &&
+            str(card.thought) && str(card.action) && str(card.color) &&
+            str(card.icon) && (card.source === 'user' || card.source === 'coach') &&
+            date(card.createdAt) && date(card.updatedAt)) &&
+          uniqueIds(row.copingCards)
+        )) &&
         (row.updatedAt === undefined || num(row.updatedAt)))) return false
   if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.whatHappened) &&

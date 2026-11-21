@@ -16,6 +16,14 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 128 — вкладка «Опора»: Дневник мыслей наверху, фильтр по дням и Coping-карты
+- Сделано:
+  1. Приоритет и хаб дневника (`src/engine/recovery.ts`, `src/screens/plan/ThoughtHubSheet.tsx`): «Дневник мыслей» вынесен наверх иерархии практик (широкая плитка), внутри открываются «Записать мысль» и «Мои записи» с фильтром по дням и кнопкой «Разобрать с Наставником» (передаёт `thoughtContext` в чат).
+  2. Coping-карты (`src/db/types.ts`, `src/db/backup.ts`, `src/state/recovery.ts`, `RecoveryTiles.tsx`, `CopingCardViewSheet.tsx`, `CopingCardEditorSheet.tsx`): локальное хранение в `RecoveryPlan.copingCards`, бэкап, 2-колоночные плитки с иконкой/цветом, полноэкранный просмотр карты, меню `•••` (Открыть/Изменить/Удалить) и поддержка `?open=coping&card=<id>`.
+  3. Полноэкранный режим `Sheet fullScreen` (`src/design/components/Sheet.tsx`) и расширение `ChatSheetOptions` (`thoughtContext`).
+- Проверено: `audit_stride.ts` (`0/0`), `bun run test` (`375 passed`), `bun run build`, `bun run test:ui` (`47/47` проверок на `375×844` с проверкой хаба дневника и Coping-карт).
+- Осталось: задачи #129–#131.
+
 ### 2026-11-21 · Gemini · задача 127 — вкладка «План»: перечёркнутые задачи на месте и вкладка «Выполнено» по дням
 - Сделано:
   1. Чистые выборки (`src/engine/dates.ts`, `src/engine/agenda.ts`, `src/state/agenda.ts`): добавлены `isoToLocalDate`, `agendaVisibleDay` (сохраняет выполненные задачи выбранного дня в их группах без прыжков) и `completedTasksByDay` / `completedTasksForDate` для группировки выполненных по дням.

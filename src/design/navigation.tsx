@@ -34,8 +34,21 @@ export function openAddSheet(options: AddSheetOptions = {}): void {
 /** Событие «открыть глобальную шторку Чата с Наставником» — её ловит каркас приложения. */
 export const OPEN_CHAT_EVENT = 'stride:open-chat'
 
+export interface ChatThoughtContext {
+  id: string
+  date: string
+  situation: string
+  automaticThought: string
+  emotions: string
+  evidenceFor?: string
+  evidenceAgainst?: string
+  balancedThought?: string
+  distortions?: string[]
+}
+
 export interface ChatSheetOptions {
   prompt?: string | null
+  thoughtContext?: ChatThoughtContext | null
 }
 
 export function openChatSheet(options: ChatSheetOptions = {}): void {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { OPEN_CHAT_EVENT, type ChatSheetOptions } from '../../design/navigation'
+import { OPEN_CHAT_EVENT, type ChatSheetOptions, type ChatThoughtContext } from '../../design/navigation'
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
@@ -16,11 +16,13 @@ export function ChatHubSheet() {
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const [open, setOpen] = useState(false)
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null)
+  const [thoughtContext, setThoughtContext] = useState<ChatThoughtContext | null>(null)
 
   useEffect(() => {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<ChatSheetOptions>).detail ?? {}
       setInitialPrompt(detail.prompt ?? null)
+      setThoughtContext(detail.thoughtContext ?? null)
       setOpen(true)
     }
     window.addEventListener(OPEN_CHAT_EVENT, onOpen)
@@ -30,6 +32,7 @@ export function ChatHubSheet() {
   const close = useCallback(() => {
     setOpen(false)
     setInitialPrompt(null)
+    setThoughtContext(null)
   }, [])
 
   return (
@@ -42,6 +45,7 @@ export function ChatHubSheet() {
       chips={coach.smartBridge.chips}
       canUseAi={aiEnabled && hasSession}
       initialPrompt={initialPrompt}
+      thoughtContext={thoughtContext}
       onNavigate={(to) => navigate(to)}
       onRecordBridgeEvent={coach.recordBridgeEvent}
     />

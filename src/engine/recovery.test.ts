@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
-import { bestCleanPeriod, cleanStart, haltAdvice, lastRelapse, practiceTileSummaries, recentHighUrges, recoveryProgress, recoveryRecommendation, savedMoney, sobrietyDays, supportPlanPillarsCount, topThoughtDistortion, urgePatterns } from './recovery'
+import type { CopingCard, LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import {
+  bestCleanPeriod,
+  cleanStart,
+  haltAdvice,
+  lastRelapse,
+  practiceTileSummaries,
+  recentHighUrges,
+  recoveryProgress,
+  recoveryRecommendation,
+  savedMoney,
+  sobrietyDays,
+  sortCopingCards,
+  supportPlanPillarsCount,
+  thoughtDates,
+  thoughtsForFilter,
+  topThoughtDistortion,
+  urgePatterns,
+} from './recovery'
 
 const plan: RecoveryPlan = {
   id: 'me',
@@ -155,14 +172,31 @@ describe('плиточные сводки восстановления (#106)', 
 
     const summaries = practiceTileSummaries(setup, urges, [], thoughts, '2026-11-25')
     expect(summaries).toEqual([
+      { key: 'thought', doneToday: false, lastDate: '2026-11-24', daysAgo: 1, count: 2 },
       { key: 'safety', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 1 },
       { key: 'halt', doneToday: false, lastDate: '2026-11-22', daysAgo: 3, count: 1 },
       { key: 'urge', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 2 },
-      { key: 'thought', doneToday: false, lastDate: '2026-11-24', daysAgo: 1, count: 2 },
       { key: 'lapse', doneToday: false, lastDate: null, daysAgo: null, count: 0 },
     ])
     expect(topThoughtDistortion(thoughts)).toBe('allOrNothing')
     expect(topThoughtDistortion([])).toBeNull()
+  })
+
+  it('фильтрует записи дневника мыслей по дате и сортирует coping-карты', () => {
+    const thoughts: ThoughtRecord[] = [
+      { id: 't1', date: '2026-11-23', situation: 'С1', automaticThought: 'М1', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-23' },
+      { id: 't2', date: '2026-11-25', situation: 'С2', automaticThought: 'М2', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-25' },
+      { id: 't3', date: '2026-11-25', situation: 'С3', automaticThought: 'М3', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-25' },
+    ]
+    expect(thoughtDates(thoughts)).toEqual(['2026-11-25', '2026-11-23'])
+    expect(thoughtsForFilter(thoughts, '2026-11-25').map((t) => t.id)).toEqual(['t2', 't3'])
+    expect(thoughtsForFilter(thoughts, 'all')).toHaveLength(3)
+
+    const cards: CopingCard[] = [
+      { id: 'c1', title: 'Старая', trigger: 'Скука', thought: 'Пауза', action: 'Вода', color: 'blue', icon: 'shield', source: 'user', createdAt: '2026-11-20', updatedAt: '2026-11-20' },
+      { id: 'c2', title: 'Новая', trigger: 'Вечер', thought: 'Я сильнее', action: 'Прогулка', color: 'green', icon: 'leaf', source: 'coach', createdAt: '2026-11-24', updatedAt: '2026-11-25' },
+    ]
+    expect(sortCopingCards(cards).map((c) => c.id)).toEqual(['c2', 'c1'])
   })
 
   it('supportPlanPillarsCount подсчитывает заполненные опоры плана', () => {
