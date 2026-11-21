@@ -17,7 +17,7 @@ const TONE_STYLE: Record<CoachTone, { icon: LucideIcon; wrap: string; accent: st
 }
 
 /** Реплика Наставника на «Сегодня»: мягкая карточка со значком по тону и текстом. */
-export function CoachLine({ line }: { line: CoachText }) {
+export function CoachLine({ line, source = 'local' }: { line: CoachText; source?: 'ai' | 'local' }) {
   const m = useMotion()
   const style = TONE_STYLE[line.tone]
   return (
@@ -35,7 +35,14 @@ export function CoachLine({ line }: { line: CoachText }) {
           <Icon icon={style.icon} size={20} />
         </span>
         <span className="flex flex-col">
-          <span className="text-caption font-semibold uppercase text-label-secondary">{ru.coach.title}</span>
+          <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
+            <span>{ru.coach.title}</span>
+            {source === 'ai' && (
+              <span className="rounded bg-accent/15 px-1 py-0.5 text-caption font-bold leading-none text-accent">
+                {ru.coachAi.badge}
+              </span>
+            )}
+          </span>
           <span className="text-body">{line.text}</span>
         </span>
       </motion.div>

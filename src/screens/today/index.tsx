@@ -49,7 +49,9 @@ import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
 import { WeekStrip } from './WeekStrip'
 import { CoachLine } from './CoachLine'
+import { CoachNudge } from './CoachNudge'
 import { useCoach } from '../../state/coach'
+import type { CoachAction } from '../../engine/coach'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
 import { HabitPlan } from './HabitPlan'
@@ -241,7 +243,26 @@ export function TodayScreen() {
 
   const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
   const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
-  const hasSecondary = view.proposals.length > 0 || Boolean(coach.line) || Boolean(view.tip)
+  const isUrgentActive = Boolean(coach.urgent && !coach.dismissed && coach.line)
+  const hasSecondary = view.proposals.length > 0 || (Boolean(coach.line) && !isUrgentActive) || Boolean(view.tip)
+
+  const handleCoachAction = (act: CoachAction) => {
+    switch (act.kind) {
+      case 'openSos':
+        navigate('/sos')
+        break
+      case 'miniHabit':
+        void view.toggle(act.habitId)
+        break
+      case 'levelUp':
+        navigate('/path')
+        break
+      case 'openThought':
+      case 'openLapseReview':
+        navigate('/recovery')
+        break
+    }
+  }
 
   return (
     <Screen
@@ -271,6 +292,16 @@ export function TodayScreen() {
       }
     >
       <PlanCard />
+
+      {isUrgentActive && coach.line && (
+        <CoachNudge
+          line={coach.line}
+          action={coach.plan?.action ?? null}
+          source={coach.source}
+          onAction={handleCoachAction}
+          onDismiss={coach.dismissNudge}
+        />
+      )}
 
       <Card padding={2} className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
@@ -452,7 +483,7 @@ export function TodayScreen() {
                 ))}
               </AnimatePresence>
 
-              {coach.line && <CoachLine line={coach.line} />}
+              {coach.line && !isUrgentActive && <CoachLine line={coach.line} source={coach.source} />}
 
               {view.tip && (
                 <Card padding={1} className="flex items-center gap-1">

@@ -11,7 +11,7 @@
  *   `provider` по настройке/ключу. UI уже потребляет готовый текст — менять его не придётся.
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { currentHour, today, diffDays, type Weekday } from '../engine/dates'
 import {
   analyzeCoach,
@@ -26,12 +26,15 @@ import {
   type CoachTone,
   type PacingSignals,
 } from '../engine/coach'
+import { buildBrief, briefKey } from '../engine/coach/brief'
 import { ru } from '../content/ru'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
 import { useProfileStore } from './profile'
 import { useRecoveryStore } from './recovery'
 import { useTaskStore } from './tasks'
+import { useSyncStore } from './sync'
+import { useCoachAiStore, getSlot } from './coachAi'
 import { urgeLog } from './urges'
 
 export interface CoachText {
@@ -46,6 +49,14 @@ export interface CoachView {
   cards: CoachText[]
   /** Детерминированный план Наставника V2. */
   plan: CoachPlan | null
+  /** Источник реплики: 'ai' или локальный движок 'local'. */
+  source: 'ai' | 'local'
+  /** Срочность реплики (требует отображения плашки наверху экрана). */
+  urgent: boolean
+  /** Скрыта ли плашка пользователем в текущем слоте. */
+  dismissed: boolean
+  /** Скрыть плашку до конца текущего слота. */
+  dismissNudge: () => void
 }
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -96,12 +107,22 @@ export function useCoach(): CoachView {
   const streaks = useHabitStore((s) => s.streaks)
   const sessions = useSkillStore((s) => s.sessions)
   const reflections = useProfileStore((s) => s.reflections)
+  const userName = useProfileStore((s) => s.profile.name)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const reviews = useRecoveryStore((s) => s.reviews)
   const tasks = useTaskStore((s) => s.tasks)
+  const token = useSyncStore((s) => s.session?.token ?? null)
 
-  return useMemo(() => {
-    const date = today()
+  const aiSettings = useCoachAiStore((s) => s.settings)
+  const aiLine = useCoachAiStore((s) => s.line)
+  const ensureLine = useCoachAiStore((s) => s.ensureLine)
+  const dismissNudge = useCoachAiStore((s) => s.dismissNudge)
+  const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
+
+  const toneSetting = aiSettings?.tone ?? 'direct'
+
+  const { facts, plan, primary, cards, seed, date, hour } = useMemo(() => {
+    const d = today()
     const input: CoachInput = {
       habits: habits.map((h) => ({
         id: h.id,
@@ -137,28 +158,82 @@ export function useCoach(): CoachView {
       pausedHabitsCount,
     }
 
-    const facts = analyzeCoach(input, date)
-    const seed = diffDays('2026-01-01', date)
-    const hour = currentHour()
+    const f = analyzeCoach(input, d)
+    const s = diffDays('2026-01-01', d)
+    const h = currentHour()
 
-    const plan = planCoach({
-      facts,
+    const p = planCoach({
+      facts: f,
       signals,
-      today: date,
-      hour,
-      tone: 'direct',
-      seed,
+      today: d,
+      hour: h,
+      tone: toneSetting,
+      seed: s,
     })
 
-    const primary = plan?.message ?? coachLine(facts, seed, { evening: hour >= 18 })
-    const line = primary ? renderLocal(primary, seed) : null
+    const prim = p?.message ?? coachLine(f, s, { evening: h >= 18 })
 
     // Карточки для «Прогресса»: разные выводы, у каждого своя формулировка (seed + индекс).
-    const cards = coachMessages(facts)
+    const c = coachMessages(f)
       .filter((m) => m.kind !== 'firstSteps')
       .slice(0, 3)
-      .map((m, i) => renderLocal(m, seed + i))
+      .map((m, i) => renderLocal(m, s + i))
 
-    return { line, cards, plan }
-  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, tasks])
+    return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h }
+  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, tasks, toneSetting])
+
+  const brief = useMemo(() => {
+    if (!plan) return null
+    return buildBrief(plan, facts, {
+      date,
+      hour,
+      tone: toneSetting,
+    })
+  }, [plan, facts, date, hour, toneSetting])
+
+  // Автоматический запрос ИИ-реплики при изменении брифа или возврате из фона
+  useEffect(() => {
+    if (!brief || !token || !aiSettings?.enabled) return
+    void ensureLine(brief, token, userName)
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void ensureLine(brief, token, userName)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [brief, token, userName, aiSettings?.enabled, ensureLine])
+
+  const slot = getSlot(hour)
+  const bKey = brief ? briefKey(brief) : ''
+  const fullKey = brief ? `${date}:${slot}:${bKey}` : ''
+  const isAi = Boolean(
+    aiSettings?.enabled &&
+    aiLine &&
+    aiLine.key === fullKey &&
+    aiLine.date === date
+  )
+
+  const line: CoachText | null = isAi && aiLine
+    ? { text: aiLine.text, tone: primary ? TONE[primary.kind] : 'calm' }
+    : primary
+      ? renderLocal(primary, seed)
+      : null
+
+  const source: 'ai' | 'local' = isAi ? 'ai' : 'local'
+  const slotKey = `${date}:${slot}`
+  const dismissed = isNudgeDismissed(slotKey)
+  const dismiss = () => dismissNudge(slotKey)
+  const urgent = Boolean(plan?.urgent)
+
+  return {
+    line,
+    cards,
+    plan,
+    source,
+    urgent,
+    dismissed,
+    dismissNudge: dismiss,
+  }
 }

@@ -1,0 +1,110 @@
+import { motion } from 'framer-motion'
+import {
+  Compass,
+  HeartHandshake,
+  PartyPopper,
+  ShieldAlert,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { ru } from '../../content/ru'
+import { Button, Card, Icon } from '../../design/components'
+import { useMotion } from '../../design/motion'
+import type { CoachAction, CoachTone } from '../../engine/coach'
+import type { CoachText } from '../../state/coach'
+
+const TONE_CONFIG: Record<CoachTone, { icon: LucideIcon; wrap: string; accent: string; border: string }> = {
+  calm: { icon: Compass, wrap: 'bg-accent/12', accent: 'text-accent', border: 'border-accent/30' },
+  warn: { icon: ShieldAlert, wrap: 'bg-warning/15', accent: 'text-warning', border: 'border-warning/30' },
+  win: { icon: PartyPopper, wrap: 'bg-ring-green/15', accent: 'text-ring-green-label', border: 'border-ring-green/30' },
+  grow: { icon: Sparkles, wrap: 'bg-ring-blue/15', accent: 'text-ring-blue-label', border: 'border-ring-blue/30' },
+  care: { icon: HeartHandshake, wrap: 'bg-ring-red/15', accent: 'text-ring-red-label', border: 'border-ring-red/30' },
+}
+
+interface CoachNudgeProps {
+  line: CoachText
+  action: CoachAction | null
+  source: 'ai' | 'local'
+  onAction?: (action: CoachAction) => void
+  onDismiss: () => void
+}
+
+export function CoachNudge({ line, action, source, onAction, onDismiss }: CoachNudgeProps) {
+  const m = useMotion()
+  const cfg = TONE_CONFIG[line.tone] ?? TONE_CONFIG.calm
+
+  function actionLabel(act: CoachAction): string {
+    switch (act.kind) {
+      case 'openSos':
+        return ru.coachAi.actions.openSos
+      case 'miniHabit':
+        return ru.coachAi.actions.miniHabit
+      case 'levelUp':
+        return ru.coachAi.actions.levelUp
+      case 'openThought':
+        return ru.coachAi.actions.openThought
+      case 'openLapseReview':
+        return ru.coachAi.actions.openLapseReview
+    }
+  }
+
+  return (
+    <motion.div
+      variants={m.fade}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      transition={m.spring}
+      className="w-full"
+    >
+      <Card padding={2} className={['flex flex-col gap-2 border shadow-sm', cfg.border].join(' ')}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2">
+            <span
+              className={[
+                'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
+                cfg.wrap,
+                cfg.accent,
+              ].join(' ')}
+            >
+              <Icon icon={cfg.icon} size={20} />
+            </span>
+            <div className="flex flex-col">
+              <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
+                <span>{ru.coach.title}</span>
+                {source === 'ai' && (
+                  <span className="rounded bg-accent/15 px-1 py-0.5 text-caption font-bold leading-none text-accent">
+                    {ru.coachAi.badge}
+                  </span>
+                )}
+              </span>
+              <p className="text-body font-medium leading-snug">{line.text}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label={ru.common.close}
+            className="touch flex shrink-0 items-center justify-center text-label-tertiary transition-colors hover:text-label-primary"
+          >
+            <Icon icon={X} size={18} />
+          </button>
+        </div>
+
+        {action && onAction && (
+          <div className="flex pt-1">
+            <Button
+              className="w-full"
+              onClick={() => onAction(action)}
+            >
+              <Icon icon={Zap} size={16} />
+              <span>{actionLabel(action)}</span>
+            </Button>
+          </div>
+        )}
+      </Card>
+    </motion.div>
+  )
+}

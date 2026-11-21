@@ -1,0 +1,128 @@
+/**
+ * src/db/coach.ts — клиент API ИИ-Наставника.
+ * Токены авторизации и запросы передаются строго в PocketBase-сессии.
+ */
+
+import type { Lever } from '../engine/coach'
+import type { CoachBriefV1 } from '../engine/coach/brief'
+
+export interface CoachSettings {
+  enabled: boolean
+  push: boolean
+  tone: 'soft' | 'direct' | 'hard'
+  consent_at?: string | null
+  pacing?: string | null
+  pacing_at?: string | null
+}
+
+export interface CoachLineResult {
+  text: string
+  lever: Lever | null
+}
+
+export interface CoachThoughtResult {
+  crisis: boolean
+  distortions?: string[]
+  payoff?: string
+  counter?: string
+  action?: {
+    text: string
+    minutes: number
+  }
+}
+
+export class CoachError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number = 0,
+  ) {
+    super(code)
+    this.name = 'CoachError'
+  }
+}
+
+export async function coachRequest<T>(
+  token: string,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  timeoutMs = 12_000,
+): Promise<T | null> {
+  let response: Response
+  try {
+    response = await fetch(`/api/telegram/coach/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: 'no-store',
+    })
+  } catch {
+    throw new CoachError('coach-unavailable', 503)
+  }
+
+  if (response.status === 204) {
+    return null
+  }
+
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch {
+    if (response.ok) return null
+    throw new CoachError('coach-bad-output', 502)
+  }
+
+  if (!response.ok) {
+    const code =
+      typeof json === 'object' && json !== null && 'error' in json && typeof json.error === 'string'
+        ? json.error
+        : `http-${response.status}`
+    throw new CoachError(code, response.status)
+  }
+
+  return json as T
+}
+
+export async function getCoachSettings(token: string): Promise<CoachSettings> {
+  const res = await coachRequest<{ settings: CoachSettings }>(token, 'settings', 'GET')
+  return (
+    res?.settings ?? {
+      enabled: false,
+      push: false,
+      tone: 'direct',
+      consent_at: null,
+      pacing: null,
+      pacing_at: null,
+    }
+  )
+}
+
+export async function saveCoachSettings(settings: Partial<CoachSettings>, token: string): Promise<CoachSettings> {
+  const res = await coachRequest<{ settings: CoachSettings }>(token, 'settings', 'PUT', settings)
+  return (
+    res?.settings ?? {
+      enabled: Boolean(settings.enabled),
+      push: Boolean(settings.push),
+      tone: settings.tone ?? 'direct',
+      consent_at: settings.consent_at ?? null,
+      pacing: settings.pacing ?? null,
+      pacing_at: null,
+    }
+  )
+}
+
+export async function deleteCoachSettings(token: string): Promise<void> {
+  await coachRequest<{ ok: boolean }>(token, 'settings', 'DELETE')
+}
+
+export async function fetchCoachLine(brief: CoachBriefV1, token: string): Promise<CoachLineResult | null> {
+  return coachRequest<CoachLineResult>(token, 'line', 'POST', { brief }, 12_000)
+}
+
+export async function fetchCoachThought(thought: string, token: string): Promise<CoachThoughtResult | null> {
+  return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, 20_000)
+}

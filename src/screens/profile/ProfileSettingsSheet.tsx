@@ -11,6 +11,7 @@ import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { SyncPanel } from './SyncCard'
 import { TelegramPanel } from './TelegramPanel'
+import { CoachSettings } from './CoachSettings'
 
 const DEFAULT_TIME = '08:00'
 
@@ -169,6 +170,10 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
               <p className="text-caption text-label-secondary">{ru.reminders.limits}</p>
             </Card>
           </section>
+        </SettingsSection>
+
+        <SettingsSection title={ru.coachAi.settings.title}>
+          <CoachSettings />
         </SettingsSection>
 
         <SettingsSection title={ru.profile.theme}>
