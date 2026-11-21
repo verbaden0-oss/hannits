@@ -1,13 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, ChevronRight, Flame, LifeBuoy, Settings, User } from 'lucide-react'
+import { BarChart3, Bell, ChevronRight, Flame, LifeBuoy, MessageCircle, Settings, User } from 'lucide-react'
+import type { ThemeSetting } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Card, EntityTile, Icon, Screen, SectionTitle } from '../../design/components'
+import { Card, EntityTile, Icon, Screen, SectionTitle, Segmented } from '../../design/components'
+import { openChatSheet } from '../../design/navigation'
+import { useDeviceStore } from '../../state/device'
 import { useRecoveryView } from '../../state/planView'
 import { useProfileStore } from '../../state/profile'
 import { useProgress } from '../../state/progress'
 import { useSyncStore } from '../../state/sync'
 import { ProfileSettingsSheet } from './ProfileSettingsSheet'
+
+const THEME_OPTIONS = [
+  { value: 'system', label: ru.profile.themes.system },
+  { value: 'light', label: ru.profile.themes.light },
+  { value: 'dark', label: ru.profile.themes.dark },
+] as const satisfies readonly { value: ThemeSetting; label: string }[]
 
 /**
  * Профиль — личный хаб без лишних полей:
@@ -17,6 +26,8 @@ import { ProfileSettingsSheet } from './ProfileSettingsSheet'
 export function ProfileScreen() {
   const navigate = useNavigate()
   const settings = useProfileStore((s) => s.profile.settings)
+  const theme = useDeviceStore((s) => s.theme)
+  const setTheme = useDeviceStore((s) => s.setTheme)
   const session = useSyncStore((s) => s.session)
   const syncStatus = useSyncStore((s) => s.status)
   const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
@@ -125,7 +136,31 @@ export function ProfileScreen() {
             </span>
           }
         />
+        <EntityTile
+          wide
+          flipped={false}
+          color="var(--color-accent)"
+          label={`${ru.coachAi.chat.title}. ${ru.coachAi.chat.subtitle}`}
+          onPress={() => openChatSheet()}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+              <Icon icon={MessageCircle} size={20} />
+            </span>
+          }
+          title={ru.coachAi.chat.title}
+          meta={<span className="truncate">{ru.coachAi.chat.subtitle}</span>}
+        />
       </div>
+
+      <Card padding={2} className="flex flex-col gap-1">
+        <span className="px-0.5 text-caption font-semibold uppercase text-label-secondary">{ru.profile.theme}</span>
+        <Segmented<ThemeSetting>
+          label={ru.profile.theme}
+          value={theme}
+          onChange={setTheme}
+          options={THEME_OPTIONS}
+        />
+      </Card>
 
       <ProfileSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </Screen>
