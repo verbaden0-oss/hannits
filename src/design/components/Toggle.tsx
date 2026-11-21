@@ -15,11 +15,13 @@ export interface ToggleProps {
 export function Toggle({ checked, onChange, label, children }: ToggleProps) {
   const m = useMotion()
   return (
-    <button
+    <motion.button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      whileTap={m.pressSoft.whileTap}
+      transition={m.spring}
       onClick={() => {
         haptic()
         onChange(!checked)
@@ -35,6 +37,6 @@ export function Toggle({ checked, onChange, label, children }: ToggleProps) {
       >
         <motion.span layout transition={m.spring} className="size-[var(--stride-toggle-knob)] rounded-full bg-knob shadow-md" />
       </span>
-    </button>
+    </motion.button>
   )
 }

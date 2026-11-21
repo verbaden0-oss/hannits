@@ -7,6 +7,33 @@ export const spring: Transition = { type: 'spring', stiffness: 400, damping: 30 
 /** Нажатие: кнопка сжимается до 0.96 (SPEC). */
 export const pressScale = 0.96
 
+/** Микро-нажатие для круглых иконок и чипов. */
+export const pressIconScale = 0.9
+
+/** Мягкое нажатие для сегментов и широких строк. */
+export const pressSoftScale = 0.98
+
+/** Вылет пузыря сообщения пользователя снизу-справа. */
+export const bubbleUser: Variants = {
+  initial: { opacity: 0, y: 14, scale: 0.94 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, scale: 0.95 },
+}
+
+/** Плавное появление ответа Наставника снизу-слева. */
+export const bubbleAssistant: Variants = {
+  initial: { opacity: 0, y: 12, scale: 0.96 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, scale: 0.96 },
+}
+
+/** Пружинное появление чипов и карточек действий. */
+export const chipPop: Variants = {
+  initial: { opacity: 0, y: 6, scale: 0.95 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, scale: 0.92 },
+}
+
 /** Плавное появление — замена всех анимаций при prefers-reduced-motion. */
 export const fade: Variants = {
   initial: { opacity: 0 },
@@ -65,11 +92,16 @@ export interface MotionPresets {
   /** Пользователь просит меньше движения: 3D-повороты заменяются сменой прозрачности. */
   reduced: boolean
   press: { whileTap: TargetAndTransition }
+  pressIcon: { whileTap: TargetAndTransition }
+  pressSoft: { whileTap: TargetAndTransition }
   screen: Variants
   sheet: Variants
   backdrop: Variants
   fade: Variants
   stack: Variants
+  bubbleUser: Variants
+  bubbleAssistant: Variants
+  chipPop: Variants
 }
 
 /** Чистая функция выбора пресетов: при prefers-reduced-motion остаётся только появление. */
@@ -80,11 +112,16 @@ export function resolveMotion(reduced: boolean): MotionPresets {
       flip: { duration: 0.2 },
       reduced: true,
       press: { whileTap: {} },
+      pressIcon: { whileTap: {} },
+      pressSoft: { whileTap: {} },
       screen: fade,
       sheet: fade,
       backdrop: fade,
       fade,
       stack: stackFade,
+      bubbleUser: fade,
+      bubbleAssistant: fade,
+      chipPop: fade,
     }
   }
   return {
@@ -92,11 +129,16 @@ export function resolveMotion(reduced: boolean): MotionPresets {
     flip,
     reduced: false,
     press: { whileTap: { scale: pressScale } },
+    pressIcon: { whileTap: { scale: pressIconScale } },
+    pressSoft: { whileTap: { scale: pressSoftScale } },
     screen,
     sheet,
     backdrop,
     fade,
     stack,
+    bubbleUser,
+    bubbleAssistant,
+    chipPop,
   }
 }
 

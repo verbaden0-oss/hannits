@@ -24,13 +24,15 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
       {options.map((option) => {
         const active = option.value === value
         return (
-          <button
+          <motion.button
             key={option.value}
             type="button"
             role="radio"
             aria-checked={active}
             aria-label={option.label}
             tabIndex={active ? 0 : -1}
+            whileTap={m.pressSoft.whileTap}
+            transition={m.spring}
             onKeyDown={(event) => {
               if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
               event.preventDefault()
@@ -59,7 +61,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
               />
             )}
             <span className="relative">{option.label}</span>
-          </button>
+          </motion.button>
         )
       })}
     </div>

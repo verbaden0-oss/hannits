@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   BookOpen,
   Brain,
@@ -7,10 +8,10 @@ import {
   Eye,
   HeartHandshake,
   ListChecks,
-  Loader2,
   MessageCircle,
   NotebookPen,
   Pin,
+  RotateCcw,
   Send,
   Shield,
   ShieldCheck,
@@ -21,6 +22,8 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import type { ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage, CoachThoughtPayload } from '../../db/coach'
 import type {
@@ -36,7 +39,7 @@ import { detectCrisis } from '../../engine/coach/crisis'
 import type { BridgeViewItem } from '../../state/coach'
 import { executeBridgeAction, type BridgeCreatedTarget } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
-import { MAX_COACH_MEMORY, useCoachMemoryStore } from '../../state/coachMemory'
+import { MAX_COACH_MEMORY, useCoachMemoryStore, type StoredChatTurn } from '../../state/coachMemory'
 import { useRecoveryStore } from '../../state/recovery'
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
@@ -77,14 +80,6 @@ interface ProposalState {
   status: 'idle' | 'busy' | 'done'
   undo?: () => Promise<void>
   target?: BridgeCreatedTarget
-}
-
-interface ChatTurnItem {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  proposals?: AiBridgeProposal[]
-  savedNotes?: Array<{ id: string; text: string }>
 }
 
 export interface CoachChatPanelProps {
@@ -159,9 +154,16 @@ function ActionProposalCard({
   onUndo: () => void
   onInspect?: () => void
 }) {
+  const m = useMotion()
   const cfg = DOMAIN_STYLE[domain]
   return (
-    <div className="surface flex items-center justify-between gap-1.5 rounded-tile p-1.5">
+    <motion.div
+      variants={m.chipPop}
+      initial="initial"
+      animate="animate"
+      transition={m.spring}
+      className="surface flex items-center justify-between gap-1.5 rounded-tile p-1.5"
+    >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <span
           className={[
@@ -180,37 +182,52 @@ function ActionProposalCard({
             <span>{ru.coachAi.chat.applied}</span>
           </span>
           {state.target && onInspect && (
-            <button
+            <motion.button
               type="button"
-              onClick={onInspect}
+              whileTap={m.pressIcon.whileTap}
+              transition={m.spring}
+              onClick={() => {
+                haptic()
+                onInspect()
+              }}
               aria-label={ru.coachAi.chat.inspectAdded}
               className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-accent/12 text-accent"
             >
               <Icon icon={Eye} size={16} />
-            </button>
+            </motion.button>
           )}
           {state.undo && (
-            <button
+            <motion.button
               type="button"
-              onClick={onUndo}
+              whileTap={m.pressIcon.whileTap}
+              transition={m.spring}
+              onClick={() => {
+                haptic()
+                onUndo()
+              }}
               aria-label={ru.coachAi.chat.deleteAdded}
               className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-danger/10 text-danger"
             >
               <Icon icon={Trash2} size={16} />
-            </button>
+            </motion.button>
           )}
         </div>
       ) : (
-        <button
+        <motion.button
           type="button"
           disabled={state.status === 'busy'}
-          onClick={onApply}
+          whileTap={state.status === 'busy' ? undefined : m.press.whileTap}
+          transition={m.spring}
+          onClick={() => {
+            haptic()
+            onApply()
+          }}
           className="touch shrink-0 rounded-full bg-accent px-2 text-caption font-semibold text-on-accent disabled:opacity-40"
         >
           {state.status === 'busy' ? '…' : ctaLabel}
-        </button>
+        </motion.button>
       )}
-    </div>
+    </motion.div>
   )
 }
 
@@ -231,19 +248,22 @@ export function CoachChatPanel({
   onNavigate,
   onRecordBridgeEvent,
 }: CoachChatPanelProps) {
+  const m = useMotion()
   const token = useSyncStore((s) => s.session?.token ?? null)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const sendChatTurn = useCoachAiStore((s) => s.sendChatTurn)
   const toast = useUiStore((s) => s.toast)
 
   const memoryNotes = useCoachMemoryStore((s) => s.notes)
+  const turns = useCoachMemoryStore((s) => s.chatTurns)
+  const setTurns = useCoachMemoryStore((s) => s.setChatTurns)
+  const clearChatHistory = useCoachMemoryStore((s) => s.clearChatHistory)
   const addNote = useCoachMemoryStore((s) => s.addNote)
   const applyMemoryUpdates = useCoachMemoryStore((s) => s.applyMemoryUpdates)
   const removeNote = useCoachMemoryStore((s) => s.removeNote)
   const clearMemory = useCoachMemoryStore((s) => s.clearMemory)
 
-  const [turns, setTurns] = useState<ChatTurnItem[]>([])
-  const [userTurnCount, setUserTurnCount] = useState(0)
+  const [sessionTurnCount, setSessionTurnCount] = useState(0)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [crisisActive, setCrisisActive] = useState(false)
@@ -274,14 +294,12 @@ export function CoachChatPanel({
       return
     }
     if (variant === 'sheet') {
-      setTurns([])
-      setUserTurnCount(0)
+      setSessionTurnCount(0)
       setDraft('')
       setSending(false)
       setCrisisActive(false)
       setLocalMemoryOpen(false)
       setNewMemoryDraft('')
-      setProposalStates({})
       thoughtSentRef.current = false
     }
   }, [active, variant])
@@ -292,7 +310,7 @@ export function CoachChatPanel({
 
   const sendMessageText = async (rawText: string) => {
     const clean = rawText.trim()
-    if (clean.length < 2 || sending || userTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
+    if (clean.length < 2 || sending || sessionTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
 
     const attachThought: CoachThoughtPayload | null =
       thoughtContext && !thoughtSentRef.current
@@ -313,10 +331,10 @@ export function CoachChatPanel({
       return
     }
 
-    const historyPayload: CoachChatMessage[] = turns.map((t) => ({ role: t.role, text: t.text }))
-    const userItem: ChatTurnItem = { id: `u-${seqRef.current++}`, role: 'user', text: clean }
+    const historyPayload: CoachChatMessage[] = turns.slice(-8).map((t) => ({ role: t.role, text: t.text }))
+    const userItem: StoredChatTurn = { id: `u-${Date.now()}-${seqRef.current++}`, role: 'user', text: clean }
     setTurns((prev) => [...prev, userItem])
-    setUserTurnCount((c) => c + 1)
+    setSessionTurnCount((c) => c + 1)
     setDraft('')
     setSending(true)
 
@@ -349,10 +367,10 @@ export function CoachChatPanel({
           if (noteId) savedNotes = [{ id: noteId, text: res.memoryNote.text }]
         }
         const turnIdx = seqRef.current++
-        const proposals = (res.proposals ?? []).map((p, idx) => ({ ...p, id: `ai-${turnIdx}-${idx}` }))
+        const proposals = (res.proposals ?? []).map((p, idx) => ({ ...p, id: `ai-${Date.now()}-${turnIdx}-${idx}` }))
         setTurns((prev) => [
           ...prev,
-          { id: `a-${turnIdx}`, role: 'assistant', text: res.reply!, proposals, savedNotes },
+          { id: `a-${Date.now()}-${turnIdx}`, role: 'assistant', text: res.reply!, proposals, savedNotes },
         ])
       } else {
         toast(ru.coachAi.chat.error)
@@ -421,7 +439,7 @@ export function CoachChatPanel({
     void runProposal(`inbox:${item.id}`, item.action, item.id)
   }
 
-  const runAllInTurn = async (turn: ChatTurnItem) => {
+  const runAllInTurn = async (turn: StoredChatTurn) => {
     if (!turn.proposals) return
     for (const p of turn.proposals) {
       const st = proposalStates[p.id]
@@ -445,27 +463,30 @@ export function CoachChatPanel({
     if (created) setNewMemoryDraft('')
   }
 
-  const limitReached = userTurnCount >= MAX_USER_TURNS
+  const limitReached = sessionTurnCount >= MAX_USER_TURNS
 
   const renderChipPills = () => {
     if (!canUseAi || sending || limitReached || chips.length === 0) return null
     return (
-      <div className="flex flex-wrap gap-1 pt-0.5">
+      <div className="agenda-filter-scroll -mx-0.5 flex gap-1 overflow-x-auto px-0.5 pt-0.5">
         {chips.map((kind) => {
           const ChipIcon = CHIP_ICON[kind]
           return (
-            <button
+            <motion.button
               key={kind}
               type="button"
               disabled={sending}
-              onClick={() => void sendMessageText(ru.coachAi.chat.chips[kind].prompt)}
-              className="touch flex items-center gap-1 rounded-full border border-separator bg-card px-1.5 py-0.5 text-caption font-semibold text-label"
+              whileTap={m.press.whileTap}
+              transition={m.spring}
+              onClick={() => {
+                haptic()
+                void sendMessageText(ru.coachAi.chat.chips[kind].prompt)
+              }}
+              className="touch flex shrink-0 items-center gap-1 rounded-full bg-fill/75 px-2 text-caption font-medium text-label"
             >
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                <Icon icon={ChipIcon} size={12} />
-              </span>
+              <Icon icon={ChipIcon} size={14} className="shrink-0 text-accent" />
               <span>{ru.coachAi.chat.chips[kind].label}</span>
-            </button>
+            </motion.button>
           )
         })}
       </div>
@@ -486,32 +507,51 @@ export function CoachChatPanel({
       }
     >
       {variant === 'sheet' && (
-        <div className="flex shrink-0 items-start justify-between gap-1">
-          <div className="flex min-w-0 items-start gap-1.5">
+        <div className="flex shrink-0 items-center justify-between gap-1">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
             </span>
-            <div className="flex min-w-0 flex-col">
-              <h2 className="text-title font-bold">
-                {memoryOpen ? ru.coachAi.chat.memoryTitle : ru.coachAi.chat.title}
-              </h2>
-              <p className="text-caption text-label-secondary">
-                {memoryOpen ? ru.coachAi.chat.memoryHint : ru.coachAi.chat.subtitle}
-              </p>
-            </div>
+            <h2 className="truncate text-title font-bold">
+              {memoryOpen ? ru.coachAi.chat.memoryTitle : ru.coachAi.chat.title}
+            </h2>
           </div>
-          <button
-            type="button"
-            onClick={toggleMemory}
-            aria-pressed={memoryOpen}
-            className={[
-              'touch flex shrink-0 items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors',
-              memoryOpen ? 'bg-accent text-on-accent' : 'bg-fill text-accent',
-            ].join(' ')}
-          >
-            <Icon icon={Brain} size={15} />
-            <span>{ru.coachAi.chat.memoryButton(memoryNotes.length, MAX_COACH_MEMORY)}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {!memoryOpen && turns.length > 0 && (
+              <motion.button
+                type="button"
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  clearChatHistory()
+                  setProposalStates({})
+                  setSessionTurnCount(0)
+                }}
+                aria-label={ru.coachAi.chat.clearChat}
+                className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary"
+              >
+                <Icon icon={RotateCcw} size={17} />
+              </motion.button>
+            )}
+            <motion.button
+              type="button"
+              whileTap={m.press.whileTap}
+              transition={m.spring}
+              onClick={() => {
+                haptic()
+                toggleMemory()
+              }}
+              aria-pressed={memoryOpen}
+              className={[
+                'touch flex shrink-0 items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors',
+                memoryOpen ? 'bg-accent text-on-accent' : 'bg-fill text-accent',
+              ].join(' ')}
+            >
+              <Icon icon={Brain} size={15} />
+              <span>{ru.coachAi.chat.memoryButton(memoryNotes.length, MAX_COACH_MEMORY)}</span>
+            </motion.button>
+          </div>
         </div>
       )}
 
@@ -576,11 +616,16 @@ export function CoachChatPanel({
               {MANUAL_MEMORY_CATS.map((cat) => {
                 const activeCat = manualCategory === cat
                 return (
-                  <button
+                  <motion.button
                     key={cat}
                     type="button"
                     aria-pressed={activeCat}
-                    onClick={() => setManualCategory(cat)}
+                    whileTap={m.press.whileTap}
+                    transition={m.spring}
+                    onClick={() => {
+                      haptic()
+                      setManualCategory(cat)
+                    }}
                     className={[
                       'touch rounded-full px-1.5 text-caption font-semibold transition-colors',
                       activeCat
@@ -589,7 +634,7 @@ export function CoachChatPanel({
                     ].join(' ')}
                   >
                     {ru.coachAi.chat.memoryCategories[cat]}
-                  </button>
+                  </motion.button>
                 )
               })}
             </div>
@@ -676,84 +721,127 @@ export function CoachChatPanel({
                   <p>{ru.coachAi.chat.greeting}</p>
                 </div>
               )}
-              {turns.length === 0 && renderChipPills()}
             </div>
 
-            {turns.map((turn, idx) => {
-              const pendingCount = countPending(turn.proposals, proposalStates)
-              const isLastAssistant = turn.role === 'assistant' && idx === turns.length - 1
-              if (turn.role === 'user') {
+            <AnimatePresence initial={false}>
+              {turns.map((turn) => {
+                const pendingCount = countPending(turn.proposals, proposalStates)
+                if (turn.role === 'user') {
+                  return (
+                    <motion.div
+                      key={turn.id}
+                      layout="position"
+                      variants={m.bubbleUser}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      transition={m.spring}
+                      className="max-w-[85%] self-end rounded-card bg-accent px-2 py-1.5 text-body leading-snug text-on-accent"
+                    >
+                      <p>{turn.text}</p>
+                    </motion.div>
+                  )
+                }
                 return (
-                  <div
+                  <motion.div
                     key={turn.id}
-                    className="max-w-[85%] self-end rounded-card bg-accent px-2 py-1.5 text-body leading-snug text-on-accent"
+                    layout="position"
+                    variants={m.bubbleAssistant}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    transition={m.spring}
+                    className="flex max-w-[92%] flex-col gap-1 self-start"
                   >
-                    <p>{turn.text}</p>
-                  </div>
-                )
-              }
-              return (
-                <div key={turn.id} className="flex max-w-[92%] flex-col gap-1 self-start">
-                  <div className="surface flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-body leading-snug text-label">
-                    <p>{turn.text}</p>
-                    {turn.proposals && turn.proposals.length > 0 && (
-                      <div className="flex flex-col gap-1 pt-0.5">
-                        {turn.proposals.map((p) => {
-                          const st = proposalStates[p.id] ?? { status: 'idle' }
-                          return (
-                            <ActionProposalCard
-                              key={p.id}
-                              domain={p.domain}
-                              title={p.title}
-                              ctaLabel={p.ctaLabel}
-                              state={st}
-                              onApply={() => void runProposal(p.id, p.action)}
-                              onUndo={() => void runUndo(p.id)}
-                              onInspect={st.target ? () => inspectTarget(st.target!) : undefined}
-                            />
-                          )
-                        })}
-                        {turn.proposals.length >= 2 && pendingCount >= 2 && (
-                          <button
-                            type="button"
-                            onClick={() => void runAllInTurn(turn)}
-                            className="touch self-start px-1 text-caption font-semibold text-accent"
-                          >
-                            {ru.coachAi.chat.applyAll(pendingCount)}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {turn.savedNotes &&
-                      turn.savedNotes.map((sn) => (
-                        <div
-                          key={sn.id}
-                          className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary"
-                        >
-                          <span className="flex min-w-0 items-center gap-0.5">
-                            <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
-                            <span className="truncate">{ru.coachAi.chat.remembered(sn.text)}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSavedNote(turn.id, sn.id)}
-                            className="touch shrink-0 px-1 font-semibold text-accent"
-                          >
-                            {ru.coachAi.chat.removeNote}
-                          </button>
+                    <div className="surface flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-body leading-snug text-label">
+                      <p>{turn.text}</p>
+                      {turn.proposals && turn.proposals.length > 0 && (
+                        <div className="flex flex-col gap-1 pt-0.5">
+                          {turn.proposals.map((p) => {
+                            const st = proposalStates[p.id] ?? { status: 'idle' }
+                            return (
+                              <ActionProposalCard
+                                key={p.id}
+                                domain={p.domain}
+                                title={p.title}
+                                ctaLabel={p.ctaLabel}
+                                state={st}
+                                onApply={() => void runProposal(p.id, p.action)}
+                                onUndo={() => void runUndo(p.id)}
+                                onInspect={st.target ? () => inspectTarget(st.target!) : undefined}
+                              />
+                            )
+                          })}
+                          {turn.proposals.length >= 2 && pendingCount >= 2 && (
+                            <motion.button
+                              type="button"
+                              whileTap={m.press.whileTap}
+                              transition={m.spring}
+                              onClick={() => {
+                                haptic()
+                                void runAllInTurn(turn)
+                              }}
+                              className="touch self-start px-1 text-caption font-semibold text-accent"
+                            >
+                              {ru.coachAi.chat.applyAll(pendingCount)}
+                            </motion.button>
+                          )}
                         </div>
-                      ))}
-                  </div>
-                  {isLastAssistant && renderChipPills()}
-                </div>
-              )
-            })}
+                      )}
+                      {turn.savedNotes &&
+                        turn.savedNotes.map((sn) => (
+                          <div
+                            key={sn.id}
+                            className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary"
+                          >
+                            <span className="flex min-w-0 items-center gap-0.5">
+                              <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
+                              <span className="truncate">{ru.coachAi.chat.remembered(sn.text)}</span>
+                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={m.press.whileTap}
+                              transition={m.spring}
+                              onClick={() => {
+                                haptic()
+                                handleRemoveSavedNote(turn.id, sn.id)
+                              }}
+                              className="touch shrink-0 px-1 font-semibold text-accent"
+                            >
+                              {ru.coachAi.chat.removeNote}
+                            </motion.button>
+                          </div>
+                        ))}
+                    </div>
+                  </motion.div>
+                )
+              })}
+            </AnimatePresence>
 
             {sending && (
-              <div className="surface flex items-center gap-1 self-start rounded-card px-2 py-1.5 text-caption text-label-secondary">
-                <Icon icon={Loader2} size={14} className="animate-spin" />
+              <motion.div
+                variants={m.bubbleAssistant}
+                initial="initial"
+                animate="animate"
+                transition={m.spring}
+                className="surface flex items-center gap-1.5 self-start rounded-card px-2 py-1.5 text-caption text-label-secondary"
+              >
+                <span className="flex items-center gap-0.5" aria-hidden="true">
+                  {[0, 1, 2].map((dot) => (
+                    <motion.span
+                      key={dot}
+                      className="size-1.5 rounded-full bg-accent"
+                      animate={m.reduced ? undefined : { opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+                      transition={
+                        m.reduced
+                          ? undefined
+                          : { duration: 0.9, repeat: Infinity, delay: dot * 0.16, ease: 'easeInOut' }
+                      }
+                    />
+                  ))}
+                </span>
                 <span>{ru.coachAi.chat.thinking}</span>
-              </div>
+              </motion.div>
             )}
             <div ref={bottomRef} />
           </div>
@@ -766,7 +854,7 @@ export function CoachChatPanel({
                 </Card>
               ) : (
                 <form
-                  className="surface flex items-end gap-1 rounded-card p-1"
+                  className="surface flex items-center gap-1 rounded-card p-1"
                   onSubmit={(e) => {
                     e.preventDefault()
                     void sendMessageText(draft)
@@ -781,14 +869,21 @@ export function CoachChatPanel({
                     placeholder={ru.coachAi.chat.placeholder}
                     aria-label={ru.coachAi.chat.placeholder}
                   />
-                  <button
+                  <motion.button
                     type="submit"
                     disabled={draft.trim().length < 2 || sending}
+                    whileTap={draft.trim().length < 2 || sending ? undefined : m.pressIcon.whileTap}
+                    animate={
+                      m.reduced
+                        ? undefined
+                        : { scale: draft.trim().length >= 2 && !sending ? 1 : 0.94 }
+                    }
+                    transition={m.spring}
                     aria-label={ru.coachAi.chat.send}
                     className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40"
                   >
                     <Icon icon={Send} size={18} />
-                  </button>
+                  </motion.button>
                 </form>
               )
             ) : (
@@ -796,6 +891,7 @@ export function CoachChatPanel({
                 <p className="text-caption text-label-secondary">{ru.coachAi.chat.offlineNote}</p>
               </Card>
             )}
+            {renderChipPills()}
           </div>
         </>
       )}

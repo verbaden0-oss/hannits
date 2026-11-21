@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Ellipsis } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMotion } from '../motion'
+import { haptic } from '../haptics'
 import { Icon } from './Icon'
 import { containDialogFocus, focusableElements } from '../dialogFocus'
 
@@ -86,17 +87,22 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
 
   return (
     <>
-      <button
+      <motion.button
         ref={triggerRef}
         type="button"
-        onClick={openMenu}
+        whileTap={m.pressIcon.whileTap}
+        transition={m.spring}
+        onClick={() => {
+          haptic()
+          openMenu()
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
         className="touch flex items-center justify-center text-label-secondary"
       >
         <Icon icon={Ellipsis} size={22} />
-      </button>
+      </motion.button>
 
       {createPortal(
         <AnimatePresence>

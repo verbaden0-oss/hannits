@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { useMotion } from '../motion'
+import { haptic } from '../haptics'
 import { useRegisterSheet } from '../sheetDepth'
 import { X } from 'lucide-react'
 import { ru } from '../../content/ru'
@@ -82,14 +83,19 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
           >
             {fullScreen ? (
               <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-end px-1">
-                <button
+                <motion.button
                   type="button"
                   aria-label={ru.common.close}
-                  onClick={onClose}
+                  whileTap={m.pressIcon.whileTap}
+                  transition={m.spring}
+                  onClick={() => {
+                    haptic()
+                    onClose()
+                  }}
                   className="touch flex items-center justify-center rounded-full text-label-secondary"
                 >
                   <X size={22} aria-hidden="true" />
-                </button>
+                </motion.button>
               </div>
             ) : (
               <div
@@ -97,15 +103,20 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
                 onPointerDown={(e) => controls.start(e)}
               >
                 <div className="h-[var(--stride-sheet-handle-height)] w-[var(--stride-sheet-handle-width)] rounded-full bg-separator" />
-                <button
+                <motion.button
                   type="button"
                   aria-label={ru.common.close}
+                  whileTap={m.pressIcon.whileTap}
+                  transition={m.spring}
                   onPointerDown={(event) => event.stopPropagation()}
-                  onClick={onClose}
+                  onClick={() => {
+                    haptic()
+                    onClose()
+                  }}
                   className="touch absolute right-1 top-0 flex items-center justify-center rounded-full text-label-secondary"
                 >
                   <X size={20} aria-hidden="true" />
-                </button>
+                </motion.button>
               </div>
             )}
             <div className="flex min-h-0 flex-1 flex-col">

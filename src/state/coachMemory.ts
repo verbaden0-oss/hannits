@@ -6,6 +6,7 @@
 import { create } from 'zustand'
 import { ru } from '../content/ru'
 import { today } from '../engine/dates'
+import type { AiBridgeProposal } from '../engine/coach/bridges'
 import type {
   AutoMemoryFact,
   CoachMemoryAction,
@@ -20,12 +21,22 @@ const MUTED_AUTO_KEY = 'stride:coach-memory-muted-auto'
 const DISMISSED_KEY = 'stride:bridge-dismissed'
 const APPLIED_KEY = 'stride:bridge-applied'
 const HISTORY_KEY = 'stride:bridge-history'
+const CHAT_HISTORY_KEY = 'stride:coach-chat-history'
 
 export const MAX_COACH_MEMORY = 40
 const MAX_AUTO_NOTES = 10
 const MAX_CUSTOM_NOTES = 30
+const MAX_STORED_CHAT_TURNS = 24
 const DISMISS_TTL_MS = 7 * 86_400_000
 const APPLIED_TTL_MS = 24 * 3_600_000
+
+export interface StoredChatTurn {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  proposals?: AiBridgeProposal[]
+  savedNotes?: Array<{ id: string; text: string }>
+}
 
 interface BridgeHistory {
   acceptedKinds: string[]
@@ -38,6 +49,7 @@ interface CoachMemoryState {
   dismissed: Record<string, number>
   applied: Record<string, number>
   history: BridgeHistory
+  chatTurns: StoredChatTurn[]
   syncAutoFacts(facts: readonly AutoMemoryFact[]): void
   addNote(
     category: CoachMemoryCategory,
@@ -50,6 +62,8 @@ interface CoachMemoryState {
   ): Array<{ id: string; text: string; op: CoachMemoryAction }>
   removeNote(id: string): void
   clearMemory(): void
+  setChatTurns(next: StoredChatTurn[] | ((prev: StoredChatTurn[]) => StoredChatTurn[])): void
+  clearChatHistory(): void
   dismissBridge(id: string, actionKind: string, nowMs?: number): void
   markBridgeApplied(id: string, actionKind: string, nowMs?: number): void
   clearBridgeApplied(id: string): void
@@ -85,6 +99,20 @@ function isHistory(v: unknown): v is BridgeHistory {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false
   const h = v as Partial<BridgeHistory>
   return isStringList(h.acceptedKinds) && isStringList(h.dismissedKinds)
+}
+
+function isChatTurnList(v: unknown): v is StoredChatTurn[] {
+  return (
+    Array.isArray(v) &&
+    v.every(
+      (x) =>
+        Boolean(x) &&
+        typeof x === 'object' &&
+        typeof (x as Partial<StoredChatTurn>).id === 'string' &&
+        ((x as Partial<StoredChatTurn>).role === 'user' || (x as Partial<StoredChatTurn>).role === 'assistant') &&
+        typeof (x as Partial<StoredChatTurn>).text === 'string',
+    )
+  )
 }
 
 function formatAutoFact(fact: AutoMemoryFact): string {
@@ -130,6 +158,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
   dismissed: readJSON<Record<string, number>>(DISMISSED_KEY, isExpiryMap) ?? {},
   applied: readJSON<Record<string, number>>(APPLIED_KEY, isExpiryMap) ?? {},
   history: readJSON<BridgeHistory>(HISTORY_KEY, isHistory) ?? { acceptedKinds: [], dismissedKinds: [] },
+  chatTurns: readJSON<StoredChatTurn[]>(CHAT_HISTORY_KEY, isChatTurnList) ?? [],
 
   syncAutoFacts(facts) {
     const state = get()
@@ -340,6 +369,18 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     set({ notes: [], mutedAutoIds: nextMuted })
   },
 
+  setChatTurns(next) {
+    const resolved = typeof next === 'function' ? next(get().chatTurns) : next
+    const trimmed = resolved.slice(-MAX_STORED_CHAT_TURNS)
+    writeJSON(CHAT_HISTORY_KEY, trimmed)
+    set({ chatTurns: trimmed })
+  },
+
+  clearChatHistory() {
+    writeJSON(CHAT_HISTORY_KEY, null)
+    set({ chatTurns: [] })
+  },
+
   dismissBridge(id, actionKind, nowMs = Date.now()) {
     const nextDismissed = { ...pruneExpired(get().dismissed, nowMs), [id]: nowMs + DISMISS_TTL_MS }
     const h = get().history
@@ -393,12 +434,14 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     writeJSON(DISMISSED_KEY, null)
     writeJSON(APPLIED_KEY, null)
     writeJSON(HISTORY_KEY, null)
+    writeJSON(CHAT_HISTORY_KEY, null)
     set({
       notes: [],
       mutedAutoIds: [],
       dismissed: {},
       applied: {},
       history: { acceptedKinds: [], dismissedKinds: [] },
+      chatTurns: [],
     })
   },
 }))

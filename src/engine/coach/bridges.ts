@@ -577,24 +577,24 @@ export function selectChatChips(
   if (isSafetyMode || snapshot.habits.some((h) => h.openToday)) {
     push('lightenDay')
   }
-  if (snapshot.completedTasks7d.count > 0 || snapshot.now.hour >= 14) {
-    push('reviewDay')
-  }
   if (!isSafetyMode && snapshot.tasks.some((t) => t.postponedCount >= 2)) {
     push('splitStuckTask')
   }
-  if (snapshot.recoveryMeta.enabled && (snapshot.now.hour >= 16 || snapshot.recoveryMeta.hasRiskWindowGap)) {
+  if (snapshot.recoveryMeta.enabled && snapshot.recoveryMeta.hasRiskWindowGap) {
     push('protectEvening')
+  }
+  if (snapshot.completedTasks7d.count > 0 || snapshot.now.hour >= 12) {
+    push('reviewDay')
+  }
+  push('analyzeThought')
+  if (!isSafetyMode) {
+    push('planGoal')
   }
   if (!isSafetyMode && snapshot.goals.some((g) => !g.hasHabit)) {
     push('habitForGoal')
   }
-  if (!isSafetyMode) {
-    push('planGoal')
-  }
   if (snapshot.recoveryMeta.enabled) {
     push('makeCopingCard')
-    push('analyzeThought')
   }
   if (!isSafetyMode && snapshot.skills.length > 0) {
     push('skillCards')

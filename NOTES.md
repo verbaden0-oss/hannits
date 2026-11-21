@@ -16,6 +16,19 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 133 — анимации кнопок и чата, сохранение переписки, подсказки внизу и КПТ-апгрейд (`PROMPT_VERSION = 6`)
+- Сделано:
+  1. Единые пружинные анимации (`src/design/motion.ts`, `Segmented.tsx`, `Toggle.tsx`, `ActionMenu.tsx`, `Sheet.tsx`, `ChatButton.tsx`, `ProfileButton.tsx`): добавлены `pressIconScale`, `pressSoftScale`, `bubbleUser`, `bubbleAssistant`, `chipPop`, микро-нажатия на кнопки шапки/закрытия/меню/сегментов и пульсирующий индикатор предложений на `ChatButton` (с полным уважением `prefers-reduced-motion`).
+  2. Чат с Наставником (`src/screens/today/CoachChatSheet.tsx`, `src/state/coachMemory.ts`, `src/content/ru.ts`):
+     - Убрано лишнее описание под заголовком «Наставник» в шапке.
+     - Добавлено локальное сохранение переписки (`stride:coach-chat-history`, до 24 последних сообщений) и кнопка «Новый диалог» (`RotateCcw`) в шапке.
+     - Подсказки перенесены в одну компактную прокручиваемую ленту под формой ввода.
+     - Добавлены анимации вылета пузырей сообщений, карточек действий и три пульсирующие точки в «Наставник думает…».
+  3. Глубокая КПТ-проработка и контекстный ум (`server/coach/prompts.js` `PROMPT_VERSION = 6`, `src/engine/coach/bridges.ts`): промпт расширен на весь спектр жизненных задач (прокрастинация, тревога, перфекционизм, цели, привычки — тема зависимостей только при `recoveryMeta.enabled` и запросе), понимание с полуслова, 2–3 свежие идеи и активный подбор функций `SmartBridge`; `selectChatChips` делает КПТ-разбор доступным всем пользователям.
+- Проверено: `bun server/coach/check-coach.js` (15/15), `bun scripts/dev_tools/audit_stride.ts` (222 файла, 0 ошибок, 0 долга), `bun run test` (58 файлов, 385 тестов), `bun run build` (с PWA), `bun run test:ui` (50 проверок на `375×844`).
+- [решение]: Переписка сохраняется локально в `localStorage` до 24 реплик без отправки всей истории в облако; в API отправляется окно последних 8 сообщений, а для нового диалога предусмотрена кнопка сброса в шапке.
+- Осталось: прогон `eval_gate.ts --no-live`, коммит, пуш в `origin/main` и выкладка (`deploy.ps1` + бинарник `stride-telegram` с `PROMPT_VERSION = 6`) по команде владельца.
+
 ### 2026-11-21 · Gemini · задача 132 — переработка вкладки «Опора»: функции сверху, компактные плитки и хаб Coping-карт
 - Сделано:
   1. Компактные размеры плиток (`src/design/tokens.css`, `src/design/components/FlipTile.tsx`, `EntityTile.tsx`): добавлены дизайн-токены `--stride-tile-compact: 120px` (маленькая плитка `2×N`) и `--stride-tile-mini: 76px` (горизонтальная компактная полоса-действие) с пропом `size?: 'default' | 'tall' | 'compact' | 'mini'`.
