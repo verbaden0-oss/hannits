@@ -31,7 +31,7 @@
 - [?] **#113 Движок контекста, 7-дневных логов и `SmartBridge`** — `chatContext.ts` (`ChatSnapshotV2`, дайджест 7 дней, строгий privacy-фильтр) + `bridges.ts` (`BridgeAction`, приоритеты по всем 6 контурам, чипы, валидаторы `validateAiProposals` и `validateMemoryNote`) + unit-тесты.
 - [?] **#114 Локальная память Наставника и безопасный исполнитель с `Undo`** — `coachMemory.ts` (15 заметок на устройстве: авто-факты + чат + ручные), `bridgeExecutor.ts` (исполнение всех `BridgeAction` с полным откатом), `rescheduleGuiltFree`, интеграция в `useCoach` + тесты.
 - [?] **#115 Серверный Чат V2 с картой функций и `Action Cards`** — `PROMPT_VERSION = 4` (`Capability Manifest`), `handleChat` с `{ reply, proposals, memoryNote }`, строгий белый список ID и `scrub`, телеметрия `bridge_*`, тесты в `check-coach.js`.
-- [~] **#116 Компактный UI Чат-Диспетчера и финальная верификация** — `CoachLine` (1 строка-предложение + кнопка `Чат`), `CoachChatSheet` V2 (входящие предложения, 3 чипа, `ActionCard` с `[Применить]`/`[Отменить]`, `📌 Взял на заметку`, блокнот памяти), `eval_gate` и Playwright (`375×667`, светлая/тёмная темы).
+- [?] **#116 Компактный UI Чат-Диспетчера и финальная верификация** — `CoachLine` (1 строка-предложение + кнопка `Чат`), `CoachChatSheet` V2 (входящие предложения, 3 чипа, `ActionCard` с `[Применить]`/`[Отменить]`, `📌 Взял на заметку`, блокнот памяти), `eval_gate` и Playwright (`375×667`, светлая/тёмная темы).
 
 ## Среда Replit
 

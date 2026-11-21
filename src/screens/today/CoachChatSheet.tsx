@@ -1,69 +1,214 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, MessageCircle, Send } from 'lucide-react'
+import {
+  Brain,
+  Check,
+  ListChecks,
+  Loader2,
+  MessageCircle,
+  Pin,
+  RotateCcw,
+  Send,
+  Shield,
+  Sparkles,
+  Target,
+  Trash2,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
 import type { CoachChatMessage } from '../../db/coach'
-import type { CoachBriefV1 } from '../../engine/coach/brief'
+import type {
+  AiBridgeProposal,
+  BridgeAction,
+  BridgeDomain,
+  BridgeNavigateTarget,
+  ChatChipKind,
+  ChatSnapshotV2,
+  CoachBriefV1,
+} from '../../engine/coach'
 import { detectCrisis } from '../../engine/coach/crisis'
+import type { BridgeViewItem } from '../../state/coach'
+import { executeBridgeAction } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
+import { MAX_COACH_MEMORY, useCoachMemoryStore } from '../../state/coachMemory'
 import { useRecoveryStore } from '../../state/recovery'
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { CrisisCard } from '../plan/CrisisCard'
 
-const MAX_USER_TURNS = 5
+const MAX_USER_TURNS = 8
+
+const DOMAIN_ICON: Record<BridgeDomain, LucideIcon> = {
+  today: Sparkles,
+  plan: ListChecks,
+  path: Target,
+  recovery: Shield,
+}
+
+interface ProposalState {
+  status: 'idle' | 'busy' | 'done'
+  undo?: () => Promise<void>
+}
+
+interface ChatTurnItem {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  proposals?: AiBridgeProposal[]
+  savedNote?: { id: string; text: string } | null
+}
 
 export interface CoachChatSheetProps {
   open: boolean
   onClose: () => void
   brief: CoachBriefV1 | null
+  snapshot: ChatSnapshotV2
+  inbox: BridgeViewItem[]
+  chips: ChatChipKind[]
+  canUseAi: boolean
+  initialPrompt?: string | null
+  onNavigate: (to: BridgeNavigateTarget) => void
+  onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }
 
-/** Короткий диалог с Наставником (до 5 сообщений за сессию, 0 хранения логов на сервере). */
-export function CoachChatSheet({ open, onClose, brief }: CoachChatSheetProps) {
+function countPending(
+  proposals: readonly AiBridgeProposal[] | undefined,
+  states: Record<string, ProposalState>,
+): number {
+  if (!proposals) return 0
+  let count = 0
+  for (const p of proposals) {
+    if (states[p.id]?.status !== 'done') count += 1
+  }
+  return count
+}
+
+function ActionProposalCard({
+  domain,
+  title,
+  ctaLabel,
+  state,
+  onApply,
+  onUndo,
+}: {
+  domain: BridgeDomain
+  title: string
+  ctaLabel: string
+  state: ProposalState
+  onApply: () => void
+  onUndo: () => void
+}) {
+  const DomainIcon = DOMAIN_ICON[domain]
+  return (
+    <div className="flex items-center justify-between gap-1 rounded-field bg-card p-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <span className="flex size-3 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent">
+          <Icon icon={DomainIcon} size={14} />
+        </span>
+        <span className="min-w-0 text-caption font-medium leading-snug text-label">{title}</span>
+      </div>
+      {state.status === 'done' ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="flex items-center gap-0.5 text-caption font-semibold text-ring-green-label">
+            <Icon icon={Check} size={14} />
+            <span>{ru.coachAi.chat.applied}</span>
+          </span>
+          {state.undo && (
+            <button
+              type="button"
+              onClick={onUndo}
+              className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
+            >
+              <Icon icon={RotateCcw} size={13} />
+              <span>{ru.coachAi.chat.undo}</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={state.status === 'busy'}
+          onClick={onApply}
+          className="touch shrink-0 rounded-full bg-accent px-1.5 text-caption font-semibold text-on-accent disabled:opacity-50"
+        >
+          {state.status === 'busy' ? '…' : ctaLabel}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Чат-Диспетчер с Наставником V2: входящие предложения SmartBridge, Action Cards с Undo и локальная память. */
+export function CoachChatSheet({
+  open,
+  onClose,
+  brief,
+  snapshot,
+  inbox,
+  chips,
+  canUseAi,
+  initialPrompt = null,
+  onNavigate,
+  onRecordBridgeEvent,
+}: CoachChatSheetProps) {
   const token = useSyncStore((s) => s.session?.token ?? null)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const sendChatTurn = useCoachAiStore((s) => s.sendChatTurn)
   const toast = useUiStore((s) => s.toast)
 
-  const [messages, setMessages] = useState<CoachChatMessage[]>([])
+  const memoryNotes = useCoachMemoryStore((s) => s.notes)
+  const addNote = useCoachMemoryStore((s) => s.addNote)
+  const removeNote = useCoachMemoryStore((s) => s.removeNote)
+  const clearMemory = useCoachMemoryStore((s) => s.clearMemory)
+
+  const [turns, setTurns] = useState<ChatTurnItem[]>([])
+  const [userTurnCount, setUserTurnCount] = useState(0)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [crisisActive, setCrisisActive] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
+  const [newMemoryDraft, setNewMemoryDraft] = useState('')
+  const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({})
+
   const abortRef = useRef<AbortController | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const seededRef = useRef(false)
+  const seqRef = useRef(1)
 
   useEffect(() => {
     if (!open) {
       abortRef.current?.abort()
       abortRef.current = null
+      seededRef.current = false
       return
     }
-    setMessages([])
+    setTurns([])
+    setUserTurnCount(0)
     setDraft('')
     setSending(false)
     setCrisisActive(false)
+    setMemoryOpen(false)
+    setNewMemoryDraft('')
+    setProposalStates({})
   }, [open])
 
   useEffect(() => {
-    if (open) bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [open, messages.length, sending])
+    if (open && !memoryOpen) bottomRef.current?.scrollIntoView({ block: 'end' })
+  }, [open, memoryOpen, turns.length, sending])
 
-  const userTurns = messages.filter((m) => m.role === 'user').length
-  const limitReached = userTurns >= MAX_USER_TURNS
-
-  const submit = async () => {
-    const clean = draft.trim()
-    if (clean.length < 2 || sending || limitReached || !token) return
+  const sendMessageText = async (rawText: string) => {
+    const clean = rawText.trim()
+    if (clean.length < 2 || sending || userTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
 
     if (detectCrisis(clean, ru.coachAi.lexicon.crisis)) {
       setCrisisActive(true)
       return
     }
 
-    const nextHistory = [...messages]
-    const withUser: CoachChatMessage[] = [...messages, { role: 'user', text: clean }]
-    setMessages(withUser)
+    const historyPayload: CoachChatMessage[] = turns.map((t) => ({ role: t.role, text: t.text }))
+    const userItem: ChatTurnItem = { id: `u-${seqRef.current++}`, role: 'user', text: clean }
+    setTurns((prev) => [...prev, userItem])
+    setUserTurnCount((c) => c + 1)
     setDraft('')
     setSending(true)
 
@@ -72,7 +217,7 @@ export function CoachChatSheet({ open, onClose, brief }: CoachChatSheetProps) {
 
     try {
       const res = await sendChatTurn(
-        { message: clean, history: nextHistory, brief },
+        { message: clean, history: historyPayload, brief, snapshot },
         token,
         controller.signal,
       )
@@ -81,7 +226,17 @@ export function CoachChatSheet({ open, onClose, brief }: CoachChatSheetProps) {
         return
       }
       if (res?.reply) {
-        setMessages((prev) => [...prev, { role: 'assistant', text: res.reply! }])
+        let savedNote: { id: string; text: string } | null = null
+        if (res.memoryNote) {
+          const noteId = addNote(res.memoryNote.category, res.memoryNote.text, 'chat')
+          if (noteId) savedNote = { id: noteId, text: res.memoryNote.text }
+        }
+        const turnIdx = seqRef.current++
+        const proposals = (res.proposals ?? []).map((p, idx) => ({ ...p, id: `ai-${turnIdx}-${idx}` }))
+        setTurns((prev) => [
+          ...prev,
+          { id: `a-${turnIdx}`, role: 'assistant', text: res.reply!, proposals, savedNote },
+        ])
       } else {
         toast(ru.coachAi.chat.error)
       }
@@ -93,81 +248,319 @@ export function CoachChatSheet({ open, onClose, brief }: CoachChatSheetProps) {
     }
   }
 
+  useEffect(() => {
+    if (!open || !initialPrompt || !canUseAi || seededRef.current) return
+    seededRef.current = true
+    void sendMessageText(initialPrompt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPrompt, canUseAi])
+
+  const runProposal = async (key: string, action: BridgeAction, bridgeId?: string) => {
+    setProposalStates((prev) => ({ ...prev, [key]: { status: 'busy' } }))
+    try {
+      const res = await executeBridgeAction(action, {
+        bridgeId,
+        onNavigate: (to) => {
+          onClose()
+          onNavigate(to)
+        },
+        onTelemetry: onRecordBridgeEvent,
+      })
+      if (res.ok) {
+        setProposalStates((prev) => ({ ...prev, [key]: { status: 'done', undo: res.undo } }))
+        toast(res.label)
+      } else {
+        setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
+        toast(res.label)
+      }
+    } catch {
+      setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
+      toast(ru.common.saveError)
+    }
+  }
+
+  const runUndo = async (key: string) => {
+    const current = proposalStates[key]
+    if (!current?.undo) return
+    setProposalStates((prev) => ({ ...prev, [key]: { status: 'busy' } }))
+    try {
+      await current.undo()
+      setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
+      toast(ru.coachAi.chat.undoneToast)
+    } catch {
+      setProposalStates((prev) => ({ ...prev, [key]: current }))
+      toast(ru.common.saveError)
+    }
+  }
+
+  const runInboxItem = (item: BridgeViewItem) => {
+    if (item.chatSeedPrompt && canUseAi) {
+      void sendMessageText(item.chatSeedPrompt)
+      return
+    }
+    void runProposal(`inbox:${item.id}`, item.action, item.id)
+  }
+
+  const runAllInTurn = async (turn: ChatTurnItem) => {
+    if (!turn.proposals) return
+    for (const p of turn.proposals) {
+      const st = proposalStates[p.id]
+      if (!st || st.status === 'idle') {
+        await runProposal(p.id, p.action)
+      }
+    }
+  }
+
+  const handleRemoveSavedNote = (turnId: string, noteId: string) => {
+    removeNote(noteId)
+    setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, savedNote: null } : t)))
+  }
+
+  const handleAddManualMemory = () => {
+    const clean = newMemoryDraft.trim()
+    if (clean.length < 3) return
+    const created = addNote('preference', clean, 'user')
+    if (created) setNewMemoryDraft('')
+  }
+
+  const limitReached = userTurnCount >= MAX_USER_TURNS
+
   return (
     <Sheet open={open} onClose={onClose} label={ru.coachAi.chat.title}>
       <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
-        <div className="flex items-start gap-1.5">
-          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-            <Icon icon={MessageCircle} size={20} />
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <h2 className="text-title font-bold">{ru.coachAi.chat.title}</h2>
-            <p className="text-caption text-label-secondary">{ru.coachAi.chat.subtitle}</p>
-          </div>
-        </div>
-
-        {crisisActive && (
-          <CrisisCard supportContact={recoveryPlan.supportContact} onClose={() => setCrisisActive(false)} />
-        )}
-
-        <div className="flex max-h-[42vh] flex-col gap-1 overflow-y-auto py-0.5">
-          {messages.length === 0 ? (
-            <Card padding={2}>
-              <p className="text-body text-label-secondary">{ru.coachAi.chat.empty}</p>
-            </Card>
-          ) : (
-            messages.map((m, idx) => (
-              <div
-                key={idx}
-                className={[
-                  'rounded-card px-2 py-1.5 text-body leading-snug',
-                  m.role === 'user'
-                    ? 'ml-4 self-end bg-accent text-white'
-                    : 'mr-4 self-start bg-surface-muted text-label',
-                ].join(' ')}
-              >
-                {m.text}
-              </div>
-            ))
-          )}
-          {sending && (
-            <div className="mr-4 flex items-center gap-1 self-start rounded-card bg-surface-muted px-2 py-1.5 text-caption text-label-secondary">
-              <Icon icon={Loader2} size={14} />
-              <span>{ru.coachAi.chat.thinking}</span>
+        <div className="flex items-start justify-between gap-1">
+          <div className="flex min-w-0 items-start gap-1.5">
+            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+              <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <h2 className="text-title font-bold">
+                {memoryOpen ? ru.coachAi.chat.memoryTitle : ru.coachAi.chat.title}
+              </h2>
+              <p className="text-caption text-label-secondary">
+                {memoryOpen ? ru.coachAi.chat.memoryHint : ru.coachAi.chat.subtitle}
+              </p>
             </div>
-          )}
-          <div ref={bottomRef} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMemoryOpen((v) => !v)}
+            className="touch flex shrink-0 items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-accent"
+          >
+            <Icon icon={Brain} size={15} />
+            <span>{ru.coachAi.chat.memoryButton(memoryNotes.length, MAX_COACH_MEMORY)}</span>
+          </button>
         </div>
 
-        {limitReached ? (
-          <Card padding={2}>
-            <p className="text-caption text-label-secondary">{ru.coachAi.chat.limitReached}</p>
-          </Card>
-        ) : (
-          <form
-            className="flex items-end gap-1 pt-0.5"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void submit()
-            }}
-          >
-            <textarea
-              className="field min-h-[44px] flex-1 resize-none bg-background"
-              rows={2}
-              maxLength={400}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={ru.coachAi.chat.placeholder}
-              aria-label={ru.coachAi.chat.placeholder}
-            />
-            <Button
-              type="submit"
-              disabled={draft.trim().length < 2 || sending}
-              aria-label={ru.coachAi.chat.send}
+        {memoryOpen ? (
+          <div className="flex flex-col gap-1.5">
+            {memoryNotes.length === 0 ? (
+              <Card padding={2}>
+                <p className="text-body text-label-secondary">{ru.coachAi.chat.memoryEmpty}</p>
+              </Card>
+            ) : (
+              <div className="flex max-h-[38vh] flex-col gap-1 overflow-y-auto">
+                {memoryNotes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="flex items-center justify-between gap-1 rounded-field bg-fill px-1.5 py-1"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-caption font-semibold text-label-secondary">
+                        {ru.coachAi.chat.memoryCategories[note.category]}
+                        {note.source === 'auto' ? ` · ${ru.coachAi.chat.memoryAutoBadge}` : ''}
+                      </span>
+                      <span className="text-body leading-snug text-label">{note.text}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeNote(note.id)}
+                      aria-label={ru.coachAi.chat.removeNote}
+                      className="touch flex shrink-0 items-center justify-center text-label-secondary"
+                    >
+                      <Icon icon={Trash2} size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleAddManualMemory()
+              }}
             >
-              <Icon icon={Send} size={18} />
-            </Button>
-          </form>
+              <input
+                className="field min-h-[var(--stride-touch)] flex-1 bg-background"
+                maxLength={90}
+                value={newMemoryDraft}
+                onChange={(e) => setNewMemoryDraft(e.target.value)}
+                placeholder={ru.coachAi.chat.memoryPlaceholder}
+                aria-label={ru.coachAi.chat.memoryPlaceholder}
+              />
+              <Button type="submit" disabled={newMemoryDraft.trim().length < 3}>
+                {ru.coachAi.chat.memoryAdd}
+              </Button>
+            </form>
+            {memoryNotes.length > 0 && (
+              <Button variant="ghost" onClick={clearMemory}>
+                {ru.coachAi.chat.memoryClear}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <>
+            {crisisActive && (
+              <CrisisCard supportContact={recoveryPlan.supportContact} onClose={() => setCrisisActive(false)} />
+            )}
+
+            <div className="flex max-h-[44vh] flex-col gap-1.5 overflow-y-auto py-0.5">
+              {inbox.length > 0 ? (
+                <div className="mr-2 flex flex-col gap-1 rounded-card bg-fill p-1.5">
+                  <p className="text-body leading-snug text-label">{ru.coachAi.chat.inboxIntro(inbox.length)}</p>
+                  <div className="flex flex-col gap-1">
+                    {inbox.map((item) => {
+                      const key = `inbox:${item.id}`
+                      const st = proposalStates[key] ?? { status: 'idle' }
+                      return (
+                        <ActionProposalCard
+                          key={item.id}
+                          domain={item.domain}
+                          title={item.title}
+                          ctaLabel={item.ctaLabel}
+                          state={st}
+                          onApply={() => runInboxItem(item)}
+                          onUndo={() => void runUndo(key)}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : turns.length === 0 ? (
+                <Card padding={2}>
+                  <p className="text-body text-label-secondary">{ru.coachAi.chat.empty}</p>
+                </Card>
+              ) : null}
+
+              {turns.map((turn) => {
+                const pendingCount = countPending(turn.proposals, proposalStates)
+                return (
+                  <div
+                    key={turn.id}
+                    className={[
+                      'flex flex-col gap-1 rounded-card px-2 py-1.5 text-body leading-snug',
+                      turn.role === 'user'
+                        ? 'ml-4 self-end bg-accent text-on-accent'
+                        : 'mr-2 self-start bg-fill text-label',
+                    ].join(' ')}
+                  >
+                    <p>{turn.text}</p>
+                    {turn.proposals && turn.proposals.length > 0 && (
+                      <div className="flex flex-col gap-1 pt-0.5">
+                        {turn.proposals.map((p) => (
+                          <ActionProposalCard
+                            key={p.id}
+                            domain={p.domain}
+                            title={p.title}
+                            ctaLabel={p.ctaLabel}
+                            state={proposalStates[p.id] ?? { status: 'idle' }}
+                            onApply={() => void runProposal(p.id, p.action)}
+                            onUndo={() => void runUndo(p.id)}
+                          />
+                        ))}
+                        {turn.proposals.length >= 2 && pendingCount >= 2 && (
+                          <button
+                            type="button"
+                            onClick={() => void runAllInTurn(turn)}
+                            className="touch self-start px-1 text-caption font-semibold text-accent"
+                          >
+                            {ru.coachAi.chat.applyAll(pendingCount)}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {turn.savedNote && (
+                      <div className="flex items-center justify-between gap-1 pt-0.5 text-caption text-label-secondary">
+                        <span className="flex min-w-0 items-center gap-0.5">
+                          <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
+                          <span className="truncate">{ru.coachAi.chat.remembered(turn.savedNote.text)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSavedNote(turn.id, turn.savedNote!.id)}
+                          className="touch shrink-0 px-1 font-semibold text-accent"
+                        >
+                          {ru.coachAi.chat.removeNote}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+
+              {sending && (
+                <div className="mr-4 flex items-center gap-1 self-start rounded-card bg-fill px-2 py-1.5 text-caption text-label-secondary">
+                  <Icon icon={Loader2} size={14} />
+                  <span>{ru.coachAi.chat.thinking}</span>
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
+
+            {canUseAi ? (
+              <>
+                {turns.length === 0 && chips.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {chips.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => void sendMessageText(ru.coachAi.chat.chips[kind].prompt)}
+                        className="touch rounded-full bg-fill px-1.5 text-caption font-semibold text-accent"
+                      >
+                        {ru.coachAi.chat.chips[kind].label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {limitReached ? (
+                  <Card padding={2}>
+                    <p className="text-caption text-label-secondary">{ru.coachAi.chat.limitReached}</p>
+                  </Card>
+                ) : (
+                  <form
+                    className="flex items-end gap-1 pt-0.5"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void sendMessageText(draft)
+                    }}
+                  >
+                    <textarea
+                      className="field min-h-[var(--stride-touch)] flex-1 resize-none bg-background"
+                      rows={2}
+                      maxLength={400}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder={ru.coachAi.chat.placeholder}
+                      aria-label={ru.coachAi.chat.placeholder}
+                    />
+                    <Button
+                      type="submit"
+                      disabled={draft.trim().length < 2 || sending}
+                      aria-label={ru.coachAi.chat.send}
+                    >
+                      <Icon icon={Send} size={18} />
+                    </Button>
+                  </form>
+                )}
+              </>
+            ) : (
+              <p className="px-0.5 text-caption text-label-secondary">{ru.coachAi.chat.offlineNote}</p>
+            )}
+          </>
         )}
       </div>
     </Sheet>

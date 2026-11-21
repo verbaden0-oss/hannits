@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import {
   Compass,
   HeartHandshake,
+  MessageCircle,
   PartyPopper,
   ShieldAlert,
   Sparkles,
@@ -27,11 +28,13 @@ interface CoachNudgeProps {
   line: CoachText
   action: CoachAction | null
   source: 'ai' | 'local'
+  hasInbox?: boolean
+  onAsk?: () => void
   onAction?: (action: CoachAction) => void
   onDismiss: () => void
 }
 
-export function CoachNudge({ line, action, source, onAction, onDismiss }: CoachNudgeProps) {
+export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAction, onDismiss }: CoachNudgeProps) {
   const m = useMotion()
   const cfg = TONE_CONFIG[line.tone] ?? TONE_CONFIG.calm
 
@@ -83,14 +86,35 @@ export function CoachNudge({ line, action, source, onAction, onDismiss }: CoachN
               <p className="text-body font-medium leading-snug">{line.text}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label={ru.common.close}
-            className="touch flex shrink-0 items-center justify-center text-label-tertiary transition-colors hover:text-label-primary"
-          >
-            <Icon icon={X} size={18} />
-          </button>
+          <div className="flex shrink-0 items-center">
+            {onAsk && (
+              <button
+                type="button"
+                onClick={onAsk}
+                aria-label={ru.coachAi.chat.openAria}
+                className="touch flex items-center gap-0.5 rounded-full px-1 text-caption font-semibold text-accent"
+              >
+                <span className="relative flex items-center">
+                  <Icon icon={MessageCircle} size={16} />
+                  {hasInbox && (
+                    <span
+                      className="absolute -right-0.5 -top-0.5 size-1 rounded-full bg-accent"
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                <span>{ru.coachAi.chat.open}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label={ru.common.close}
+              className="touch flex shrink-0 items-center justify-center text-label-tertiary transition-colors hover:text-label-primary"
+            >
+              <Icon icon={X} size={18} />
+            </button>
+          </div>
         </div>
 
         {action && onAction && (

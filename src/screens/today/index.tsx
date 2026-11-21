@@ -52,7 +52,8 @@ import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
 import { CoachChatSheet } from './CoachChatSheet'
-import { useCoach } from '../../state/coach'
+import { useCoach, type BridgeViewItem } from '../../state/coach'
+import { executeBridgeAction } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
 import type { CoachAction } from '../../engine/coach'
@@ -128,9 +129,45 @@ export function TodayScreen() {
   const [showSecondary, setShowSecondary] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [chatPrompt, setChatPrompt] = useState<string | null>(null)
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const canOpenChat = aiEnabled && hasSession
+
+  const openChatWith = (prompt: string | null = null) => {
+    setChatPrompt(prompt)
+    setChatOpen(true)
+  }
+
+  const handleInlineBridge = (item: BridgeViewItem) => {
+    if (item.chatSeedPrompt && canOpenChat) {
+      openChatWith(item.chatSeedPrompt)
+      return
+    }
+    void executeBridgeAction(item.action, {
+      bridgeId: item.id,
+      onNavigate: (to) => navigate(to),
+      onTelemetry: coach.recordBridgeEvent,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          toast(res.label)
+          return
+        }
+        toast(
+          res.label,
+          res.undo
+            ? {
+                label: ru.common.undo,
+                run: () => {
+                  void res.undo?.().then(() => toast(ru.coachAi.chat.undoneToast))
+                },
+              }
+            : undefined,
+        )
+      })
+      .catch(() => toast(ru.common.saveError))
+  }
 
   const [, mo, d] = view.date.split('-').map(Number)
   const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
@@ -252,7 +289,7 @@ export function TodayScreen() {
   const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
   const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
   const isUrgentActive = Boolean(coach.urgent && !coach.dismissed && coach.line)
-  const hasSecondary = view.proposals.length > 0 || (Boolean(coach.line) && !isUrgentActive) || Boolean(view.tip)
+  const hasSecondary = view.proposals.length > 0 || Boolean(view.tip)
 
   const handleCoachAction = (act: CoachAction) => {
     coach.onNudgeAction(act.kind)
@@ -305,15 +342,27 @@ export function TodayScreen() {
     >
       <PlanCard />
 
-      {isUrgentActive && coach.line && (
+      {isUrgentActive && coach.line ? (
         <CoachNudge
           line={coach.line}
           action={coach.plan?.action ?? null}
           source={coach.source}
+          hasInbox={coach.smartBridge.inbox.length > 0}
+          onAsk={() => openChatWith(null)}
           onAction={handleCoachAction}
           onDismiss={coach.dismissNudge}
         />
-      )}
+      ) : coach.line ? (
+        <CoachLine
+          line={coach.line}
+          source={coach.source}
+          bridge={coach.smartBridge.primary}
+          hasInbox={coach.smartBridge.inbox.length > 0}
+          onAsk={() => openChatWith(null)}
+          onBridgeApply={handleInlineBridge}
+          onBridgeDismiss={coach.dismissBridge}
+        />
+      ) : null}
 
       <Card padding={2} className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
@@ -495,14 +544,6 @@ export function TodayScreen() {
                 ))}
               </AnimatePresence>
 
-              {coach.line && !isUrgentActive && (
-                <CoachLine
-                  line={coach.line}
-                  source={coach.source}
-                  onAsk={canOpenChat ? () => setChatOpen(true) : undefined}
-                />
-              )}
-
               {view.tip && (
                 <Card padding={1} className="flex items-center gap-1">
                   <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
@@ -650,7 +691,21 @@ export function TodayScreen() {
       </Sheet>
 
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
-      <CoachChatSheet open={chatOpen} onClose={() => setChatOpen(false)} brief={coach.brief} />
+      <CoachChatSheet
+        open={chatOpen}
+        onClose={() => {
+          setChatOpen(false)
+          setChatPrompt(null)
+        }}
+        brief={coach.brief}
+        snapshot={coach.chatSnapshot}
+        inbox={coach.smartBridge.inbox}
+        chips={coach.smartBridge.chips}
+        canUseAi={canOpenChat}
+        initialPrompt={chatPrompt}
+        onNavigate={(to) => navigate(to)}
+        onRecordBridgeEvent={coach.recordBridgeEvent}
+      />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
     </Screen>

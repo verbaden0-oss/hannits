@@ -16,6 +16,26 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задачи 113–116 — Наставник V4: SmartBridge, память на устройстве и Чат-Диспетчер V2
+- Сделано:
+  1. **Движок `SmartBridge` и 7-дневные логи (`#113`):**
+     - `src/engine/coach/chatContext.ts` (`buildChatSnapshot`, `deriveAutoMemoryFacts`): компактный `ChatSnapshotV2` с 7-дневными паттернами привычек (`d/m/x/f/.`), медианным реальным часом выполнения, логами задач и сессий навыков, динамикой настроения и историей реакций; строгий privacy-фильтр (0 текстов дневников/заметок/тяг/контактов).
+     - `src/engine/coach/bridges.ts` (`selectDailyBridges`, `selectChatChips`, `validateAiProposals`, `validateMemoryNote`): 10 типов `BridgeAction` по всем 6 контурам Stride, строгий приоритет безопасности (`afterLapse`/`overload`/сильная тяга подавляют продуктивные предложения), валидатор с белыми списками ID из `snapshot`, стемминг запрещённых слов и фильтр ПДн.
+     - Тесты `src/engine/coach/bridges.test.ts` (6 тестов).
+  2. **Память Наставника и исполнитель с `Undo` (`#114`):**
+     - `src/state/coachMemory.ts`: локальный блокнот на 15 заметок (5 авто-фактов из логов + 10 из чата/ручных), 7-дневный кулдаун скрытых предложений, 24-часовая защита применённых и история реакций.
+     - `src/state/bridgeExecutor.ts`: исполнение всех 10 `BridgeAction` строго через Zustand-сторы с полным откатом `undo()` (`rescheduleGuiltFree`, `putSnapshot` в `tasks.ts`, возврат ID из `addCard` в `skills.ts`).
+     - Тесты `src/state/bridgeExecutor.test.ts` (5 тестов).
+  3. **Серверный Чат V2 (`#115`, `server/telegram/*` не трогался):**
+     - `server/coach/prompts.js` (`PROMPT_VERSION = 4`): полный `Capability Manifest` всех функций Stride в `SYSTEM_PROMPTS.chat` (остальные промпты байт-в-байт без изменений).
+     - `server/coach/routesP4.js` и `routes.js`: приём `snapshot`, возврат `{ reply, proposals, memoryNote }` с белыми списками ID и `scrub`, 0 сохранения переписки в SQLite, телеметрия `bridge_applied`/`bridge_undone`/`bridge_dismissed`.
+     - Тест Чат V2 в `server/coach/check-coach.js`.
+  4. **Компактный UI (`#116`, без голоса):**
+     - `CoachLine.tsx`: аккуратная кнопка `Чат` с точкой-индикатором в шапке + максимум 1 встроенная строка-предложение дня (`SmartBridge`) и скрытие на 7 дней.
+     - `CoachChatSheet.tsx`: входящие предложения `SmartBridge`, до 3 контекстных чипов, `ActionProposalCard` с `[Применить]` / `[Применить всё]` / `[Отменить]`, строка `📌 Взял на заметку · Убрать` и встроенный просмотр/редактор «Что помнит Наставник» в шапке шторки (до 8 ходов, работает и офлайн для локальных предложений и памяти).
+- Проверено: `audit_stride.ts` (0 ошибок, 0 долга), `vitest` (371 passed), `check-coach.js` (15/15), `coach_eval.ts` (42/42 офлайн), `eval_gate.ts --no-live` (пройден), Playwright (`375×667`, светлая/тёмная темы, открытие чата, блокнот памяти, применение и отмена).
+- Осталось: пуш в `origin/main` и выкатка на сервер только по подтверждению владельца.
+
 ### 2026-11-21 · Gemini · задача 112 — P4: ДБТ-цепочка срыва, умный конструктор, мини-диалог, итог месяца и автоконтроль качества
 - Сделано:
   1. **CI и автоконтроль качества (`#112a`)**:
