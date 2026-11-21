@@ -13,6 +13,7 @@ import { useGoalStore } from '../../state/goals'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { GoalSheet } from './GoalSheet'
+import { ProfileButton } from '../shell/ProfileButton'
 import { TaskSheet } from './TaskSheet'
 import { TaskRow } from './TaskRow'
 import './plan.css'
@@ -211,7 +212,12 @@ export function PlanScreen() {
   const weekLabel = `${formatDate(week.start, Number(week.start.slice(0, 4)))} – ${formatDate(weekEnd, Number(weekEnd.slice(0, 4)))}`
 
   return (
-    <Screen title={ru.screens.plan} trailing={<AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />} tabbed>
+    <Screen
+      title={ru.screens.plan}
+      leading={<ProfileButton />}
+      trailing={<AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />}
+      tabbed
+    >
       <Segmented<Segment>
         label={ru.screens.plan}
         value={segment}

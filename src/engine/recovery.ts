@@ -1,6 +1,6 @@
 /** Восстановление: «чистый путь», сэкономленные деньги и описательная статистика тяги. Чистые функции. */
 
-import type { HaltKey, LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
+import type { HaltKey, LapseReview, PracticeKey, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { diffDays, weekday, type DateString } from './dates'
 
 /** Последняя дата срыва (или null). */
@@ -176,4 +176,87 @@ export function recoveryRecommendation(
   return hasEntries
     ? { key: 'choose-practice', observations: urges.length + reviews.length + thoughts.length + (plan.practiceHistory?.length ?? 0), nextStep: null }
     : { key: 'start-small', observations: 0, nextStep: null }
+}
+
+const PRACTICE_ORDER: readonly PracticeKey[] = ['safety', 'halt', 'urge', 'thought', 'lapse']
+
+export interface PracticeTileSummary {
+  key: PracticeKey
+  doneToday: boolean
+  lastDate: DateString | null
+  daysAgo: number | null
+  count: number
+}
+
+/** Сводка по каждой из 5 практик для плиточного отображения: выполнена ли сегодня, когда в последний раз и сколько всего. */
+export function practiceTileSummaries(
+  plan: RecoveryPlan,
+  urges: readonly UrgeEntry[],
+  reviews: readonly LapseReview[],
+  thoughts: readonly ThoughtRecord[],
+  today: DateString,
+): PracticeTileSummary[] {
+  const history = plan.practiceHistory ?? []
+  return PRACTICE_ORDER.map((key) => {
+    const dates: DateString[] = history
+      .filter((entry) => entry.practiceKey === key)
+      .map((entry) => entry.date)
+
+    if (key === 'urge') {
+      for (const entry of urges) dates.push(entry.date)
+    } else if (key === 'thought') {
+      for (const entry of thoughts) dates.push(entry.date)
+    } else if (key === 'lapse') {
+      for (const entry of reviews) dates.push(entry.date)
+    }
+
+    let lastDate: DateString | null = null
+    for (const date of dates) {
+      if (lastDate === null || date > lastDate) lastDate = date
+    }
+
+    return {
+      key,
+      doneToday: lastDate === today,
+      lastDate,
+      daysAgo: lastDate ? Math.max(0, diffDays(lastDate, today)) : null,
+      count: dates.length,
+    }
+  })
+}
+
+export interface SupportPlanPillars {
+  values: number
+  signals: number
+  triggers: number
+  barriers: number
+  total: number
+}
+
+/** Счётчики заполненных опор личного плана для плитки «Что важно помнить». */
+export function supportPlanPillarsCount(plan: RecoveryPlan): SupportPlanPillars {
+  const values = plan.values.length
+  const signals = plan.warningSigns.length
+  const triggers = plan.triggers.length
+  const barriers = plan.barriers.length
+  return { values, signals, triggers, barriers, total: values + signals + triggers + barriers }
+}
+
+/** Самое частое когнитивное искажение в записях дневника мыслей (чисто описательно). */
+export function topThoughtDistortion(thoughts: readonly ThoughtRecord[]): string | null {
+  const counts = new Map<string, number>()
+  for (const thought of thoughts) {
+    for (const id of thought.distortions ?? []) {
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+  }
+  let bestId: string | null = null
+  let bestCount = 0
+  for (const [id, count] of counts.entries()) {
+    if (count > bestCount || (count === bestCount && bestId !== null && id < bestId)) {
+      bestId = id
+      bestCount = count
+    }
+  }
+  return bestId
 }

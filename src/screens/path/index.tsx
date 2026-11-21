@@ -30,6 +30,7 @@ import { useUiStore } from '../../state/ui'
 import { HabitEditSheet } from '../today/HabitEditSheet'
 import { HistoryDots } from '../today/HabitTile'
 import { GoalSheet } from '../plan/GoalSheet'
+import { ProfileButton } from '../shell/ProfileButton'
 import { GoalCard } from './GoalCard'
 
 type PathFilter = 'goals' | 'habits' | 'skills'
@@ -151,6 +152,7 @@ export function PathScreen() {
       title={ru.screens.path}
       subtitle={ru.pathLayout.hint}
       tabbed
+      leading={<ProfileButton />}
       trailing={hasCurrentTypeItems ? <AddButton label={headerAction} onClick={addItem} /> : undefined}
     >
       <div className="flex flex-col gap-2">

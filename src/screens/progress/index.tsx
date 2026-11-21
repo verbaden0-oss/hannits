@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { today } from '../../engine/dates'
 import { Card, HeatMap, Icon, Screen, SectionTitle } from '../../design/components'
+import { ProfileButton } from '../shell/ProfileButton'
 import { useProgress } from '../../state/progress'
 import { useCoach } from '../../state/coach'
 import type { CoachTone } from '../../engine/coach'
@@ -69,7 +70,7 @@ export function ProgressScreen() {
   const hasInsights = hasAiInsights || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
-    <Screen title={ru.screens.progress} tabbed>
+    <Screen title={ru.screens.progress} leading={<ProfileButton />} tabbed>
       <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
       <Card padding={2} className="grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-3">
         <Stat

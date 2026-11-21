@@ -48,6 +48,7 @@ import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
 import { WeekStrip } from './WeekStrip'
+import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
 import { useCoach } from '../../state/coach'
@@ -258,8 +259,10 @@ export function TodayScreen() {
         navigate('/path')
         break
       case 'openThought':
+        navigate('/recovery?open=thought')
+        break
       case 'openLapseReview':
-        navigate('/recovery')
+        navigate('/recovery?open=lapse')
         break
     }
   }
@@ -269,6 +272,7 @@ export function TodayScreen() {
       title={title}
       subtitle={subtitle}
       tabbed
+      leading={<ProfileButton />}
       trailing={
         <div className="flex items-center gap-1">
           <button

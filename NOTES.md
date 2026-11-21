@@ -16,6 +16,20 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 106 — вкладка «Опора» в таб-баре и плиточный редизайн «Восстановления»
+- Сделано:
+  1. Навигация: в нижнем `TabBar.tsx` 4-й вкладкой выведена **«Опора»** (`/recovery`, иконка `ShieldCheck`): `Сегодня · Путь · План · Опора · Прогресс`. «Профиль» перенесён в единую кнопку `ProfileButton` (`44×44 px`, `src/screens/shell/ProfileButton.tsx`) в левом верхнем углу (`leading`) всех 5 основных вкладок и работает как стековый экран (`/profile` с `back="/today"` и свайпом назад).
+  2. Маршрутизация (`App.tsx`, `sos/index.tsx`, `today/index.tsx`, `profile/index.tsx`): `RecoveryScreen` загружается синхронно с основными вкладками; сохранён редирект `/plan/recovery` → `/recovery`; исправлены переходы из `CoachNudge` на `/recovery?open=thought` и `/recovery?open=lapse` с автооткрытием нужной шторки.
+  3. Движок и состояние (`src/engine/recovery.ts`, `src/state/planView.ts`): добавлены чистые функции `practiceTileSummaries`, `supportPlanPillarsCount`, `topThoughtDistortion` (+ тесты в `recovery.test.ts`).
+  4. Плиточный редизайн (`src/screens/plan/RecoveryTiles.tsx`, `RecoveryScreen.tsx`, `src/content/ru.ts`): экран переведён на `EntityTile`/`FlipTile` в единой 2-колоночной сетке (`grid-cols-2 gap-1`) — блок «Сейчас» (широкая плитка SOS, переворачивающаяся плитка «Последние 7 дней» ↔ «Мой путь», плитка рекомендации «Следующий шаг»), симметричная 2×3 сетка практик (5 практик с автопереворотом при выполнении сегодня + 6-я плитка «Что важно помнить»), плиточный блок «История» (открывает компактные шторки `Sheet`).
+- Проверено:
+  - `audit_stride.ts`: 199 файлов, 0 ошибок, 0 долга.
+  - `bun run test`: 51 файл, 339 тестов пройдено.
+  - `bun run build`: `tsc -b` + Vite PWA без ошибок (28 entries, 1218.14 KiB).
+  - `eval_gate.ts --no-live`: гейт пройден.
+  - Playwright (`375×667`, светлая и тёмная темы): все 5 вкладок `67×46 px`, `ProfileButton` `44×44 px` (`x: 8, y: 0`), плитки `328×156` / `160×156 px`, `overflowX: false`, перевороты, `/plan/recovery` редирект, `/recovery?open=thought`, 0 ошибок в консоли.
+- Осталось: Волна 2 (`#107` — P0 8 критических фиксов ИИ-движка и кэша).
+
 ### 2026-11-21 · Gemini · задача 105 — тюнинг промпта и живой замер DeepSeek API
 - Сделано:
   1. Усилена инструкция краткости в `SYSTEM_PROMPTS.line` (`server/coach/prompts.js`, `PROMPT_VERSION = 2`): модель ориентируется на 70–115 символов, чтобы стабильно укладываться в `limits.maxChars` с первой попытки.

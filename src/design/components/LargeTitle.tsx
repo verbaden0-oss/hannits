@@ -12,6 +12,8 @@ export interface ScreenProps {
   subtitle?: string
   /** Куда вести «Назад»; без него кнопки нет. */
   back?: string | (() => void)
+  /** Кнопка слева в шапке (для вкладок без back, например аватар профиля). */
+  leading?: ReactNode
   /** Кнопка справа в шапке. */
   trailing?: ReactNode
   /** Экран вкладки: нижний отступ под таб-бар, память прокрутки, «касание вкладки — наверх». */
@@ -25,7 +27,7 @@ const COLLAPSE_AT = 36
  * Экран с крупным заголовком iOS: при прокрутке крупный заголовок плавно тает и уменьшается,
  * а в стеклянной шапке проявляется маленький.
  */
-export function Screen({ title, subtitle, back, trailing, tabbed = false, children }: ScreenProps) {
+export function Screen({ title, subtitle, back, leading, trailing, tabbed = false, children }: ScreenProps) {
   const [collapsed, setCollapsed] = useState(false)
   const scrollY = useMotionValue(0)
   const largeOpacity = useTransform(scrollY, [0, COLLAPSE_AT], [1, 0])
@@ -69,10 +71,12 @@ export function Screen({ title, subtitle, back, trailing, tabbed = false, childr
       >
         <div className="flex h-[var(--stride-touch)] w-full items-center">
           <div className="flex min-w-[var(--stride-touch)] flex-1 justify-start">
-            {back && (
+            {back ? (
               <button type="button" onClick={goBack} className="touch flex items-center text-accent" aria-label={ru.screens.back}>
                 <Icon icon={ChevronLeft} size={28} />
               </button>
+            ) : (
+              leading
             )}
           </div>
           <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity }} aria-hidden={!collapsed}>

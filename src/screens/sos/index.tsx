@@ -106,7 +106,7 @@ function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void })
 
 /** Экран «Серфинг тяги»: 4 шага — назвать импульс, подышать, оценить, переждать волну. */
 export function SosScreen() {
-  const goBack = useGoBack('/plan/recovery')
+  const goBack = useGoBack('/recovery')
   const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
   const m = useMotion()
   const [phase, setPhase] = useState<Phase>('name')
@@ -122,7 +122,7 @@ export function SosScreen() {
   }
 
   return (
-    <Screen title={ru.sos.title} back="/plan/recovery">
+    <Screen title={ru.sos.title} back="/recovery">
       <motion.div key={phase} variants={m.fade} initial="initial" animate="animate" className="flex flex-col gap-2">
         {phase === 'name' && (
           <>

@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { BarChart3, CalendarCheck, Route, Sun, User } from 'lucide-react'
+import { BarChart3, CalendarCheck, Route, ShieldCheck, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Icon } from './Icon'
 import { haptic } from '../haptics'
@@ -69,7 +69,7 @@ export const mainTabs: Tab[] = [
   { to: '/today', label: ru.tabs.today, icon: Sun },
   { to: '/path', label: ru.tabs.path, icon: Route },
   { to: '/plan', label: ru.tabs.plan, icon: CalendarCheck },
+  { to: '/recovery', label: ru.tabs.recovery, icon: ShieldCheck },
   { to: '/progress', label: ru.tabs.progress, icon: BarChart3 },
-  { to: '/profile', label: ru.tabs.profile, icon: User },
 ]
 

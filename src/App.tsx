@@ -26,6 +26,7 @@ import { daypartOf } from './engine/daypart'
 import { TodayScreen } from './screens/today'
 import { PathScreen } from './screens/path'
 import { PlanScreen } from './screens/plan'
+import { RecoveryScreen } from './screens/plan/RecoveryScreen'
 import { ProgressScreen } from './screens/progress'
 import { ProfileScreen } from './screens/profile'
 import { retryableInitialization } from './state/initialization'
@@ -42,7 +43,6 @@ const loaders = {
   session: () => import('./screens/session').then((m) => ({ default: m.SessionScreen })),
   onboarding: () => import('./screens/onboarding').then((m) => ({ default: m.OnboardingScreen })),
   sos: () => import('./screens/sos').then((m) => ({ default: m.SosScreen })),
-  recovery: () => import('./screens/plan/RecoveryScreen').then((m) => ({ default: m.RecoveryScreen })),
 }
 const HabitBuilderScreen = lazy(loaders.habitBuilder)
 const SkillBuilderScreen = lazy(loaders.skillBuilder)
@@ -50,7 +50,6 @@ const SkillScreen = lazy(loaders.skill)
 const SessionScreen = lazy(loaders.session)
 const OnboardingScreen = lazy(loaders.onboarding)
 const SosScreen = lazy(loaders.sos)
-const RecoveryScreen = lazy(loaders.recovery)
 
 function preloadScreens(): void {
   const run = () => {
@@ -77,7 +76,7 @@ async function loadAll(): Promise<void> {
   useDeviceStore.getState().adoptLegacyTheme()
 }
 
-const TAB_PATHS = ['/', '/today', '/path', '/plan', '/progress', '/profile']
+const TAB_PATHS = ['/', '/today', '/path', '/plan', '/recovery', '/progress']
 
 function isTabPath(pathname: string): boolean {
   return TAB_PATHS.includes(pathname)
@@ -161,16 +160,17 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
           <Route path="today" element={<TodayScreen />} />
           <Route path="path" element={<PathScreen />} />
           <Route path="plan" element={<PlanScreen />} />
+          <Route path="recovery" element={<RecoveryScreen />} />
           <Route path="skills" element={<Navigate to="/path" replace />} />
           <Route path="progress" element={<ProgressScreen />} />
-          <Route path="profile" element={<ProfileScreen />} />
         </Route>
+        <Route path="profile" element={<Stacked fallback="/today"><ProfileScreen /></Stacked>} />
         <Route path="habit/new" element={<Stacked fallback="/today"><HabitBuilderScreen /></Stacked>} />
         <Route path="skill/new" element={<Stacked fallback="/path"><SkillBuilderScreen /></Stacked>} />
         <Route path="skill/:id" element={<Stacked fallback="/path"><SkillScreen /></Stacked>} />
         <Route path="skill/:id/session" element={<Stacked fallback="/path"><SessionScreen /></Stacked>} />
-        <Route path="sos" element={<Stacked fallback="/plan/recovery"><SosScreen /></Stacked>} />
-        <Route path="plan/recovery" element={<Stacked fallback="/today"><RecoveryScreen /></Stacked>} />
+        <Route path="sos" element={<Stacked fallback="/recovery"><SosScreen /></Stacked>} />
+        <Route path="plan/recovery" element={<Navigate to="/recovery" replace />} />
         <Route path="onboarding" element={<Stacked fallback="/onboarding"><OnboardingScreen /></Stacked>} />
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>

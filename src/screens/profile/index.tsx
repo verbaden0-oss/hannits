@@ -46,7 +46,7 @@ export function ProfileScreen() {
   )
 
   return (
-    <Screen title={ru.screens.profile} trailing={trailing} tabbed>
+    <Screen title={ru.screens.profile} trailing={trailing} back="/today">
       <button type="button" onClick={() => setSettingsOpen(true)} className="touch w-full text-left">
         <Card padding={2} className="flex items-center gap-2">
           <span className="flex size-[var(--stride-avatar)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-title font-bold text-accent">
@@ -107,7 +107,7 @@ export function ProfileScreen() {
           <li className="row-separator-icon">
             <button
               type="button"
-              onClick={() => navigate('/plan/recovery')}
+              onClick={() => navigate('/recovery')}
               className="touch flex w-full items-center gap-2 p-1 text-left"
             >
               <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">

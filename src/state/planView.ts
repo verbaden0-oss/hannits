@@ -7,14 +7,19 @@ import { today } from '../engine/dates'
 import { openTaskCount, nextTasks, somedayTasks, tasksForDay, tasksForGoal, weekLoad, type DayTasks, type WeekDayLoad } from '../engine/tasks'
 import {
   bestCleanPeriod,
+  practiceTileSummaries,
   recentHighUrges,
   recoveryProgress,
   recoveryRecommendation,
   savedMoney,
   sobrietyDays,
+  supportPlanPillarsCount,
+  topThoughtDistortion,
   urgePatterns,
+  type PracticeTileSummary,
   type RecoveryProgress,
   type RecoveryRecommendation,
+  type SupportPlanPillars,
   type UrgePatterns,
 } from '../engine/recovery'
 import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
@@ -150,6 +155,9 @@ export interface RecoveryView {
   urges: UrgeEntry[]
   progress: RecoveryProgress
   recommendation: RecoveryRecommendation
+  practices: PracticeTileSummary[]
+  pillars: SupportPlanPillars
+  topDistortion: string | null
 }
 
 export function useRecoveryView(): RecoveryView {
@@ -172,6 +180,9 @@ export function useRecoveryView(): RecoveryView {
       urges,
       progress: recoveryProgress(plan, urges, reviews, thoughts, date),
       recommendation: recoveryRecommendation(plan, urges, reviews, thoughts, date),
+      practices: practiceTileSummaries(plan, urges, reviews, thoughts, date),
+      pillars: supportPlanPillarsCount(plan),
+      topDistortion: topThoughtDistortion(thoughts),
     }
   }, [plan, reviews, thoughts, urges])
 }

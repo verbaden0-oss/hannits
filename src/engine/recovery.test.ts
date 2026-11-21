@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
-import { bestCleanPeriod, cleanStart, haltAdvice, lastRelapse, recentHighUrges, recoveryProgress, recoveryRecommendation, savedMoney, sobrietyDays, urgePatterns } from './recovery'
+import { bestCleanPeriod, cleanStart, haltAdvice, lastRelapse, practiceTileSummaries, recentHighUrges, recoveryProgress, recoveryRecommendation, savedMoney, sobrietyDays, supportPlanPillarsCount, topThoughtDistortion, urgePatterns } from './recovery'
 
 const plan: RecoveryPlan = {
   id: 'me',
@@ -135,5 +135,43 @@ describe('самостоятельная активность и следующ�
       nextStep: 'Позвонить другу',
     })
     expect(recoveryRecommendation(plan, [], [], [], '2026-11-25')).toMatchObject({ key: 'start-small' })
+  })
+})
+
+describe('плиточные сводки восстановления (#106)', () => {
+  it('practiceTileSummaries вычисляет статус за сегодня, давность и счётчик для всех 5 практик', () => {
+    const setup: RecoveryPlan = {
+      ...plan,
+      practiceHistory: [
+        { id: 'p1', practiceKey: 'safety', date: '2026-11-25', completedAt: '2026-11-25T09:00:00.000Z' },
+        { id: 'p2', practiceKey: 'halt', date: '2026-11-22', completedAt: '2026-11-22T12:00:00.000Z' },
+      ],
+    }
+    const urges = [urge({ date: '2026-11-25' }), urge({ date: '2026-11-24' })]
+    const thoughts: ThoughtRecord[] = [
+      { id: 't1', date: '2026-11-23', situation: 'С', automaticThought: 'М', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-23', distortions: ['catastrophizing', 'allOrNothing'] },
+      { id: 't2', date: '2026-11-24', situation: 'С2', automaticThought: 'М2', emotions: '', evidenceFor: '', evidenceAgainst: '', balancedThought: '', action: '', createdAt: '2026-11-24', distortions: ['allOrNothing'] },
+    ]
+
+    const summaries = practiceTileSummaries(setup, urges, [], thoughts, '2026-11-25')
+    expect(summaries).toEqual([
+      { key: 'safety', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 1 },
+      { key: 'halt', doneToday: false, lastDate: '2026-11-22', daysAgo: 3, count: 1 },
+      { key: 'urge', doneToday: true, lastDate: '2026-11-25', daysAgo: 0, count: 2 },
+      { key: 'thought', doneToday: false, lastDate: '2026-11-24', daysAgo: 1, count: 2 },
+      { key: 'lapse', doneToday: false, lastDate: null, daysAgo: null, count: 0 },
+    ])
+    expect(topThoughtDistortion(thoughts)).toBe('allOrNothing')
+    expect(topThoughtDistortion([])).toBeNull()
+  })
+
+  it('supportPlanPillarsCount подсчитывает заполненные опоры плана', () => {
+    expect(supportPlanPillarsCount({
+      ...plan,
+      values: ['семья', 'свобода'],
+      warningSigns: ['усталость'],
+      triggers: ['вечер'],
+      barriers: ['лимит', 'блокировка', 'пауза'],
+    })).toEqual({ values: 2, signals: 1, triggers: 1, barriers: 3, total: 7 })
   })
 })
