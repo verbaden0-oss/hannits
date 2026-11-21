@@ -6,6 +6,7 @@ import { parseBrief, briefKey, allowedNumbers } from '../../src/engine/coach/bri
 import { validateCoachText } from '../../src/engine/coach/validate.ts'
 import { detectCrisis } from '../../src/engine/coach/crisis.ts'
 import { isDistortionId } from '../../src/engine/coach/distortions.ts'
+import { validateWeeklyInsights } from '../../src/engine/coach/weekly.ts'
 import { ru } from '../../src/content/ru.ts'
 import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
@@ -275,6 +276,85 @@ export function createCoachRoutes({
     })
   }
 
+  async function handleInsights(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+
+    const settings = db.getSettings(session.id)
+    if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
+
+    const currentTime = now()
+    const day = new Date(currentTime).toISOString().slice(0, 10)
+    checkLimits({ db, userId: session.id, kind: 'insights', day, ...limitsConfig })
+
+    const body = await request.json().catch(() => null)
+    const week = typeof body?.week === 'string' ? body.week.trim() : ''
+    const brief = body?.brief ?? body
+    if (!week || !/^\d{4}-W\d{2}$/.test(week) || !brief || typeof brief !== 'object' || brief.v !== 1) {
+      return response(400, { error: 'invalid-weekly-brief' })
+    }
+
+    const nowIso = new Date(currentTime).toISOString()
+    const cached = db.getCache(session.id, 'insights', week, nowIso)
+    if (cached) {
+      return response(200, cached)
+    }
+
+    const system = SYSTEM_PROMPTS.insights
+    const user = userFor('insights', brief)
+    const bannedWords = ru.coachAi.lexicon.pushBanned
+
+    let successResult = null
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await deepseek.complete({
+          kind: 'insights',
+          model: models.deep,
+          system,
+          user,
+          maxTokens: 500,
+          temperature: 0.7,
+          timeoutMs: 20_000,
+          userId: session.id,
+        })
+
+        const validation = validateWeeklyInsights(res.json, brief, bannedWords)
+        if (validation.ok) {
+          successResult = {
+            cards: validation.cards,
+            usage: res.usage,
+          }
+          break
+        }
+      } catch (err) {
+        if (err.status === 429 || err.code === 'coach-unavailable') {
+          throw err
+        }
+      }
+    }
+
+    if (!successResult) {
+      return response(204)
+    }
+
+    // Кэш на 14 дней (до конца следующей недели)
+    const expiresIso = new Date(currentTime + 14 * 86_400_000).toISOString()
+    db.setCache(session.id, 'insights', week, { cards: successResult.cards }, expiresIso)
+    db.recordUsage({
+      day,
+      userId: session.id,
+      kind: 'insights',
+      model: models.deep,
+      hitTokens: successResult.usage?.hitTokens ?? 0,
+      missTokens: successResult.usage?.missTokens ?? 0,
+      outTokens: successResult.usage?.outTokens ?? 0,
+      usd: successResult.usage?.usd ?? 0,
+    })
+
+    return response(200, { cards: successResult.cards })
+  }
+
   return {
     async dispatch(request, action, session) {
       if (action === 'coach/settings') {
@@ -285,6 +365,9 @@ export function createCoachRoutes({
       }
       if (action === 'coach/thought') {
         return handleThought(request, session)
+      }
+      if (action === 'coach/insights') {
+        return handleInsights(request, session)
       }
       if (action === 'coach/state') {
         if (request.method !== 'PUT') return response(405, { error: 'method-not-allowed' })

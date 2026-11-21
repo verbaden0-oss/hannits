@@ -454,6 +454,69 @@ const updatedSettings = coachDb.getSettings(pushUserId)
 assert.equal(updatedSettings.pacing, 'overload', 'pacing должен обновиться в БД')
 console.log('   OK: PUT coach/state успешно сохраняет режим ритма')
 
+// 13. Проверка POST /coach/insights (этап 6)
+console.log('13. Проверка POST /coach/insights...')
+await callApi('/api/telegram/coach/settings', {
+  method: 'PUT',
+  token: 'push-jwt',
+  body: { enabled: true },
+})
+
+const testWeeklyBrief = {
+  v: 1,
+  week: '2026-W47',
+  startDate: '2026-11-16',
+  endDate: '2026-11-22',
+  habits: [
+    { habit: 'Медитация', plannedDays: 7, doneDays: 6, rate: 86, currentStreak: 6, bestStreak: 14 }
+  ],
+  totalPlanned: 7,
+  totalDone: 6,
+  bestWeekday: 1,
+  worstWeekday: 6,
+  maxStreakRecord: 14,
+  limits: { maxCards: 3, maxCharsPerCard: 160 }
+}
+
+mockFetchCount = 0
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        cards: [
+          { kind: 'trap', text: 'По субботам снижается концентрация на вечерних делах.' },
+          { kind: 'lever', text: 'Перенос практики на утро даёт максимальную стабильность.' },
+          { kind: 'record', text: 'Ты удержал лучшую серию в 14 дней подряд.' }
+        ]
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 100, prompt_cache_miss_tokens: 300, completion_tokens: 60 }
+}
+
+const insightsRes = await callApi('/api/telegram/coach/insights', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { week: '2026-W47', brief: testWeeklyBrief },
+})
+
+assert.equal(insightsRes.status, 200, 'POST coach/insights должен возвращать 200')
+assert.equal(insightsRes.body.cards.length, 3, 'должно быть ровно 3 карточки')
+assert.equal(insightsRes.body.cards[0].kind, 'trap')
+assert.equal(insightsRes.body.cards[1].kind, 'lever')
+assert.equal(insightsRes.body.cards[2].kind, 'record')
+assert.equal(mockFetchCount, 1, 'модель должна быть вызвана 1 раз')
+
+// Проверка кэширования на неделю: повторный вызов не должен дёргать сеть
+const cachedInsightsRes = await callApi('/api/telegram/coach/insights', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { week: '2026-W47', brief: testWeeklyBrief },
+})
+assert.equal(cachedInsightsRes.status, 200)
+assert.equal(mockFetchCount, 1, 'повторный запрос инсайтов должен браться из кэша')
+console.log('   OK: POST /coach/insights возвращает 3 карточки и успешно кэширует на неделю')
+
 // Очистка временной директории
 store.close()
 rmSync(testDir, { recursive: true, force: true })

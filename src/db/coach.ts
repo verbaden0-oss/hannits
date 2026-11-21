@@ -5,6 +5,7 @@
 
 import type { Lever } from '../engine/coach'
 import type { CoachBriefV1 } from '../engine/coach/brief'
+import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 
 export interface CoachSettings {
   enabled: boolean
@@ -150,4 +151,17 @@ export async function fetchCoachThought(
   signal?: AbortSignal,
 ): Promise<CoachThoughtResult | null> {
   return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, 20_000, signal)
+}
+
+export interface CoachInsightsResult {
+  cards: WeeklyInsightCard[]
+}
+
+export async function fetchCoachInsights(
+  week: string,
+  brief: WeeklyBriefV1,
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachInsightsResult | null> {
+  return coachRequest<CoachInsightsResult>(token, 'insights', 'POST', { week, brief }, 20_000, signal)
 }

@@ -27,6 +27,7 @@ import {
   type PacingSignals,
 } from '../engine/coach'
 import { buildBrief, briefKey } from '../engine/coach/brief'
+import { buildWeeklyBrief, getInsightTargetWeek, type WeeklyInsightCard } from '../engine/coach/weekly'
 import { ru } from '../content/ru'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
@@ -47,6 +48,8 @@ export interface CoachView {
   line: CoachText | null
   /** До трёх выводов для блока «Наставник» на «Прогрессе». */
   cards: CoachText[]
+  /** ИИ-инсайты прошедшей недели (роли: trap, lever, record) или null. */
+  aiInsights: WeeklyInsightCard[] | null
   /** Детерминированный план Наставника V2. */
   plan: CoachPlan | null
   /** Источник реплики: 'ai' или локальный движок 'local'. */
@@ -110,12 +113,15 @@ export function useCoach(): CoachView {
   const userName = useProfileStore((s) => s.profile.name)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const reviews = useRecoveryStore((s) => s.reviews)
+  const thoughts = useRecoveryStore((s) => s.thoughts)
   const tasks = useTaskStore((s) => s.tasks)
   const token = useSyncStore((s) => s.session?.token ?? null)
 
   const aiSettings = useCoachAiStore((s) => s.settings)
   const aiLine = useCoachAiStore((s) => s.line)
+  const aiInsights = useCoachAiStore((s) => s.insights)
   const ensureLine = useCoachAiStore((s) => s.ensureLine)
+  const ensureWeeklyInsights = useCoachAiStore((s) => s.ensureWeeklyInsights)
   const dismissNudge = useCoachAiStore((s) => s.dismissNudge)
   const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
   const syncPacing = useCoachAiStore((s) => s.syncPacing)
@@ -192,6 +198,39 @@ export function useCoach(): CoachView {
     })
   }, [plan, facts, date, hour, toneSetting])
 
+  const targetWeek = useMemo(() => getInsightTargetWeek(date, hour), [date, hour])
+
+  const weeklyBrief = useMemo(() => {
+    if (!aiSettings?.enabled) return null
+    return buildWeeklyBrief({
+      targetDate: targetWeek.endDate,
+      habits: habits.filter((h) => !h.archived).map((h) => ({
+        id: h.id,
+        title: h.title,
+        schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
+        targetCount: h.targetCount,
+      })),
+      checkins: checkins.map((c) => ({
+        habitId: c.habitId,
+        date: c.date,
+        status: c.status,
+        count: c.count,
+      })),
+      streaks,
+      recovery: recoveryPlan?.enabled
+        ? {
+            enabled: true,
+            urges: urgeLog().map((u) => ({ date: u.date, intensity: u.intensity, hour: u.hour })),
+            lapses: [
+              ...(recoveryPlan.relapses ?? []).map((d) => ({ date: d })),
+              ...reviews.map((r) => ({ date: r.date })),
+            ],
+            thoughts: thoughts.map((t) => ({ date: t.date, distortions: t.distortions })),
+          }
+        : undefined,
+    })
+  }, [aiSettings?.enabled, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts])
+
   // Автоматический запрос ИИ-реплики при изменении брифа или возврате из фона
   useEffect(() => {
     if (!brief || !token || !aiSettings?.enabled) return
@@ -205,6 +244,12 @@ export function useCoach(): CoachView {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [brief, token, userName, aiSettings?.enabled, ensureLine])
+
+  // Автоматический запрос инсайтов недели (начиная с воскресенья 18:00)
+  useEffect(() => {
+    if (!weeklyBrief || !token || !aiSettings?.enabled) return
+    void ensureWeeklyInsights(targetWeek, weeklyBrief, token)
+  }, [targetWeek, weeklyBrief, token, aiSettings?.enabled, ensureWeeklyInsights])
 
   // Синхронизация ритма (pacing) для умных push-уведомлений с дебаунсом 10 с
   useEffect(() => {
@@ -233,10 +278,14 @@ export function useCoach(): CoachView {
   const dismissed = isNudgeDismissed(slotKey)
   const dismiss = () => dismissNudge(slotKey)
   const urgent = Boolean(plan?.urgent)
+  const aiInsightsCards = (aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
+    ? aiInsights.cards
+    : null
 
   return {
     line,
     cards,
+    aiInsights: aiInsightsCards,
     plan,
     source,
     urgent,

@@ -1,5 +1,17 @@
 import { useState } from 'react'
-import { Award, CalendarCheck, ChevronDown, ChevronUp, Flame, Lightbulb, Lock, Timer } from 'lucide-react'
+import {
+  AlertTriangle,
+  Award,
+  CalendarCheck,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Lightbulb,
+  Lock,
+  Timer,
+  Trophy,
+  Zap,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { today } from '../../engine/dates'
@@ -53,7 +65,8 @@ export function ProgressScreen() {
   const moodIndex = week.mood === null ? null : Math.round(week.mood) - 1
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
-  const hasInsights = coach.cards.length > 0 || moodInsight !== null || votes.length > 0
+  const hasAiInsights = Boolean(coach.aiInsights && coach.aiInsights.length === 3)
+  const hasInsights = hasAiInsights || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
     <Screen title={ru.screens.progress} tabbed>
@@ -164,7 +177,29 @@ export function ProgressScreen() {
           </SectionTitle>
           <p className="px-1 text-caption text-label-secondary">{ru.progress.insightsHint}</p>
           <div id="progress-insights-details" className={showInsights ? 'flex flex-col gap-2' : 'hidden'}>
-            {coach.cards.length > 0 && (
+            {hasAiInsights && coach.aiInsights ? (
+              <div className="flex flex-col gap-1.5">
+                {coach.aiInsights.map((card) => {
+                  const IconComp = card.kind === 'trap' ? AlertTriangle : card.kind === 'lever' ? Zap : Trophy
+                  const toneColor = card.kind === 'trap' ? 'text-warning' : card.kind === 'lever' ? 'text-accent' : 'text-ring-green'
+                  const title = ru.coachAi.insights[card.kind]
+                  return (
+                    <Card key={card.kind} padding={2} className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <Icon icon={IconComp} size={16} className={toneColor} />
+                          <h4 className="text-body font-semibold">{title}</h4>
+                        </div>
+                        <span className="rounded-full bg-surface-muted px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
+                          {ru.coachAi.insights.badge}
+                        </span>
+                      </div>
+                      <p className="text-body text-label-primary">{card.text}</p>
+                    </Card>
+                  )
+                })}
+              </div>
+            ) : coach.cards.length > 0 ? (
               <Card padding={1} className="flex flex-col">
                 {coach.cards.map((card, index) => (
                   <div key={card.text} className={['flex items-start gap-1.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
@@ -173,7 +208,7 @@ export function ProgressScreen() {
                   </div>
                 ))}
               </Card>
-            )}
+            ) : null}
             {moodInsight && (
               <Card padding={2} className="flex items-start gap-1.5">
                 <Icon icon={Lightbulb} size={20} className="text-warning" />

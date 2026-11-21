@@ -1654,5 +1654,12 @@ export const ru = {
       contactPhoneLabel: 'Номер телефона',
       contactPhonePlaceholder: '+7 999 123-45-67',
     },
+    insights: {
+      title: 'Инсайты недели',
+      trap: 'Ловушка недели',
+      lever: 'Рычаг роста',
+      record: 'Рекорд дисциплины',
+      badge: 'ИИ',
+    },
   },
 } as const

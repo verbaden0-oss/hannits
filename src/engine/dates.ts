@@ -77,6 +77,17 @@ export function compare(a: DateString, b: DateString): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+/** ISO-неделя в формате «YYYY-Www» (например, «2026-W47»). */
+export function formatIsoWeek(date: DateString): string {
+  const [y, m, d] = toParts(date)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  const dayNum = dt.getUTCDay() || 7
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1))
+  const weekNo = Math.ceil((((dt.getTime() - yearStart.getTime()) / 86400000) + 1) / 7)
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`
+}
+
 /** Все даты от a до b включительно. Пусто, если a > b. */
 export function eachDay(a: DateString, b: DateString): DateString[] {
   const result: DateString[] = []

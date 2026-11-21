@@ -13,17 +13,20 @@ import {
   deleteCoachSettings,
   fetchCoachLine,
   fetchCoachThought,
+  fetchCoachInsights,
   getCoachSettings,
   saveCoachSettings,
   updateCoachState,
   type CoachSettings,
   type CoachThoughtResult,
 } from '../db/coach'
+import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 import { readJSON, writeJSON } from './local'
 
 const COACH_LINE_KEY = 'stride:coach-line'
 const COACH_SETTINGS_KEY = 'stride:coach-settings'
 const COACH_NUDGE_DISMISSED_KEY = 'stride:coach-nudge-dismissed'
+const COACH_INSIGHTS_KEY = 'stride:coach-insights'
 export const THOUGHT_CONSENT_KEY = 'stride:thought-consent'
 
 export function hasThoughtConsent(): boolean {
@@ -67,10 +70,17 @@ export interface CachedCoachLine {
   lever: Lever | null
 }
 
+export interface CachedWeeklyInsights {
+  week: string
+  cards: WeeklyInsightCard[]
+}
+
 interface CoachAiState {
   settings: CoachSettings | null
   line: CachedCoachLine | null
   pendingKey: string | null
+  insights: CachedWeeklyInsights | null
+  pendingInsightsWeek: string | null
   dismissedSlot: string | null
   hasThoughtConsent: boolean
   setThoughtConsent(accepted: boolean): void
@@ -78,6 +88,7 @@ interface CoachAiState {
   updateSettings(patch: Partial<CoachSettings>, token: string | null): Promise<void>
   disableCoach(token: string | null): Promise<void>
   ensureLine(brief: CoachBriefV1, token: string | null, userName?: string): Promise<void>
+  ensureWeeklyInsights(targetWeek: { week: string }, brief: WeeklyBriefV1, token: string | null): Promise<void>
   dismissNudge(slotKey: string): void
   isNudgeDismissed(slotKey: string): boolean
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
@@ -95,6 +106,12 @@ function isCachedLine(v: unknown): v is CachedCoachLine {
   )
 }
 
+function isCachedInsights(v: unknown): v is CachedWeeklyInsights {
+  if (!v || typeof v !== 'object') return false
+  const c = v as Partial<CachedWeeklyInsights>
+  return typeof c.week === 'string' && Array.isArray(c.cards)
+}
+
 function isCoachSettings(v: unknown): v is CoachSettings {
   if (!v || typeof v !== 'object') return false
   const s = v as Partial<CoachSettings>
@@ -105,6 +122,7 @@ let pacingTimeout: ReturnType<typeof setTimeout> | null = null
 
 export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
+  const initialInsights = readJSON<CachedWeeklyInsights>(COACH_INSIGHTS_KEY, isCachedInsights)
   const initialSettings = readJSON<CoachSettings>(COACH_SETTINGS_KEY, isCoachSettings)
   const initialDismissed = readJSON<string>(COACH_NUDGE_DISMISSED_KEY, (v): v is string => typeof v === 'string')
   const initialThoughtConsent = hasThoughtConsent()
@@ -113,6 +131,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     settings: initialSettings,
     line: initialCache,
     pendingKey: null,
+    insights: initialInsights,
+    pendingInsightsWeek: null,
     dismissedSlot: initialDismissed,
     hasThoughtConsent: initialThoughtConsent,
 
@@ -168,9 +188,10 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         pacing: null,
         pacing_at: null,
       }
-      set({ settings: resetSettings, line: null })
+      set({ settings: resetSettings, line: null, insights: null })
       writeJSON(COACH_SETTINGS_KEY, resetSettings)
       writeJSON(COACH_LINE_KEY, null)
+      writeJSON(COACH_INSIGHTS_KEY, null)
 
       if (token) {
         try {
@@ -244,6 +265,31 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         }
       } catch {
         set({ pendingKey: null })
+      }
+    },
+
+    async ensureWeeklyInsights(targetWeek: { week: string }, brief: WeeklyBriefV1, token: string | null) {
+      const settings = get().settings
+      if (!settings?.enabled) return
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+
+      const current = get().insights
+      if (current && current.week === targetWeek.week) return
+
+      if (get().pendingInsightsWeek === targetWeek.week) return
+      set({ pendingInsightsWeek: targetWeek.week })
+
+      try {
+        const res = await fetchCoachInsights(targetWeek.week, brief, token)
+        if (res && Array.isArray(res.cards) && res.cards.length === 3) {
+          const cached: CachedWeeklyInsights = { week: targetWeek.week, cards: res.cards }
+          writeJSON(COACH_INSIGHTS_KEY, cached)
+          set({ insights: cached, pendingInsightsWeek: null })
+        } else {
+          set({ pendingInsightsWeek: null })
+        }
+      } catch {
+        set({ pendingInsightsWeek: null })
       }
     },
 

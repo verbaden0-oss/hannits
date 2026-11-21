@@ -5,4 +5,16 @@ export { planCoach, type Lever, type CoachAction, type CoachPlan, type CoachTone
 export { buildBrief, parseBrief, briefKey, allowedNumbers, slotForHour, type CoachBriefV1 } from './brief'
 export { validateCoachText, countSentences, type CoachValidationRules, type ValidationResult } from './validate'
 export { detectCrisis, normalizeCrisisText } from './crisis'
-export { DISTORTIONS, isDistortionId, type DistortionId } from './distortions'
+export { DISTORTIONS, isDistortionId, type DistortionId, toggleDistortion } from './distortions'
+export {
+  buildWeeklyBrief,
+  getInsightTargetWeek,
+  formatIsoWeek,
+  validateWeeklyInsights,
+  extractBriefNumbers,
+  type WeeklyBriefV1,
+  type WeeklyHabitStat,
+  type WeeklyBriefRecovery,
+  type WeeklyInsightCard,
+  type WeeklyBriefInput,
+} from './weekly'
