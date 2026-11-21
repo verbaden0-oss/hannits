@@ -4,6 +4,7 @@ import { ru } from '../content/ru'
 import { readJSON, readRaw, writeJSON } from './local'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
+import { useTaskStore } from './tasks'
 import { useProfileStore } from './profile'
 import { useUiStore } from './ui'
 
@@ -73,13 +74,14 @@ export async function syncPushSubscriptionToServer(subscriptionOverride?: unknow
   const sessionData = readJSON<{ token?: string }>('stride:sync-session', (v): v is { token?: string } => typeof v === 'object' && v !== null)
   if (!sessionData?.token) return false
   try {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const res = await fetch('/api/telegram/push-subscription', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${sessionData.token}`,
       },
-      body: JSON.stringify(sub),
+      body: JSON.stringify({ subscription: sub, timezone }),
     })
     return res.ok
   } catch {
@@ -163,16 +165,18 @@ function inWindow(time: string, now: string): boolean {
   return diff >= 0 && diff < HABIT_WINDOW_MIN
 }
 
-/** Что пора напомнить сейчас: привычки со своим временем и общее время из профиля. */
+/** Что пора напомнить сейчас: привычки со своим временем, открытые задачи со временем и общее время из профиля. */
 function checkReminders(): void {
   const date = today()
   const now = currentTime()
   const wd = weekday(date)
   const { habits, checkins } = useHabitStore.getState()
+  const { tasks } = useTaskStore.getState()
   const reminderTime = useProfileStore.getState().profile.settings.reminderTime
   const sent = notifiedToday(date)
-  const marked = new Set(checkins.filter((c) => c.date === date).map((c) => c.habitId))
-  const open = habits.filter((h) => !h.archived && h.days.includes(wd) && !marked.has(h.id))
+  const marked = new Set(checkins.filter((c) => c.date === date && c.status !== 'progress').map((c) => c.habitId))
+  const openHabits = habits.filter((h) => !h.archived && h.days.includes(wd) && !marked.has(h.id))
+  const openTasks = tasks.filter((t) => t.status === 'open' && t.date === date)
   const visible = document.visibilityState === 'visible'
   let changed = false
 
@@ -183,21 +187,30 @@ function checkReminders(): void {
     else void showNotification(title, body, `stride-${id}`)
   }
 
-  for (const habit of open) {
-    if (habit.time && inWindow(habit.time, now) && !sent.has(habit.id)) {
+  for (const habit of openHabits) {
+    if (habit.time && inWindow(habit.time, now) && !sent.has(habit.id) && !sent.has(`habit-${habit.id}`)) {
+      sent.add(habit.id)
       // Серия на паузе (вчера пропуск) — мягкий текст: хватит мини-версии, главное не пропустить дважды.
       const paused = useHabitStore.getState().streaks[habit.id]?.paused === true
       const body = paused ? ru.reminders.habitBodyPaused(habit.mini) : ru.reminders.habitBody(habit.progression[habit.level] ?? habit.mini, habit.anchor, habit.allowance)
-      notify(habit.id, ru.reminders.habitTitle(habit.title), body)
+      notify(`habit-${habit.id}`, ru.reminders.habitTitle(habit.title), body)
     }
   }
-  // Общее напоминание — про всё, что ждёт сегодня: привычки, практику навыков и карточки (аудит 2, F3).
+
+  for (const task of openTasks) {
+    if (task.time && inWindow(task.time, now) && task.remind !== false && !sent.has(task.id) && !sent.has(`task-${task.id}`)) {
+      sent.add(task.id)
+      notify(`task-${task.id}`, ru.reminders.taskTitle(task.time), ru.reminders.taskBody(task.title))
+    }
+  }
+
+  // Общее напоминание — про всё, что ждёт сегодня: привычки, задачи, практику навыков и карточки (аудит 2, F3).
   const { skills, sessions, cards } = useSkillStore.getState()
   const practiced = new Set(sessions.filter((s) => s.date === date).map((s) => s.skillId))
   const practice = skills.filter((s) => s.stages[s.currentStage] && s.days.includes(wd) && !practiced.has(s.id)).length
   const dueCards = cards.filter((c) => c.dueDate <= date).length
-  if (reminderTime && reminderTime <= now && open.length + practice + dueCards > 0 && !sent.has('daily')) {
-    notify('daily', ru.reminders.dailyTitle, ru.reminders.dailyBody(open.length, practice, dueCards))
+  if (reminderTime && reminderTime <= now && openHabits.length + openTasks.length + practice + dueCards > 0 && !sent.has('daily')) {
+    notify('daily', ru.reminders.dailyTitle, ru.reminders.dailyBody(openHabits.length, practice, dueCards, openTasks.length))
   }
   if (changed) saveNotified(date, sent)
 }

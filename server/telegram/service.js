@@ -30,10 +30,13 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       if (!['status', 'history', 'link', 'settings', 'test', 'connection', 'push-subscription', 'test-push'].includes(action)) return response(404, { error: 'not-found' })
       const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
       if (action === 'push-subscription' && request.method === 'POST') {
-        const sub = await request.json().catch(() => null)
+        const body = await request.json().catch(() => null)
+        const sub = body?.subscription ?? body
         if (!sub || typeof sub !== 'object' || !sub.endpoint) throw new ServiceError('invalid-settings', 400)
         const current = store.get(session.id) ?? userWithSession(session)
-        const user = { ...current, push_subscription: sub }
+        const tz = typeof body?.timezone === 'string' && body.timezone ? body.timezone : current.settings?.timezone
+        const settings = tz ? { ...current.settings, timezone: tz } : current.settings
+        const user = { ...current, push_subscription: sub, settings }
         store.put(user)
         return response(200, { ok: true })
       }
@@ -131,7 +134,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
     } finally { polling = false }
   }
   async function runNotifications() {
-    if (scheduling || !configured || Number(store.meta('backoff') ?? 0) > clock()) return
+    if (scheduling || (!configured && !vapid) || Number(store.meta('backoff') ?? 0) > clock()) return
     scheduling = true
     try {
       store.clean(clock())
@@ -153,19 +156,40 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
               JSON.stringify(latest.settings) !== JSON.stringify(current.settings)) break
             if (!store.claim(user.id, reminder.key, clock())) continue
             try {
+              let deliveredTelegram = false
+              let deliveredPush = false
+              let lastError = null
+
               if (latest.chat && latest.state === 'linked') {
-                await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+                try {
+                  await telegram('sendMessage', { chat_id: latest.chat, text: reminder.text })
+                  deliveredTelegram = true
+                } catch (err) {
+                  lastError = err
+                }
               }
+
               if (latest.push_subscription && vapid?.publicKey && vapid?.privateKey) {
-                await sendWebPush(latest.push_subscription, {
-                  title: 'Stride',
-                  body: reminder.text.replace(/^Stride · /, ''),
-                  url: '/today',
-                  tag: reminder.key,
-                }, vapid).catch((err) => console.error('Web Push delivery error:', err.message))
+                try {
+                  await sendWebPush(latest.push_subscription, {
+                    title: reminder.title || 'Stride',
+                    body: reminder.body || reminder.text.replace(/^Stride · /, ''),
+                    url: reminder.url || '/today',
+                    tag: reminder.tag || reminder.key,
+                  }, vapid)
+                  deliveredPush = true
+                } catch (err) {
+                  console.error('Web Push delivery error:', err.message)
+                  if (!lastError) lastError = err
+                }
               }
-              store.finish(user.id, reminder.key, 'sent', clock())
-              sentAny = true
+
+              if (deliveredTelegram || deliveredPush) {
+                store.finish(user.id, reminder.key, 'sent', clock())
+                sentAny = true
+              } else if (lastError) {
+                throw lastError
+              }
             } catch (error) {
               store.finish(user.id, reminder.key, error?.code === 'rate-limited' ? 'retry' : 'failed',
                 clock() + (error?.retryAfter || 60) * 1000,

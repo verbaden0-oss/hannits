@@ -1,6 +1,6 @@
 /* Дополнение к сервис-воркеру Workbox (importScripts): уведомления Stride. */
 
-/* Push от сервера напоминаний (подключится после этапа 5): { title, body, url }. */
+/* Push от сервера напоминаний: { title, body, url, tag }. */
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -9,12 +9,16 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'Stride'
+  if ('setAppBadge' in self.navigator) {
+    self.navigator.setAppBadge(1).catch(() => undefined)
+  }
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       tag: data.tag || 'stride-reminder',
+      renotify: true,
       data: { url: data.url || '/today' },
     }),
   )
@@ -23,6 +27,9 @@ self.addEventListener('push', (event) => {
 /* Касание уведомления — открыть приложение (или переключиться на открытое окно). */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  if ('clearAppBadge' in self.navigator) {
+    self.navigator.clearAppBadge().catch(() => undefined)
+  }
   const url = (event.notification.data && event.notification.data.url) || '/today'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
