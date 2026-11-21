@@ -635,23 +635,59 @@ const suggestRes = await callApi('/api/telegram/coach/suggest-habits', {
 assert.equal(suggestRes.status, 200)
 assert.equal(suggestRes.body.habits.length, 3)
 
-// 15d. /coach/chat — ответ валидируется и переписка не сохраняется в SQLite
+// 15d. /coach/chat — ответ, Action Cards (с фильтрацией выдуманных ID), memoryNote и 0 хранения переписки в SQLite
 mockFetchPayload = {
   choices: [{
     message: {
-      content: JSON.stringify({ reply: 'Сделай самую простую мини-версию на две минуты — этого хватит для темпа.' })
+      content: JSON.stringify({
+        reply: 'Сделай мини-версию на две минуты и перенесём отчёт на завтра — этого хватит для темпа.',
+        proposals: [
+          {
+            title: 'Перенести «Отчёт» на завтра',
+            ctaLabel: 'Перенести на завтра',
+            action: { kind: 'reschedule_tasks', taskIds: ['task-real-1'], targetDate: '2026-11-22', guiltFree: true },
+          },
+          {
+            title: 'Выдуманный ID должен отброситься',
+            ctaLabel: 'Сломать',
+            action: { kind: 'update_habit', habitId: 'non-existent-id', patch: { time: '22:00' } },
+          },
+        ],
+        memoryNote: {
+          category: 'schedule',
+          text: 'По средам поздние созвоны до 21:00',
+        },
+      })
     }
   }],
-  usage: { prompt_cache_hit_tokens: 40, prompt_cache_miss_tokens: 15, completion_tokens: 25 }
+  usage: { prompt_cache_hit_tokens: 40, prompt_cache_miss_tokens: 15, completion_tokens: 45 }
 }
 const chatRes = await callApi('/api/telegram/coach/chat', {
   method: 'POST',
   token: 'push-jwt',
-  body: { message: 'Совсем нет сил на вечернюю тренировку, как не забросить?' },
+  body: {
+    message: 'По средам у меня поздние созвоны до 21:00, перенеси отчёт на завтра',
+    snapshot: {
+      v: 2,
+      now: { date: '2026-11-21', weekday: 6, hour: 19, pacing: 'steady', tone: 'direct' },
+      habits: [],
+      tasks: [{ id: 'task-real-1', title: 'Отчёт', date: '2026-11-21', time: null, priority: 2, postponedCount: 2, goalId: null }],
+      completedTasks7d: { count: 1, recentTitles: [] },
+      goals: [],
+      skills: [],
+      mood7d: [],
+      recoveryMeta: { enabled: false, riskWindowHourToday: null, hasRiskWindowGap: false },
+      coachHistory: { acceptedKinds: [], dismissedKinds: [] },
+      memory: [],
+    },
+  },
 })
 assert.equal(chatRes.status, 200)
 assert.equal(chatRes.body.crisis, false)
 assert.ok(chatRes.body.reply.length > 10)
+assert.equal(chatRes.body.proposals.length, 1, 'фейковый ID должен быть отброшен, валидная карточка сохранена')
+assert.equal(chatRes.body.proposals[0].action.kind, 'reschedule_tasks')
+assert.equal(chatRes.body.memoryNote?.category, 'schedule')
 const cacheRows = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
 assert.equal(cacheRows.length, 0, 'переписка чата не должна сохраняться в БД')
 

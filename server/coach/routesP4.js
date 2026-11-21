@@ -7,6 +7,7 @@
  */
 
 import { parseBrief, allowedNumbers } from '../../src/engine/coach/brief.ts'
+import { validateAiProposals, validateMemoryNote } from '../../src/engine/coach/bridges.ts'
 import { detectCrisis } from '../../src/engine/coach/crisis.ts'
 import { validateCoachText } from '../../src/engine/coach/validate.ts'
 import { validateMonthlySummary } from '../../src/engine/coach/monthly.ts'
@@ -19,6 +20,27 @@ const CJK_OR_MD_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3040-\u30FF\uAC0
 
 function str(v, maxLen) {
   return typeof v === 'string' && v.trim().length > 0 && v.trim().length <= maxLen && !CJK_OR_MD_RE.test(v)
+}
+
+function collectNumbersFromValue(val, out) {
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    out.add(Math.round(val))
+    return
+  }
+  if (typeof val === 'string') {
+    for (const m of val.match(/\b\d+\b/g) ?? []) {
+      const n = parseInt(m, 10)
+      if (Number.isInteger(n)) out.add(n)
+    }
+    return
+  }
+  if (Array.isArray(val)) {
+    for (const item of val) collectNumbersFromValue(item, out)
+    return
+  }
+  if (val && typeof val === 'object') {
+    for (const v of Object.values(val)) collectNumbersFromValue(v, out)
+  }
 }
 
 export function createCoachP4Handlers({
@@ -296,7 +318,7 @@ export function createCoachP4Handlers({
               typeof m.text === 'string' &&
               m.text.trim().length > 0,
           )
-          .slice(-4)
+          .slice(-6)
       : []
 
     const allUserTexts = [rawMsg, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join(' ')
@@ -305,19 +327,29 @@ export function createCoachP4Handlers({
     }
 
     const brief = body?.brief ? parseBrief(body.brief) : null
-    const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 5, 7, 10])
-    for (const m of rawMsg.match(/\b\d+\b/g) ?? []) {
-      const n = parseInt(m, 10)
-      if (Number.isInteger(n)) allowedNums.add(n)
-    }
+    const snapshot =
+      body?.snapshot && typeof body.snapshot === 'object' && body.snapshot.v === 2 ? body.snapshot : null
+
+    const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 4, 5, 7, 10, 15, 20, 30])
+    for (const n of [1, 2, 3, 4, 5, 7, 10, 15, 20, 30]) allowedNums.add(n)
+    collectNumbersFromValue(rawMsg, allowedNums)
+    if (snapshot) collectNumbersFromValue(snapshot, allowedNums)
+
+    const existingMemoryTexts = Array.isArray(snapshot?.memory)
+      ? snapshot.memory.map((m) => (typeof m?.text === 'string' ? m.text : '')).filter(Boolean)
+      : []
 
     const cleanPayload = {
       message: scrub(rawMsg),
       history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 320)) })),
       ...(brief ? { brief } : {}),
+      ...(snapshot ? { snapshot } : {}),
     }
 
-    let replyText = null
+    const allBanned = [...ru.coachAi.lexicon.banned, ...ru.coachAi.lexicon.gamblingActions]
+    const memoryBanned = [...allBanned, ...ru.coachAi.lexicon.crisis]
+
+    let chatOutput = null
     let lastFailReason = 'unknown'
 
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -328,8 +360,8 @@ export function createCoachP4Handlers({
           model: models.fast,
           system: SYSTEM_PROMPTS.chat,
           user: userFor('chat', cleanPayload),
-          maxTokens: 200,
-          temperature: 0.55,
+          maxTokens: 520,
+          temperature: 0.45,
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
@@ -338,7 +370,7 @@ export function createCoachP4Handlers({
           maxChars: 320,
           maxSentences: 6,
           allowedNumbers: allowedNums,
-          bannedWords: [...ru.coachAi.lexicon.banned, ...ru.coachAi.lexicon.gamblingActions],
+          bannedWords: allBanned,
         })
         if (!val.ok) lastFailReason = val.reason
 
@@ -355,6 +387,17 @@ export function createCoachP4Handlers({
         })
 
         if (val.ok) {
+          const proposals = validateAiProposals(res.json?.proposals, snapshot, allBanned)
+          const rawNote = res.json?.memoryNote
+          const scrubbedNote =
+            rawNote && typeof rawNote === 'object' && typeof rawNote.text === 'string'
+              ? { category: rawNote.category, text: scrub(rawNote.text) }
+              : null
+          const memoryNote =
+            scrubbedNote && !scrubbedNote.text.includes('[скрыто]')
+              ? validateMemoryNote(scrubbedNote, existingMemoryTexts, memoryBanned)
+              : null
+
           safeRecordEvent({
             ts: now(),
             userId: session.id,
@@ -365,7 +408,7 @@ export function createCoachP4Handlers({
             promptVersion: PROMPT_VERSION,
             latencyMs,
           })
-          replyText = text
+          chatOutput = { reply: text, proposals, memoryNote }
           break
         }
       } catch (err) {
@@ -377,7 +420,7 @@ export function createCoachP4Handlers({
     }
 
     checkAlertsAfterUsage(now(), day)
-    if (!replyText) {
+    if (!chatOutput) {
       safeRecordEvent({
         ts: now(),
         userId: session.id,
@@ -390,7 +433,12 @@ export function createCoachP4Handlers({
       })
       return response(204)
     }
-    return response(200, { crisis: false, reply: replyText })
+    return response(200, {
+      crisis: false,
+      reply: chatOutput.reply,
+      proposals: chatOutput.proposals,
+      memoryNote: chatOutput.memoryNote,
+    })
   }
 
   async function handleMonthly(request, session) {

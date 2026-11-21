@@ -40,13 +40,42 @@ function hasGamblingWords(text, words) {
   })
 }
 
-const ALLOWED_CLIENT_EVENTS = new Set(['nudge_shown', 'nudge_action', 'nudge_dismissed', 'nudge_outcome', 'line_shown'])
+const ALLOWED_CLIENT_EVENTS = new Set([
+  'nudge_shown',
+  'nudge_action',
+  'nudge_dismissed',
+  'nudge_outcome',
+  'line_shown',
+  'bridge_applied',
+  'bridge_undone',
+  'bridge_dismissed',
+])
 const ALLOWED_LEVERS = new Set(['lossAversion', 'patternExposure', 'futurePacing', 'identityStake', 'momentumChallenge', 'compassion', 'aveReset'])
 const ALLOWED_PACING = new Set(['afterLapse', 'overload', 'momentum', 'steady'])
 const ALLOWED_TONES = new Set(['soft', 'direct', 'hard'])
 const ALLOWED_SLOTS = new Set(['morning', 'day', 'evening', 'night'])
 const ALLOWED_SOURCES = new Set(['ai', 'local'])
-const ALLOWED_OUTCOMES = new Set(['acted', 'completed_1h', 'dismissed', 'ignored', 'openSos', 'miniHabit', 'levelUp', 'openThought', 'openLapseReview'])
+const ALLOWED_OUTCOMES = new Set([
+  'acted',
+  'completed_1h',
+  'dismissed',
+  'ignored',
+  'openSos',
+  'miniHabit',
+  'levelUp',
+  'openThought',
+  'openLapseReview',
+  'create_task',
+  'split_task',
+  'reschedule_tasks',
+  'mark_mini',
+  'create_habit',
+  'update_habit',
+  'link_goal',
+  'add_skill_cards',
+  'add_recovery_item',
+  'navigate',
+])
 
 export function createCoachRoutes({
   db,
