@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "CP3SATGgoYyzoo61B5I_o"
+uri = "file://research/notes.md"
+type = "text"
+title = "План исследования отзывов"
+description = "Вопросы, области обзора и ограничения выборки для задач по конструкторам и восстановлению."
+logical_id = "04b46bd3-caef-409c-b696-d2d9ab2919ec"
+content_hash = "sha256:f019f9481af809672ff2be5d2260599d9ca68cfc9461798709a31cead0318ea7"
+size = 2645
+mtime_ms = 1795219392080
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:c0b16d29-6ff5-44c7-85b3-cbde83b52574/04b46bd3-caef-409c-b696-d2d9ab2919ec/63f52660-bfa3-45ad-8d89-05e503d3f323"
+storage_version_token = "1795219395616889"
+content_type = "text/markdown"
