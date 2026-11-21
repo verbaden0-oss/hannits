@@ -30,6 +30,7 @@ import type {
   ChatChipKind,
   ChatSnapshotV2,
   CoachBriefV1,
+  CoachMemoryCategory,
 } from '../../engine/coach'
 import { detectCrisis } from '../../engine/coach/crisis'
 import type { BridgeViewItem } from '../../state/coach'
@@ -42,6 +43,15 @@ import { useUiStore } from '../../state/ui'
 import { CrisisCard } from '../plan/CrisisCard'
 
 const MAX_USER_TURNS = 8
+
+const MANUAL_MEMORY_CATS: readonly CoachMemoryCategory[] = [
+  'like',
+  'dislike',
+  'character',
+  'schedule',
+  'trigger',
+  'tactic',
+]
 
 const DOMAIN_STYLE: Record<BridgeDomain, { icon: LucideIcon; tone: string }> = {
   today: { icon: Sparkles, tone: 'bg-accent/15 text-accent' },
@@ -226,6 +236,7 @@ export function CoachChatPanel({
   const [crisisActive, setCrisisActive] = useState(false)
   const [localMemoryOpen, setLocalMemoryOpen] = useState(false)
   const [newMemoryDraft, setNewMemoryDraft] = useState('')
+  const [manualCategory, setManualCategory] = useState<CoachMemoryCategory>('like')
   const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({})
 
   const memoryOpen = controlledMemoryOpen ?? localMemoryOpen
@@ -385,7 +396,7 @@ export function CoachChatPanel({
   const handleAddManualMemory = () => {
     const clean = newMemoryDraft.trim()
     if (clean.length < 3) return
-    const created = addNote('preference', clean, 'user')
+    const created = addNote(manualCategory, clean, 'user')
     if (created) setNewMemoryDraft('')
   }
 
@@ -460,8 +471,8 @@ export function CoachChatPanel({
       )}
 
       {memoryOpen ? (
-        <div className="flex flex-1 flex-col justify-between gap-1.5">
-          <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-1.5">
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5">
             {variant === 'page' && (
               <div className="px-0.5">
                 <h2 className="text-title font-bold">{ru.coachAi.chat.memoryTitle}</h2>
@@ -478,16 +489,29 @@ export function CoachChatPanel({
                   <div
                     key={note.id}
                     className={[
-                      'flex items-center justify-between gap-1 p-1',
+                      'flex items-start justify-between gap-1 p-1',
                       idx > 0 ? 'row-separator' : '',
                     ].join(' ')}
                   >
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-caption font-semibold text-label-secondary">
-                        {ru.coachAi.chat.memoryCategories[note.category]}
-                        {note.source === 'auto' ? ` · ${ru.coachAi.chat.memoryAutoBadge}` : ''}
-                      </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-1 text-caption font-semibold text-label-secondary">
+                        <span>{ru.coachAi.chat.memoryCategories[note.category]}</span>
+                        {note.source === 'auto' && <span>· {ru.coachAi.chat.memoryAutoBadge}</span>}
+                        {note.evidenceCount && note.evidenceCount > 1 && (
+                          <span className="rounded-full bg-accent/15 px-1 text-accent">
+                            {ru.coachAi.chat.memoryEvidence(note.evidenceCount)}
+                          </span>
+                        )}
+                        {note.contradictsId && (
+                          <span className="rounded-full bg-warning/15 px-1 text-warning">
+                            {ru.coachAi.chat.memoryContradictionBadge}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-body leading-snug text-label">{note.text}</span>
+                      {note.reasoning && (
+                        <span className="text-caption leading-snug text-label-secondary">{note.reasoning}</span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -502,7 +526,28 @@ export function CoachChatPanel({
               </Card>
             )}
           </div>
-          <div className="mt-auto flex flex-col gap-1 pt-1">
+          <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-separator/40 pt-1">
+            <div className="flex flex-wrap gap-1" role="group" aria-label={ru.coachAi.chat.memoryCategoryLabel}>
+              {MANUAL_MEMORY_CATS.map((cat) => {
+                const activeCat = manualCategory === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={activeCat}
+                    onClick={() => setManualCategory(cat)}
+                    className={[
+                      'touch rounded-full px-1.5 text-caption font-semibold transition-colors',
+                      activeCat
+                        ? 'bg-accent text-on-accent'
+                        : 'border border-separator bg-card text-label-secondary',
+                    ].join(' ')}
+                  >
+                    {ru.coachAi.chat.memoryCategories[cat]}
+                  </button>
+                )
+              })}
+            </div>
             <form
               className="surface flex items-center gap-1 rounded-card p-1"
               onSubmit={(e) => {
@@ -512,7 +557,7 @@ export function CoachChatPanel({
             >
               <input
                 className="min-h-[var(--stride-touch)] flex-1 bg-transparent px-1 outline-none"
-                maxLength={90}
+                maxLength={140}
                 value={newMemoryDraft}
                 onChange={(e) => setNewMemoryDraft(e.target.value)}
                 placeholder={ru.coachAi.chat.memoryPlaceholder}

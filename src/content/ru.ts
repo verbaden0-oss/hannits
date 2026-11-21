@@ -1840,7 +1840,18 @@ export const ru = {
       memoryAdd: 'Добавить',
       memoryClear: 'Очистить память',
       memoryAutoBadge: 'из логов',
+      memoryEvidence: (n: number) => `×${n}`,
+      memoryContradictionBadge: 'Противоречие',
+      memoryCategoryLabel: 'Категория заметки',
+      eveningKeywords: ['вечер', 'поздно', 'ноч', 'перед сном'],
       memoryCategories: {
+        like: 'Нравится',
+        dislike: 'Не нравится',
+        character: 'Характер',
+        distortion: 'Искажение',
+        pattern: 'Закономерность',
+        contradiction: 'Противоречие',
+        tactic: 'Приём',
         schedule: 'График',
         preference: 'Подход',
         trigger: 'Триггер',
@@ -1894,6 +1905,9 @@ export const ru = {
         focus
           ? `Сгенерируй 3–4 карточки повторения для навыка «${title}» по теме «${focus}».`
           : `Сгенерируй 3–4 базовые карточки повторения для навыка «${title}».`,
+      suggestCopingTitle: 'Создать Coping-карту на трудный момент',
+      suggestCopingCta: 'Собрать карту',
+      suggestCopingPrompt: 'Помоги собрать мою первую Coping-карту с триггером, опорной мыслью и коротким шагом на трудный момент.',
       executed: {
         create_task: 'Задача добавлена в План',
         split_task: 'Задача разбита на микро-шаги',
@@ -1904,6 +1918,9 @@ export const ru = {
         link_goal: 'Связь с целью обновлена',
         add_skill_cards: (n: number) => `Добавлено карточек: ${n}`,
         add_recovery_item: 'Добавлено в план Опоры',
+        create_goal_plan: (tasksCount: number) =>
+          `Цель и ${tasksCount} ${plural(tasksCount, 'задача', 'задачи', 'задач')} добавлены`,
+        create_coping_card: 'Coping-карта добавлена в Опору',
         navigate: 'Открываю раздел',
       },
       autoFacts: {
@@ -1912,6 +1929,22 @@ export const ru = {
         bestWeekday: (day: string, pct: number) => `Самый стабильный день — ${day} (${pct}%)`,
         worstWeekday: (day: string, pct: number) => `Сложный день недели — ${day} (${pct}%)`,
         highMiniHabit: (title: string, pct: number) => `По «${title}» ${pct}% отметок — мини-версии`,
+        psychDistortion: (name: string, count: number) => `Частое искажение в мыслях: «${name}» (индекс ${count})`,
+        psychReframeBoost: 'Разбор мыслей помогает находить трезвую альтернативу',
+        psychContradiction: {
+          ambition_vs_overload: 'Много планов, но задачи копятся с переносами — стоит снизить порог старта',
+          declared_evening_vs_risk: 'Вечерние планы пересекаются с окном риска тяги — нужен щит заранее',
+          high_urge_no_coping: 'Есть сильная тяга или сложные мысли, но нет готовой Coping-карты',
+          all_or_nothing_streak_drop: 'После пропуска включается «всё или ничего» вместо мини-версии',
+          stale_memory_vs_behavior: 'Прежняя привычная схема сейчас буксует — проверим, что изменилось',
+        },
+        psychTactic: {
+          micro_step: 'Рабочий подход: дробить порог входа до 2–10 минут и снимать давление',
+          cognitive_reframe: 'Рабочий подход: мягко проверять мысли фактами без самокритики',
+          implementation_intention: 'Рабочий подход: заранее готовить план «если триггер — то действие»',
+          contrast_reflection: 'Рабочий подход: бережно сверять намерения с реальным ритмом дня',
+          momentum_celebration: 'Рабочий подход: закреплять опору на уже работающие серии и связки',
+        },
       },
     },
     monthly: {

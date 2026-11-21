@@ -156,8 +156,10 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     const mem = useCoachMemoryStore.getState()
     const id1 = mem.addNote('schedule', 'По средам созвоны до 21:00', 'chat')
     expect(id1).toBeTruthy()
-    // Duplicate ignored
-    expect(mem.addNote('schedule', 'по средам созвоны до 21:00', 'chat')).toBeNull()
+    // Duplicate increments evidenceCount without creating a second record
+    expect(mem.addNote('schedule', 'по средам созвоны до 21:00', 'chat')).toBe(id1)
+    expect(useCoachMemoryStore.getState().notes).toHaveLength(1)
+    expect(useCoachMemoryStore.getState().notes[0].evidenceCount).toBe(2)
 
     mem.syncAutoFacts([
       { id: 'auto:best_wd:2', category: 'strength', kind: 'bestWeekday', weekday: 2, ratePct: 90 },
@@ -175,5 +177,81 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     useCoachMemoryStore.getState().dismissBridge('pair:1:2', 'update_habit', 1000)
     expect(useCoachMemoryStore.getState().activeDismissedIds(2000).has('pair:1:2')).toBe(true)
     expect(useCoachMemoryStore.getState().activeDismissedIds(1000 + 8 * 86_400_000).has('pair:1:2')).toBe(false)
+  })
+
+  it('executes and undoes create_goal_plan and create_coping_card actions', async () => {
+    await Promise.all([useGoalStore.getState().load(), useTaskStore.getState().load(), useRecoveryStore.getState().load()])
+
+    const goalRes = await executeBridgeAction({
+      kind: 'create_goal_plan',
+      title: 'Выучить TypeScript',
+      why: 'Для сильных проектов',
+      milestones: ['Типы', 'Дженерики'],
+      tasks: [
+        { title: 'Прочитать раздел про union types', date: '2026-11-22', time: '10:00', priority: 1 },
+        { title: 'Решить 3 задачи', date: '2026-11-23' },
+      ],
+    })
+    expect(goalRes.ok).toBe(true)
+    expect(goalRes.target?.kind).toBe('goal')
+    expect(goalRes.target?.route).toMatch(/^\/path\?goal=/)
+    expect(useGoalStore.getState().goals).toHaveLength(1)
+    expect(useGoalStore.getState().goals[0].milestones).toHaveLength(2)
+    expect(useTaskStore.getState().tasks).toHaveLength(2)
+    expect(useTaskStore.getState().tasks[0].goalId).toBe(useGoalStore.getState().goals[0].id)
+
+    await goalRes.undo?.()
+    expect(useTaskStore.getState().tasks).toHaveLength(0)
+    expect(useGoalStore.getState().goals).toHaveLength(0)
+
+    const copingRes = await executeBridgeAction({
+      kind: 'create_coping_card',
+      title: 'Пауза перед импульсом',
+      trigger: 'Стресс вечером',
+      thought: 'Импульс пройдёт через несколько минут',
+      action: 'Выпить стакан воды',
+      color: 'teal',
+      icon: 'wind',
+    })
+    expect(copingRes.ok).toBe(true)
+    expect(copingRes.target?.kind).toBe('coping')
+    expect(copingRes.target?.route).toMatch(/^\/recovery\?open=coping&card=/)
+    expect(useRecoveryStore.getState().plan.copingCards).toHaveLength(1)
+    expect(useRecoveryStore.getState().plan.copingCards?.[0].source).toBe('coach')
+
+    await copingRes.undo?.()
+    expect(useRecoveryStore.getState().plan.copingCards).toHaveLength(0)
+  })
+
+  it('applies add, replace, and contradict memoryUpdates in coachMemory store', () => {
+    const mem = useCoachMemoryStore.getState()
+    const id1 = mem.addNote('like', 'Любит короткие сессии по 10 минут', 'user')!
+    const dupId = mem.addNote('like', 'Любит короткие сессии по 10 минут', 'user')
+    expect(dupId).toBe(id1)
+    expect(useCoachMemoryStore.getState().notes.find((n) => n.id === id1)?.evidenceCount).toBe(2)
+
+    const applied = useCoachMemoryStore.getState().applyMemoryUpdates([
+      {
+        op: 'replace',
+        targetId: id1,
+        category: 'like',
+        text: 'Любит утренние сессии по 15 минут',
+        reasoning: 'Уточнено по переписке',
+      },
+      {
+        op: 'contradict',
+        targetId: id1,
+        category: 'contradiction',
+        text: 'Вечерние планы срываются из-за усталости',
+        reasoning: 'Замечено расхождение в логах',
+      },
+    ])
+    expect(applied).toHaveLength(2)
+    const notes = useCoachMemoryStore.getState().notes
+    const replaced = notes.find((n) => n.id === id1)
+    expect(replaced?.text).toBe('Любит утренние сессии по 15 минут')
+    expect(replaced?.evidenceCount).toBe(3)
+    const contra = notes.find((n) => n.category === 'contradiction')
+    expect(contra?.contradictsId).toBe(id1)
   })
 })

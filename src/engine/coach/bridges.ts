@@ -5,7 +5,11 @@
 
 import type { PracticeKey } from '../../db/types'
 import { addDays } from '../dates'
-import type { ChatSnapshotV2, CoachMemoryCategory } from './chatContext'
+import type {
+  ChatSnapshotV2,
+  CoachMemoryCategory,
+  CoachMemoryUpdate,
+} from './chatContext'
 import type { HabitPair } from './friction'
 
 export type BridgeDomain = 'today' | 'plan' | 'path' | 'recovery'
@@ -15,6 +19,7 @@ export type BridgeNavigateTarget =
   | '/recovery?open=thought'
   | '/recovery?open=lapse'
   | '/recovery?open=halt'
+  | '/recovery?open=coping'
   | '/plan'
   | '/path'
 
@@ -82,6 +87,29 @@ export type BridgeAction =
       kind: 'add_recovery_item'
       field: 'barriers' | 'triggers' | 'warningSigns'
       text: string
+    }
+  | {
+      kind: 'create_goal_plan'
+      title: string
+      why?: string | null
+      targetDate?: string | null
+      milestones?: string[]
+      tasks: Array<{
+        title: string
+        date: string | null
+        time?: string | null
+        durationMin?: number | null
+        priority?: 1 | 2 | 3
+      }>
+    }
+  | {
+      kind: 'create_coping_card'
+      title: string
+      trigger: string
+      thought: string
+      action: string
+      color?: string
+      icon?: string
     }
   | {
       kind: 'navigate'
@@ -180,6 +208,14 @@ export type BridgeCandidate =
       chatPromptKind: 'skillCards'
       action: BridgeAction
     }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'suggestCopingCard'
+      chatPromptKind: 'makeCopingCard'
+      action: BridgeAction
+    }
 
 export interface AiBridgeProposal {
   id: string
@@ -217,10 +253,37 @@ const VALID_NAV = new Set<BridgeNavigateTarget>([
   '/recovery?open=thought',
   '/recovery?open=lapse',
   '/recovery?open=halt',
+  '/recovery?open=coping',
   '/plan',
   '/path',
 ])
-const VALID_MEM_CATS = new Set<CoachMemoryCategory>(['schedule', 'preference', 'trigger', 'strength', 'goal'])
+const VALID_MEM_CATS = new Set<CoachMemoryCategory>([
+  'like',
+  'dislike',
+  'character',
+  'distortion',
+  'pattern',
+  'contradiction',
+  'tactic',
+  'schedule',
+  'preference',
+  'trigger',
+  'strength',
+  'goal',
+])
+const VALID_COPING_COLORS = new Set(['blue', 'green', 'purple', 'orange', 'pink', 'teal', 'indigo', 'yellow'])
+const VALID_COPING_ICONS = new Set([
+  'shield-check',
+  'heart-handshake',
+  'sparkles',
+  'waves',
+  'wind',
+  'sun',
+  'leaf',
+  'brain',
+  'flame',
+  'notebook-pen',
+])
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -318,6 +381,26 @@ export function selectDailyBridges(params: {
         skillId: topSkill ? topSkill.id : null,
         practiceKey: topSkill ? null : 'halt',
         remind: true,
+      },
+    })
+  }
+
+  // Tier 1b (Coping card suggestion when urge/distortions recorded and zero cards exist)
+  if (
+    snapshot.recoveryMeta.enabled &&
+    snapshot.psychology &&
+    snapshot.psychology.copingCardsCount === 0 &&
+    (highUrgeToday || snapshot.psychology.contradictions.includes('high_urge_no_coping'))
+  ) {
+    candidates.push({
+      id: 'suggest_coping_card',
+      domain: 'recovery',
+      priority: 82,
+      reasonKind: 'suggestCopingCard',
+      chatPromptKind: 'makeCopingCard',
+      action: {
+        kind: 'navigate',
+        to: '/recovery?open=coping',
       },
     })
   }
@@ -552,8 +635,10 @@ function domainOfAction(action: BridgeAction): BridgeDomain {
       return 'today'
     case 'link_goal':
     case 'add_skill_cards':
+    case 'create_goal_plan':
       return 'path'
     case 'add_recovery_item':
+    case 'create_coping_card':
     case 'navigate':
       return action.kind === 'navigate' && action.to === '/plan'
         ? 'plan'
@@ -716,6 +801,82 @@ export function validateAiProposals(
       if (field !== 'barriers' && field !== 'triggers' && field !== 'warningSigns') continue
       if (!isCleanStr(a.text, 3, 95, bannedWords)) continue
       parsed = { kind: 'add_recovery_item', field, text: a.text.trim() }
+    } else if (a.kind === 'create_goal_plan') {
+      if (!isCleanStr(a.title, 2, 70, bannedWords)) continue
+      const dupGoal = snapshot?.goals.some(
+        (g) => g.title.trim().toLowerCase() === String(a.title).trim().toLowerCase(),
+      )
+      if (dupGoal || !Array.isArray(a.tasks)) continue
+      const why = isCleanStr(a.why, 2, 160, bannedWords) ? a.why.trim() : null
+      const targetDate = typeof a.targetDate === 'string' && DATE_RE.test(a.targetDate) ? a.targetDate : null
+      const milestones: string[] = []
+      if (Array.isArray(a.milestones)) {
+        for (const m of a.milestones.slice(0, 5)) {
+          if (isCleanStr(m, 2, 70, bannedWords)) milestones.push(m.trim())
+        }
+      }
+      const tasks: Array<{
+        title: string
+        date: string | null
+        time?: string | null
+        durationMin?: number | null
+        priority?: 1 | 2 | 3
+      }> = []
+      for (const t of a.tasks.slice(0, 5)) {
+        if (!t || typeof t !== 'object') continue
+        const tr = t as Record<string, unknown>
+        if (!isCleanStr(tr.title, 2, 70, bannedWords)) continue
+        const date =
+          tr.date === null || tr.date === undefined
+            ? null
+            : typeof tr.date === 'string' && DATE_RE.test(tr.date)
+              ? tr.date
+              : undefined
+        if (date === undefined) continue
+        const time =
+          tr.time === null || tr.time === undefined
+            ? null
+            : typeof tr.time === 'string' && TIME_RE.test(tr.time)
+              ? tr.time
+              : undefined
+        if (time === undefined) continue
+        const durationMin =
+          typeof tr.durationMin === 'number' && tr.durationMin >= 1 && tr.durationMin <= 180
+            ? Math.round(tr.durationMin)
+            : null
+        const priority: 1 | 2 | 3 = tr.priority === 1 || tr.priority === 2 || tr.priority === 3 ? tr.priority : 2
+        tasks.push({ title: tr.title.trim(), date, time, durationMin, priority })
+      }
+      if (tasks.length === 0) continue
+      parsed = {
+        kind: 'create_goal_plan',
+        title: a.title.trim(),
+        why,
+        targetDate,
+        ...(milestones.length > 0 ? { milestones } : {}),
+        tasks,
+      }
+    } else if (a.kind === 'create_coping_card') {
+      if (
+        !isCleanStr(a.title, 2, 60, bannedWords) ||
+        !isCleanStr(a.trigger, 2, 120, bannedWords) ||
+        !isCleanStr(a.thought, 2, 180, bannedWords) ||
+        !isCleanStr(a.action, 2, 140, bannedWords)
+      ) {
+        continue
+      }
+      const color = typeof a.color === 'string' && VALID_COPING_COLORS.has(a.color) ? a.color : 'blue'
+      const rawIcon = a.icon === 'shield' ? 'shield-check' : a.icon
+      const icon = typeof rawIcon === 'string' && VALID_COPING_ICONS.has(rawIcon) ? rawIcon : 'shield-check'
+      parsed = {
+        kind: 'create_coping_card',
+        title: a.title.trim(),
+        trigger: a.trigger.trim(),
+        thought: a.thought.trim(),
+        action: a.action.trim(),
+        color,
+        icon,
+      }
     } else if (a.kind === 'navigate') {
       if (typeof a.to !== 'string' || !VALID_NAV.has(a.to as BridgeNavigateTarget)) continue
       parsed = { kind: 'navigate', to: a.to as BridgeNavigateTarget }
@@ -744,7 +905,7 @@ export function validateMemoryNote(
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (typeof r.category !== 'string' || !VALID_MEM_CATS.has(r.category as CoachMemoryCategory)) return null
-  if (!isCleanStr(r.text, 8, 90, bannedWords)) return null
+  if (!isCleanStr(r.text, 8, 140, bannedWords)) return null
 
   const clean = r.text.trim().replace(/\s+/g, ' ')
   const norm = clean.toLowerCase().replace(/\u0451/g, '\u0435')
@@ -756,4 +917,56 @@ export function validateMemoryNote(
   }
 
   return { category: r.category as CoachMemoryCategory, text: clean }
+}
+
+/** Validate up to 3 structured Coach memory updates (add, replace, contradict). */
+export function validateMemoryUpdates(
+  raw: unknown,
+  existingIds: ReadonlySet<string>,
+  existingTexts: readonly string[],
+  bannedWords: readonly string[],
+): CoachMemoryUpdate[] {
+  if (!Array.isArray(raw)) return []
+  const out: CoachMemoryUpdate[] = []
+  const seenNorms = existingTexts.map((t) => t.trim().toLowerCase().replace(/\u0451/g, '\u0435'))
+
+  for (const item of raw) {
+    if (out.length >= 3) break
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    if (typeof r.category !== 'string' || !VALID_MEM_CATS.has(r.category as CoachMemoryCategory)) continue
+    if (!isCleanStr(r.text, 8, 140, bannedWords)) continue
+
+    const clean = r.text.trim().replace(/\s+/g, ' ')
+    const norm = clean.toLowerCase().replace(/\u0451/g, '\u0435')
+
+    let op: 'add' | 'replace' | 'contradict' =
+      r.op === 'replace' || r.op === 'contradict' ? r.op : 'add'
+    const validTarget =
+      typeof r.targetId === 'string' && existingIds.has(r.targetId) ? r.targetId : undefined
+
+    if ((op === 'replace' || op === 'contradict') && !validTarget) {
+      op = 'add'
+    }
+
+    if (op === 'add') {
+      const isDup = seenNorms.some((ex) => ex === norm || ex.includes(norm) || norm.includes(ex))
+      if (isDup) continue
+    }
+    seenNorms.push(norm)
+
+    const reasoning = isCleanStr(r.reasoning, 4, 160, bannedWords)
+      ? r.reasoning.trim().replace(/\s+/g, ' ')
+      : undefined
+
+    out.push({
+      op,
+      category: r.category as CoachMemoryCategory,
+      text: clean,
+      ...(reasoning ? { reasoning } : {}),
+      ...(validTarget ? { targetId: validTarget } : {}),
+    })
+  }
+
+  return out
 }

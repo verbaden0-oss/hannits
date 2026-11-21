@@ -11,8 +11,29 @@ import type { HabitPair } from './friction'
 import type { PacingMode } from './pacing'
 import type { RiskWindow } from './riskWindows'
 import type { CoachToneSetting } from './levers'
+import type { DistortionId } from './distortions'
 
-export type CoachMemoryCategory = 'schedule' | 'preference' | 'trigger' | 'strength' | 'goal'
+import type {
+  PsychContradictionKind,
+  PsychTacticKind,
+  PsychologyDigest,
+} from './psychology'
+
+export type CoachMemoryCategory =
+  | 'like'
+  | 'dislike'
+  | 'character'
+  | 'distortion'
+  | 'pattern'
+  | 'contradiction'
+  | 'tactic'
+  | 'schedule'
+  | 'preference'
+  | 'trigger'
+  | 'strength'
+  | 'goal'
+
+export type CoachMemoryAction = 'add' | 'replace' | 'contradict'
 
 export interface CoachMemoryItem {
   id: string
@@ -20,6 +41,18 @@ export interface CoachMemoryItem {
   text: string
   source: 'auto' | 'chat' | 'user'
   createdAt: string
+  updatedAt?: string
+  reasoning?: string
+  evidenceCount?: number
+  contradictsId?: string
+}
+
+export interface CoachMemoryUpdate {
+  op: CoachMemoryAction
+  category: CoachMemoryCategory
+  text: string
+  reasoning?: string
+  targetId?: string
 }
 
 export interface SnapshotHabit {
@@ -95,7 +128,20 @@ export interface ChatSnapshotV2 {
     acceptedKinds: string[]
     dismissedKinds: string[]
   }
-  memory: Array<{ category: CoachMemoryCategory; text: string }>
+  memory: Array<{
+    id: string
+    category: CoachMemoryCategory
+    text: string
+    evidenceCount?: number
+    reasoning?: string
+  }>
+  psychology?: {
+    topDistortions: string[]
+    contradictions: PsychContradictionKind[]
+    recommendedTactic: PsychTacticKind
+    copingCardsCount: number
+    recentThoughtsCount: number
+  }
 }
 
 export interface ChatSnapshotInput {
@@ -153,6 +199,7 @@ export interface ChatSnapshotInput {
   riskWindows: readonly RiskWindow[]
   memory?: readonly CoachMemoryItem[]
   coachHistory?: { acceptedKinds: readonly string[]; dismissedKinds: readonly string[] }
+  psychology?: PsychologyDigest | null
   /** Pure mapper from epoch ms to user's local hour (0..23). */
   hourOfMs?: (ms: number) => number
 }
@@ -359,10 +406,24 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       acceptedKinds: [...(input.coachHistory?.acceptedKinds ?? [])].slice(0, 6),
       dismissedKinds: [...(input.coachHistory?.dismissedKinds ?? [])].slice(0, 6),
     },
-    memory: (input.memory ?? []).slice(0, 15).map((m) => ({
+    memory: (input.memory ?? []).slice(0, 25).map((m) => ({
+      id: m.id,
       category: m.category,
-      text: clip(m.text, 90),
+      text: clip(m.text, 140),
+      ...(m.evidenceCount && m.evidenceCount > 1 ? { evidenceCount: m.evidenceCount } : {}),
+      ...(m.reasoning ? { reasoning: clip(m.reasoning, 120) } : {}),
     })),
+    ...(input.psychology
+      ? {
+          psychology: {
+            topDistortions: input.psychology.topDistortions.map((d) => d.id),
+            contradictions: [...input.psychology.contradictions],
+            recommendedTactic: input.psychology.recommendedTactic,
+            copingCardsCount: input.psychology.copingCardsCount,
+            recentThoughtsCount: input.psychology.recentThoughtsCount,
+          },
+        }
+      : {}),
   }
 }
 
@@ -372,9 +433,13 @@ export type AutoMemoryFact =
   | { id: string; category: 'strength'; kind: 'bestWeekday'; weekday: Weekday; ratePct: number }
   | { id: string; category: 'trigger'; kind: 'worstWeekday'; weekday: Weekday; ratePct: number }
   | { id: string; category: 'preference'; kind: 'highMiniHabit'; habitTitle: string; miniRate: number }
+  | { id: string; category: 'distortion'; kind: 'psychDistortion'; distortionId: DistortionId; count: number }
+  | { id: string; category: 'contradiction'; kind: 'psychContradiction'; contradictionKind: PsychContradictionKind; contradictsId?: string }
+  | { id: string; category: 'pattern'; kind: 'psychReframeBoost' }
+  | { id: string; category: 'tactic'; kind: 'psychTactic'; tacticKind: PsychTacticKind }
 
 /**
- * Derive up to 5 deterministic auto-memory facts from real logs (no LLM cost, no Russian hardcode).
+ * Derive deterministic auto-memory facts from real logs and psychological analysis (no LLM cost, no Russian hardcode).
  */
 export function deriveAutoMemoryFacts(params: {
   snapshot: ChatSnapshotV2
@@ -382,6 +447,7 @@ export function deriveAutoMemoryFacts(params: {
   bestWeekday: Weekday | null
   worstWeekday: Weekday | null
   weekdayRate: Record<number, number | null>
+  psychology?: PsychologyDigest | null
 }): AutoMemoryFact[] {
   const out: AutoMemoryFact[] = []
 
@@ -443,5 +509,42 @@ export function deriveAutoMemoryFacts(params: {
     }
   }
 
-  return out.slice(0, 5)
+  const baseOut = out.slice(0, 5)
+  if (params.psychology) {
+    for (const seed of params.psychology.factSeeds) {
+      if (baseOut.length >= 9) break
+      if (seed.kind === 'top_distortion' && seed.distortionId) {
+        baseOut.push({
+          id: seed.id,
+          category: 'distortion',
+          kind: 'psychDistortion',
+          distortionId: seed.distortionId,
+          count: seed.count ?? 2,
+        })
+      } else if (seed.kind === 'contradiction' && seed.contradictionKind) {
+        baseOut.push({
+          id: seed.id,
+          category: 'contradiction',
+          kind: 'psychContradiction',
+          contradictionKind: seed.contradictionKind,
+          contradictsId: seed.contradictsId,
+        })
+      } else if (seed.kind === 'reframe_boost') {
+        baseOut.push({
+          id: seed.id,
+          category: 'pattern',
+          kind: 'psychReframeBoost',
+        })
+      } else if (seed.kind === 'tactic' && seed.tacticKind) {
+        baseOut.push({
+          id: seed.id,
+          category: 'tactic',
+          kind: 'psychTactic',
+          tacticKind: seed.tacticKind,
+        })
+      }
+    }
+  }
+
+  return baseOut.slice(0, 9)
 }

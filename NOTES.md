@@ -16,6 +16,16 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 130 — глубокое психологическое досье ИИ, `create_goal_plan` и `create_coping_card`
+- Сделано:
+  1. Психологический движок (`src/engine/coach/psychology.ts`, `psychology.test.ts`, `index.ts`): реализован `analyzePsychology`, выявляющий ведущие когнитивные искажения, 5 видов противоречий (`ambition_vs_overload`, `declared_evening_vs_risk`, `high_urge_no_coping`, `all_or_nothing_streak_drop`, `stale_memory_vs_behavior`), 5 тактик Наставника (`PsychTacticKind`) и чистые `factSeeds` без кириллицы.
+  2. Снимок и хранилище досье (`src/engine/coach/chatContext.ts`, `src/state/coachMemory.ts`, `src/state/coach.ts`): категории памяти расширены до 12 (`like`, `dislike`, `character`, `distortion`, `pattern`, `contradiction`, `tactic` и др.); ёмкость досье увеличена до 40 заметок (`10` авто + `30` ручных/диалоговых, текст до 140 симв.), добавлены `evidenceCount`, `reasoning`, `contradictsId` и метод `applyMemoryUpdates` (`add` / `replace` / `contradict`). В `ChatSnapshotV2` проброшены `id`/`evidenceCount`/`reasoning` заметок и дайджест `psychology`.
+  3. Новые действия SmartBridge (`src/engine/coach/bridges.ts`, `src/state/bridgeExecutor.ts`): добавлены `create_goal_plan` (создание цели + этапов + 1–5 задач с полным откатом) и `create_coping_card` (`source: 'coach'`, с переходом `/recovery?open=coping&card=<id>` и откатом), кандидат `suggestCopingCard`, а также строгий валидатор `validateMemoryUpdates`.
+  4. UI досье и тесты (`src/content/ru.ts`, `src/screens/today/CoachChatSheet.tsx`, `bridges.test.ts`, `bridgeExecutor.test.ts`, `scripts/dev_tools/ui_layout_regression.mjs`): в шторке памяти добавлены выбор категорий вручную, бейджи повторений `×N`, меток противоречий и обоснований.
+- Проверено: `bun scripts/dev_tools/audit_stride.ts` (221 файл, 0 ошибок, 0 долга), `bun run test` (58 файлов, 385 тестов), `bun run build` (с PWA), `bun run test:ui` (49 проверок на `375×844`, включая `Passed coach dossier memory sheet`).
+- [решение]: Повторное добавление совпадающей заметки через `addNote` увеличивает `evidenceCount` и обновляет `updatedAt`, а при просрочке/невалидном `targetId` в `validateMemoryUpdates` операция `replace`/`contradict` безопасно деградирует в `add`.
+- Осталось: `#131` (клиентский `thoughtContext` + `memoryUpdates`, серверный `PROMPT_VERSION = 5`, расширенные `check-coach.js` и финальный `eval_gate.ts --no-live`).
+
 ### 2026-11-21 · Gemini · задача 129 — полноэкранный Чат Наставника: пузыри, 3–4 подсказки и кнопки глазика и корзинки
 - Сделано:
   1. Полноэкранный чат (`src/screens/today/CoachChatSheet.tsx`): переведён на `Sheet fullScreen` (без ограничителя `max-h-[46dvh]`), ответы Наставника выводятся в пузырях слева, реплики пользователя справа; при переходе из дневника мыслей показывается карточка прикреплённой мысли (`thoughtContext`).

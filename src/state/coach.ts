@@ -15,6 +15,7 @@ import { useEffect, useMemo } from 'react'
 import { currentHour, today, diffDays, type Weekday } from '../engine/dates'
 import {
   analyzeCoach,
+  analyzePsychology,
   buildChatSnapshot,
   coachLine,
   coachMessages,
@@ -235,6 +236,15 @@ function renderBridgeCandidate(c: BridgeCandidate): BridgeViewItem {
         action: c.action,
         chatSeedPrompt: b.skillCardsPrompt(c.skillTitle, c.lastFocus),
       }
+    case 'suggestCopingCard':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.suggestCopingTitle,
+        ctaLabel: b.suggestCopingCta,
+        action: c.action,
+        chatSeedPrompt: b.suggestCopingPrompt,
+      }
   }
 }
 
@@ -451,6 +461,44 @@ export function useCoach(): CoachView {
 
   const serverRiskWindows = useMemo(() => toServerRiskWindows(detectedRiskWindows), [detectedRiskWindows])
 
+  const copingCardsCount = recoveryPlan?.copingCards?.length ?? 0
+
+  const psychologyDigest = useMemo(
+    () =>
+      analyzePsychology({
+        today: date,
+        pacing: plan?.pacing ?? 'steady',
+        habits: habits.map((h) => ({ id: h.id, time: h.time, archived: h.archived })),
+        checkins: checkins.map((c) => ({ habitId: c.habitId, date: c.date, status: c.status })),
+        tasks: tasks.map((t) => ({ status: t.status, postponedCount: t.postponedCount ?? 0, time: t.time })),
+        goals: goals.map((g) => ({ status: g.status })),
+        thoughts: thoughts.map((t) => ({
+          date: t.date,
+          distortions: t.distortions ?? [],
+          hasBalancedThought: Boolean(t.balancedThought.trim()),
+          hasAction: Boolean(t.action.trim()),
+        })),
+        urges: urges.map((u) => ({ date: u.date, intensity: u.intensity, hour: u.hour })),
+        copingCardsCount,
+        riskWindows: detectedRiskWindows,
+        memory: memoryNotes,
+        eveningKeywords: ru.coachAi.chat.eveningKeywords,
+      }),
+    [
+      date,
+      plan?.pacing,
+      habits,
+      checkins,
+      tasks,
+      goals,
+      thoughts,
+      urges,
+      copingCardsCount,
+      detectedRiskWindows,
+      memoryNotes,
+    ],
+  )
+
   const chatSnapshot = useMemo(
     () =>
       buildChatSnapshot({
@@ -521,6 +569,7 @@ export function useCoach(): CoachView {
         riskWindows: detectedRiskWindows,
         memory: memoryNotes,
         coachHistory: bridgeHistory,
+        psychology: psychologyDigest,
         hourOfMs: (ms) => new Date(ms).getHours(),
       }),
     [
@@ -541,6 +590,7 @@ export function useCoach(): CoachView {
       detectedRiskWindows,
       memoryNotes,
       bridgeHistory,
+      psychologyDigest,
     ],
   )
 
@@ -551,9 +601,10 @@ export function useCoach(): CoachView {
       bestWeekday: facts.bestWeekday,
       worstWeekday: facts.worstWeekday,
       weekdayRate: facts.weekdayRate,
+      psychology: psychologyDigest,
     })
     syncAutoFacts(autoFacts)
-  }, [chatSnapshot, habitPairs, facts.bestWeekday, facts.worstWeekday, facts.weekdayRate, syncAutoFacts])
+  }, [chatSnapshot, habitPairs, facts.bestWeekday, facts.worstWeekday, facts.weekdayRate, psychologyDigest, syncAutoFacts])
 
   const smartBridge = useMemo<SmartBridgeView>(() => {
     const nowMs = Date.now()

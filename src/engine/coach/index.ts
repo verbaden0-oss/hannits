@@ -35,8 +35,10 @@ export {
   type AutoMemoryFact,
   type ChatSnapshotInput,
   type ChatSnapshotV2,
+  type CoachMemoryAction,
   type CoachMemoryCategory,
   type CoachMemoryItem,
+  type CoachMemoryUpdate,
   type SnapshotGoal,
   type SnapshotHabit,
   type SnapshotSkill,
@@ -47,6 +49,7 @@ export {
   selectChatChips,
   validateAiProposals,
   validateMemoryNote,
+  validateMemoryUpdates,
   type AiBridgeProposal,
   type BridgeAction,
   type BridgeCandidate,
@@ -55,3 +58,11 @@ export {
   type ChatChipKind,
   type DailyBridgesResult,
 } from './bridges'
+export {
+  analyzePsychology,
+  type PsychContradictionKind,
+  type PsychTacticKind,
+  type PsychologyDigest,
+  type PsychologyFactSeed,
+  type PsychologyInput,
+} from './psychology'

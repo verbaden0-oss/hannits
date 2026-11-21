@@ -750,6 +750,18 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
     }
   }
 
+  const memoryBtn = chatDialog.getByRole('button', { name: /^Память \d+\/\d+/ })
+  await memoryBtn.click()
+  await chatDialog.getByRole('heading', { name: 'Что помнит Наставник' }).waitFor({ state: 'visible', timeout: 5_000 })
+  await chatDialog.getByRole('button', { name: 'Характер', exact: true }).click()
+  await chatDialog.getByLabel('Например: по средам созвоны до 21:00').fill('Люблю короткие утренние шаги')
+  await chatDialog.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await chatDialog.getByText('Люблю короткие утренние шаги').waitFor({ state: 'visible', timeout: 5_000 })
+  const memoryAudit = await auditLayout(page, '[role="dialog"]', 'coach dossier memory sheet')
+  report.scenarios.push(memoryAudit)
+  console.log(`Passed ${memoryAudit.label}`)
+  await memoryBtn.click()
+
   await page.keyboard.press('Escape')
   await chatDialog.waitFor({ state: 'hidden', timeout: 5_000 })
 }

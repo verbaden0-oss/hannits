@@ -6,7 +6,13 @@
 import { create } from 'zustand'
 import { ru } from '../content/ru'
 import { today } from '../engine/dates'
-import type { AutoMemoryFact, CoachMemoryCategory, CoachMemoryItem } from '../engine/coach/chatContext'
+import type {
+  AutoMemoryFact,
+  CoachMemoryAction,
+  CoachMemoryCategory,
+  CoachMemoryItem,
+  CoachMemoryUpdate,
+} from '../engine/coach/chatContext'
 import { readJSON, writeJSON } from './local'
 
 const MEMORY_KEY = 'stride:coach-memory'
@@ -15,9 +21,9 @@ const DISMISSED_KEY = 'stride:bridge-dismissed'
 const APPLIED_KEY = 'stride:bridge-applied'
 const HISTORY_KEY = 'stride:bridge-history'
 
-export const MAX_COACH_MEMORY = 15
-const MAX_AUTO_NOTES = 5
-const MAX_CUSTOM_NOTES = 10
+export const MAX_COACH_MEMORY = 40
+const MAX_AUTO_NOTES = 10
+const MAX_CUSTOM_NOTES = 30
 const DISMISS_TTL_MS = 7 * 86_400_000
 const APPLIED_TTL_MS = 24 * 3_600_000
 
@@ -33,7 +39,15 @@ interface CoachMemoryState {
   applied: Record<string, number>
   history: BridgeHistory
   syncAutoFacts(facts: readonly AutoMemoryFact[]): void
-  addNote(category: CoachMemoryCategory, text: string, source: 'chat' | 'user'): string | null
+  addNote(
+    category: CoachMemoryCategory,
+    text: string,
+    source: 'chat' | 'user',
+    opts?: { reasoning?: string; contradictsId?: string },
+  ): string | null
+  applyMemoryUpdates(
+    updates: readonly CoachMemoryUpdate[],
+  ): Array<{ id: string; text: string; op: CoachMemoryAction }>
   removeNote(id: string): void
   clearMemory(): void
   dismissBridge(id: string, actionKind: string, nowMs?: number): void
@@ -85,6 +99,16 @@ function formatAutoFact(fact: AutoMemoryFact): string {
       return ru.coachAi.bridge.autoFacts.worstWeekday(ru.weekdaysLong[fact.weekday - 1], fact.ratePct)
     case 'highMiniHabit':
       return ru.coachAi.bridge.autoFacts.highMiniHabit(fact.habitTitle, fact.miniRate)
+    case 'psychDistortion': {
+      const distName = ru.coachAi.distortions[fact.distortionId].name
+      return ru.coachAi.bridge.autoFacts.psychDistortion(distName, fact.count)
+    }
+    case 'psychContradiction':
+      return ru.coachAi.bridge.autoFacts.psychContradiction[fact.contradictionKind]
+    case 'psychReframeBoost':
+      return ru.coachAi.bridge.autoFacts.psychReframeBoost
+    case 'psychTactic':
+      return ru.coachAi.bridge.autoFacts.psychTactic[fact.tacticKind]
   }
 }
 
@@ -121,12 +145,19 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
         text: formatAutoFact(f),
         source: 'auto',
         createdAt: date,
+        updatedAt: date,
+        ...('contradictsId' in f && f.contradictsId ? { contradictsId: f.contradictsId } : {}),
       }))
 
     const currentAuto = state.notes.filter((n) => n.source === 'auto')
     const same =
       currentAuto.length === nextAuto.length &&
-      currentAuto.every((c, idx) => c.id === nextAuto[idx].id && c.text === nextAuto[idx].text)
+      currentAuto.every(
+        (c, idx) =>
+          c.id === nextAuto[idx].id &&
+          c.text === nextAuto[idx].text &&
+          c.contradictsId === nextAuto[idx].contradictsId,
+      )
     if (same) return
 
     const combined = [...customNotes.slice(0, MAX_CUSTOM_NOTES), ...nextAuto].slice(0, MAX_COACH_MEMORY)
@@ -134,13 +165,30 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     set({ notes: combined })
   },
 
-  addNote(category, text, source) {
-    const clean = text.trim().replace(/\s+/g, ' ').slice(0, 90)
+  addNote(category, text, source, opts) {
+    const clean = text.trim().replace(/\s+/g, ' ').slice(0, 140)
     if (clean.length < 3) return null
     const norm = clean.toLowerCase().replace(/\u0451/g, '\u0435')
+    const nowDate = today()
     const state = get()
-    if (state.notes.some((n) => n.text.toLowerCase().replace(/\u0451/g, '\u0435') === norm)) {
-      return null
+    const existing = state.notes.find(
+      (n) => n.text.toLowerCase().replace(/\u0451/g, '\u0435') === norm,
+    )
+    if (existing) {
+      const nextNotes = state.notes.map((n) =>
+        n.id === existing.id
+          ? {
+              ...n,
+              evidenceCount: (n.evidenceCount ?? 1) + 1,
+              updatedAt: nowDate,
+              ...(opts?.reasoning ? { reasoning: opts.reasoning.trim().slice(0, 160) } : {}),
+              ...(opts?.contradictsId ? { contradictsId: opts.contradictsId } : {}),
+            }
+          : n,
+      )
+      writeJSON(MEMORY_KEY, nextNotes)
+      set({ notes: nextNotes })
+      return existing.id
     }
 
     const id = `${source}:${crypto.randomUUID().slice(0, 8)}`
@@ -149,7 +197,11 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
       category,
       text: clean,
       source,
-      createdAt: today(),
+      createdAt: nowDate,
+      updatedAt: nowDate,
+      evidenceCount: 1,
+      ...(opts?.reasoning ? { reasoning: opts.reasoning.trim().slice(0, 160) } : {}),
+      ...(opts?.contradictsId ? { contradictsId: opts.contradictsId } : {}),
     }
     const custom = [item, ...state.notes.filter((n) => n.source !== 'auto')].slice(0, MAX_CUSTOM_NOTES)
     const auto = state.notes.filter((n) => n.source === 'auto').slice(0, MAX_AUTO_NOTES)
@@ -157,6 +209,114 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     writeJSON(MEMORY_KEY, next)
     set({ notes: next })
     return id
+  },
+
+  applyMemoryUpdates(updates) {
+    const appliedResults: Array<{ id: string; text: string; op: CoachMemoryAction }> = []
+    if (!updates || updates.length === 0) return appliedResults
+
+    const nowDate = today()
+    let workingNotes = [...get().notes]
+
+    for (const u of updates.slice(0, 3)) {
+      const clean = u.text.trim().replace(/\s+/g, ' ').slice(0, 140)
+      if (clean.length < 3) continue
+      const cleanReasoning = u.reasoning ? u.reasoning.trim().replace(/\s+/g, ' ').slice(0, 160) : undefined
+      const norm = clean.toLowerCase().replace(/\u0451/g, '\u0435')
+
+      if (u.op === 'replace' && u.targetId) {
+        const targetIdx = workingNotes.findIndex((n) => n.id === u.targetId)
+        if (targetIdx !== -1) {
+          const old = workingNotes[targetIdx]
+          const updated: CoachMemoryItem = {
+            ...old,
+            category: u.category,
+            text: clean,
+            source: 'chat',
+            updatedAt: nowDate,
+            evidenceCount: (old.evidenceCount ?? 1) + 1,
+            ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
+          }
+          workingNotes = workingNotes.map((n, idx) => (idx === targetIdx ? updated : n))
+          appliedResults.push({ id: updated.id, text: updated.text, op: 'replace' })
+          continue
+        }
+      }
+
+      if (u.op === 'contradict') {
+        const target = u.targetId ? workingNotes.find((n) => n.id === u.targetId) : undefined
+        const existingDup = workingNotes.find(
+          (n) => n.text.toLowerCase().replace(/\u0451/g, '\u0435') === norm,
+        )
+        if (existingDup) {
+          workingNotes = workingNotes.map((n) =>
+            n.id === existingDup.id
+              ? {
+                  ...n,
+                  evidenceCount: (n.evidenceCount ?? 1) + 1,
+                  updatedAt: nowDate,
+                  ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
+                }
+              : n,
+          )
+          appliedResults.push({ id: existingDup.id, text: existingDup.text, op: 'contradict' })
+          continue
+        }
+        const id = `chat:${crypto.randomUUID().slice(0, 8)}`
+        const contraItem: CoachMemoryItem = {
+          id,
+          category: 'contradiction',
+          text: clean,
+          source: 'chat',
+          createdAt: nowDate,
+          updatedAt: nowDate,
+          evidenceCount: 1,
+          ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
+          ...(target ? { contradictsId: target.id } : {}),
+        }
+        workingNotes = [contraItem, ...workingNotes]
+        appliedResults.push({ id, text: clean, op: 'contradict' })
+        continue
+      }
+
+      const existing = workingNotes.find(
+        (n) => n.text.toLowerCase().replace(/\u0451/g, '\u0435') === norm,
+      )
+      if (existing) {
+        workingNotes = workingNotes.map((n) =>
+          n.id === existing.id
+            ? {
+                ...n,
+                evidenceCount: (n.evidenceCount ?? 1) + 1,
+                updatedAt: nowDate,
+                ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
+              }
+            : n,
+        )
+        appliedResults.push({ id: existing.id, text: existing.text, op: 'add' })
+      } else {
+        const id = `chat:${crypto.randomUUID().slice(0, 8)}`
+        const newItem: CoachMemoryItem = {
+          id,
+          category: u.category,
+          text: clean,
+          source: 'chat',
+          createdAt: nowDate,
+          updatedAt: nowDate,
+          evidenceCount: 1,
+          ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
+        }
+        workingNotes = [newItem, ...workingNotes]
+        appliedResults.push({ id, text: clean, op: 'add' })
+      }
+    }
+
+    const custom = workingNotes.filter((n) => n.source !== 'auto').slice(0, MAX_CUSTOM_NOTES)
+    const auto = workingNotes.filter((n) => n.source === 'auto').slice(0, MAX_AUTO_NOTES)
+    const next = [...custom, ...auto].slice(0, MAX_COACH_MEMORY)
+    writeJSON(MEMORY_KEY, next)
+    set({ notes: next })
+    return appliedResults
   },
 
   removeNote(id) {

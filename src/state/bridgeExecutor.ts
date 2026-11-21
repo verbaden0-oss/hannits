@@ -284,6 +284,63 @@ export async function executeBridgeAction(
       }
     }
 
+    case 'create_goal_plan': {
+      const goalId = await useGoalStore.getState().add(
+        {
+          title: action.title,
+          why: action.why ?? null,
+          targetDate: action.targetDate ?? null,
+        },
+        action.milestones ?? [],
+      )
+      const createdTaskIds: string[] = []
+      for (const t of action.tasks) {
+        const taskId = await useTaskStore.getState().add({
+          title: t.title,
+          date: t.date,
+          time: t.time ?? null,
+          durationMin: t.durationMin ?? null,
+          priority: t.priority ?? 2,
+          goalId,
+          remind: Boolean(t.time),
+        })
+        createdTaskIds.push(taskId)
+      }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_goal_plan(createdTaskIds.length),
+        target: { kind: 'goal', id: goalId, route: `/path?goal=${goalId}` },
+        undo: wrapUndo(async () => {
+          for (const taskId of createdTaskIds) {
+            await useTaskStore.getState().remove(taskId)
+          }
+          await useGoalStore.getState().remove(goalId)
+        }),
+      }
+    }
+
+    case 'create_coping_card': {
+      const cardId = await useRecoveryStore.getState().addCopingCard({
+        title: action.title,
+        trigger: action.trigger,
+        thought: action.thought,
+        action: action.action,
+        color: action.color ?? 'blue',
+        icon: action.icon ?? 'shield-check',
+        source: 'coach',
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_coping_card,
+        target: { kind: 'coping', id: cardId, route: `/recovery?open=coping&card=${cardId}` },
+        undo: wrapUndo(async () => {
+          await useRecoveryStore.getState().removeCopingCard(cardId)
+        }),
+      }
+    }
+
     case 'navigate': {
       opts.onNavigate?.(action.to)
       opts.onTelemetry?.('bridge_applied', action.kind)

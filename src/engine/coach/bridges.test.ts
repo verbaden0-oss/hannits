@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
+  analyzePsychology,
   buildChatSnapshot,
   deriveAutoMemoryFacts,
   selectDailyBridges,
   validateAiProposals,
   validateMemoryNote,
+  validateMemoryUpdates,
   type ChatSnapshotInput,
 } from './index'
 
@@ -252,5 +254,123 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     expect(
       validateMemoryNote({ category: 'preference', text: 'Смотреть https://example.com вечером' }, [], []),
     ).toBeNull()
+  })
+
+  it('validates create_goal_plan and create_coping_card proposals', () => {
+    const snap = buildChatSnapshot(makeInput())
+    const proposals = validateAiProposals(
+      [
+        {
+          title: 'План для пробежки 5 км',
+          ctaLabel: 'Создать цель',
+          action: {
+            kind: 'create_goal_plan',
+            title: 'Пробежать 5 км',
+            why: 'Больше выносливости',
+            milestones: ['Первые 2 км', 'Первые 5 км'],
+            tasks: [
+              { title: 'Надеть форму и выйти на 15 минут', date: '2026-11-22', time: '08:00', priority: 1 },
+              { title: 'Сделать разминку суставов', date: '2026-11-23' },
+            ],
+          },
+        },
+        {
+          title: 'Дублирующая цель должна отброситься',
+          ctaLabel: 'Не выйдет',
+          action: {
+            kind: 'create_goal_plan',
+            title: 'Выучить английский',
+            tasks: [{ title: 'Шаг 1', date: '2026-11-22' }],
+          },
+        },
+        {
+          title: 'Coping-карта на вечер',
+          ctaLabel: 'Сохранить карту',
+          action: {
+            kind: 'create_coping_card',
+            title: 'Вечерняя скука',
+            trigger: 'Устал после работы и открываю телефон',
+            thought: 'Желание спадёт за 10 минут, если сменю обстановку',
+            action: 'Выпить воды и выйти на 5 минут на балкон',
+            color: 'blue',
+            icon: 'shield',
+          },
+        },
+      ],
+      snap,
+      [],
+    )
+
+    expect(proposals).toHaveLength(2)
+    expect(proposals[0].action.kind).toBe('create_goal_plan')
+    expect(proposals[1].action).toMatchObject({ kind: 'create_coping_card', icon: 'shield-check' })
+  })
+
+  it('validates memoryUpdates with add/replace/contradict and degrades invalid targetId', () => {
+    const updates = validateMemoryUpdates(
+      [
+        {
+          op: 'replace',
+          targetId: 'mem-1',
+          category: 'like',
+          text: 'Предпочитает утренние 10-минутные блоки',
+          reasoning: 'Утром лучше концентрация по логам',
+        },
+        {
+          op: 'contradict',
+          targetId: 'mem-1',
+          category: 'contradiction',
+          text: 'Вечерние планы стабильно переносятся из-за усталости',
+        },
+        {
+          op: 'replace',
+          targetId: 'missing-id',
+          category: 'character',
+          text: 'Быстро теряет интерес без маленьких побед',
+        },
+        {
+          op: 'add',
+          category: 'like',
+          text: 'Предпочитает утренние 10-минутные блоки',
+        },
+      ],
+      new Set(['mem-1']),
+      [],
+      [],
+    )
+
+    expect(updates).toHaveLength(3)
+    expect(updates[0]).toMatchObject({ op: 'replace', targetId: 'mem-1', category: 'like' })
+    expect(updates[1]).toMatchObject({ op: 'contradict', targetId: 'mem-1', category: 'contradiction' })
+    expect(updates[2].op).toBe('add')
+    expect(updates[2].targetId).toBeUndefined()
+  })
+
+  it('suggests Coping card in selectDailyBridges when highUrgeNoCoping holds', () => {
+    const input = makeInput({
+      recoveryEnabled: true,
+    })
+    const psychology = analyzePsychology({
+      today: '2026-11-21',
+      pacing: 'steady',
+      habits: [],
+      checkins: [],
+      tasks: [],
+      goals: [],
+      thoughts: [],
+      urges: [{ date: '2026-11-21', intensity: 8 }],
+      copingCardsCount: 0,
+      riskWindows: [],
+      memory: [],
+    })
+    const snap = buildChatSnapshot({ ...input, psychology })
+    const res = selectDailyBridges({
+      snapshot: snap,
+      pairs: [],
+      highUrgeToday: true,
+      shieldDefaultTitle: 'Пауза',
+      pairAnchorText: (t) => `после «${t}»`,
+    })
+    expect(res.inbox.some((c) => c.reasonKind === 'suggestCopingCard')).toBe(true)
   })
 })
