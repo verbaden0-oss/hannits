@@ -163,7 +163,7 @@ function ActionProposalCard({
       initial="initial"
       animate="animate"
       transition={m.spring}
-      className="surface flex max-w-xs flex-col gap-1 rounded-card px-2 py-1 shadow-sm"
+      className="surface flex w-full max-w-sm flex-col gap-1 rounded-card px-2 py-1 shadow-sm"
     >
       <div className="flex min-w-0 items-start gap-1">
         <span
@@ -689,6 +689,7 @@ export function CoachChatPanel({
               }}
             >
               <input
+                style={{ fontSize: '16px' }}
                 className="min-h-[var(--stride-touch)] flex-1 bg-transparent px-1 outline-none"
                 maxLength={140}
                 value={newMemoryDraft}
@@ -905,6 +906,7 @@ export function CoachChatPanel({
                 >
                   <textarea
                     ref={textareaRef}
+                    style={{ fontSize: '16px', touchAction: 'manipulation' }}
                     className="min-h-[var(--stride-touch)] max-h-24 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug outline-none"
                     rows={1}
                     maxLength={400}

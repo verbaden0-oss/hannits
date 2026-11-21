@@ -26,7 +26,7 @@ export function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-[80] flex flex-col items-center gap-1 px-2 pt-1.5"
+      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+var(--stride-touch))] z-[80] flex flex-col items-center gap-1 px-2 pt-1"
     >
       <AnimatePresence>
         {toasts.slice(0, VISIBLE).map((t) => (

@@ -21,6 +21,8 @@
   --stride-text-body-line: 22px;
   --stride-text-caption: 13px;
   --stride-text-caption-line: 18px;
+  --stride-text-input: 16px;
+  --stride-text-input-line: 22px;
 
   /* Фон и текст (светлая тема) */
   --stride-color-background: #f2f1f7;

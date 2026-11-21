@@ -112,6 +112,7 @@
   select,
   textarea {
     font: inherit;
+    font-size: var(--stride-text-input) !important; /* Предотвращает авто-зум iOS Safari при фокусе */
     color: inherit;
     -webkit-user-select: text;
     user-select: text;
