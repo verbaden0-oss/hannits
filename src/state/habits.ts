@@ -8,6 +8,7 @@ import { rollSurprise } from '../engine/rewards'
 import { useProfileStore } from './profile'
 import { useDeviceStore } from './device'
 import { useUiStore } from './ui'
+import { useCoachAiStore } from './coachAi'
 import { categoryColor } from '../db/categoryColors'
 import { ru } from '../content/ru'
 
@@ -97,6 +98,9 @@ export function checkinId(habitId: string, date: string): string {
 async function writeCheckin(habitId: string, date: string, status: CheckinStatus): Promise<void> {
   const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
   await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status })
+  if (status === 'done' || status === 'mini') {
+    useCoachAiStore.getState().recordHabitCheckinOutcome(habitId)
+  }
 }
 
 /** Добавить новую привычку в базу и в стор, пересчитать её серию. Общая часть `addFromCatalog` и `addCustom`. */

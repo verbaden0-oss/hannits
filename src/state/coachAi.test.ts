@@ -164,5 +164,43 @@ describe('CoachAi State & Engine (#101)', () => {
       expect(useCoachAiStore.getState().isNudgeDismissed('2026-11-21:morning')).toBe(true)
       expect(useCoachAiStore.getState().isNudgeDismissed('2026-11-21:day')).toBe(false)
     })
+
+    it('records local lever outcomes on impression, action, dismiss, and 1h habit checkin (#108)', () => {
+      const sendSpy = vi.spyOn(coachDb, 'sendCoachEvent').mockResolvedValue(undefined)
+      useCoachAiStore.getState().reset()
+      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct' } })
+
+      const t0 = 1_700_000_000_000
+      useCoachAiStore.getState().recordImpression(
+        { slotKey: '2026-11-21:evening', lever: 'lossAversion', pacing: 'steady', tone: 'direct', slot: 'evening', source: 'ai', habitId: 'h1' },
+        'valid-token',
+        t0,
+      )
+      expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({ event: 'nudge_shown', lever: 'lossAversion' }), 'valid-token')
+
+      // Checkin within 60 min counts as a win
+      useCoachAiStore.getState().recordHabitCheckinOutcome('h1', t0 + 15 * 60_000)
+      expect(useCoachAiStore.getState().outcomes.lossAversion).toEqual({ wins: 1, trials: 1 })
+      expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({ event: 'nudge_outcome', outcome: 'completed_1h' }), 'valid-token')
+
+      // New impression dismissed counts as trial without win
+      useCoachAiStore.getState().recordImpression(
+        { slotKey: '2026-11-22:morning', lever: 'futurePacing', pacing: 'steady', tone: 'direct', slot: 'morning', source: 'local' },
+        'valid-token',
+        t0 + 86_400_000,
+      )
+      useCoachAiStore.getState().recordNudgeDismiss('2026-11-22:morning', 'valid-token')
+      expect(useCoachAiStore.getState().outcomes.futurePacing).toEqual({ wins: 0, trials: 1 })
+      expect(useCoachAiStore.getState().isNudgeDismissed('2026-11-22:morning')).toBe(true)
+
+      // Expired impression (> 60 min) does not count
+      useCoachAiStore.getState().recordImpression(
+        { slotKey: '2026-11-23:morning', lever: 'patternExposure', pacing: 'steady', tone: 'direct', slot: 'morning', source: 'ai', habitId: 'h2' },
+        'valid-token',
+        t0 + 2 * 86_400_000,
+      )
+      useCoachAiStore.getState().recordHabitCheckinOutcome('h2', t0 + 2 * 86_400_000 + 61 * 60_000)
+      expect(useCoachAiStore.getState().outcomes.patternExposure).toBeUndefined()
+    })
   })
 })

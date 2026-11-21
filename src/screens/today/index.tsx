@@ -248,6 +248,7 @@ export function TodayScreen() {
   const hasSecondary = view.proposals.length > 0 || (Boolean(coach.line) && !isUrgentActive) || Boolean(view.tip)
 
   const handleCoachAction = (act: CoachAction) => {
+    coach.onNudgeAction(act.kind)
     switch (act.kind) {
       case 'openSos':
         navigate('/sos')

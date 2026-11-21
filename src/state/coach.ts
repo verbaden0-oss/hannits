@@ -59,6 +59,8 @@ export interface CoachView {
   dismissed: boolean
   /** Скрыть плашку до конца текущего слота. */
   dismissNudge: () => void
+  /** Зафиксировать клик по кнопке действия плашки Наставника (телеметрия и обучение рычагов). */
+  onNudgeAction: (actionKind: string) => void
 }
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -122,8 +124,10 @@ export function useCoach(): CoachView {
   const aiInsights = useCoachAiStore((s) => s.insights)
   const ensureLine = useCoachAiStore((s) => s.ensureLine)
   const ensureWeeklyInsights = useCoachAiStore((s) => s.ensureWeeklyInsights)
-  const dismissNudge = useCoachAiStore((s) => s.dismissNudge)
   const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
+  const recordImpression = useCoachAiStore((s) => s.recordImpression)
+  const recordNudgeAction = useCoachAiStore((s) => s.recordNudgeAction)
+  const recordNudgeDismiss = useCoachAiStore((s) => s.recordNudgeDismiss)
   const syncPacing = useCoachAiStore((s) => s.syncPacing)
 
   const toneSetting = aiSettings?.tone ?? 'direct'
@@ -277,11 +281,31 @@ export function useCoach(): CoachView {
   const source: 'ai' | 'local' = isAi ? 'ai' : 'local'
   const slotKey = `${date}:${slot}`
   const dismissed = isNudgeDismissed(slotKey)
-  const dismiss = () => dismissNudge(slotKey)
+  const dismiss = () => recordNudgeDismiss(slotKey, token)
+  const onNudgeAction = (actionKind: string) => recordNudgeAction(actionKind, token)
   const urgent = Boolean(plan?.urgent)
   const aiInsightsCards = (aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
     ? aiInsights.cards
     : null
+
+  // Фиксируем показ активной срочной плашки один раз за слот для расчёта конверсии рычагов
+  useEffect(() => {
+    if (!urgent || dismissed || !line || !plan) return
+    const actionHabitId =
+      plan.action && 'habitId' in plan.action ? plan.action.habitId : undefined
+    recordImpression(
+      {
+        slotKey,
+        lever: plan.lever,
+        pacing: plan.pacing,
+        tone: toneSetting,
+        slot,
+        source,
+        habitId: actionHabitId,
+      },
+      token,
+    )
+  }, [urgent, dismissed, line, plan, slotKey, toneSetting, slot, source, token, recordImpression])
 
   return {
     line,
@@ -292,5 +316,6 @@ export function useCoach(): CoachView {
     urgent,
     dismissed,
     dismissNudge: dismiss,
+    onNudgeAction,
   }
 }

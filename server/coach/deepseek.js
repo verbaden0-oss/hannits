@@ -6,7 +6,7 @@
 
 import { ServiceError } from '../telegram/transport.js'
 
-export function createDeepSeek({ apiKey, baseUrl = 'https://api.deepseek.com', fetcher = fetch, now = () => Date.now(), log = console.log }) {
+export function createDeepSeek({ apiKey, baseUrl = 'https://api.deepseek.com', fetcher = fetch, now = () => Date.now(), log = console.log, onCircuitOpen = null }) {
   let circuitOpenUntil = 0
 
   return {
@@ -66,6 +66,9 @@ export function createDeepSeek({ apiKey, baseUrl = 'https://api.deepseek.com', f
         if (response.status === 402) {
           circuitOpenUntil = now() + 3600_000
           outcome = 'payment-required-circuit-opened'
+          if (typeof onCircuitOpen === 'function') {
+            Promise.resolve(onCircuitOpen()).catch(() => undefined)
+          }
           throw new ServiceError('coach-unavailable', 503)
         }
 

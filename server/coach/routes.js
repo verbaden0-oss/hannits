@@ -39,14 +39,39 @@ function hasGamblingWords(text, words) {
   })
 }
 
+const ALLOWED_CLIENT_EVENTS = new Set(['nudge_shown', 'nudge_action', 'nudge_dismissed', 'nudge_outcome', 'line_shown'])
+const ALLOWED_LEVERS = new Set(['lossAversion', 'patternExposure', 'futurePacing', 'identityStake', 'momentumChallenge', 'compassion', 'aveReset'])
+const ALLOWED_PACING = new Set(['afterLapse', 'overload', 'momentum', 'steady'])
+const ALLOWED_TONES = new Set(['soft', 'direct', 'hard'])
+const ALLOWED_SLOTS = new Set(['morning', 'day', 'evening', 'night'])
+const ALLOWED_SOURCES = new Set(['ai', 'local'])
+const ALLOWED_OUTCOMES = new Set(['acted', 'completed_1h', 'dismissed', 'ignored', 'openSos', 'miniHabit', 'levelUp', 'openThought', 'openLapseReview'])
+
 export function createCoachRoutes({
   db,
   deepseek,
   enabled = true,
   models = { fast: 'deepseek-flash', deep: 'deepseek-v4-pro' },
   limitsConfig = {},
+  alerts = null,
   now = () => Date.now(),
 }) {
+  const safeRecordEvent = (payload) => {
+    if (typeof db.recordEvent === 'function') {
+      db.recordEvent(payload)
+    }
+  }
+
+  const checkAlertsAfterUsage = (currentTime, day) => {
+    if (!alerts) return
+    const budgetUsd = Number(limitsConfig.budgetUsd ?? 30)
+    const monthKey = day.slice(0, 7)
+    const monthlyUsd = db.getMonthlyUsd(`${monthKey}%`)
+    void alerts.checkBudget(monthlyUsd, budgetUsd, monthKey)
+    if (typeof db.getRecentFailureStats === 'function') {
+      void alerts.checkFailureSpike(db.getRecentFailureStats(currentTime - 3_600_000))
+    }
+  }
   const response = (code, body, extraHeaders = {}) => {
     if (code === 204) {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', ...extraHeaders } })
@@ -104,6 +129,20 @@ export function createCoachRoutes({
     const nowIso = new Date(currentTime).toISOString()
     const cached = db.getCache(session.id, 'line', key, nowIso)
     if (cached) {
+      safeRecordEvent({
+        ts: currentTime,
+        userId: session.id,
+        event: 'line_cached',
+        kind: 'line',
+        lever: brief.lever ?? null,
+        pacing: brief.pacing,
+        tone: brief.tone,
+        slot: brief.slot,
+        source: 'ai',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        latencyMs: 0,
+      })
       return response(200, cached)
     }
 
@@ -118,9 +157,11 @@ export function createCoachRoutes({
     }
 
     let successResult = null
+    let lastFailReason = 'unknown'
 
     // До 2 попыток (1 исходная + 1 повтор)
     for (let attempt = 0; attempt < 2; attempt++) {
+      const attemptStart = now()
       try {
         const res = await deepseek.complete({
           kind: 'line',
@@ -132,16 +173,24 @@ export function createCoachRoutes({
           timeoutMs: 12_000,
           userId: session.id,
         })
+        const latencyMs = Math.max(0, now() - attemptStart)
 
         const text = res.json?.text
         const lever = res.json?.lever
 
         let valid = false
-        if (lever === brief.lever && text && typeof text === 'string') {
+        let failReason = null
+        if (!text || typeof text !== 'string') {
+          failReason = 'missing-text'
+        } else if (lever !== brief.lever) {
+          failReason = 'lever-mismatch'
+        } else {
           const val = validateCoachText(text, validationRules)
           if (val.ok) {
             valid = true
-            successResult = { text, lever, usage: res.usage }
+            successResult = { text, lever, usage: res.usage, latencyMs }
+          } else {
+            failReason = val.reason
           }
         }
 
@@ -157,8 +206,43 @@ export function createCoachRoutes({
           usd: res.usage?.usd ?? 0,
         })
 
-        if (valid) break
+        if (valid) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'line_served',
+            kind: 'line',
+            lever: brief.lever ?? null,
+            pacing: brief.pacing,
+            tone: brief.tone,
+            slot: brief.slot,
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
+          break
+        } else {
+          lastFailReason = failReason || 'validation-failed'
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'line_validation_fail',
+            kind: 'line',
+            lever: brief.lever ?? null,
+            pacing: brief.pacing,
+            tone: brief.tone,
+            slot: brief.slot,
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+            reason: lastFailReason,
+          })
+        }
       } catch (err) {
+        const latencyMs = Math.max(0, now() - attemptStart)
+        lastFailReason = err.code || 'upstream-error'
         db.recordUsage({
           day,
           userId: session.id,
@@ -166,6 +250,22 @@ export function createCoachRoutes({
           model: models.fast,
           failure: true,
         })
+        safeRecordEvent({
+          ts: now(),
+          userId: session.id,
+          event: 'line_fallback',
+          kind: 'line',
+          lever: brief.lever ?? null,
+          pacing: brief.pacing,
+          tone: brief.tone,
+          slot: brief.slot,
+          source: 'local',
+          model: models.fast,
+          promptVersion: PROMPT_VERSION,
+          latencyMs,
+          reason: lastFailReason,
+        })
+        checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
@@ -173,7 +273,23 @@ export function createCoachRoutes({
       }
     }
 
+    checkAlertsAfterUsage(now(), day)
+
     if (!successResult) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'line_fallback',
+        kind: 'line',
+        lever: brief.lever ?? null,
+        pacing: brief.pacing,
+        tone: brief.tone,
+        slot: brief.slot,
+        source: 'local',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
       return response(204)
     }
 
@@ -210,8 +326,10 @@ export function createCoachRoutes({
     const user = userFor('thought', { thought: scrubbedThought })
 
     let successResult = null
+    let lastFailReason = 'invalid-thought-shape'
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      const attemptStart = now()
       try {
         const res = await deepseek.complete({
           kind: 'thought',
@@ -223,6 +341,7 @@ export function createCoachRoutes({
           timeoutMs: 20_000,
           userId: session.id,
         })
+        const latencyMs = Math.max(0, now() - attemptStart)
 
         const json = res.json
         const valid = Boolean(
@@ -257,6 +376,16 @@ export function createCoachRoutes({
         })
 
         if (valid) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'thought_served',
+            kind: 'thought',
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
           successResult = {
             distortions: json.distortions,
             payoff: json.payoff,
@@ -268,8 +397,21 @@ export function createCoachRoutes({
             usage: res.usage,
           }
           break
+        } else {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'thought_validation_fail',
+            kind: 'thought',
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+            reason: lastFailReason,
+          })
         }
       } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
         db.recordUsage({
           day,
           userId: session.id,
@@ -277,13 +419,26 @@ export function createCoachRoutes({
           model: models.fast,
           failure: true,
         })
+        checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
       }
     }
 
+    checkAlertsAfterUsage(now(), day)
+
     if (!successResult) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'thought_fallback',
+        kind: 'thought',
+        source: 'local',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
       return response(204)
     }
 
@@ -318,6 +473,16 @@ export function createCoachRoutes({
     const nowIso = new Date(currentTime).toISOString()
     const cached = db.getCache(session.id, 'insights', cacheKey, nowIso)
     if (cached) {
+      safeRecordEvent({
+        ts: currentTime,
+        userId: session.id,
+        event: 'insights_cached',
+        kind: 'insights',
+        source: 'ai',
+        model: models.deep,
+        promptVersion: PROMPT_VERSION,
+        latencyMs: 0,
+      })
       return response(200, cached)
     }
 
@@ -326,8 +491,10 @@ export function createCoachRoutes({
     const bannedWords = ru.coachAi.lexicon.pushBanned
 
     let successResult = null
+    let lastFailReason = 'invalid-insights'
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      const attemptStart = now()
       try {
         const res = await deepseek.complete({
           kind: 'insights',
@@ -339,6 +506,7 @@ export function createCoachRoutes({
           timeoutMs: 20_000,
           userId: session.id,
         })
+        const latencyMs = Math.max(0, now() - attemptStart)
 
         const validation = validateWeeklyInsights(res.json, brief, bannedWords)
         db.recordUsage({
@@ -354,13 +522,37 @@ export function createCoachRoutes({
         })
 
         if (validation.ok) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'insights_served',
+            kind: 'insights',
+            source: 'ai',
+            model: models.deep,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
           successResult = {
             cards: validation.cards,
             usage: res.usage,
           }
           break
+        } else {
+          lastFailReason = validation.reason || 'invalid-insights'
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'insights_validation_fail',
+            kind: 'insights',
+            source: 'ai',
+            model: models.deep,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+            reason: lastFailReason,
+          })
         }
       } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
         db.recordUsage({
           day,
           userId: session.id,
@@ -368,13 +560,26 @@ export function createCoachRoutes({
           model: models.deep,
           failure: true,
         })
+        checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
       }
     }
 
+    checkAlertsAfterUsage(now(), day)
+
     if (!successResult) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'insights_fallback',
+        kind: 'insights',
+        source: 'local',
+        model: models.deep,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
       return response(204)
     }
 
@@ -383,6 +588,28 @@ export function createCoachRoutes({
     db.setCache(session.id, 'insights', cacheKey, { cards: successResult.cards }, expiresIso)
 
     return response(200, { cards: successResult.cards })
+  }
+
+  async function handleEvents(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || !ALLOWED_CLIENT_EVENTS.has(body.event)) {
+      return response(400, { error: 'invalid-event' })
+    }
+    safeRecordEvent({
+      ts: now(),
+      userId: session.id,
+      event: body.event,
+      kind: 'client',
+      lever: ALLOWED_LEVERS.has(body.lever) ? body.lever : null,
+      pacing: ALLOWED_PACING.has(body.pacing) ? body.pacing : null,
+      tone: ALLOWED_TONES.has(body.tone) ? body.tone : null,
+      slot: ALLOWED_SLOTS.has(body.slot) ? body.slot : null,
+      source: ALLOWED_SOURCES.has(body.source) ? body.source : null,
+      promptVersion: PROMPT_VERSION,
+      outcome: ALLOWED_OUTCOMES.has(body.outcome) ? body.outcome : null,
+    })
+    return response(204)
   }
 
   return {
@@ -398,6 +625,9 @@ export function createCoachRoutes({
       }
       if (action === 'coach/insights') {
         return handleInsights(request, session)
+      }
+      if (action === 'coach/events') {
+        return handleEvents(request, session)
       }
       if (action === 'coach/state') {
         if (request.method !== 'PUT') return response(405, { error: 'method-not-allowed' })

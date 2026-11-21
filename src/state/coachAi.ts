@@ -16,6 +16,7 @@ import {
   fetchCoachInsights,
   getCoachSettings,
   saveCoachSettings,
+  sendCoachEvent,
   updateCoachState,
   type CoachSettings,
   type CoachThoughtResult,
@@ -27,7 +28,30 @@ const COACH_LINE_KEY = 'stride:coach-line'
 const COACH_SETTINGS_KEY = 'stride:coach-settings'
 const COACH_NUDGE_DISMISSED_KEY = 'stride:coach-nudge-dismissed'
 const COACH_INSIGHTS_KEY = 'stride:coach-insights'
+const COACH_OUTCOMES_KEY = 'stride:coach-outcomes'
+const COACH_LAST_SHOWN_KEY = 'stride:coach-last-shown'
 export const THOUGHT_CONSENT_KEY = 'stride:thought-consent'
+
+const OUTCOME_WINDOW_MS = 60 * 60 * 1000
+
+export interface LeverOutcomeStat {
+  wins: number
+  trials: number
+}
+
+export type LeverOutcomeMap = Partial<Record<Lever, LeverOutcomeStat>>
+
+export interface LastCoachImpression {
+  slotKey: string
+  lever: Lever | null
+  pacing: string
+  tone: 'soft' | 'direct' | 'hard'
+  slot: CoachSlot
+  source: 'ai' | 'local'
+  shownAt: number
+  habitId?: string
+  resolved?: boolean
+}
 
 export function hasThoughtConsent(): boolean {
   return readJSON<boolean>(THOUGHT_CONSENT_KEY, (v): v is boolean => typeof v === 'boolean') === true
@@ -83,6 +107,8 @@ interface CoachAiState {
   pendingInsightsWeek: string | null
   dismissedSlot: string | null
   hasThoughtConsent: boolean
+  outcomes: LeverOutcomeMap
+  lastImpression: LastCoachImpression | null
   setThoughtConsent(accepted: boolean): void
   loadSettings(token: string | null): Promise<void>
   updateSettings(patch: Partial<CoachSettings>, token: string | null): Promise<void>
@@ -91,6 +117,10 @@ interface CoachAiState {
   ensureWeeklyInsights(targetWeek: { week: string }, brief: WeeklyBriefV1, token: string | null): Promise<void>
   dismissNudge(slotKey: string): void
   isNudgeDismissed(slotKey: string): boolean
+  recordImpression(params: Omit<LastCoachImpression, 'shownAt' | 'resolved'>, token: string | null, nowMs?: number): void
+  recordNudgeAction(actionKind: string, token: string | null): void
+  recordNudgeDismiss(slotKey: string, token: string | null): void
+  recordHabitCheckinOutcome(habitId: string, nowMs?: number): void
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
   syncPacing(pacing: string | null, token: string | null): void
   reset(): void
@@ -119,7 +149,32 @@ function isCoachSettings(v: unknown): v is CoachSettings {
   return typeof s.enabled === 'boolean' && typeof s.push === 'boolean' && typeof s.tone === 'string'
 }
 
+function isOutcomeMap(v: unknown): v is LeverOutcomeMap {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v))
+}
+
+function isLastImpression(v: unknown): v is LastCoachImpression {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Partial<LastCoachImpression>
+  return typeof o.slotKey === 'string' && typeof o.shownAt === 'number' && typeof o.pacing === 'string'
+}
+
+function recordLocalLeverStat(current: LeverOutcomeMap, lever: Lever | null, won: boolean): LeverOutcomeMap {
+  if (!lever) return current
+  const prev = current[lever] ?? { wins: 0, trials: 0 }
+  const next: LeverOutcomeMap = {
+    ...current,
+    [lever]: {
+      wins: prev.wins + (won ? 1 : 0),
+      trials: prev.trials + 1,
+    },
+  }
+  writeJSON(COACH_OUTCOMES_KEY, next)
+  return next
+}
+
 let pacingTimeout: ReturnType<typeof setTimeout> | null = null
+let lastKnownToken: string | null = null
 
 export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
@@ -127,6 +182,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialSettings = readJSON<CoachSettings>(COACH_SETTINGS_KEY, isCoachSettings)
   const initialDismissed = readJSON<string>(COACH_NUDGE_DISMISSED_KEY, (v): v is string => typeof v === 'string')
   const initialThoughtConsent = hasThoughtConsent()
+  const initialOutcomes = readJSON<LeverOutcomeMap>(COACH_OUTCOMES_KEY, isOutcomeMap) ?? {}
+  const initialImpression = readJSON<LastCoachImpression>(COACH_LAST_SHOWN_KEY, isLastImpression)
 
   return {
     settings: initialSettings,
@@ -136,6 +193,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     pendingInsightsWeek: null,
     dismissedSlot: initialDismissed,
     hasThoughtConsent: initialThoughtConsent,
+    outcomes: initialOutcomes,
+    lastImpression: initialImpression,
 
     setThoughtConsent(accepted: boolean) {
       writeJSON(THOUGHT_CONSENT_KEY, accepted)
@@ -144,6 +203,7 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
 
     async loadSettings(token: string | null) {
       if (!token) return
+      lastKnownToken = token
       try {
         const settings = await getCoachSettings(token)
         writeJSON(COACH_SETTINGS_KEY, settings)
@@ -189,10 +249,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         pacing: null,
         pacing_at: null,
       }
-      set({ settings: resetSettings, line: null, insights: null })
+      set({ settings: resetSettings, line: null, insights: null, outcomes: {}, lastImpression: null })
       writeJSON(COACH_SETTINGS_KEY, resetSettings)
       writeJSON(COACH_LINE_KEY, null)
       writeJSON(COACH_INSIGHTS_KEY, null)
+      writeJSON(COACH_OUTCOMES_KEY, null)
+      writeJSON(COACH_LAST_SHOWN_KEY, null)
 
       if (token) {
         try {
@@ -212,15 +274,118 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       return get().dismissedSlot === slotKey
     },
 
+    recordImpression(params, token, nowMs = Date.now()) {
+      if (token) lastKnownToken = token
+      const current = get().lastImpression
+      if (current && current.slotKey === params.slotKey && current.lever === params.lever && current.source === params.source) {
+        return
+      }
+      const next: LastCoachImpression = { ...params, shownAt: nowMs, resolved: false }
+      writeJSON(COACH_LAST_SHOWN_KEY, next)
+      set({ lastImpression: next })
+      if (token && get().settings?.enabled) {
+        void sendCoachEvent(
+          {
+            event: 'nudge_shown',
+            lever: params.lever,
+            pacing: params.pacing,
+            tone: params.tone,
+            slot: params.slot,
+            source: params.source,
+          },
+          token,
+        )
+      }
+    },
+
+    recordNudgeAction(actionKind: string, token: string | null) {
+      if (token) lastKnownToken = token
+      const imp = get().lastImpression
+      if (!imp) return
+      const outcomes = imp.resolved ? get().outcomes : recordLocalLeverStat(get().outcomes, imp.lever, true)
+      const resolvedImp: LastCoachImpression = { ...imp, resolved: true }
+      writeJSON(COACH_LAST_SHOWN_KEY, resolvedImp)
+      set({ outcomes, lastImpression: resolvedImp })
+      const activeToken = token ?? lastKnownToken
+      if (activeToken && get().settings?.enabled) {
+        void sendCoachEvent(
+          {
+            event: 'nudge_action',
+            lever: imp.lever,
+            pacing: imp.pacing,
+            tone: imp.tone,
+            slot: imp.slot,
+            source: imp.source,
+            outcome: actionKind,
+          },
+          activeToken,
+        )
+      }
+    },
+
+    recordNudgeDismiss(slotKey: string, token: string | null) {
+      if (token) lastKnownToken = token
+      get().dismissNudge(slotKey)
+      const imp = get().lastImpression
+      if (!imp) return
+      const outcomes = imp.resolved ? get().outcomes : recordLocalLeverStat(get().outcomes, imp.lever, false)
+      const resolvedImp: LastCoachImpression = { ...imp, resolved: true }
+      writeJSON(COACH_LAST_SHOWN_KEY, resolvedImp)
+      set({ outcomes, lastImpression: resolvedImp })
+      const activeToken = token ?? lastKnownToken
+      if (activeToken && get().settings?.enabled) {
+        void sendCoachEvent(
+          {
+            event: 'nudge_dismissed',
+            lever: imp.lever,
+            pacing: imp.pacing,
+            tone: imp.tone,
+            slot: imp.slot,
+            source: imp.source,
+            outcome: 'dismissed',
+          },
+          activeToken,
+        )
+      }
+    },
+
+    recordHabitCheckinOutcome(habitId: string, nowMs = Date.now()) {
+      const imp = get().lastImpression
+      if (!imp || imp.resolved) return
+      if (nowMs - imp.shownAt > OUTCOME_WINDOW_MS || nowMs < imp.shownAt) return
+      if (imp.habitId && imp.habitId !== habitId) return
+      const outcomes = recordLocalLeverStat(get().outcomes, imp.lever, true)
+      const resolvedImp: LastCoachImpression = { ...imp, resolved: true }
+      writeJSON(COACH_LAST_SHOWN_KEY, resolvedImp)
+      set({ outcomes, lastImpression: resolvedImp })
+      if (lastKnownToken && get().settings?.enabled) {
+        void sendCoachEvent(
+          {
+            event: 'nudge_outcome',
+            lever: imp.lever,
+            pacing: imp.pacing,
+            tone: imp.tone,
+            slot: imp.slot,
+            source: imp.source,
+            outcome: 'completed_1h',
+          },
+          lastKnownToken,
+        )
+      }
+    },
+
     reset() {
       if (pacingTimeout) {
         clearTimeout(pacingTimeout)
         pacingTimeout = null
       }
+      lastKnownToken = null
       writeJSON(COACH_SETTINGS_KEY, null)
       writeJSON(COACH_LINE_KEY, null)
       writeJSON(COACH_INSIGHTS_KEY, null)
       writeJSON(COACH_NUDGE_DISMISSED_KEY, null)
+      writeJSON(COACH_OUTCOMES_KEY, null)
+      writeJSON(COACH_LAST_SHOWN_KEY, null)
       set({
         settings: null,
         line: null,
@@ -228,6 +393,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         insights: null,
         pendingInsightsWeek: null,
         dismissedSlot: null,
+        outcomes: {},
+        lastImpression: null,
         hasThoughtConsent: hasThoughtConsent(),
       })
     },

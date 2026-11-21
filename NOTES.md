@@ -16,6 +16,16 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 108 — P1: телеметрия `coach_events`, трекинг конверсии, отчёт и Telegram-алерты
+- Сделано:
+  1. Серверная телеметрия без ПДн (`server/coach/db.js`, `routes.js`, `push.js`, `server/telegram/store.js`): создана таблица `coach_events` с автоочисткой (90 дн.) и удалением при `DELETE /coach/settings`; фиксируются попадания в кэш, точные причины отказов валидатора (`val.reason`, `validatePushTextReason`), латентность и `PROMPT_VERSION`.
+  2. Эндпоинт `POST /api/telegram/coach/events` со строгим белым списком enum-полей (0 свободного текста).
+  3. Замкнутый цикл обратной связи на клиенте (`src/db/coach.ts`, `src/state/coachAi.ts`, `src/state/coach.ts`, `src/state/habits.ts`, `src/screens/today/index.tsx`): локальный учёт `wins/trials` по рычагам (`stride:coach-outcomes`), фиксация показа, клика CTA, скрытия «×» и выполнения привычки в течение 60 мин (`completed_1h`).
+  4. Оперативные Telegram-алерты (`server/coach/alerts.js`, `server/telegram/index.js`, `deepseek.js`): уведомление владельцу (`COACH_ALERT_CHAT_ID`) с кулдауном при 80%/100% бюджета, HTTP 402 и всплеске сбоев ≥ 30%.
+  5. Аналитический CLI-скрипт `scripts/dev_tools/coach_report.ts`: сводка использования, KV-кэш, p50/p95 задержки, топ отказов и воронка конверсии рычагов.
+- Проверено: `check-coach.js` (14/14 блоков), `audit_stride.ts` (0/0), `bun run test` (51 файл, 342 теста), `eval_gate.ts --no-live` (пройден).
+- Осталось: Волна 4 (`#109–#110` — P2 бандит рычагов, окна риска, прогноз срыва и связки привычек).
+
 ### 2026-11-21 · Gemini · задача 107 — P0: 8 критических фиксов ИИ-движка и кэша
 - Сделано:
   1. Оживлён режим `momentum` и рычаг `momentumChallenge` (`src/engine/coach/levers.ts`, `src/state/coach.ts`): в `planCoach` передаются реальные `habits` и `checkins`.

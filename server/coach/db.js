@@ -35,8 +35,27 @@ export function openCoachDb(db) {
       usd REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (day, user_id, kind, model)
     );
+    CREATE TABLE IF NOT EXISTS coach_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      event TEXT NOT NULL,
+      kind TEXT,
+      lever TEXT,
+      pacing TEXT,
+      tone TEXT,
+      slot TEXT,
+      source TEXT,
+      model TEXT,
+      prompt_version INTEGER,
+      latency_ms INTEGER,
+      reason TEXT,
+      outcome TEXT
+    );
     CREATE INDEX IF NOT EXISTS coach_cache_expires ON coach_cache(expires);
     CREATE INDEX IF NOT EXISTS coach_usage_day ON coach_usage(day);
+    CREATE INDEX IF NOT EXISTS coach_events_ts ON coach_events(ts);
+    CREATE INDEX IF NOT EXISTS coach_events_user ON coach_events(user_id, ts);
   `)
 
   return {
@@ -99,6 +118,7 @@ export function openCoachDb(db) {
         db.query('DELETE FROM coach_settings WHERE user_id = ?').run(userId)
         db.query('DELETE FROM coach_cache WHERE user_id = ?').run(userId)
         db.query('DELETE FROM coach_usage WHERE user_id = ?').run(userId)
+        db.query('DELETE FROM coach_events WHERE user_id = ?').run(userId)
       }).immediate()
     },
 
@@ -152,10 +172,71 @@ export function openCoachDb(db) {
       return Number(row?.total ?? 0)
     },
 
-    cleanup(nowIso, purgeBeforeDay) {
+    recordEvent({
+      ts = Date.now(),
+      userId,
+      event,
+      kind = null,
+      lever = null,
+      pacing = null,
+      tone = null,
+      slot = null,
+      source = null,
+      model = null,
+      promptVersion = null,
+      latencyMs = null,
+      reason = null,
+      outcome = null,
+    }) {
+      db.query(`
+        INSERT INTO coach_events(
+          ts, user_id, event, kind, lever, pacing, tone, slot, source, model, prompt_version, latency_ms, reason, outcome
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        ts,
+        userId,
+        event,
+        kind,
+        lever,
+        pacing,
+        tone,
+        slot,
+        source,
+        model,
+        promptVersion,
+        latencyMs,
+        reason,
+        outcome,
+      )
+    },
+
+    getRecentFailureStats(sinceTs) {
+      const row = db.query(`
+        SELECT
+          COUNT(*) as total,
+          SUM(CASE WHEN event LIKE '%_fallback' OR event LIKE '%_validation_fail' THEN 1 ELSE 0 END) as failures
+        FROM coach_events
+        WHERE ts >= ?
+          AND event IN (
+            'line_served', 'line_fallback', 'line_validation_fail',
+            'thought_served', 'thought_fallback', 'thought_validation_fail',
+            'insights_served', 'insights_fallback', 'insights_validation_fail',
+            'push_personalized', 'push_fallback'
+          )
+      `).get(sinceTs)
+      return {
+        total: Number(row?.total ?? 0),
+        failures: Number(row?.failures ?? 0),
+      }
+    },
+
+    cleanup(nowIso, purgeBeforeDay, purgeEventsBeforeTs) {
       db.query('DELETE FROM coach_cache WHERE expires <= ?').run(nowIso)
       if (purgeBeforeDay) {
         db.query('DELETE FROM coach_usage WHERE day < ?').run(purgeBeforeDay)
+      }
+      if (typeof purgeEventsBeforeTs === 'number') {
+        db.query('DELETE FROM coach_events WHERE ts < ?').run(purgeEventsBeforeTs)
       }
     },
   }

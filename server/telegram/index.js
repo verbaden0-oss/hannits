@@ -7,6 +7,7 @@ import { createService } from './service.js'
 import { openCoachDb } from '../coach/db.js'
 import { createDeepSeek } from '../coach/deepseek.js'
 import { createCoachRoutes } from '../coach/routes.js'
+import { createCoachAlerts } from '../coach/alerts.js'
 import pkg from '../../package.json' with { type: 'json' }
 
 process.umask(0o077)
@@ -25,12 +26,20 @@ const vapid = (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ? 
   subject: process.env.VAPID_SUBJECT ?? 'mailto:admin@hannits.duckdns.org',
 } : null
 
+const telegramClient = telegramApi(token ?? '')
+const coachAlerts = createCoachAlerts({
+  telegram: token ? telegramClient : null,
+  store,
+  chatId: process.env.COACH_ALERT_CHAT_ID || null,
+})
+
 const coachDb = openCoachDb(store.rawDb)
 const coachApiKey = process.env.DEEPSEEK_API_KEY
 const coachEnabled = (process.env.COACH_ENABLED === '1' || process.env.COACH_ENABLED === 'true') && Boolean(coachApiKey)
 const coachDeepseek = coachApiKey ? createDeepSeek({
   apiKey: coachApiKey,
   baseUrl: process.env.COACH_BASE_URL ?? 'https://api.deepseek.com',
+  onCircuitOpen: () => coachAlerts.notifyCircuitOpen(),
 }) : null
 const coach = createCoachRoutes({
   db: coachDb,
@@ -44,12 +53,13 @@ const coach = createCoachRoutes({
     dailyLimit: Number(process.env.COACH_DAILY_LIMIT ?? 5000),
     budgetUsd: Number(process.env.COACH_BUDGET_USD ?? 30),
   },
+  alerts: coachAlerts,
 })
 
 const service = createService({
   store, vault: tokenVault(secret),
   pocketbase: pocketbaseApi(process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090'),
-  telegram: telegramApi(token ?? ''), configured: Boolean(token),
+  telegram: telegramClient, configured: Boolean(token),
   vapid,
   coach,
   version: pkg.version,

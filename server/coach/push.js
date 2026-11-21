@@ -6,7 +6,7 @@
 import { computeStreak } from '../../src/engine/streak.ts'
 import { localClock } from '../telegram/schedule.js'
 import { checkLimits } from './limits.js'
-import { SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { SYSTEM_PROMPTS, PROMPT_VERSION, userFor } from './prompts.js'
 import { ru } from '../../src/content/ru.ts'
 
 const PUSH_TIMEOUT_MS = 3500
@@ -37,21 +37,23 @@ export function resolveTone(userTone, pacing) {
   return userTone === 'hard' ? 'hard' : (userTone === 'soft' ? 'soft' : 'direct')
 }
 
-function validatePushText(title, body) {
-  if (!title || typeof title !== 'string' || title.length > 40) return false
-  if (!body || typeof body !== 'string' || body.length > 110) return false
+function validatePushTextReason(title, body) {
+  if (!title || typeof title !== 'string') return 'empty-title'
+  if (title.length > 40) return 'title-too-long'
+  if (!body || typeof body !== 'string') return 'empty-body'
+  if (body.length > 110) return 'body-too-long'
 
   // Проверка на markdown (* # _ ` [)
-  if (/[\*#_`\[\]]/.test(title) || /[\*#_`\[\]]/.test(body)) return false
+  if (/[\*#_`\[\]]/.test(title) || /[\*#_`\[\]]/.test(body)) return 'markdown-detected'
 
   // Проверка стоп-слов экрана блокировки
   const banned = ru.coachAi.lexicon.pushBanned
-  if (hasPushBannedWords(title, banned) || hasPushBannedWords(body, banned)) return false
+  if (hasPushBannedWords(title, banned) || hasPushBannedWords(body, banned)) return 'push-banned-word'
 
   // Проверка на ссылки
-  if (/https?:\/\//i.test(title) || /https?:\/\//i.test(body)) return false
+  if (/https?:\/\//i.test(title) || /https?:\/\//i.test(body)) return 'link-detected'
 
-  return true
+  return null
 }
 
 export async function personalizePush({
@@ -135,6 +137,25 @@ export async function personalizePush({
     entity: entityContext,
   }
 
+  const attemptStart = now()
+  const emit = (event, reason = null, latencyMs = null) => {
+    if (typeof coachDb.recordEvent === 'function') {
+      coachDb.recordEvent({
+        ts: now(),
+        userId,
+        event,
+        kind: 'push',
+        pacing,
+        tone,
+        source: event === 'push_personalized' ? 'ai' : 'local',
+        model,
+        promptVersion: PROMPT_VERSION,
+        latencyMs,
+        reason,
+      })
+    }
+  }
+
   try {
     const result = await deepseek.complete({
       kind: 'push',
@@ -146,6 +167,7 @@ export async function personalizePush({
       timeoutMs: PUSH_TIMEOUT_MS,
       userId,
     })
+    const latencyMs = Math.max(0, now() - attemptStart)
 
     if (!result?.json) {
       coachDb.recordUsage({
@@ -159,6 +181,7 @@ export async function personalizePush({
         outTokens: result?.usage?.outTokens ?? 0,
         usd: result?.usage?.usd ?? 0,
       })
+      emit('push_fallback', 'empty-json', latencyMs)
       return null
     }
 
@@ -172,7 +195,8 @@ export async function personalizePush({
       bodyText = result.json.text.trim()
     }
 
-    const valid = validatePushText(titleText, bodyText)
+    const failReason = validatePushTextReason(titleText, bodyText)
+    const valid = failReason === null
     coachDb.recordUsage({
       day,
       userId,
@@ -186,15 +210,18 @@ export async function personalizePush({
     })
 
     if (!valid) {
+      emit('push_fallback', failReason, latencyMs)
       return null
     }
 
+    emit('push_personalized', null, latencyMs)
     return {
       title: titleText,
       body: bodyText,
       text: `Stride · ${titleText}\n${bodyText}`,
     }
-  } catch {
+  } catch (err) {
+    const latencyMs = Math.max(0, now() - attemptStart)
     coachDb.recordUsage({
       day,
       userId,
@@ -202,6 +229,7 @@ export async function personalizePush({
       model,
       failure: true,
     })
+    emit('push_fallback', err?.code || 'timeout-or-error', latencyMs)
     return null
   }
 }

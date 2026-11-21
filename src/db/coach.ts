@@ -165,3 +165,22 @@ export async function fetchCoachInsights(
 ): Promise<CoachInsightsResult | null> {
   return coachRequest<CoachInsightsResult>(token, 'insights', 'POST', { week, brief }, 20_000, signal)
 }
+
+export interface CoachClientEvent {
+  event: 'nudge_shown' | 'nudge_action' | 'nudge_dismissed' | 'nudge_outcome' | 'line_shown'
+  lever?: Lever | null
+  pacing?: string | null
+  tone?: 'soft' | 'direct' | 'hard'
+  slot?: 'morning' | 'day' | 'evening' | 'night'
+  source?: 'ai' | 'local'
+  outcome?: string | null
+}
+
+/** Обезличенная телеметрия кликов/показов Наставника (fire-and-forget, 0 ПДн). */
+export async function sendCoachEvent(event: CoachClientEvent, token: string): Promise<void> {
+  try {
+    await coachRequest<void>(token, 'events', 'POST', event, 5_000)
+  } catch {
+    // Телеметрия никогда не прерывает работу пользователя
+  }
+}

@@ -13,6 +13,7 @@ import { scrub } from './scrub.js'
 import { checkLimits, USER_DAILY_LIMITS } from './limits.js'
 import { createDeepSeek } from './deepseek.js'
 import { createCoachRoutes } from './routes.js'
+import { createCoachAlerts } from './alerts.js'
 import { openStore } from '../telegram/store.js'
 import { createService } from '../telegram/service.js'
 import { ServiceError } from '../telegram/transport.js'
@@ -518,6 +519,61 @@ const cachedInsightsRes = await callApi('/api/telegram/coach/insights', {
 assert.equal(cachedInsightsRes.status, 200)
 assert.equal(mockFetchCount, 1, 'повторный запрос инсайтов должен браться из кэша')
 console.log('   OK: POST /coach/insights возвращает 3 карточки и успешно кэширует на неделю')
+
+// 14. Проверка телеметрии coach_events, POST /coach/events и алертов (#108)
+console.log('14. Проверка телеметрии coach_events и Telegram-алертов (#108)...')
+const evOk = await callApi('/api/telegram/coach/events', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: {
+    event: 'nudge_action',
+    lever: 'lossAversion',
+    pacing: 'steady',
+    tone: 'direct',
+    slot: 'evening',
+    source: 'ai',
+    outcome: 'miniHabit',
+    secretLeakAttempt: 'не должно попасть в БД',
+  },
+})
+assert.equal(evOk.status, 204, 'POST coach/events с валидным enum должен возвращать 204')
+
+const evBad = await callApi('/api/telegram/coach/events', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { event: 'unknown_event' },
+})
+assert.equal(evBad.status, 400, 'неизвестный event должен отклоняться с 400')
+
+const savedEv = store.rawDb.query("SELECT * FROM coach_events WHERE user_id = ? AND event = 'nudge_action'").get(pushUserId)
+assert.ok(savedEv, 'событие nudge_action должно сохраниться в coach_events')
+assert.equal(savedEv.lever, 'lossAversion')
+assert.equal(savedEv.outcome, 'miniHabit')
+
+// Проверка алертов с дедупликацией
+const sentAlerts = []
+const testAlerts = createCoachAlerts({
+  telegram: async (method, payload) => {
+    sentAlerts.push({ method, payload })
+    return { ok: true }
+  },
+  store,
+  chatId: '999999',
+  now: () => mockTime,
+})
+await testAlerts.checkBudget(25, 30, '2026-11') // 83% -> алерт
+await testAlerts.checkBudget(26, 30, '2026-11') // повтор в кулдауне -> пропуск
+await testAlerts.checkBudget(30, 30, '2026-11') // 100% -> второй алерт
+await testAlerts.notifyCircuitOpen()
+await testAlerts.notifyCircuitOpen() // повтор в кулдауне -> пропуск
+await testAlerts.checkFailureSpike({ total: 10, failures: 4 }) // 40% -> алерт
+assert.equal(sentAlerts.length, 4, 'должно уйти ровно 4 уникальных алерта с дедупликацией')
+
+// Проверка удаления событий при DELETE /coach/settings
+await callApi('/api/telegram/coach/settings', { method: 'DELETE', token: 'push-jwt' })
+const remainingEv = store.rawDb.query('SELECT COUNT(*) as c FROM coach_events WHERE user_id = ?').get(pushUserId)
+assert.equal(Number(remainingEv.c), 0, 'DELETE /coach/settings должен очищать coach_events пользователя')
+console.log('   OK: coach_events, белый список POST /coach/events и Telegram-алерты работают корректно')
 
 // Очистка временной директории
 store.close()

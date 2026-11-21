@@ -113,6 +113,7 @@ export function openStore(path) {
       try {
         db.query('DELETE FROM coach_cache WHERE expires <= ?').run(nowIso)
         db.query('DELETE FROM coach_usage WHERE day < ?').run(purgeDay)
+        db.query('DELETE FROM coach_events WHERE ts < ?').run(now - 90 * 86400_000)
       } catch { /* tables might not exist yet if coach not initialized */ }
     },
     close() { db.close() },
