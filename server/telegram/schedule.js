@@ -38,37 +38,67 @@ function title(value) { return String(value ?? '').replace(/[\u0000-\u001f]/g, '
 
 export function selectReminders(records, settings, now) {
   const clock = localClock(now, settings.timezone)
-  const tables = { habits: [], tasks: [], checkins: [], skills: [], sessions: [], cards: [] }
+  const tables = { habits: [], tasks: [], checkins: [], skills: [], sessions: [], cards: [], profile: [] }
   for (const row of records) {
     if (!row.deleted && Array.isArray(tables[row.tbl]) && row.data && typeof row.data === 'object' && !Array.isArray(row.data)) {
       tables[row.tbl].push(row.data)
     }
   }
+  const userProfile = tables.profile[0]
+  const dailyTime = userProfile?.settings?.reminderTime || settings.dailyTime || '08:00'
   const marked = new Set(tables.checkins.filter((c) => c.date === clock.date && c.status !== 'progress').map((c) => c.habitId))
   const habits = tables.habits.filter((h) => !h.archived && Array.isArray(h.days) &&
     h.days.includes(clock.weekday) && !marked.has(h.id))
-  const tasks = tables.tasks.filter((t) => t.status === 'open' && t.date === clock.date)
+  const tasks = tables.tasks.filter((t) => t.status === 'open' && t.date === clock.date && t.remind !== false)
   const result = []
   if (settings.habits) for (const habit of habits) {
     if (!due(habit.time, clock.time)) continue
+    const titleText = title(habit.title)
+    const levelText = title(habit.progression?.[habit.level] ?? habit.mini)
+    const extra = [habit.anchor ? `— ${habit.anchor}` : '', habit.allowance ? `. Разрешаю себе: ${habit.allowance}` : ''].filter(Boolean).join(' ')
+    const bodyText = extra ? `${levelText} ${extra}` : `${levelText}. Хватит и небольшого шага.`
     result.push({
       key: `habit:${habit.id}:${clock.date}:${habit.time}`,
-      text: `Stride · ${title(habit.title)}\n${title(habit.progression?.[habit.level] ?? habit.mini)}\nХватит и небольшого шага.`,
+      tag: `habit-${habit.id}`,
+      title: `Пора: ${titleText}`,
+      body: bodyText,
+      url: '/today',
+      text: `Stride · ${titleText}\n${levelText}\nХватит и небольшого шага.`,
     })
   }
   if (settings.tasks) for (const task of tasks) {
     if (!due(task.time, clock.time)) continue
-    result.push({ key: `task:${task.id}:${clock.date}:${task.time}`, text: `Stride · задача на ${task.time}\n${title(task.title)}` })
+    const taskTitle = title(task.title)
+    result.push({
+      key: `task:${task.id}:${clock.date}:${task.time}`,
+      tag: `task-${task.id}`,
+      title: `Задача на ${task.time}`,
+      body: taskTitle,
+      url: '/today',
+      text: `Stride · задача на ${task.time}\n${taskTitle}`,
+    })
   }
-  if (settings.daily && due(settings.dailyTime, clock.time)) {
+  if (settings.daily && due(dailyTime, clock.time)) {
     const practiced = new Set(tables.sessions.filter((s) => s.date === clock.date).map((s) => s.skillId))
     const practice = tables.skills.filter((s) => Array.isArray(s.days) && s.days.includes(clock.weekday) &&
       s.stages?.[s.currentStage] && !practiced.has(s.id)).length
     const cards = tables.cards.filter((c) => c.dueDate <= clock.date).length
-    if (habits.length + tasks.length + practice + cards > 0) result.push({
-      key: `daily:${clock.date}`,
-      text: `Stride · план на сегодня\nПривычки: ${habits.length}\nЗадачи: ${tasks.length}\nПрактики: ${practice}\nКарточки к повторению: ${cards}\nМожно начать с самого маленького шага.`,
-    })
+    if (habits.length + tasks.length + practice + cards > 0) {
+      const parts = []
+      if (habits.length > 0) parts.push(`${habits.length} привычек`)
+      if (tasks.length > 0) parts.push(`${tasks.length} задач`)
+      if (practice > 0) parts.push(`${practice} практик`)
+      if (cards > 0) parts.push(`${cards} карточек`)
+      const bodyText = `Сегодня ждут: ${parts.join(', ')}. Хватит и мини-версии.`
+      result.push({
+        key: `daily:${clock.date}`,
+        tag: `daily-${clock.date}`,
+        title: 'Stride · План на сегодня',
+        body: bodyText,
+        url: '/today',
+        text: `Stride · план на сегодня\nПривычки: ${habits.length}\nЗадачи: ${tasks.length}\nПрактики: ${practice}\nКарточки к повторению: ${cards}\nМожно начать с самого маленького шага.`,
+      })
+    }
   }
   return result
 }

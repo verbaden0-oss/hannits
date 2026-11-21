@@ -12,6 +12,7 @@ import { dataOwner, forgetUser, hasLocalData, setDataOwner, syncOnce, wipeLocal 
 import { ru } from '../content/ru'
 import { clearDeviceData, readJSON, writeJSON } from './local'
 import { reloadSyncedStores } from './reload'
+import { syncPushSubscriptionToServer } from './reminders'
 
 const SESSION_KEY = 'stride:sync-session'
 /** Пауза после локального изменения перед отправкой: десяток отметок подряд уйдёт одним проходом. */
@@ -98,6 +99,7 @@ async function finish(session: Session): Promise<void> {
   refreshed = true
   await setDataOwner(db, session.userId)
   useSyncStore.setState({ session, pending: null, status: 'idle', error: null })
+  void syncPushSubscriptionToServer().catch(() => undefined)
   await useSyncStore.getState().syncNow()
 }
 

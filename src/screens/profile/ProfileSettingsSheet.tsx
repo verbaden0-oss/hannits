@@ -6,7 +6,7 @@ import { Button, Card, ConfirmSheet, Icon, Segmented, Sheet, Toggle } from '../.
 import { describeImportError, exportData, importData } from '../../state/backup'
 import { useDeviceStore } from '../../state/device'
 import { useProfileStore } from '../../state/profile'
-import { enableNotifications, notificationStatus, showNotification, type NotificationStatus } from '../../state/reminders'
+import { enableNotifications, notificationStatus, sendTestPushNotification, showNotification, type NotificationStatus } from '../../state/reminders'
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { SyncPanel } from './SyncCard'
@@ -153,7 +153,10 @@ export function ProfileSettingsSheet({ open, onClose }: ProfileSettingsSheetProp
                 <Button
                   variant="secondary"
                   className="bg-card"
-                  onClick={() => void showNotification(ru.reminders.testTitle, ru.reminders.testBody, 'stride-test').catch(() => toast(ru.common.saveError))}
+                  onClick={() => {
+                    void showNotification(ru.reminders.testTitle, ru.reminders.testBody, 'stride-test').catch(() => toast(ru.common.saveError))
+                    void sendTestPushNotification().catch(() => undefined)
+                  }}
                 >
                   {ru.reminders.test}
                 </Button>

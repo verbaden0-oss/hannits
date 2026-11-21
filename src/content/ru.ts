@@ -1186,6 +1186,8 @@ export const ru = {
 
   reminders: {
     habitTitle: (title: string) => `Пора: ${title}`,
+    taskTitle: (time: string) => `Задача на ${time}`,
+    taskBody: (title: string) => title,
     /** «5 минут — после утреннего кофе. Разрешаю себе: подкаст» — напоминание говорит языком плана из конструктора. */
     habitBody: (level: string, anchor: string | null, allowance: string | null) => {
       const when = anchor?.trim() ? ` — ${anchor.trim().charAt(0).toLowerCase()}${anchor.trim().slice(1)}` : ''
@@ -1195,9 +1197,10 @@ export const ru = {
     dailyTitle: 'Stride',
     habitBodyPaused: (mini: string) => `Не пропускай дважды — хватит и мини-версии: ${mini}`,
     /** «Сегодня ждут: 2 привычки, 1 практика, 5 карточек. Хватит и мини-версии.» */
-    dailyBody: (habits: number, practice = 0, cards = 0) => {
+    dailyBody: (habits: number, practice = 0, cards = 0, tasks = 0) => {
       const parts: string[] = []
       if (habits > 0) parts.push(`${habits} ${plural(habits, 'привычка', 'привычки', 'привычек')}`)
+      if (tasks > 0) parts.push(`${tasks} ${plural(tasks, 'задача', 'задачи', 'задач')}`)
       if (practice > 0) parts.push(`${practice} ${plural(practice, 'практика', 'практики', 'практик')}`)
       if (cards > 0) parts.push(`${cards} ${plural(cards, 'карточка', 'карточки', 'карточек')}`)
       return `Сегодня ждут: ${parts.join(', ')}.${habits > 0 ? ' Хватит и мини-версии.' : ''}`
