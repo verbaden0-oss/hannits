@@ -3,8 +3,19 @@
 import { useMemo } from 'react'
 import type { Goal, Task } from '../db/types'
 import { ru } from '../content/ru'
-import { agendaDay, agendaGoalTasks, agendaWeek, type AgendaDay, type AgendaGoalFilter } from '../engine/agenda'
-import { today } from '../engine/dates'
+import {
+  agendaDay,
+  agendaGoalTasks,
+  agendaVisibleDay,
+  agendaWeek,
+  completedTasksByDay,
+  completedTasksForDate,
+  type AgendaDay,
+  type AgendaGoalFilter,
+  type AgendaVisibleDay,
+  type CompletedDayGroup,
+} from '../engine/agenda'
+import { isoToLocalDate, today } from '../engine/dates'
 import type { PlanLabels } from './planView'
 import { useGoalStore } from './goals'
 import { useTaskStore } from './tasks'
@@ -64,13 +75,41 @@ export interface AgendaTaskGroup {
   tasks: Task[]
 }
 
-export function agendaTaskGroups(day: AgendaDay): AgendaTaskGroup[] {
+export function agendaTaskGroups(day: AgendaDay | AgendaVisibleDay): AgendaTaskGroup[] {
   const groups: AgendaTaskGroup[] = []
   if (day.timed.length > 0) groups.push({ id: 'timed', title: ru.plan.timed, tasks: day.timed })
   if (day.anytime.length > 0) groups.push({ id: 'anytime', title: ru.plan.anytime, tasks: day.anytime })
   return groups
 }
 
-export function useAgendaTaskGroups(day: AgendaDay): AgendaTaskGroup[] {
+export function useAgendaTaskGroups(day: AgendaDay | AgendaVisibleDay): AgendaTaskGroup[] {
   return useMemo(() => agendaTaskGroups(day), [day])
+}
+
+export function useAgendaVisibleDay(date: string, goalFilter: AgendaGoalFilter): AgendaVisibleDay {
+  const tasks = useAgendaTasks()
+  const actualToday = today()
+  return useMemo(
+    () => agendaVisibleDay(tasks, date, actualToday, goalFilter, isoToLocalDate),
+    [tasks, date, actualToday, goalFilter],
+  )
+}
+
+export interface CompletedTasksView {
+  groups: CompletedDayGroup[]
+  totalDone: number
+  forDate: (date: string) => Task[]
+}
+
+export function useCompletedTasksByDay(goalFilter: AgendaGoalFilter): CompletedTasksView {
+  const tasks = useAgendaTasks()
+  return useMemo(() => {
+    const groups = completedTasksByDay(tasks, goalFilter, isoToLocalDate)
+    const totalDone = groups.reduce((sum, g) => sum + g.tasks.length, 0)
+    return {
+      groups,
+      totalDone,
+      forDate: (date: string) => completedTasksForDate(groups, date),
+    }
+  }, [tasks, goalFilter])
 }

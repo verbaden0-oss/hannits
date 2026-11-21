@@ -16,6 +16,14 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 127 — вкладка «План»: перечёркнутые задачи на месте и вкладка «Выполнено» по дням
+- Сделано:
+  1. Чистые выборки (`src/engine/dates.ts`, `src/engine/agenda.ts`, `src/state/agenda.ts`): добавлены `isoToLocalDate`, `agendaVisibleDay` (сохраняет выполненные задачи выбранного дня в их группах без прыжков) и `completedTasksByDay` / `completedTasksForDate` для группировки выполненных по дням.
+  2. Плитка задачи (`src/design/components/FlipTile.tsx`, `EntityTile.tsx`, `src/screens/plan/TaskRow.tsx`): добавлены `strikethrough`, `pressed` и `completedVariant` (`'strike' | 'history'`), чтобы выполненная задача на месте перечёркивалась, приглушалась (`muted`) и не скрывала заголовок/время переворотом.
+  3. Экран «План» (`src/screens/plan/index.tsx`, `src/content/ru.ts`): добавлен переключатель `Задачи` / `Выполнено` с режимами `За этот день` и `Все по дням` и поддержка `?task=<id>`.
+- Проверено: `audit_stride.ts` (`0/0`), `bun run test` (`373 passed`), `bun run build`, `bun run test:ui` (`47/47` проверок на `375×844`, обновлён сценарий в `ui_layout_regression.mjs`).
+- Осталось: задачи #128–#131.
+
 ### 2026-11-21 · Gemini · план V5 — аудит реализации и технический план (#127–#131)
 - Сделано:
   1. Проведён аудит текущей реализации по заметкам владельца и визуальным скетчам (`План.txt`, `IMG_8428.heic`, `IMG_8429.heic`) во вкладках «План», «Опора», Чат с Наставником, память ИИ и серверный обработчик `server/coach/`.

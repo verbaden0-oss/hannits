@@ -1,4 +1,4 @@
-import { CalendarCheck, Clock3, Target } from 'lucide-react'
+import { CalendarCheck, Check, Clock3, Target } from 'lucide-react'
 import type { Task } from '../../db/types'
 import { ru } from '../../content/ru'
 import { EntityTile, Icon, type ActionMenuItem } from '../../design/components'
@@ -11,6 +11,8 @@ export interface TaskRowProps {
   labels: PlanLabels
   wide?: boolean
   overdue?: boolean
+  /** 'strike' — остаётся перечёркнутой и приглушённой на месте; 'history' — чёткий вид во вкладке «Выполнено». */
+  completedVariant?: 'strike' | 'history'
   onToggle: () => void
   onOpen: () => void
   onGoalClick: (goalId: string) => void
@@ -19,20 +21,31 @@ export interface TaskRowProps {
 
 /**
  * Плитка задачи во вкладке «План» на базе единого EntityTile:
- * 1 тап — отметка выполнения с 3D-разворотом, «…» — меню переноса, цели, правки и удаления.
+ * 1 тап — отметка выполнения с зачёркиванием и приглушением на месте; «…» — меню переноса, цели, правки и удаления.
  */
-export function TaskRow({ task, labels, wide = false, overdue = false, onToggle, onGoalClick, menuItems }: TaskRowProps) {
+export function TaskRow({
+  task,
+  labels,
+  wide = false,
+  overdue = false,
+  completedVariant = 'strike',
+  onToggle,
+  onGoalClick,
+  menuItems,
+}: TaskRowProps) {
   const done = task.status === 'done'
+  const strikeDone = done && completedVariant === 'strike'
   const goalTitle = task.goalId ? labels.goalTitles[task.goalId] : null
   const details = agendaTaskDetails(task, labels)
   const color = done ? 'var(--color-ring-green)' : overdue ? 'var(--color-warning)' : 'var(--color-accent)'
-  const badgeTone =
-    overdue && !done
+  const badgeTone = done
+    ? 'bg-ring-green/15 text-ring-green-label'
+    : overdue
       ? 'bg-warning/15 text-warning'
       : details.hasTime
         ? 'bg-accent/15 text-accent'
         : 'bg-ring-green/15 text-ring-green-label'
-  const LeadingIcon = overdue && !done ? Clock3 : details.hasTime ? Clock3 : CalendarCheck
+  const LeadingIcon = done ? Check : overdue ? Clock3 : details.hasTime ? Clock3 : CalendarCheck
 
   const hasLinkedMeta = Boolean(task.habitId || task.skillId || task.practiceKey)
   const tileMeta = hasLinkedMeta
@@ -54,8 +67,11 @@ export function TaskRow({ task, labels, wide = false, overdue = false, onToggle,
 
   return (
     <EntityTile
-      flipped={done}
+      flipped={false}
       toggle
+      pressed={done}
+      muted={strikeDone}
+      strikethrough={strikeDone}
       wide={wide}
       color={color}
       label={done ? ru.agenda.reopenLabel(task.title) : ru.agenda.doneLabel(task.title)}

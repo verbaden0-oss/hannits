@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { Goal, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, Icon, Screen, Sheet } from '../../design/components'
+import { Button, Card, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
 import { openAddSheet } from '../../design/navigation'
 import { addDays, isValidDate, today, weekday } from '../../engine/dates'
 import type { AgendaGoalFilter } from '../../engine/agenda'
 import { useGoalView, usePlanLabels } from '../../state/planView'
-import { resolveAgendaGoalRoute, useAgendaDay, useAgendaGoalTasks, useAgendaGoals, useAgendaTaskGroups, useAgendaWeek } from '../../state/agenda'
+import {
+  resolveAgendaGoalRoute,
+  useAgendaDay,
+  useAgendaGoalTasks,
+  useAgendaGoals,
+  useAgendaTaskGroups,
+  useAgendaVisibleDay,
+  useAgendaWeek,
+  useCompletedTasksByDay,
+} from '../../state/agenda'
 import { useGoalStore } from '../../state/goals'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
@@ -57,7 +66,8 @@ export function PlanScreen() {
     return raw === 'none' ? 'unlinked' : raw ?? 'all'
   })
   const [routeHint, setRouteHint] = useState(false)
-  const [showDone, setShowDone] = useState(false)
+  const [planTab, setPlanTab] = useState<'tasks' | 'done'>('tasks')
+  const [doneScope, setDoneScope] = useState<'day' | 'all'>('day')
   const [taskOpen, setTaskOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [taskDate, setTaskDate] = useState<string | null>(today())
@@ -69,9 +79,13 @@ export function PlanScreen() {
 
   const goals = useAgendaGoals()
   const goalsLoaded = useGoalStore((state) => state.loaded)
+  const allTasks = useTaskStore((state) => state.tasks)
+  const tasksLoaded = useTaskStore((state) => state.loaded)
   const labels = usePlanLabels()
   const dayView = useAgendaDay(selectedDate, goalFilter)
-  const dayGroups = useAgendaTaskGroups(dayView)
+  const visibleDay = useAgendaVisibleDay(selectedDate, goalFilter)
+  const dayGroups = useAgendaTaskGroups(visibleDay)
+  const completedView = useCompletedTasksByDay(goalFilter)
   const week = useAgendaWeek(selectedDate, goalFilter)
   const goalView = useGoalView(contextGoalId)
   const goalContextTasks = useAgendaGoalTasks(contextGoalId)
@@ -79,6 +93,22 @@ export function PlanScreen() {
   useEffect(() => {
     if (contextGoalId !== null && goalsLoaded && goalView === null) setContextGoalId(null)
   }, [contextGoalId, goalView, goalsLoaded])
+
+  // Открытие задачи по прямой ссылке ?task=<id> (например, по иконке глазика из Чата Наставника).
+  useEffect(() => {
+    const taskId = searchParams.get('task')
+    if (!taskId || !tasksLoaded) return
+    const found = allTasks.find((t) => t.id === taskId)
+    if (found) {
+      setEditingTask(found)
+      setTaskDate(found.date)
+      setTaskGoalId(found.goalId)
+      setTaskOpen(true)
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('task')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, allTasks, tasksLoaded])
 
   const reschedule = useTaskStore((state) => state.reschedule)
   const updateTask = useTaskStore((state) => state.update)
@@ -179,17 +209,21 @@ export function PlanScreen() {
     })
   }
 
-  const row = (task: Task, opts?: { wide?: boolean; overdue?: boolean }) => (
+  const row = (task: Task, opts?: { wide?: boolean; overdue?: boolean; history?: boolean }) => (
     <TaskRow
       key={task.id}
       task={task}
       labels={labels}
       wide={opts?.wide}
       overdue={opts?.overdue}
+      completedVariant={opts?.history ? 'history' : 'strike'}
       onToggle={() => onToggle(task)}
       onOpen={() => openTask(task)}
       onGoalClick={setContextGoalId}
       menuItems={[
+        ...(task.status === 'done'
+          ? [{ id: 'reopen', icon: RotateCcw, label: ru.agenda.doneView.reopenAction, onSelect: () => onToggle(task) }]
+          : []),
         ...(task.status === 'open' && task.date !== today()
           ? [{ id: 'today', icon: CalendarCheck, label: ru.plan.task.rescheduleToday, onSelect: () => onReschedule(task, today()) }]
           : []),
@@ -208,9 +242,14 @@ export function PlanScreen() {
   const dayTitle = selectedDate === date ? ru.plan.today : selectedDate === addDays(date, 1) ? ru.plan.tomorrow : selectedDateLabel
   const filterGoals = goals
   const allOpen = dayView.openCount
-  const emptyDay = allOpen === 0
+  const doneForSelectedDay = completedView.forDate(selectedDate)
+  const doneBadgeCount = doneScope === 'all' ? completedView.totalDone : doneForSelectedDay.length
+  const hasVisibleTasks = visibleDay.overdue.length > 0 || dayGroups.length > 0
   const weekEnd = addDays(week.start, 6)
   const weekLabel = `${formatDate(week.start, Number(week.start.slice(0, 4)))} – ${formatDate(weekEnd, Number(weekEnd.slice(0, 4)))}`
+  const yesterdayDate = addDays(date, -1)
+  const formatDoneDayHeader = (d: string) =>
+    d === date ? ru.plan.today : d === yesterdayDate ? ru.agenda.doneView.yesterday : formatDate(d, Number(d.slice(0, 4)))
 
   return (
     <Screen
@@ -364,63 +403,124 @@ export function PlanScreen() {
         {routeHint && <p className="px-1 text-caption text-warning">{ru.agenda.missingGoal}</p>}
       </div>
 
-      <section className="flex flex-col gap-1">
-        {dayView.overdue.length > 0 && (
+      <Segmented
+        label={ru.screens.plan}
+        value={planTab}
+        onChange={setPlanTab}
+        options={[
+          { value: 'tasks', label: ru.agenda.doneView.tasksTab },
+          {
+            value: 'done',
+            label: doneBadgeCount > 0 ? ru.agenda.completed(doneBadgeCount) : ru.agenda.doneView.doneTab,
+          },
+        ]}
+      />
+
+      {planTab === 'tasks' ? (
+        <>
           <section className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-1">
-              <GroupLabel>{ru.plan.overdue}</GroupLabel>
-              {dayView.overdue.length > 1 && (
-                <button type="button" onClick={onRescheduleAllOverdue} className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent">
-                  <Icon icon={CalendarCheck} size={16} />
-                  {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
-                </button>
-              )}
-            </div>
-            <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
-            <div className="grid grid-cols-2 gap-1">
-              {dayView.overdue.map((task) => row(task, { wide: dayView.overdue.length === 1, overdue: true }))}
-            </div>
-          </section>
-        )}
-        {dayGroups.map((group) => (
-          <section key={group.id} className="flex flex-col gap-1">
-            <GroupLabel>{group.title}</GroupLabel>
-            <div className="grid grid-cols-2 gap-1">
-              {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1 }))}
-            </div>
-          </section>
-        ))}
-        {emptyDay && (
-          <Card padding={2} className="flex flex-col items-center gap-1 text-center">
-            <span className="flex size-9 items-center justify-center rounded-full bg-success/15 text-success"><Icon icon={Check} size={20} /></span>
-            <strong className="text-body">{dayView.done.length > 0 ? ru.agenda.allDone : ru.agenda.emptyTitle}</strong>
-            <span className="w-full text-caption text-label-secondary">{dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}</span>
-            <Button variant="secondary" onClick={() => openNewTask(selectedDate, goalFilter === 'all' || goalFilter === 'unlinked' ? null : goalFilter)}>
-              {ru.plan.emptyAction}
-            </Button>
-          </Card>
-        )}
-        {dayView.done.length > 0 && (
-          <section className="flex flex-col gap-1">
-            <button type="button" onClick={() => setShowDone((value) => !value)} aria-expanded={showDone} className="touch flex items-center gap-1 self-start px-1 text-body font-medium text-accent">
-              <Icon icon={Check} size={18} />
-              {showDone ? ru.plan.hideDone : ru.agenda.completed(dayView.done.length)}
-            </button>
-            {showDone && (
-              <div className="grid grid-cols-2 gap-1">
-                {dayView.done.map((task) => row(task, { wide: dayView.done.length === 1 }))}
-              </div>
+            {visibleDay.overdue.length > 0 && (
+              <section className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-1">
+                  <GroupLabel>{ru.plan.overdue}</GroupLabel>
+                  {dayView.overdue.length > 1 && (
+                    <button type="button" onClick={onRescheduleAllOverdue} className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent">
+                      <Icon icon={CalendarCheck} size={16} />
+                      {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
+                    </button>
+                  )}
+                </div>
+                <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
+                <div className="grid grid-cols-2 gap-1">
+                  {visibleDay.overdue.map((task) => row(task, { wide: visibleDay.overdue.length === 1, overdue: true }))}
+                </div>
+              </section>
+            )}
+            {dayGroups.map((group) => (
+              <section key={group.id} className="flex flex-col gap-1">
+                <GroupLabel>{group.title}</GroupLabel>
+                <div className="grid grid-cols-2 gap-1">
+                  {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1 }))}
+                </div>
+              </section>
+            ))}
+            {!hasVisibleTasks && (
+              <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+                <span className="flex size-9 items-center justify-center rounded-full bg-success/15 text-success"><Icon icon={Check} size={20} /></span>
+                <strong className="text-body">{dayView.done.length > 0 ? ru.agenda.allDone : ru.agenda.emptyTitle}</strong>
+                <span className="w-full text-caption text-label-secondary">{dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}</span>
+                <Button variant="secondary" onClick={() => openNewTask(selectedDate, goalFilter === 'all' || goalFilter === 'unlinked' ? null : goalFilter)}>
+                  {ru.plan.emptyAction}
+                </Button>
+              </Card>
             )}
           </section>
-        )}
-      </section>
 
-      {dayView.someday.length > 0 && (
-        <section className="flex flex-col gap-1">
-          <GroupLabel>{ru.plan.someday}</GroupLabel>
-          <div className="grid grid-cols-2 gap-1">
-            {dayView.someday.map((task) => row(task, { wide: dayView.someday.length === 1 }))}
+          {visibleDay.someday.length > 0 && (
+            <section className="flex flex-col gap-1">
+              <GroupLabel>{ru.plan.someday}</GroupLabel>
+              <div className="grid grid-cols-2 gap-1">
+                {visibleDay.someday.map((task) => row(task, { wide: visibleDay.someday.length === 1 }))}
+              </div>
+            </section>
+          )}
+        </>
+      ) : (
+        <section className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setDoneScope('day')}
+              aria-pressed={doneScope === 'day'}
+              className={[
+                'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
+                doneScope === 'day' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
+              ].join(' ')}
+            >
+              {ru.agenda.doneView.selectedDay}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDoneScope('all')}
+              aria-pressed={doneScope === 'all'}
+              className={[
+                'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
+                doneScope === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
+              ].join(' ')}
+            >
+              {ru.agenda.doneView.allDays}
+            </button>
           </div>
+
+          {doneScope === 'day' ? (
+            doneForSelectedDay.length > 0 ? (
+              <div className="grid grid-cols-2 gap-1">
+                {doneForSelectedDay.map((task) => row(task, { wide: doneForSelectedDay.length === 1, history: true }))}
+              </div>
+            ) : (
+              <Card padding={2}>
+                <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyDay}</p>
+              </Card>
+            )
+          ) : completedView.groups.length > 0 ? (
+            completedView.groups.map((group) => (
+              <section key={group.date} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-1 px-1">
+                  <span className="text-caption font-semibold uppercase text-label-secondary">
+                    {formatDoneDayHeader(group.date)}
+                  </span>
+                  <span className="text-caption tabular-nums text-label-secondary">{group.tasks.length}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1, history: true }))}
+                </div>
+              </section>
+            ))
+          ) : (
+            <Card padding={2}>
+              <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyAll}</p>
+            </Card>
+          )}
         </section>
       )}
 

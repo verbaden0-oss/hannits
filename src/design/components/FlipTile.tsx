@@ -10,8 +10,10 @@ export interface FlipTileProps {
   /** Подпись для экранного диктора (вся плитка — одна кнопка). */
   label: string
   onPress?: () => void
-  /** Плитка-переключатель (отметка привычки): aria-pressed = flipped. */
+  /** Плитка-переключатель (отметка привычки): aria-pressed = pressed ?? flipped. */
   toggle?: boolean
+  /** Явное состояние aria-pressed, если отметка не переворачивает плитку на оборот. */
+  pressed?: boolean
   /** CSS-цвет: оттенок оборота и акцентов внутри. */
   color?: string
   /** На всю ширину сетки (две колонки). */
@@ -28,7 +30,7 @@ export interface FlipTileProps {
  * Плитка, которая переворачивается в 3D при нажатии: лицо — что сделать, оборот — что сделано.
  * При reduced-motion поворот заменяется сменой прозрачности.
  */
-export function FlipTile({ flipped, front, back, label, onPress, toggle = false, color, wide = false, tall = false, muted = false, corner }: FlipTileProps) {
+export function FlipTile({ flipped, front, back, label, onPress, toggle = false, pressed, color, wide = false, tall = false, muted = false, corner }: FlipTileProps) {
   const m = useMotion()
   const style = (color ? { '--tile-color': color } : {}) as CSSProperties
   const face = 'absolute inset-0 flex flex-col overflow-hidden rounded-tile p-2 backface-hidden'
@@ -38,7 +40,7 @@ export function FlipTile({ flipped, front, back, label, onPress, toggle = false,
       <motion.button
         type="button"
         aria-label={label}
-        aria-pressed={toggle ? flipped : undefined}
+        aria-pressed={toggle ? (pressed ?? flipped) : undefined}
         whileTap={m.press.whileTap}
         transition={m.spring}
         onClick={onPress}

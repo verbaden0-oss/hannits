@@ -7,10 +7,14 @@ import { Icon } from './Icon'
 export interface EntityTileProps {
   /** Перевёрнута ли плитка (выполнено / показан оборот). */
   flipped: boolean
-  /** Плитка-переключатель (отметка привычки/задачи): aria-pressed = flipped. */
+  /** Плитка-переключатель (отметка привычки/задачи): aria-pressed = pressed ?? flipped. */
   toggle?: boolean
+  /** Явное состояние aria-pressed для непереворачиваемых отметок (напр. зачёркнутая задача). */
+  pressed?: boolean
   /** Приглушённая плитка (не по плану / завершено). */
   muted?: boolean
+  /** Зачеркнуть заголовок на лице плитки (выполненная задача на месте). */
+  strikethrough?: boolean
   /** На всю ширину сетки (две колонки). */
   wide?: boolean
   /** CSS-цвет оттенка оборота и полосы прогресса. */
@@ -42,7 +46,9 @@ export interface EntityTileProps {
 export function EntityTile({
   flipped,
   toggle = false,
+  pressed,
   muted = false,
+  strikethrough = false,
   wide = false,
   color,
   label,
@@ -58,7 +64,9 @@ export function EntityTile({
   const frontFace = (
     <>
       <div className="flex items-start pr-5">{leading}</div>
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
+      <span className={['mt-auto line-clamp-2 text-body font-semibold', strikethrough ? 'line-through opacity-75' : ''].join(' ')}>
+        {title}
+      </span>
       <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
       {progress !== null && (
         <span className="mt-1 h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
@@ -88,6 +96,7 @@ export function EntityTile({
     <FlipTile
       flipped={flipped}
       toggle={toggle}
+      pressed={pressed}
       muted={muted}
       wide={wide}
       color={color}

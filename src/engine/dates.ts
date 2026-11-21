@@ -96,3 +96,12 @@ export function eachDay(a: DateString, b: DateString): DateString[] {
   }
   return result
 }
+
+/** Переводит ISO-метку времени в локальную дату YYYY-MM-DD (или null, если строка невалидна). */
+export function isoToLocalDate(iso: string | null | undefined): DateString | null {
+  if (!iso) return null
+  if (isValidDate(iso)) return iso
+  const parsed = new Date(iso)
+  if (!Number.isFinite(parsed.getTime())) return null
+  return fromParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate())
+}
