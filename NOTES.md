@@ -16,6 +16,19 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · деплой V5 на боевой сервер (`hannits.duckdns.org`)
+- Сделано:
+  1. Увеличен лимит тела запроса `/api/telegram/` с `16 KiB` до `64 KiB` для длинных диалогов, досье памяти и `thoughtContext` (`server/telegram/index.js`, `deploy/setup-telegram.sh`, коммит `1af75ea`).
+  2. Выложен клиент V5 (`#127`–`#131`, сборка `index-Bmboooxb.js`) через `deploy\deploy.ps1`.
+  3. Скомпилирован под `bun-linux-x64-baseline` и атомарно обновлён бинарник `/srv/stride/telegram/stride-telegram` (с Наставником V5, `PROMPT_VERSION = 5`), обновлён `/etc/nginx/snippets/stride-telegram.conf` (`client_max_body_size 64k;`), перезапущены `stride-telegram` и `nginx`. Архивы бэкапов: `stride-dist-20261121_205733.tar.gz`, `stride-project-20261121_205733.tar.gz`, `/srv/stride/backups/telegram-v5-20261121_210108`.
+- Проверено снаружи:
+  - `python scripts/verify_live.py` — все маршруты, `sw.js`, `sw-notify.js`, `manifest.webmanifest`, иконки и ассеты `[PASS]` (`HTTP 200`).
+  - `bun scripts/dev_tools/eval_gate.ts --only=live` — на сайте та же сборка (`index-Bmboooxb.js`), `sw.js` и `manifest` отдаются с `no-cache`, PocketBase API и закрытые маршруты в норме.
+  - `https://hannits.duckdns.org/api/telegram/health` — `HTTP 200` (`{"ok":true}`), `/api/telegram/coach/settings` — `HTTP 401`.
+  - `https://ccpptt.duckdns.org/` — `HTTP 200` (соседний сервис не затронут).
+- [решение]: Выявлено, что локальный `setup-pocketbase.sh` имел CRLF (`pipefail\r`), поэтому на сервере заменён бинарник и обновлён сниппет nginx отдельным UTF-8 LF bash-потоком; секреты `coach.env`, `telegram.env` и БД пользователей не изменялись.
+- Осталось: проверка вживую на телефоне; по желанию — отдельным коммитом перевести `deploy/*.sh` в `.gitattributes` на `eol=lf`.
+
 ### 2026-11-21 · Gemini · задача 131 — серверный мост Наставника V5 (`PROMPT_VERSION = 5`), `thoughtContext` и `memoryUpdates`
 - Сделано:
   1. Клиентский транспорт (`src/db/coach.ts`, `src/state/coachAi.ts`, `src/screens/today/CoachChatSheet.tsx`): добавлен `CoachThoughtPayload`, однократная передача `thoughtContext` в первом запросе при разборе записи дневника с предварительным перехватом кризис-слов на клиенте, обработка `memoryUpdates` через `applyMemoryUpdates` и вывод закреплённых заметок `savedNotes`; удалён `.filter()` из экрана через чистый цикл `withoutSavedNote`.
