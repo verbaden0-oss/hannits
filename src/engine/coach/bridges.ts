@@ -196,6 +196,10 @@ export type ChatChipKind =
   | 'habitForGoal'
   | 'skillCards'
   | 'anchorRoutine'
+  | 'reviewDay'
+  | 'planGoal'
+  | 'makeCopingCard'
+  | 'analyzeThought'
 
 export interface DailyBridgesResult {
   primary: BridgeCandidate | null
@@ -471,12 +475,12 @@ export function selectDailyBridges(params: {
 
   return {
     primary: eligible[0] ?? null,
-    inbox: eligible.slice(0, 2),
+    inbox: eligible.slice(0, 4),
     chips,
   }
 }
 
-/** Pick up to 3 contextual quick chips above the chat input field. */
+/** Pick up to 4 contextual quick chips under the Coach message based on today's activity. */
 export function selectChatChips(
   snapshot: ChatSnapshotV2,
   pairs: readonly HabitPair[],
@@ -484,20 +488,30 @@ export function selectChatChips(
 ): ChatChipKind[] {
   const chips: ChatChipKind[] = []
   const push = (c: ChatChipKind) => {
-    if (!chips.includes(c) && chips.length < 3) chips.push(c)
+    if (!chips.includes(c) && chips.length < 4) chips.push(c)
   }
 
   if (isSafetyMode || snapshot.habits.some((h) => h.openToday)) {
     push('lightenDay')
   }
-  if (snapshot.recoveryMeta.enabled && (snapshot.now.hour >= 16 || snapshot.recoveryMeta.hasRiskWindowGap)) {
-    push('protectEvening')
+  if (snapshot.completedTasks7d.count > 0 || snapshot.now.hour >= 14) {
+    push('reviewDay')
   }
   if (!isSafetyMode && snapshot.tasks.some((t) => t.postponedCount >= 2)) {
     push('splitStuckTask')
   }
+  if (snapshot.recoveryMeta.enabled && (snapshot.now.hour >= 16 || snapshot.recoveryMeta.hasRiskWindowGap)) {
+    push('protectEvening')
+  }
   if (!isSafetyMode && snapshot.goals.some((g) => !g.hasHabit)) {
     push('habitForGoal')
+  }
+  if (!isSafetyMode) {
+    push('planGoal')
+  }
+  if (snapshot.recoveryMeta.enabled) {
+    push('makeCopingCard')
+    push('analyzeThought')
   }
   if (!isSafetyMode && snapshot.skills.length > 0) {
     push('skillCards')

@@ -6,7 +6,7 @@
 import { ru } from '../content/ru'
 import type { CheckinStatus, Task } from '../db/types'
 import { today } from '../engine/dates'
-import type { BridgeAction, BridgeNavigateTarget } from '../engine/coach/bridges'
+import type { BridgeAction } from '../engine/coach/bridges'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
 import { useRecoveryStore } from './recovery'
@@ -14,17 +14,24 @@ import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
 import { useCoachMemoryStore } from './coachMemory'
 
+export interface BridgeCreatedTarget {
+  kind: 'task' | 'habit' | 'goal' | 'skill' | 'coping'
+  id: string
+  route: string
+}
+
 export interface BridgeExecutionResult {
   ok: boolean
   label: string
   undo?: () => Promise<void>
+  target?: BridgeCreatedTarget
 }
 
 export async function executeBridgeAction(
   action: BridgeAction,
   opts: {
     bridgeId?: string
-    onNavigate?: (to: BridgeNavigateTarget) => void
+    onNavigate?: (to: string) => void
     onTelemetry?: (event: 'bridge_applied' | 'bridge_undone', actionKind: string) => void
   } = {},
 ): Promise<BridgeExecutionResult> {
@@ -58,9 +65,11 @@ export async function executeBridgeAction(
         remind: action.remind ?? Boolean(action.time),
       })
       markApplied()
+      const taskDate = action.date ?? today()
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.create_task,
+        target: { kind: 'task', id: createdId, route: `/plan?date=${taskDate}&task=${createdId}` },
         undo: wrapUndo(async () => {
           await useTaskStore.getState().remove(createdId)
         }),
@@ -88,9 +97,12 @@ export async function executeBridgeAction(
       }
       await useTaskStore.getState().remove(original.id)
       markApplied()
+      const firstId = createdIds[0]
+      const firstDate = action.steps[0]?.date ?? today()
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.split_task,
+        ...(firstId ? { target: { kind: 'task' as const, id: firstId, route: `/plan?date=${firstDate}&task=${firstId}` } } : {}),
         undo: wrapUndo(async () => {
           for (const id of createdIds) {
             await useTaskStore.getState().remove(id)
@@ -118,6 +130,7 @@ export async function executeBridgeAction(
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.reschedule_tasks,
+        target: { kind: 'task', id: snapshots[0].id, route: `/plan?date=${action.targetDate}` },
         undo: wrapUndo(async () => {
           for (const snap of snapshots) {
             await useTaskStore.getState().putSnapshot(snap)
@@ -178,6 +191,7 @@ export async function executeBridgeAction(
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.create_habit,
+        target: { kind: 'habit', id: habitId, route: `/path?habit=${habitId}` },
         undo: wrapUndo(async () => {
           if (action.goalId && prevGoalHabitId !== undefined) {
             await useGoalStore.getState().update(action.goalId, { habitId: prevGoalHabitId })
@@ -202,6 +216,7 @@ export async function executeBridgeAction(
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.update_habit,
+        target: { kind: 'habit', id: existing.id, route: `/path?habit=${existing.id}` },
         undo: wrapUndo(async () => {
           await useHabitStore.getState().update(existing.id, prevPatch)
         }),
@@ -220,6 +235,7 @@ export async function executeBridgeAction(
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.link_goal,
+        target: { kind: 'goal', id: goal.id, route: `/path?goal=${goal.id}` },
         undo: wrapUndo(async () => {
           await useGoalStore.getState().update(goal.id, prev)
         }),
@@ -238,6 +254,7 @@ export async function executeBridgeAction(
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.add_skill_cards(cardIds.length),
+        target: { kind: 'skill', id: skill.id, route: `/skill/${skill.id}` },
         undo: wrapUndo(async () => {
           for (const id of cardIds) {
             await useSkillStore.getState().removeCard(id)

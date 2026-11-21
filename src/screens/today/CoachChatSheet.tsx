@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  BookOpen,
   Brain,
   Check,
+  Compass,
+  Eye,
+  HeartHandshake,
   ListChecks,
   Loader2,
   MessageCircle,
+  NotebookPen,
   Pin,
-  RotateCcw,
   Send,
   Shield,
+  ShieldCheck,
   Sparkles,
   Target,
   Trash2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { ru } from '../../content/ru'
+import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
 import type { ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage } from '../../db/coach'
@@ -22,14 +27,13 @@ import type {
   AiBridgeProposal,
   BridgeAction,
   BridgeDomain,
-  BridgeNavigateTarget,
   ChatChipKind,
   ChatSnapshotV2,
   CoachBriefV1,
 } from '../../engine/coach'
 import { detectCrisis } from '../../engine/coach/crisis'
 import type { BridgeViewItem } from '../../state/coach'
-import { executeBridgeAction } from '../../state/bridgeExecutor'
+import { executeBridgeAction, type BridgeCreatedTarget } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
 import { MAX_COACH_MEMORY, useCoachMemoryStore } from '../../state/coachMemory'
 import { useRecoveryStore } from '../../state/recovery'
@@ -46,9 +50,23 @@ const DOMAIN_STYLE: Record<BridgeDomain, { icon: LucideIcon; tone: string }> = {
   recovery: { icon: Shield, tone: 'bg-ring-blue/15 text-ring-blue-label' },
 }
 
+const CHIP_ICON: Record<ChatChipKind, LucideIcon> = {
+  lightenDay: HeartHandshake,
+  splitStuckTask: ListChecks,
+  protectEvening: ShieldCheck,
+  habitForGoal: Sparkles,
+  skillCards: BookOpen,
+  anchorRoutine: Compass,
+  reviewDay: Sparkles,
+  planGoal: Target,
+  makeCopingCard: Shield,
+  analyzeThought: NotebookPen,
+}
+
 interface ProposalState {
   status: 'idle' | 'busy' | 'done'
   undo?: () => Promise<void>
+  target?: BridgeCreatedTarget
 }
 
 interface ChatTurnItem {
@@ -72,7 +90,7 @@ export interface CoachChatPanelProps {
   canUseAi: boolean
   initialPrompt?: string | null
   thoughtContext?: ChatThoughtContext | null
-  onNavigate: (to: BridgeNavigateTarget) => void
+  onNavigate: (to: string) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }
 
@@ -86,7 +104,7 @@ export interface CoachChatSheetProps {
   canUseAi: boolean
   initialPrompt?: string | null
   thoughtContext?: ChatThoughtContext | null
-  onNavigate: (to: BridgeNavigateTarget) => void
+  onNavigate: (to: string) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }
 
@@ -109,6 +127,7 @@ function ActionProposalCard({
   state,
   onApply,
   onUndo,
+  onInspect,
 }: {
   domain: BridgeDomain
   title: string
@@ -116,6 +135,7 @@ function ActionProposalCard({
   state: ProposalState
   onApply: () => void
   onUndo: () => void
+  onInspect?: () => void
 }) {
   const cfg = DOMAIN_STYLE[domain]
   return (
@@ -137,14 +157,24 @@ function ActionProposalCard({
             <Icon icon={Check} size={14} />
             <span>{ru.coachAi.chat.applied}</span>
           </span>
+          {state.target && onInspect && (
+            <button
+              type="button"
+              onClick={onInspect}
+              aria-label={ru.coachAi.chat.inspectAdded}
+              className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-accent/12 text-accent"
+            >
+              <Icon icon={Eye} size={16} />
+            </button>
+          )}
           {state.undo && (
             <button
               type="button"
               onClick={onUndo}
-              className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
+              aria-label={ru.coachAi.chat.deleteAdded}
+              className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-danger/10 text-danger"
             >
-              <Icon icon={RotateCcw} size={14} />
-              <span>{ru.coachAi.chat.undo}</span>
+              <Icon icon={Trash2} size={16} />
             </button>
           )}
         </div>
@@ -162,7 +192,7 @@ function ActionProposalCard({
   )
 }
 
-/** Интерактивная панель Чат-Диспетчера V2: работает как на отдельной вкладке, так и в шторке. */
+/** Интерактивная панель Чат-Диспетчера V2: работает как на отдельной вкладке, так и на весь экран в шторке. */
 export function CoachChatPanel({
   active,
   variant = 'sheet',
@@ -175,6 +205,7 @@ export function CoachChatPanel({
   chips,
   canUseAi,
   initialPrompt = null,
+  thoughtContext = null,
   onNavigate,
   onRecordBridgeEvent,
 }: CoachChatPanelProps) {
@@ -299,7 +330,10 @@ export function CoachChatPanel({
         onTelemetry: onRecordBridgeEvent,
       })
       if (res.ok) {
-        setProposalStates((prev) => ({ ...prev, [key]: { status: 'done', undo: res.undo } }))
+        setProposalStates((prev) => ({
+          ...prev,
+          [key]: { status: 'done', undo: res.undo, target: res.target },
+        }))
         toast(res.label)
       } else {
         setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
@@ -357,10 +391,46 @@ export function CoachChatPanel({
 
   const limitReached = userTurnCount >= MAX_USER_TURNS
 
+  const renderChipPills = () => {
+    if (!canUseAi || sending || limitReached || chips.length === 0) return null
+    return (
+      <div className="flex flex-wrap gap-1 pt-0.5">
+        {chips.map((kind) => {
+          const ChipIcon = CHIP_ICON[kind]
+          return (
+            <button
+              key={kind}
+              type="button"
+              disabled={sending}
+              onClick={() => void sendMessageText(ru.coachAi.chat.chips[kind].prompt)}
+              className="touch flex items-center gap-1 rounded-full border border-separator bg-card px-1.5 py-0.5 text-caption font-semibold text-label"
+            >
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <Icon icon={ChipIcon} size={12} />
+              </span>
+              <span>{ru.coachAi.chat.chips[kind].label}</span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const inspectTarget = (target: BridgeCreatedTarget) => {
+    onClose?.()
+    onNavigate(target.route)
+  }
+
   return (
-    <div className="flex min-h-[58dvh] flex-col justify-between gap-1.5">
+    <div
+      className={
+        variant === 'sheet'
+          ? 'flex min-h-0 flex-1 flex-col justify-between gap-1.5'
+          : 'flex min-h-[58dvh] flex-col justify-between gap-1.5'
+      }
+    >
       {variant === 'sheet' && (
-        <div className="flex items-start justify-between gap-1">
+        <div className="flex shrink-0 items-start justify-between gap-1">
           <div className="flex min-w-0 items-start gap-1.5">
             <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
@@ -466,162 +536,167 @@ export function CoachChatPanel({
           )}
 
           <div
-            className={[
-              'flex flex-1 flex-col gap-1.5 py-0.5',
-              variant === 'sheet' ? 'max-h-[46dvh] overflow-y-auto' : '',
-            ].join(' ')}
+            className={
+              variant === 'sheet'
+                ? 'flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5'
+                : 'flex flex-1 flex-col gap-1.5 py-0.5'
+            }
           >
-            {inbox.length > 0 ? (
-              <div className="flex flex-col gap-1">
-                <p className="px-1 text-caption font-semibold uppercase text-label-secondary">
-                  {ru.coachAi.chat.inboxIntro(inbox.length)}
+            {thoughtContext && (
+              <div className="surface flex max-w-[92%] flex-col gap-0.5 self-start rounded-card px-2 py-1.5">
+                <span className="text-caption font-semibold text-accent">
+                  {ru.coachAi.chat.attachedThoughtTitle(
+                    formatDate(thoughtContext.date, Number(thoughtContext.date.slice(0, 4))),
+                  )}
+                </span>
+                <p className="text-body font-medium leading-snug text-label">
+                  {thoughtContext.automaticThought || thoughtContext.situation}
                 </p>
-                {inbox.map((item) => {
-                  const key = `inbox:${item.id}`
-                  const st = proposalStates[key] ?? { status: 'idle' }
-                  return (
-                    <ActionProposalCard
-                      key={item.id}
-                      domain={item.domain}
-                      title={item.title}
-                      ctaLabel={item.ctaLabel}
-                      state={st}
-                      onApply={() => runInboxItem(item)}
-                      onUndo={() => void runUndo(key)}
-                    />
-                  )
-                })}
+                {thoughtContext.emotions && (
+                  <p className="text-caption text-label-secondary">{thoughtContext.emotions}</p>
+                )}
               </div>
-            ) : turns.length === 0 ? (
-              <Card padding={2}>
-                <p className="text-body text-label-secondary">{ru.coachAi.chat.empty}</p>
-              </Card>
-            ) : null}
+            )}
 
-            {turns.map((turn) => {
+            <div className="flex max-w-[94%] flex-col gap-1.5 self-start">
+              {inbox.length > 0 ? (
+                <div className="surface flex flex-col gap-1.5 rounded-card p-1.5">
+                  <p className="px-0.5 text-caption font-semibold text-label-secondary">
+                    {ru.coachAi.chat.inboxIntro(inbox.length)}
+                  </p>
+                  {inbox.map((item) => {
+                    const key = `inbox:${item.id}`
+                    const st = proposalStates[key] ?? { status: 'idle' }
+                    return (
+                      <ActionProposalCard
+                        key={item.id}
+                        domain={item.domain}
+                        title={item.title}
+                        ctaLabel={item.ctaLabel}
+                        state={st}
+                        onApply={() => runInboxItem(item)}
+                        onUndo={() => void runUndo(key)}
+                        onInspect={st.target ? () => inspectTarget(st.target!) : undefined}
+                      />
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="surface rounded-card px-2 py-1.5 text-body leading-snug text-label">
+                  <p>{ru.coachAi.chat.greeting}</p>
+                </div>
+              )}
+              {turns.length === 0 && renderChipPills()}
+            </div>
+
+            {turns.map((turn, idx) => {
               const pendingCount = countPending(turn.proposals, proposalStates)
+              const isLastAssistant = turn.role === 'assistant' && idx === turns.length - 1
+              if (turn.role === 'user') {
+                return (
+                  <div
+                    key={turn.id}
+                    className="max-w-[85%] self-end rounded-card bg-accent px-2 py-1.5 text-body leading-snug text-on-accent"
+                  >
+                    <p>{turn.text}</p>
+                  </div>
+                )
+              }
               return (
-                <div
-                  key={turn.id}
-                  className={[
-                    'flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-body leading-snug',
-                    turn.role === 'user'
-                      ? 'max-w-[85%] self-end bg-accent text-on-accent'
-                      : 'surface max-w-[92%] self-start text-label',
-                  ].join(' ')}
-                >
-                  <p>{turn.text}</p>
-                  {turn.proposals && turn.proposals.length > 0 && (
-                    <div className="flex flex-col gap-1 pt-0.5">
-                      {turn.proposals.map((p) => (
-                        <ActionProposalCard
-                          key={p.id}
-                          domain={p.domain}
-                          title={p.title}
-                          ctaLabel={p.ctaLabel}
-                          state={proposalStates[p.id] ?? { status: 'idle' }}
-                          onApply={() => void runProposal(p.id, p.action)}
-                          onUndo={() => void runUndo(p.id)}
-                        />
-                      ))}
-                      {turn.proposals.length >= 2 && pendingCount >= 2 && (
+                <div key={turn.id} className="flex max-w-[92%] flex-col gap-1 self-start">
+                  <div className="surface flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-body leading-snug text-label">
+                    <p>{turn.text}</p>
+                    {turn.proposals && turn.proposals.length > 0 && (
+                      <div className="flex flex-col gap-1 pt-0.5">
+                        {turn.proposals.map((p) => {
+                          const st = proposalStates[p.id] ?? { status: 'idle' }
+                          return (
+                            <ActionProposalCard
+                              key={p.id}
+                              domain={p.domain}
+                              title={p.title}
+                              ctaLabel={p.ctaLabel}
+                              state={st}
+                              onApply={() => void runProposal(p.id, p.action)}
+                              onUndo={() => void runUndo(p.id)}
+                              onInspect={st.target ? () => inspectTarget(st.target!) : undefined}
+                            />
+                          )
+                        })}
+                        {turn.proposals.length >= 2 && pendingCount >= 2 && (
+                          <button
+                            type="button"
+                            onClick={() => void runAllInTurn(turn)}
+                            className="touch self-start px-1 text-caption font-semibold text-accent"
+                          >
+                            {ru.coachAi.chat.applyAll(pendingCount)}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {turn.savedNote && (
+                      <div className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary">
+                        <span className="flex min-w-0 items-center gap-0.5">
+                          <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
+                          <span className="truncate">{ru.coachAi.chat.remembered(turn.savedNote.text)}</span>
+                        </span>
                         <button
                           type="button"
-                          onClick={() => void runAllInTurn(turn)}
-                          className="touch self-start px-1 text-caption font-semibold text-accent"
+                          onClick={() => handleRemoveSavedNote(turn.id, turn.savedNote!.id)}
+                          className="touch shrink-0 px-1 font-semibold text-accent"
                         >
-                          {ru.coachAi.chat.applyAll(pendingCount)}
+                          {ru.coachAi.chat.removeNote}
                         </button>
-                      )}
-                    </div>
-                  )}
-                  {turn.savedNote && (
-                    <div className="row-separator flex items-center justify-between gap-1 pt-1 text-caption text-label-secondary">
-                      <span className="flex min-w-0 items-center gap-0.5">
-                        <Icon icon={Pin} size={13} className="shrink-0 text-accent" />
-                        <span className="truncate">{ru.coachAi.chat.remembered(turn.savedNote.text)}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSavedNote(turn.id, turn.savedNote!.id)}
-                        className="touch shrink-0 px-1 font-semibold text-accent"
-                      >
-                        {ru.coachAi.chat.removeNote}
-                      </button>
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
+                  {isLastAssistant && renderChipPills()}
                 </div>
               )
             })}
 
             {sending && (
               <div className="surface flex items-center gap-1 self-start rounded-card px-2 py-1.5 text-caption text-label-secondary">
-                <Icon icon={Loader2} size={14} />
+                <Icon icon={Loader2} size={14} className="animate-spin" />
                 <span>{ru.coachAi.chat.thinking}</span>
               </div>
             )}
             <div ref={bottomRef} />
           </div>
 
-          <div className="mt-auto flex shrink-0 flex-col gap-1 pt-1">
+          <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-separator/40 pt-1.5">
             {canUseAi ? (
-              <>
-                {turns.length === 0 && chips.length > 0 && (
-                  <div className="grid grid-cols-2 gap-1">
-                    {chips.map((kind, idx) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        disabled={sending}
-                        onClick={() => void sendMessageText(ru.coachAi.chat.chips[kind].prompt)}
-                        className={[
-                          'surface touch flex items-center gap-1 rounded-card p-1.5 text-left',
-                          chips.length % 2 === 1 && idx === chips.length - 1 ? 'col-span-2' : '',
-                        ].join(' ')}
-                      >
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                          <Icon icon={Sparkles} size={14} />
-                        </span>
-                        <span className="line-clamp-2 text-caption font-semibold leading-tight text-label">
-                          {ru.coachAi.chat.chips[kind].label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {limitReached ? (
-                  <Card padding={2}>
-                    <p className="text-caption text-label-secondary">{ru.coachAi.chat.limitReached}</p>
-                  </Card>
-                ) : (
-                  <form
-                    className="surface flex items-end gap-1 rounded-card p-1"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void sendMessageText(draft)
-                    }}
+              limitReached ? (
+                <Card padding={2}>
+                  <p className="text-caption text-label-secondary">{ru.coachAi.chat.limitReached}</p>
+                </Card>
+              ) : (
+                <form
+                  className="surface flex items-end gap-1 rounded-card p-1"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void sendMessageText(draft)
+                  }}
+                >
+                  <textarea
+                    className="min-h-[var(--stride-touch)] flex-1 resize-none bg-transparent px-1 py-1.5 leading-snug outline-none"
+                    rows={1}
+                    maxLength={400}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={ru.coachAi.chat.placeholder}
+                    aria-label={ru.coachAi.chat.placeholder}
+                  />
+                  <button
+                    type="submit"
+                    disabled={draft.trim().length < 2 || sending}
+                    aria-label={ru.coachAi.chat.send}
+                    className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40"
                   >
-                    <textarea
-                      className="min-h-[var(--stride-touch)] flex-1 resize-none bg-transparent px-1 py-1 outline-none"
-                      rows={1}
-                      maxLength={400}
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      placeholder={ru.coachAi.chat.placeholder}
-                      aria-label={ru.coachAi.chat.placeholder}
-                    />
-                    <button
-                      type="submit"
-                      disabled={draft.trim().length < 2 || sending}
-                      aria-label={ru.coachAi.chat.send}
-                      className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40"
-                    >
-                      <Icon icon={Send} size={18} />
-                    </button>
-                  </form>
-                )}
-              </>
+                    <Icon icon={Send} size={18} />
+                  </button>
+                </form>
+              )
             ) : (
               <Card padding={2}>
                 <p className="text-caption text-label-secondary">{ru.coachAi.chat.offlineNote}</p>
@@ -634,11 +709,11 @@ export function CoachChatPanel({
   )
 }
 
-/** Чат-Диспетчер в формате шторки (Sheet). */
+/** Чат-Диспетчер в полноэкранном режиме шторки (Sheet fullScreen). */
 export function CoachChatSheet(props: CoachChatSheetProps) {
   return (
-    <Sheet open={props.open} onClose={props.onClose} label={ru.coachAi.chat.title}>
-      <div className="px-2 pb-3 pt-1">
+    <Sheet open={props.open} onClose={props.onClose} fullScreen label={ru.coachAi.chat.title}>
+      <div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
         <CoachChatPanel active={props.open} variant="sheet" {...props} />
       </div>
     </Sheet>

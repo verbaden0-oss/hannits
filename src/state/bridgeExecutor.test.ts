@@ -64,6 +64,8 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     )
 
     expect(res.ok).toBe(true)
+    expect(res.target?.kind).toBe('task')
+    expect(res.target?.route).toContain('/plan?')
     expect(useTaskStore.getState().tasks).toHaveLength(2)
     expect(useTaskStore.getState().tasks.find((t) => t.id === taskId)).toBeUndefined()
 
@@ -108,6 +110,7 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     expect(res.ok).toBe(true)
     expect(useHabitStore.getState().habits).toHaveLength(1)
     const createdHabitId = useHabitStore.getState().habits[0].id
+    expect(res.target).toEqual({ kind: 'habit', id: createdHabitId, route: `/path?habit=${createdHabitId}` })
     expect(useGoalStore.getState().goals[0].habitId).toBe(createdHabitId)
 
     await res.undo?.()

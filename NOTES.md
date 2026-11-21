@@ -16,6 +16,16 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 129 — полноэкранный Чат Наставника: пузыри, 3–4 подсказки и кнопки глазика и корзинки
+- Сделано:
+  1. Полноэкранный чат (`src/screens/today/CoachChatSheet.tsx`): переведён на `Sheet fullScreen` (без ограничителя `max-h-[46dvh]`), ответы Наставника выводятся в пузырях слева, реплики пользователя справа; при переходе из дневника мыслей показывается карточка прикреплённой мысли (`thoughtContext`).
+  2. Подсказки под ответом (`src/engine/coach/bridges.ts`, `src/content/ru.ts`): добавлены 4 вида `ChatChipKind` (`reviewDay`, `planGoal`, `makeCopingCard`, `analyzeThought`), выборщик `selectChatChips` собирает до 4 компактных иконочных кнопок под приветствием и последним ответом ИИ с опорой на текущий контекст, очередь `inbox` расширена до 4 предложений.
+  3. Просмотр и откат добавленного (`src/state/bridgeExecutor.ts`, `src/screens/path/index.tsx`, `src/screens/today/CoachChatSheet.tsx`): `executeBridgeAction` возвращает `BridgeCreatedTarget` (`kind`, `id`, `route`) и удаляет созданную сущность при откате; карточка применённого действия показывает кнопки «Посмотреть или изменить» (`Eye`, переводит на `/plan?task=...` или `/path?habit=...` / `/path?goal=...`) и «Удалить добавленное» (`Trash2`); добавлены автооткрытия `?habit=<id>` и `?goal=<id>` в «Путь».
+  4. UI-тест (`scripts/dev_tools/ui_layout_regression.mjs`): добавлен сценарий `verifyCoachChatFlow` — проверка высоты полноэкранной шторки чата (`>= 840px`), аудит геометрии и закрытие по `Escape`.
+- Проверено: `bun scripts/dev_tools/audit_stride.ts` (0 ошибок, 0 долга), `bun run test` (57 файлов, 375 тестов), `bun run build`, `bun run test:ui` (48 проверок на `375×844`, включая `Passed fullscreen coach chat sheet`).
+- [решение]: `ActionProposalCard` в чате хранит `target` в состоянии компонента сеанса чата и позволяет перейти к добавленной сущности или сразу удалить её через `executeBridgeAction(..., { undo })`.
+- Осталось: `#130` (глубокое психологическое досье ИИ и `create_goal_plan` / `create_coping_card`) и `#131` (серверный `PROMPT_VERSION = 5`).
+
 ### 2026-11-21 · Gemini · задача 128 — вкладка «Опора»: Дневник мыслей наверху, фильтр по дням и Coping-карты
 - Сделано:
   1. Приоритет и хаб дневника (`src/engine/recovery.ts`, `src/screens/plan/ThoughtHubSheet.tsx`): «Дневник мыслей» вынесен наверх иерархии практик (широкая плитка), внутри открываются «Записать мысль» и «Мои записи» с фильтром по дням и кнопкой «Разобрать с Наставником» (передаёт `thoughtContext` в чат).

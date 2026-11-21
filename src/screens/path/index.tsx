@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
@@ -67,13 +67,16 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 /** Вкладка «Путь»: плиточное представление Целей, Привычек и Навыков в одном стиле с «Опорой» и «Сегодня». */
 export function PathScreen() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const motionConfig = useMotion()
   const { habits, archived } = usePath()
   const allHabits = useHabitStore((state) => state.habits)
+  const habitsLoaded = useHabitStore((state) => state.loaded)
   const skills = useSkillList()
   const links = useDevelopmentLinks()
   const progress = useProgress()
   const allGoals = useGoalStore((state) => state.goals)
+  const goalsLoaded = useGoalStore((state) => state.loaded)
   const setGoalStatus = useGoalStore((state) => state.setStatus)
   const archiveHabit = useHabitStore((state) => state.archive)
   const restoreHabit = useHabitStore((state) => state.restore)
@@ -91,6 +94,27 @@ export function PathScreen() {
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null)
   const [removeHabitId, setRemoveHabitId] = useState<string | null>(null)
   const editingGoal = editingGoalId ? allGoals.find((goal) => goal.id === editingGoalId) ?? null : null
+
+  // Прямое открытие редактора привычки или цели по ?habit=<id> / ?goal=<id> (например, по глазику из Чата).
+  useEffect(() => {
+    const habitId = searchParams.get('habit')
+    const goalId = searchParams.get('goal')
+    if (!habitId && !goalId) return
+    if (habitId && !habitsLoaded) return
+    if (goalId && !goalsLoaded) return
+
+    if (habitId && allHabits.some((h) => h.id === habitId)) {
+      setEditingHabitId(habitId)
+    }
+    if (goalId && allGoals.some((g) => g.id === goalId)) {
+      setEditingGoalId(goalId)
+      setGoalOpen(true)
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('habit')
+    next.delete('goal')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, allHabits, allGoals, habitsLoaded, goalsLoaded])
 
   const run = (promise: Promise<unknown>, done?: string) =>
     void promise.then(() => done && toast(done)).catch(() => toast(ru.common.saveError))

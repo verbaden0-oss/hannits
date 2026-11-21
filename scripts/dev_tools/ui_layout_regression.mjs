@@ -721,6 +721,39 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   console.log('Passed Recovery SOS, safety, practice, journal, and settings flows')
 }
 
+async function verifyCoachChatFlow(page, baseUrl, report) {
+  await page.goto(`${baseUrl}/today`, { waitUntil: 'domcontentloaded' })
+  const openChatBtn = page.getByRole('button', { name: 'Открыть чат с Наставником' }).first()
+  await openChatBtn.waitFor({ state: 'visible', timeout: 10_000 })
+  await openChatBtn.click()
+
+  const chatDialog = page.getByRole('dialog', { name: 'Наставник' })
+  await chatDialog.waitFor({ state: 'visible', timeout: 10_000 })
+
+  const box = await chatDialog.boundingBox()
+  assert.ok(box && box.height >= 840 && box.width >= 370, `Coach chat sheet should be full-screen (got ${JSON.stringify(box)}).`)
+
+  const chatAudit = await auditLayout(page, '[role="dialog"]', 'fullscreen coach chat sheet')
+  report.scenarios.push(chatAudit)
+  console.log(`Passed ${chatAudit.label}`)
+
+  const applyButtons = chatDialog.getByRole('button', { name: 'Применить' })
+  if (await applyButtons.count() > 0) {
+    await applyButtons.first().click()
+    const deleteBtn = chatDialog.getByRole('button', { name: 'Удалить добавленное' }).first()
+    if (await deleteBtn.count() > 0) {
+      await deleteBtn.waitFor({ state: 'visible', timeout: 5_000 })
+      const inspectCount = await chatDialog.getByRole('button', { name: 'Посмотреть или изменить' }).count()
+      assert.ok(inspectCount >= 1, 'Applied proposal should expose the inspect button when a created target exists.')
+      await deleteBtn.click()
+      await deleteBtn.waitFor({ state: 'hidden', timeout: 5_000 })
+    }
+  }
+
+  await page.keyboard.press('Escape')
+  await chatDialog.waitFor({ state: 'hidden', timeout: 5_000 })
+}
+
 async function run() {
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -879,6 +912,7 @@ async function run() {
     await verifyActionFlows(page, baseUrl, report)
     await verifyCreatorFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
+    await verifyCoachChatFlow(page, baseUrl, report)
     await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'

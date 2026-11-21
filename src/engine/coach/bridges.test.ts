@@ -144,7 +144,10 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
       pairAnchorText: (t) => `после «${t}»`,
     })
     expect(normalRes.primary?.reasonKind).toBe('riskShield')
-    expect(normalRes.inbox.map((i) => i.reasonKind)).toEqual(['riskShield', 'stuckTask'])
+    expect(normalRes.inbox.slice(0, 2).map((i) => i.reasonKind)).toEqual(['riskShield', 'stuckTask'])
+    expect(normalRes.inbox.length).toBeLessThanOrEqual(4)
+    expect(normalRes.chips.length).toBeGreaterThanOrEqual(3)
+    expect(normalRes.chips.length).toBeLessThanOrEqual(4)
 
     // Safety mode (overload): ONLY gentleDay & riskShield allowed — zero stuckTask/orphanGoal/simplifyHabit
     const safeSnap = buildChatSnapshot(makeInput({ pacing: 'overload', riskWindows: [] }))
