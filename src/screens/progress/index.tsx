@@ -19,6 +19,7 @@ import { Card, EntityTile, HeatMap, Icon, Screen, SectionTitle } from '../../des
 import { useProgress } from '../../state/progress'
 import { useCoach } from '../../state/coach'
 import type { CoachTone } from '../../engine/coach'
+import { ChatButton } from '../shell/ChatButton'
 
 /** Последние 12 недель по умолчанию; весь год — по раскрытию. */
 const HEAT_RECENT_DAYS = 12 * 7
@@ -49,7 +50,7 @@ export function ProgressScreen() {
   const hasInsights = hasAiInsights || hasAiMonthly || hasAdaptive || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
-    <Screen title={ru.screens.progress} back="/profile">
+    <Screen title={ru.screens.progress} back="/profile" trailing={<ChatButton />}>
       <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
       <div className="grid grid-cols-2 gap-1">
         <EntityTile
@@ -230,11 +231,11 @@ export function ProgressScreen() {
                           <Icon icon={IconComp} size={16} className={toneColor} />
                           <h4 className="text-body font-semibold">{title}</h4>
                         </div>
-                        <span className="rounded-full bg-surface-muted px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
+                        <span className="rounded-full bg-fill px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
                           {ru.coachAi.insights.badge}
                         </span>
                       </div>
-                      <p className="text-body text-label-primary">{card.text}</p>
+                      <p className="text-body text-label">{card.text}</p>
                     </Card>
                   )
                 })}
@@ -256,7 +257,7 @@ export function ProgressScreen() {
                     <Icon icon={Mail} size={16} className="text-accent" />
                     <h4 className="text-body font-semibold">{ru.coachAi.monthly.title}</h4>
                   </div>
-                  <span className="rounded-full bg-surface-muted px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
+                  <span className="rounded-full bg-fill px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
                     {ru.coachAi.monthly.badge}
                   </span>
                 </div>
