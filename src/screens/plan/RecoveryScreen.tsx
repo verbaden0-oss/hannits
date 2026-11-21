@@ -3,12 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, Settings } from 'lucide-react'
 import type { PracticeKey } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { Button, Card, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
 import { today } from '../../engine/dates'
 import { useRecoveryView } from '../../state/planView'
 import { useRecoveryStore } from '../../state/recovery'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
+import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { LapseReviewSheet } from './LapseReviewSheet'
 import { QuickUrgeSheet } from './QuickUrgeSheet'
@@ -28,10 +29,10 @@ import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 
 function Chips({ items }: { items: readonly string[] }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="mt-0.5 flex flex-wrap gap-0.5">
       {items.map((item, i) => (
-        <span key={`${item}-${i}`} className="text-caption text-label-secondary">
-          {i > 0 ? `· ${item}` : item}
+        <span key={`${item}-${i}`} className="rounded-full bg-fill px-1.5 py-0.5 text-caption font-medium text-label">
+          {item}
         </span>
       ))}
     </div>
@@ -125,6 +126,7 @@ export function RecoveryScreen() {
         title={ru.plan.recovery.title}
         subtitle={ru.plan.recovery.subtitle}
         leading={<ProfileButton />}
+        trailing={<ChatButton />}
         tabbed
       >
         <div className="grid grid-cols-2 gap-1">
@@ -164,17 +166,20 @@ export function RecoveryScreen() {
       leading={<ProfileButton />}
       tabbed
       trailing={
-        <button
-          type="button"
-          onClick={() => {
-            setSettingsFocus(null)
-            setSettingsOpen(true)
-          }}
-          aria-label={ru.plan.recovery.settingsTitle}
-          className="touch flex items-center justify-center text-accent"
-        >
-          <Icon icon={Settings} size={22} />
-        </button>
+        <div className="flex items-center">
+          <ChatButton />
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsFocus(null)
+              setSettingsOpen(true)
+            }}
+            aria-label={ru.plan.recovery.settingsTitle}
+            className="touch flex items-center justify-center text-accent"
+          >
+            <Icon icon={Settings} size={22} />
+          </button>
+        </div>
       }
     >
       <section className="flex flex-col gap-1" aria-labelledby="recovery-now-heading">
@@ -268,25 +273,33 @@ export function RecoveryScreen() {
               {nextMilestone ? ru.plan.recovery.activity.milestones[nextMilestone.key] : ru.plan.recovery.activity.allComplete}
             </p>
           </div>
-          <ul className="flex flex-col">
-            {view.progress.milestones.map(({ key, complete }) => (
-              <li key={key} className="flex min-h-[var(--stride-touch)] items-center gap-1 border-t border-separator py-0.5">
-                <span
-                  className={
-                    complete
-                      ? 'flex size-6 shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label'
-                      : 'flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary'
-                  }
+          <Card padding={1} className="bg-background">
+            <ul className="flex flex-col">
+              {view.progress.milestones.map(({ key, complete }, index) => (
+                <li
+                  key={key}
+                  className={[
+                    'flex min-h-[var(--stride-touch)] items-center gap-1 px-1 py-0.5',
+                    index > 0 ? 'row-separator-icon' : '',
+                  ].join(' ')}
                 >
-                  {complete ? <Icon icon={Check} size={15} /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-label-secondary" />}
-                </span>
-                <span className="min-w-0 flex-1 text-body">{ru.plan.recovery.activity.milestones[key]}</span>
-                <span className="shrink-0 text-caption text-label-secondary">
-                  {complete ? ru.plan.recovery.activity.done : ru.plan.recovery.activity.notYet}
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <span
+                    className={
+                      complete
+                        ? 'flex size-6 shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label'
+                        : 'flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary'
+                    }
+                  >
+                    {complete ? <Icon icon={Check} size={15} /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-label-secondary" />}
+                  </span>
+                  <span className="min-w-0 flex-1 text-body">{ru.plan.recovery.activity.milestones[key]}</span>
+                  <span className="shrink-0 text-caption text-label-secondary">
+                    {complete ? ru.plan.recovery.activity.done : ru.plan.recovery.activity.notYet}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
         </div>
       </Sheet>
 
@@ -375,15 +388,17 @@ export function RecoveryScreen() {
                   {ru.plan.recovery.urgeCount(view.patterns.total)} · {ru.plan.recovery.urgeAverage(String(view.patterns.average).replace('.', ','))}
                 </p>
                 <p className="text-caption text-label-secondary">{ru.plan.recovery.urgeHigh(view.highUrges)}</p>
-                <ul className="flex flex-col">
-                  {view.urges.slice(0, 8).map((entry, index) => (
-                    <li key={`${entry.date}-${entry.urge}-${index}`} className={['flex flex-wrap items-center gap-x-1 gap-y-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                      <span className="min-w-0 flex-1 break-words text-body">{entry.urge}</span>
-                      <span className="shrink-0 text-caption tabular-nums text-label-secondary">{entry.intensity}/10</span>
-                      <span className="shrink-0 text-caption text-label-secondary">{formatDate(entry.date)}</span>
-                    </li>
-                  ))}
-                </ul>
+                <Card padding={1} className="bg-background">
+                  <ul className="flex flex-col">
+                    {view.urges.slice(0, 8).map((entry, index) => (
+                      <li key={`${entry.date}-${entry.urge}-${index}`} className={['flex flex-wrap items-center gap-x-1 gap-y-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                        <span className="min-w-0 flex-1 break-words text-body">{entry.urge}</span>
+                        <span className="shrink-0 text-caption tabular-nums text-label-secondary">{entry.intensity}/10</span>
+                        <span className="shrink-0 text-caption text-label-secondary">{formatDate(entry.date)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
               </>
             )}
           </div>
@@ -395,19 +410,21 @@ export function RecoveryScreen() {
             {latestThoughts.length === 0 ? (
               <p className="text-caption text-label-secondary">{ru.plan.recovery.thoughtsEmpty}</p>
             ) : (
-              <ul className="flex flex-col">
-                {latestThoughts.map((thought, index) => (
-                  <li key={thought.id} className={['flex flex-col gap-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                    <span className="text-caption text-label-secondary">{formatDate(thought.date)}</span>
-                    <span className="break-words text-body font-semibold">
-                      {thought.automaticThought || thought.situation || ru.plan.recovery.tile.thoughtFallbackTitle}
-                    </span>
-                    {thought.balancedThought && (
-                      <span className="break-words text-caption text-label-secondary">{thought.balancedThought}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <Card padding={1} className="bg-background">
+                <ul className="flex flex-col">
+                  {latestThoughts.map((thought, index) => (
+                    <li key={thought.id} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                      <span className="text-caption text-label-secondary">{formatDate(thought.date)}</span>
+                      <span className="break-words text-body font-semibold">
+                        {thought.automaticThought || thought.situation || ru.plan.recovery.tile.thoughtFallbackTitle}
+                      </span>
+                      {thought.balancedThought && (
+                        <span className="break-words text-caption text-label-secondary">{thought.balancedThought}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
           </div>
         )}
@@ -418,17 +435,19 @@ export function RecoveryScreen() {
             {latestReviews.length === 0 ? (
               <p className="text-caption text-label-secondary">{ru.plan.recovery.reviewsEmpty}</p>
             ) : (
-              <ul className="flex flex-col">
-                {latestReviews.map((review, index) => (
-                  <li key={review.id} className={['flex flex-col gap-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                    <span className="text-caption text-label-secondary">{formatDate(review.date)}</span>
-                    <span className="break-words text-body">{review.whatHappened}</span>
-                    {review.nextTime && (
-                      <span className="break-words text-caption text-label-secondary">{review.nextTime}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <Card padding={1} className="bg-background">
+                <ul className="flex flex-col">
+                  {latestReviews.map((review, index) => (
+                    <li key={review.id} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                      <span className="text-caption text-label-secondary">{formatDate(review.date)}</span>
+                      <span className="break-words text-body">{review.whatHappened}</span>
+                      {review.nextTime && (
+                        <span className="break-words text-caption text-label-secondary">{review.nextTime}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
           </div>
         )}
@@ -440,21 +459,23 @@ export function RecoveryScreen() {
             {view.riskWindows.length === 0 ? (
               <p className="text-body text-label-secondary">{ru.plan.recovery.tile.riskSheetEmpty}</p>
             ) : (
-              <ul className="flex flex-col">
-                {view.riskWindows.map((win, index) => (
-                  <li key={`${win.weekday}-${win.startHour}`} className={['flex flex-col gap-0.5 py-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                    <span className="text-body font-semibold tabular-nums">
-                      {ru.plan.recovery.tile.riskSheetRow(ru.weekdaysLong[win.weekday - 1], win.startHour, win.endHour)}
-                    </span>
-                    <span className="text-caption tabular-nums text-label-secondary">
-                      {ru.plan.recovery.tile.riskSheetCount(
-                        win.count,
-                        win.avgIntensity !== null ? String(win.avgIntensity).replace('.', ',') : null,
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <Card padding={1} className="bg-background">
+                <ul className="flex flex-col">
+                  {view.riskWindows.map((win, index) => (
+                    <li key={`${win.weekday}-${win.startHour}`} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
+                      <span className="text-body font-semibold tabular-nums">
+                        {ru.plan.recovery.tile.riskSheetRow(ru.weekdaysLong[win.weekday - 1], win.startHour, win.endHour)}
+                      </span>
+                      <span className="text-caption tabular-nums text-label-secondary">
+                        {ru.plan.recovery.tile.riskSheetCount(
+                          win.count,
+                          win.avgIntensity !== null ? String(win.avgIntensity).replace('.', ',') : null,
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
             <Button
               variant="secondary"
