@@ -13,39 +13,15 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { today } from '../../engine/dates'
-import { Card, HeatMap, Icon, Screen, SectionTitle } from '../../design/components'
+import { Card, EntityTile, HeatMap, Icon, Screen, SectionTitle } from '../../design/components'
 import { useProgress } from '../../state/progress'
 import { useCoach } from '../../state/coach'
 import type { CoachTone } from '../../engine/coach'
 
 /** Последние 12 недель по умолчанию; весь год — по раскрытию. */
 const HEAT_RECENT_DAYS = 12 * 7
-
-function Stat({ label, value, note, className }: { label: string; value: string; note?: string; className?: string }) {
-  return (
-    <div className={['flex min-w-0 flex-col', className ?? ''].join(' ')}>
-      <span className="break-words text-caption text-label-secondary">{label}</span>
-      <span className="text-title font-bold">{value}</span>
-      {note && <span className="text-caption text-label-secondary">{note}</span>}
-    </div>
-  )
-}
-
-/** Компактный рекорд: значок, число и подпись в одной строке. */
-function Record({ icon, tone, value, label }: { icon: LucideIcon; tone: string; value: number; label: string }) {
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-0.5 p-1">
-      <span className={['flex size-8 items-center justify-center rounded-full', tone].join(' ')}>
-        <Icon icon={icon} size={16} />
-      </span>
-      <span className="text-title font-bold tabular-nums">{value}</span>
-      <span className="text-caption text-label-secondary">{label}</span>
-    </div>
-  )
-}
 
 /** Цвет точки вывода Наставника по тону. */
 const TONE_DOT: Record<CoachTone, string> = {
@@ -63,6 +39,7 @@ export function ProgressScreen() {
   const [fullHeat, setFullHeat] = useState(false)
   const [showInsights, setShowInsights] = useState(false)
   const [showRecords, setShowRecords] = useState(false)
+  const [flippedAwardId, setFlippedAwardId] = useState<string | null>(null)
   const moodIndex = week.mood === null ? null : Math.round(week.mood) - 1
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
@@ -74,24 +51,61 @@ export function ProgressScreen() {
   return (
     <Screen title={ru.screens.progress} back="/profile">
       <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
-      <Card padding={2} className="grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-3">
-        <Stat
-          label={ru.progress.weekHabits}
-          value={String(week.checkins)}
-          note={week.checkinsDiff !== 0 ? ru.progress.weekCompare(week.checkinsDiff) : undefined}
+      <div className="grid grid-cols-2 gap-1">
+        <EntityTile
+          flipped={false}
+          color="var(--color-ring-red)"
+          label={`${ru.progress.weekHabits}: ${week.checkins}`}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label">
+              <Icon icon={CalendarCheck} size={20} />
+            </span>
+          }
+          title={String(week.checkins)}
+          meta={
+            <span className="truncate tabular-nums">
+              {week.checkinsDiff !== 0
+                ? `${ru.progress.weekHabits} · ${ru.progress.weekCompare(week.checkinsDiff)}`
+                : ru.progress.weekHabits}
+            </span>
+          }
         />
-        <Stat
-          label={ru.progress.weekPractice}
-          value={`${week.minutes} ${ru.common.min}`}
-          note={week.minutesDiff !== 0 ? ru.progress.weekCompare(week.minutesDiff) : undefined}
+        <EntityTile
+          flipped={false}
+          color="var(--color-ring-green)"
+          label={`${ru.progress.weekPractice}: ${week.minutes} ${ru.common.min}`}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+              <Icon icon={Timer} size={20} />
+            </span>
+          }
+          title={`${week.minutes} ${ru.common.min}`}
+          meta={
+            <span className="truncate tabular-nums">
+              {week.minutesDiff !== 0
+                ? `${ru.progress.weekPractice} · ${ru.progress.weekCompare(week.minutesDiff)}`
+                : ru.progress.weekPractice}
+            </span>
+          }
         />
-        <Stat
-          label={ru.progress.weekMood}
-          value={moodIndex === null ? ru.progress.weekNoMood : ru.today.moods[moodIndex]}
-          note={moodIndex === null ? undefined : ru.today.moodLabels[moodIndex]}
-          className="col-span-2 sm:col-span-1"
+        <EntityTile
+          wide
+          flipped={false}
+          color="var(--color-ring-blue)"
+          label={`${ru.progress.weekMood}: ${moodIndex === null ? ru.progress.weekNoMood : ru.today.moodLabels[moodIndex]}`}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+              {moodIndex === null ? (
+                <Icon icon={Lightbulb} size={20} />
+              ) : (
+                <span className="text-[length:var(--stride-text-emoji)] leading-none">{ru.today.moods[moodIndex]}</span>
+              )}
+            </span>
+          }
+          title={moodIndex === null ? ru.progress.weekNoMood : ru.today.moodLabels[moodIndex]}
+          meta={<span className="truncate">{ru.progress.weekMood}</span>}
         />
-      </Card>
+      </div>
 
       <SectionTitle>{ru.progress.heatTitle}</SectionTitle>
       <Card padding={2} className="flex flex-col gap-1">
@@ -114,19 +128,31 @@ export function ProgressScreen() {
           <p className="text-body text-label-secondary">{ru.progress.earnedNone}</p>
         </Card>
       ) : (
-        <Card padding={1}>
-          <ul className="flex flex-col">
-            {earnedAchievements.map((a, i) => (
-              <li key={a.id} className={['flex items-center gap-1 p-1', i > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-on-accent">
-                  <Icon icon={Award} size={16} />
+        <div className="grid grid-cols-2 gap-1">
+          {earnedAchievements.map((a) => (
+            <EntityTile
+              key={a.id}
+              wide={earnedAchievements.length === 1}
+              flipped={flippedAwardId === a.id}
+              color="var(--color-warning)"
+              label={`${a.title}. ${a.hint}`}
+              onPress={() => setFlippedAwardId((prev) => (prev === a.id ? null : a.id))}
+              leading={
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-warning text-on-accent">
+                  <Icon icon={Award} size={20} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-body font-semibold">{a.title}</span>
-                {a.earnedAt && <span className="shrink-0 text-caption text-label-secondary">{formatDate(a.earnedAt, year)}</span>}
-              </li>
-            ))}
-          </ul>
-        </Card>
+              }
+              title={a.title}
+              meta={<span className="truncate">{a.earnedAt ? formatDate(a.earnedAt, year) : ru.progress.achievementsTitle}</span>}
+              back={
+                <>
+                  <span className="text-body font-semibold">{a.title}</span>
+                  <span className="mt-auto line-clamp-3 text-caption text-label-secondary">{a.hint}</span>
+                </>
+              }
+            />
+          ))}
+        </div>
       )}
       {lockedAchievements.length > 0 && (
         <>
@@ -140,21 +166,32 @@ export function ProgressScreen() {
             {showLocked ? ru.progress.lockedHide : ru.progress.lockedShow(lockedAchievements.length)}
           </button>
           {showLocked && (
-            <Card padding={1}>
-              <ul className="flex flex-col">
-                {lockedAchievements.map((a, i) => (
-                  <li key={a.id} className={['flex items-start gap-1 p-1', i > 0 ? 'row-separator-icon' : ''].join(' ')}>
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary">
-                      <Icon icon={Lock} size={15} />
+            <div className="grid grid-cols-2 gap-1">
+              {lockedAchievements.map((a) => (
+                <EntityTile
+                  key={a.id}
+                  muted
+                  wide={lockedAchievements.length === 1}
+                  flipped={flippedAwardId === a.id}
+                  color="var(--color-accent)"
+                  label={`${a.title}. ${a.hint}`}
+                  onPress={() => setFlippedAwardId((prev) => (prev === a.id ? null : a.id))}
+                  leading={
+                    <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-fill text-label-secondary">
+                      <Icon icon={Lock} size={18} />
                     </span>
-                    <span className="flex min-w-0 flex-col">
+                  }
+                  title={a.title}
+                  meta={<span className="truncate">{a.hint}</span>}
+                  back={
+                    <>
                       <span className="text-body font-semibold">{a.title}</span>
-                      <span className="text-caption text-label-secondary">{a.hint}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+                      <span className="mt-auto line-clamp-3 text-caption text-label-secondary">{a.hint}</span>
+                    </>
+                  }
+                />
+              ))}
+            </div>
           )}
         </>
       )}
@@ -295,12 +332,44 @@ export function ProgressScreen() {
         >
           <span id="progress-records-heading">{ru.progress.recordsTitle}</span>
         </SectionTitle>
-        <div id="progress-records-details" className={showRecords ? 'block' : 'hidden'}>
-          <Card padding={1} className="grid grid-cols-3">
-            <Record icon={Flame} tone="bg-warning/15 text-warning" value={records.bestStreak} label={ru.progress.recordStreak} />
-            <Record icon={CalendarCheck} tone="bg-ring-red/15 text-ring-red-label" value={records.doneDays} label={ru.progress.recordDays} />
-            <Record icon={Timer} tone="bg-ring-green/15 text-ring-green-label" value={records.minutes} label={ru.progress.recordMinutes} />
-          </Card>
+        <div id="progress-records-details" className={showRecords ? 'grid grid-cols-2 gap-1' : 'hidden'}>
+          <EntityTile
+            flipped={false}
+            color="var(--color-warning)"
+            label={`${ru.progress.recordStreak}: ${records.bestStreak}`}
+            leading={
+              <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-warning/15 text-warning">
+                <Icon icon={Flame} size={20} />
+              </span>
+            }
+            title={String(records.bestStreak)}
+            meta={<span className="truncate">{ru.progress.recordStreak}</span>}
+          />
+          <EntityTile
+            flipped={false}
+            color="var(--color-ring-red)"
+            label={`${ru.progress.recordDays}: ${records.doneDays}`}
+            leading={
+              <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label">
+                <Icon icon={CalendarCheck} size={20} />
+              </span>
+            }
+            title={String(records.doneDays)}
+            meta={<span className="truncate">{ru.progress.recordDays}</span>}
+          />
+          <EntityTile
+            wide
+            flipped={false}
+            color="var(--color-ring-green)"
+            label={`${ru.progress.recordMinutes}: ${records.minutes}`}
+            leading={
+              <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                <Icon icon={Timer} size={20} />
+              </span>
+            }
+            title={String(records.minutes)}
+            meta={<span className="truncate">{ru.progress.recordMinutes}</span>}
+          />
         </div>
       </section>
     </Screen>

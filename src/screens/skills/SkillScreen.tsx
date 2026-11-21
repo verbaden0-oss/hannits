@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Pencil, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
 import { useGoBack } from '../../design/navigation'
 import { useUiStore } from '../../state/ui'
-import { useMotion } from '../../design/motion'
 import { today } from '../../engine/dates'
 import { useSkillStore } from '../../state/skills'
 import { useSkillView } from '../../state/skillViews'
@@ -15,7 +13,6 @@ import { SkillEditSheet } from './SkillEditSheet'
 export function SkillScreen() {
   const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const m = useMotion()
   const view = useSkillView(id)
   const stageReady = useSkillStore((s) => s.stageReady[id] ?? false)
   const slowDown = useSkillStore((s) => s.slowDown[id] ?? false)
@@ -76,10 +73,42 @@ export function SkillScreen() {
         </button>
       }
     >
-      {stage && (
-        <Button className="w-full" onClick={() => navigate(`/skill/${skill.id}/session`)}>
-          {ru.skills.startSession} · {ru.common.minutes(stage.minutes)}
-        </Button>
+      {(stage || skill.goal) && (
+        <div className="grid grid-cols-2 gap-1">
+          {stage && (
+            <EntityTile
+              wide={!skill.goal}
+              flipped={false}
+              color="var(--color-ring-green)"
+              label={`${ru.skills.startSession} · ${ru.stages[stage.key]}`}
+              onPress={() => navigate(`/skill/${skill.id}/session`)}
+              leading={
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                  <Icon icon={Play} size={20} />
+                </span>
+              }
+              title={ru.skills.startSession}
+              meta={<span className="truncate tabular-nums">{`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`}</span>}
+              progress={stage.targetSessions > 0 ? stageSessions / stage.targetSessions : null}
+            />
+          )}
+          {skill.goal && (
+            <EntityTile
+              wide={!stage}
+              flipped={false}
+              color="var(--color-accent)"
+              label={`${ru.skill.goal}: ${skill.goal}`}
+              onPress={() => setEditing(true)}
+              leading={
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                  <Icon icon={Target} size={20} />
+                </span>
+              }
+              title={skill.goal}
+              meta={<span className="truncate">{ru.skill.goal}</span>}
+            />
+          )}
+        </div>
       )}
 
       {stageReady && stage && (
@@ -110,51 +139,49 @@ export function SkillScreen() {
         </Card>
       )}
 
-      {skill.goal && (
-        <Card className="flex flex-col gap-0.5">
-          <span className="text-caption font-semibold uppercase text-label-secondary">{ru.skill.goal}</span>
-          <p className="text-body">{skill.goal}</p>
-        </Card>
-      )}
-
       <SectionTitle>{ru.skill.plan}</SectionTitle>
-      <Card padding={2}>
-        <ol className="flex flex-col">
-          {skill.stages.map((s, i) => {
-            const isDone = i < skill.currentStage
-            const isCurrent = i === skill.currentStage
-            return (
-              <li key={s.key} className="flex gap-2">
-                <div className="flex flex-col items-center">
+      <div className="grid grid-cols-2 gap-1">
+        {skill.stages.map((s, i) => {
+          const isDone = i < skill.currentStage
+          const isCurrent = i === skill.currentStage
+          const stageColor = isDone ? 'var(--color-ring-green)' : 'var(--color-accent)'
+          const stageProgress = isCurrent && s.targetSessions > 0 ? stageSessions / s.targetSessions : isDone ? 1 : null
+          const stageMeta = isCurrent
+            ? `${ru.skills.sessionsProgress(stageSessions, s.targetSessions)}${stageSessions > 0 ? ` · ${ru.skill.avgRating(formatDecimal(stageAvg))}` : ''}`
+            : ru.skillBuilder.planStage(s.weeks, s.minutes, s.targetSessions)
+          return (
+            <EntityTile
+              key={s.key}
+              wide={skill.stages.length % 2 === 1 && i === skill.stages.length - 1}
+              flipped={false}
+              muted={!isDone && !isCurrent}
+              color={stageColor}
+              label={`${ru.stages[s.key]}. ${stageMeta}`}
+              leading={
+                <div className="flex w-full items-center justify-between gap-1">
                   <span
                     className={[
-                      'flex size-[var(--stride-step-dot)] shrink-0 items-center justify-center rounded-full text-caption font-bold',
-                      isDone ? 'bg-success text-on-accent' : isCurrent ? 'bg-accent text-on-accent' : 'bg-fill text-label-secondary',
+                      'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full text-body font-bold',
+                      isDone ? 'bg-ring-green/15 text-ring-green-label' : isCurrent ? 'bg-accent/15 text-accent' : 'bg-fill text-label-secondary',
                     ].join(' ')}
                   >
-                    {isDone ? <Icon icon={Check} size={16} /> : i + 1}
+                    {isDone ? <Icon icon={Check} size={18} /> : i + 1}
                   </span>
-                  {i < skill.stages.length - 1 && <span className="w-[var(--stride-step-line)] flex-1 bg-fill" />}
-                </div>
-                <div className="flex flex-col pb-2">
-                  <span className={['text-body font-semibold', !isDone && !isCurrent ? 'text-label-secondary' : ''].join(' ')}>
-                    {ru.stages[s.key]}
-                    {isCurrent && <span className="ml-1 text-caption font-semibold text-accent">{ru.skill.current}</span>}
-                  </span>
-                  <span className="text-caption text-label-secondary">{ru.skillBuilder.planStage(s.weeks, s.minutes, s.targetSessions)}</span>
                   {isCurrent && (
-                    <span className="text-caption">
-                      {ru.skills.sessionsProgress(stageSessions, s.targetSessions)}
-                      {stageSessions > 0 && ` · ${ru.skill.avgRating(formatDecimal(stageAvg))}`}
+                    <span className="rounded-full bg-accent/10 px-1 py-0.5 text-caption font-semibold text-accent">
+                      {ru.skill.current}
                     </span>
                   )}
                 </div>
-              </li>
-            )
-          })}
-        </ol>
-        {!stage && <p className="text-body font-semibold text-success">{ru.skills.finished}</p>}
-      </Card>
+              }
+              title={ru.stages[s.key]}
+              meta={<span className="truncate tabular-nums">{stageMeta}</span>}
+              progress={stageProgress}
+            />
+          )
+        })}
+      </div>
+      {!stage && <p className="px-1 text-body font-semibold text-success">{ru.skills.finished}</p>}
 
       <SectionTitle
         trailing={
@@ -166,31 +193,40 @@ export function SkillScreen() {
         {ru.skill.cardsTitle}
       </SectionTitle>
       {card ? (
-        <Card padding={3} className="flex flex-col gap-2">
-          <span className="text-caption text-label-secondary">{ru.common.cards(due.length)}</span>
-          <p className="text-title font-bold">{card.front}</p>
-          <AnimatePresence mode="wait" initial={false}>
-            {revealed ? (
-              <motion.div key="answer" variants={m.fade} initial="initial" animate="animate" exit="exit" className="flex flex-col gap-2">
-                <p className="text-body text-label-secondary">{card.back}</p>
-                <div className="flex gap-1">
-                  <Button variant="secondary" className="flex-1 bg-background" onClick={() => void review(false)}>
-                    {ru.skill.cardForgot}
-                  </Button>
-                  <Button className="flex-1" onClick={() => void review(true)}>
-                    {ru.skill.cardRemember}
-                  </Button>
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div key="question" variants={m.fade} initial="initial" animate="animate" exit="exit">
-                <Button variant="secondary" className="w-full bg-background" onClick={() => setRevealed(true)}>
-                  {ru.skill.cardShow}
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Card>
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-2 gap-1">
+            <FlipTile
+              wide
+              flipped={revealed}
+              color="var(--color-accent)"
+              label={`${card.front}. ${revealed ? card.back : ru.skill.cardShow}`}
+              onPress={() => setRevealed((v) => !v)}
+              front={
+                <>
+                  <span className="text-caption font-semibold text-label-secondary">{ru.common.cards(due.length)}</span>
+                  <span className="mt-auto line-clamp-2 text-title font-bold">{card.front}</span>
+                  <span className="text-caption font-medium text-accent">{ru.skill.cardShow}</span>
+                </>
+              }
+              back={
+                <>
+                  <span className="truncate text-caption text-label-secondary">{card.front}</span>
+                  <span className="mt-auto line-clamp-3 text-body font-semibold">{card.back}</span>
+                </>
+              }
+            />
+          </div>
+          {revealed && (
+            <div className="flex gap-1">
+              <Button variant="secondary" className="flex-1 bg-background" onClick={() => void review(false)}>
+                {ru.skill.cardForgot}
+              </Button>
+              <Button className="flex-1" onClick={() => void review(true)}>
+                {ru.skill.cardRemember}
+              </Button>
+            </div>
+          )}
+        </div>
       ) : (
         <Card>
           <p className="text-body text-label-secondary">
@@ -205,25 +241,30 @@ export function SkillScreen() {
       )}
 
       <SectionTitle>{ru.skill.history}</SectionTitle>
-      <Card padding={1}>
-        {history.length === 0 ? (
-          <p className="p-1 text-body text-label-secondary">{ru.skill.historyEmpty}</p>
-        ) : (
-          <ul className="flex flex-col">
-            {history.slice(0, 8).map((s, i) => (
-              <li key={s.id} className={['flex items-center justify-between gap-2 p-1', i > 0 ? 'row-separator' : ''].join(' ')}>
-                <span className="flex flex-col">
-                  <span className="text-body">{s.focus ?? ru.screens.session}</span>
-                  <span className="text-caption text-label-secondary">
-                    {formatDate(s.date, year)} · {ru.common.minutes(s.minutes)}
-                  </span>
+      {history.length === 0 ? (
+        <Card padding={2}>
+          <p className="text-body text-label-secondary">{ru.skill.historyEmpty}</p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-2 gap-1">
+          {history.slice(0, 8).map((s) => (
+            <EntityTile
+              key={s.id}
+              wide={history.length === 1}
+              flipped={false}
+              color="var(--color-accent)"
+              label={`${s.focus ?? ru.screens.session}. ${ru.skill.rating(s.rating)}`}
+              leading={
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-caption font-bold text-accent">
+                  {ru.skill.rating(s.rating)}
                 </span>
-                <span className="text-body font-semibold text-accent">{ru.skill.rating(s.rating)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              }
+              title={s.focus ?? ru.screens.session}
+              meta={<span className="truncate tabular-nums">{`${formatDate(s.date, year)} · ${ru.common.minutes(s.minutes)}`}</span>}
+            />
+          ))}
+        </div>
+      )}
 
       <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
         <Icon icon={Trash2} size={20} />

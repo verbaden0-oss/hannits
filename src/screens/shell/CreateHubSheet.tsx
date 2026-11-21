@@ -3,22 +3,39 @@ import { useNavigate } from 'react-router-dom'
 import { BookOpen, ChevronLeft, GraduationCap, ListTodo, PenLine, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Icon, Segmented, Sheet } from '../../design/components'
+import { Button, EntityTile, Icon, Segmented, Sheet } from '../../design/components'
 import { OPEN_ADD_EVENT, type AddSheetOptions } from '../../design/navigation'
 import { TaskForm } from '../plan/TaskSheet'
 import { GoalForm } from '../plan/GoalSheet'
 
 type HubStep = 'menu' | 'task' | 'goal'
 
-function AddOption({ icon, title, hint, onClick }: { icon: LucideIcon; title: string; hint: string; onClick: () => void }) {
+interface AddOptionProps {
+  icon: LucideIcon
+  tone: string
+  color: string
+  title: string
+  hint: string
+  wide?: boolean
+  onClick: () => void
+}
+
+function AddOption({ icon, tone, color, title, hint, wide = false, onClick }: AddOptionProps) {
   return (
-    <button type="button" onClick={onClick} className="touch flex items-center gap-2 rounded-button bg-background px-2 py-1 text-left">
-      <Icon icon={icon} className="text-accent" />
-      <span className="flex flex-col">
-        <span className="text-body font-medium">{title}</span>
-        <span className="text-caption text-label-secondary">{hint}</span>
-      </span>
-    </button>
+    <EntityTile
+      flipped={false}
+      wide={wide}
+      color={color}
+      label={`${title}. ${hint}`}
+      onPress={onClick}
+      leading={
+        <span className={['flex size-[var(--stride-list-icon)] items-center justify-center rounded-full', tone].join(' ')}>
+          <Icon icon={icon} size={20} />
+        </span>
+      }
+      title={title}
+      meta={<span className="line-clamp-2">{hint}</span>}
+    />
   )
 }
 
@@ -76,9 +93,11 @@ export function CreateHubSheet() {
       {step === 'menu' && (
         <div className="px-2 pb-3 pt-1">
           <h2 className="text-title font-bold">{ru.add.sheetTitle}</h2>
-          <div className="mt-2 flex flex-col gap-1">
+          <div className="mt-2 grid grid-cols-2 gap-1">
             <AddOption
               icon={ListTodo}
+              tone="bg-accent/15 text-accent"
+              color="var(--color-accent)"
               title={ru.add.task}
               hint={ru.add.taskHint}
               onClick={() => {
@@ -88,6 +107,8 @@ export function CreateHubSheet() {
             />
             <AddOption
               icon={Target}
+              tone="bg-warning/15 text-warning"
+              color="var(--color-warning)"
               title={ru.add.goal}
               hint={ru.add.goalHint}
               onClick={() => {
@@ -95,9 +116,31 @@ export function CreateHubSheet() {
                 setStep('goal')
               }}
             />
-            <AddOption icon={BookOpen} title={ru.add.fromCatalog} hint={ru.add.fromCatalogHint} onClick={() => go('/habit/new', { source: 'catalog' })} />
-            <AddOption icon={PenLine} title={ru.add.custom} hint={ru.add.customHint} onClick={() => go('/habit/new', { source: 'custom' })} />
-            <AddOption icon={GraduationCap} title={ru.add.skill} hint={ru.add.skillHint} onClick={() => go('/skill/new')} />
+            <AddOption
+              icon={BookOpen}
+              tone="bg-ring-red/15 text-ring-red-label"
+              color="var(--color-ring-red)"
+              title={ru.add.fromCatalog}
+              hint={ru.add.fromCatalogHint}
+              onClick={() => go('/habit/new', { source: 'catalog' })}
+            />
+            <AddOption
+              icon={PenLine}
+              tone="bg-ring-blue/15 text-ring-blue-label"
+              color="var(--color-ring-blue)"
+              title={ru.add.custom}
+              hint={ru.add.customHint}
+              onClick={() => go('/habit/new', { source: 'custom' })}
+            />
+            <AddOption
+              icon={GraduationCap}
+              tone="bg-ring-green/15 text-ring-green-label"
+              color="var(--color-ring-green)"
+              title={ru.add.skill}
+              hint={ru.add.skillHint}
+              wide
+              onClick={() => go('/skill/new')}
+            />
           </div>
         </div>
       )}

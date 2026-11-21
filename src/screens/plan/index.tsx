@@ -181,11 +181,13 @@ export function PlanScreen() {
     })
   }
 
-  const row = (task: Task) => (
+  const row = (task: Task, opts?: { wide?: boolean; overdue?: boolean }) => (
     <TaskRow
       key={task.id}
       task={task}
       labels={labels}
+      wide={opts?.wide}
+      overdue={opts?.overdue}
       onToggle={() => onToggle(task)}
       onOpen={() => openTask(task)}
       onGoalClick={setContextGoalId}
@@ -360,13 +362,17 @@ export function PlanScreen() {
               )}
             </div>
             <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
-            <div className="surface rounded-card agenda-task-list">{dayView.overdue.map(row)}</div>
+            <div className="grid grid-cols-2 gap-1">
+              {dayView.overdue.map((task) => row(task, { wide: dayView.overdue.length === 1, overdue: true }))}
+            </div>
           </section>
         )}
         {dayGroups.map((group) => (
           <section key={group.id} className="flex flex-col gap-1">
             <GroupLabel>{group.title}</GroupLabel>
-            <div className="surface rounded-card agenda-task-list">{group.tasks.map(row)}</div>
+            <div className="grid grid-cols-2 gap-1">
+              {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1 }))}
+            </div>
           </section>
         ))}
         {emptyDay && (
@@ -385,7 +391,11 @@ export function PlanScreen() {
               <Icon icon={Check} size={18} />
               {showDone ? ru.plan.hideDone : ru.agenda.completed(dayView.done.length)}
             </button>
-            {showDone && <div className="surface rounded-card agenda-task-list">{dayView.done.map(row)}</div>}
+            {showDone && (
+              <div className="grid grid-cols-2 gap-1">
+                {dayView.done.map((task) => row(task, { wide: dayView.done.length === 1 }))}
+              </div>
+            )}
           </section>
         )}
       </section>
@@ -393,7 +403,9 @@ export function PlanScreen() {
       {dayView.someday.length > 0 && (
         <section className="flex flex-col gap-1">
           <GroupLabel>{ru.plan.someday}</GroupLabel>
-          <div className="surface rounded-card agenda-task-list">{dayView.someday.map(row)}</div>
+          <div className="grid grid-cols-2 gap-1">
+            {dayView.someday.map((task) => row(task, { wide: dayView.someday.length === 1 }))}
+          </div>
         </section>
       )}
 
@@ -431,7 +443,9 @@ export function PlanScreen() {
             </div>
             <h3 className="text-title font-bold">{ru.agenda.goalTasks}</h3>
             {goalContextTasks.length > 0 ? (
-              <div className="surface rounded-card agenda-task-list">{goalContextTasks.map(row)}</div>
+              <div className="grid grid-cols-2 gap-1">
+                {goalContextTasks.map((task) => row(task, { wide: goalContextTasks.length === 1 }))}
+              </div>
             ) : (
               <p className="rounded-card bg-fill p-2 text-caption text-label-secondary">{ru.plan.goal.noPlan}</p>
             )}

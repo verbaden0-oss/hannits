@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, ChevronRight, LifeBuoy, Settings, User } from 'lucide-react'
+import { BarChart3, Bell, ChevronRight, Flame, LifeBuoy, Settings, User } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon, Screen, SectionTitle } from '../../design/components'
+import { Card, EntityTile, Icon, Screen, SectionTitle } from '../../design/components'
 import { useRecoveryView } from '../../state/planView'
 import { useProfileStore } from '../../state/profile'
 import { useProgress } from '../../state/progress'
@@ -61,90 +61,71 @@ export function ProfileScreen() {
       </button>
 
       <SectionTitle>{ru.profile.rhythmTitle}</SectionTitle>
-      <Card padding={1}>
-        <button
-          type="button"
-          onClick={() => navigate('/progress')}
-          aria-label={ru.profile.rhythmOpen}
-          className="touch flex w-full items-center gap-1 p-1 text-left"
-        >
-          <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
-            <div className="flex flex-col">
-              <span className="text-title font-bold tabular-nums">{progress.records.bestStreak}</span>
-              <span className="truncate text-caption text-label-secondary">{ru.profile.rhythmStreak}</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-title font-bold tabular-nums">{progress.records.doneDays}</span>
-              <span className="truncate text-caption text-label-secondary">{ru.profile.rhythmDays}</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-title font-bold tabular-nums">
-                {ru.progress.earnedOf(progress.earnedCount, progress.achievements.length)}
+      <div className="grid grid-cols-2 gap-1">
+        <EntityTile
+          wide
+          flipped={false}
+          color="var(--color-ring-green)"
+          label={ru.profile.rhythmOpen}
+          onPress={() => navigate('/progress')}
+          leading={
+            <div className="flex w-full items-center justify-between gap-1">
+              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                <Icon icon={BarChart3} size={20} />
               </span>
-              <span className="truncate text-caption text-label-secondary">{ru.profile.rhythmAwards}</span>
+              <span className="flex items-center gap-1 text-caption font-semibold tabular-nums text-label-secondary">
+                <span className="inline-flex items-center gap-0.5 text-warning">
+                  <Icon icon={Flame} size={13} />
+                  {progress.records.bestStreak}
+                </span>
+                <span>·</span>
+                <span>{progress.records.doneDays}</span>
+                <span>·</span>
+                <span className="text-ring-green-label">
+                  {ru.progress.earnedOf(progress.earnedCount, progress.achievements.length)}
+                </span>
+              </span>
             </div>
-          </div>
-          <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-        </button>
-        <div className="row-separator">
-          <button
-            type="button"
-            onClick={() => navigate('/progress')}
-            className="touch flex w-full items-center gap-2 p-1 text-left"
-          >
-            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
-              <Icon icon={BarChart3} size={20} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body font-semibold">{ru.profile.progressRowTitle}</span>
-              <span className="truncate text-caption text-label-secondary">{ru.profile.progressRowHint}</span>
-            </span>
-            <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-          </button>
-        </div>
-      </Card>
+          }
+          title={ru.profile.progressRowTitle}
+          meta={<span className="truncate">{ru.profile.progressRowHint}</span>}
+          progress={progress.achievements.length > 0 ? progress.earnedCount / progress.achievements.length : null}
+        />
+      </div>
 
       <SectionTitle>{ru.profile.systemTitle}</SectionTitle>
-      <Card padding={1}>
-        <ul className="flex flex-col">
-          <li>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="touch flex w-full items-center gap-2 p-1 text-left"
-            >
-              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                <Icon icon={Bell} size={20} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-body font-semibold">{ru.profile.reminders}</span>
-                <span className="truncate text-caption text-label-secondary">
-                  {settings.reminderTime ?? ru.profile.remindersOff}
-                </span>
-              </span>
-              <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-            </button>
-          </li>
-          <li className="row-separator-icon">
-            <button
-              type="button"
-              onClick={() => navigate('/recovery')}
-              className="touch flex w-full items-center gap-2 p-1 text-left"
-            >
-              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-                <Icon icon={LifeBuoy} size={20} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-body font-semibold">{ru.plan.recovery.title}</span>
-                <span className="truncate text-caption text-label-secondary">
-                  {recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}
-                </span>
-              </span>
-              <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-            </button>
-          </li>
-        </ul>
-      </Card>
+      <div className="grid grid-cols-2 gap-1">
+        <EntityTile
+          flipped={false}
+          color="var(--color-accent)"
+          label={`${ru.profile.reminders}. ${settings.reminderTime ?? ru.profile.remindersOff}`}
+          onPress={() => setSettingsOpen(true)}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+              <Icon icon={Bell} size={20} />
+            </span>
+          }
+          title={ru.profile.reminders}
+          meta={<span className="truncate tabular-nums">{settings.reminderTime ?? ru.profile.remindersOff}</span>}
+        />
+        <EntityTile
+          flipped={false}
+          color="var(--color-ring-blue)"
+          label={`${ru.plan.recovery.title}. ${recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}`}
+          onPress={() => navigate('/recovery')}
+          leading={
+            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+              <Icon icon={LifeBuoy} size={20} />
+            </span>
+          }
+          title={ru.tabs.recovery}
+          meta={
+            <span className="truncate tabular-nums">
+              {recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}
+            </span>
+          }
+        />
+      </div>
 
       <ProfileSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </Screen>
