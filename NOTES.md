@@ -16,6 +16,26 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 112 — P4: ДБТ-цепочка срыва, умный конструктор, мини-диалог, итог месяца и автоконтроль качества
+- Сделано:
+  1. **CI и автоконтроль качества (`#112a`)**:
+     - В `.github/workflows/deploy.yml` добавлены обязательные шаги `bun server/coach/check-coach.js` и `bun --no-env-file scripts/dev_tools/coach_eval.ts`.
+     - Создан LLM-судья `scripts/dev_tools/coach_judge.ts` (`deepseek-v4-pro`, оценка по 4 критериям: теплота, 0 стыда, факты брифа, конкретность шага) и `scripts/dev_tools/coach_export_fails.ts` (авто-экспорт провальных событий из `coach_events` в шаблоны регрессионных фикстур без ПДн).
+  2. **Серверные P4-эндпоинты (`server/coach/prompts.js`, `limits.js`, `routes.js`, `routesP4.js`)**:
+     - `PROMPT_VERSION = 3` (базовые промпты `line/thought/push/insights` сохранены байт-в-байт для Context Caching).
+     - `POST /coach/lapse` — ДБТ-разбор срыва (`detectCrisis` + `scrub`, JSON `{ chain, breakPoint, barrier }`).
+     - `POST /coach/suggest-habits` — подбор 3 микро-привычек по цели.
+     - `POST /coach/chat` — короткий диалог с Наставником без хранения переписки на сервере (`detectCrisis` + `scrub` + `validateCoachText`).
+     - `POST /coach/monthly` — «Письмо себе» за месяц на `models.deep` (`deepseek-v4-pro`) с серверным кэшем на 35 дней.
+  3. **Движок и состояние (`src/engine/coach/monthly.ts`, `src/db/coach.ts`, `src/state/coachAi.ts`, `coach.ts`)**:
+     - Чистый модуль `monthly.ts` (`getInsightTargetMonth`, `buildMonthlyBrief`, `validateMonthlySummary`, `extractMonthlyNumbers`) без `new Date()` и с unit-тестами (`monthly.test.ts`).
+  4. **Экраны (`LapseReviewSheet.tsx`, `builder-habit/index.tsx`, `CoachChatSheet.tsx`, `CoachLine.tsx`, `today/index.tsx`, `progress/index.tsx`, `ru.ts`)**:
+     - Кнопка «Найти точку разрыва» с ДБТ-цепочкой и 1-клик «Добавить барьер в план», согласием и `CrisisCard`.
+     - Подбор 3 микро-привычек в шаге 1 конструктора привычки с заполнением черновика.
+     - Короткий диалог с Наставником (до 5 вопросов за сессию) и карточка «Письмо себе за месяц» в «Наблюдениях».
+- Проверено: `check-service.js`, `check-coach.js` (15/15 блоков), `coach_eval.ts` (42/42 офлайн), `coach_judge.ts` (офлайн), `eval_gate.ts --no-live` (audit 0/0, 360 тестов, build & PWA ok).
+- Осталось: вся цепочка `#106–#112` завершена; готово к финальному пушу и деплою по подтверждению владельца.
+
 ### 2026-11-21 · Gemini · задача 111 — P3: интерактивный Telegram-бот с inline-кнопками и записью в PocketBase
 - Сделано:
   1. Хранилище (`server/telegram/store.js`): добавлен `getByChat(chat)` и таблица `tg_callbacks` (безопасный fallback-реестр на случай ID длиннее 64 байт, привязанный к `user_id`, с очисткой в `clean`).

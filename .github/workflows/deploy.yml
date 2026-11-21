@@ -26,6 +26,8 @@ jobs:
         run: |
           bun scripts/dev_tools/audit_stride.ts
           bun run test
+          bun server/coach/check-coach.js
+          bun --no-env-file scripts/dev_tools/coach_eval.ts
 
       - name: Build project
         env:

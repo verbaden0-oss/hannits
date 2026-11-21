@@ -51,7 +51,10 @@ import { WeekStrip } from './WeekStrip'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
+import { CoachChatSheet } from './CoachChatSheet'
 import { useCoach } from '../../state/coach'
+import { useCoachAiStore } from '../../state/coachAi'
+import { useSyncStore } from '../../state/sync'
 import type { CoachAction } from '../../engine/coach'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
@@ -124,6 +127,10 @@ export function TodayScreen() {
   const [showOthers, setShowOthers] = useState(false)
   const [showSecondary, setShowSecondary] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
+  const hasSession = useSyncStore((s) => Boolean(s.session?.token))
+  const canOpenChat = aiEnabled && hasSession
 
   const [, mo, d] = view.date.split('-').map(Number)
   const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
@@ -488,7 +495,13 @@ export function TodayScreen() {
                 ))}
               </AnimatePresence>
 
-              {coach.line && !isUrgentActive && <CoachLine line={coach.line} source={coach.source} />}
+              {coach.line && !isUrgentActive && (
+                <CoachLine
+                  line={coach.line}
+                  source={coach.source}
+                  onAsk={canOpenChat ? () => setChatOpen(true) : undefined}
+                />
+              )}
 
               {view.tip && (
                 <Card padding={1} className="flex items-center gap-1">
@@ -637,6 +650,7 @@ export function TodayScreen() {
       </Sheet>
 
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <CoachChatSheet open={chatOpen} onClose={() => setChatOpen(false)} brief={coach.brief} />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
     </Screen>

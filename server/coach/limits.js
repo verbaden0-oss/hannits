@@ -9,6 +9,10 @@ export const USER_DAILY_LIMITS = {
   thought: 100,
   push: 80,
   insights: 20,
+  lapse: 30,
+  suggest: 20,
+  chat: 40,
+  monthly: 10,
 }
 
 export function checkLimits({ db, userId, kind, day, budgetUsd = 30, dailyLimit = 5000 }) {

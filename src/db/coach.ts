@@ -5,6 +5,7 @@
 
 import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { CoachBriefV1 } from '../engine/coach/brief'
+import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 
 export interface CoachSettings {
@@ -190,4 +191,81 @@ export async function sendCoachEvent(event: CoachClientEvent, token: string): Pr
   } catch {
     // Телеметрия никогда не прерывает работу пользователя
   }
+}
+
+export interface CoachLapseInput {
+  whatHappened: string
+  triggers?: string
+  thoughts?: string
+  feelings?: string
+  whatHelped?: string
+}
+
+export interface CoachLapseResult {
+  crisis: boolean
+  chain?: string[]
+  breakPoint?: string
+  barrier?: string
+}
+
+export async function fetchCoachLapseAnalysis(
+  input: CoachLapseInput,
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachLapseResult | null> {
+  return coachRequest<CoachLapseResult>(token, 'lapse', 'POST', input, 20_000, signal)
+}
+
+export interface SuggestedHabitDraft {
+  title: string
+  mini: string
+  full: string
+  anchor: string
+  fallback: string
+  time: string
+}
+
+export interface CoachSuggestHabitsResult {
+  crisis: boolean
+  habits: SuggestedHabitDraft[]
+}
+
+export async function fetchHabitSuggestions(
+  goalTitle: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachSuggestHabitsResult | null> {
+  return coachRequest<CoachSuggestHabitsResult>(token, 'suggest-habits', 'POST', { goalTitle }, 20_000, signal)
+}
+
+export interface CoachChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface CoachChatResult {
+  crisis: boolean
+  reply?: string
+}
+
+export async function sendCoachChatTurn(
+  params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachChatResult | null> {
+  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 20_000, signal)
+}
+
+export interface CoachMonthlyResult {
+  month: string
+  letter: string
+}
+
+export async function fetchCoachMonthly(
+  month: string,
+  brief: MonthlyBriefV1,
+  token: string,
+  signal?: AbortSignal,
+): Promise<CoachMonthlyResult | null> {
+  return coachRequest<CoachMonthlyResult>(token, 'monthly', 'POST', { month, brief }, 25_000, signal)
 }

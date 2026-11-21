@@ -34,7 +34,8 @@ import {
   type PacingSignals,
   type StreakRiskItem,
 } from '../engine/coach'
-import { buildBrief, briefKey } from '../engine/coach/brief'
+import { buildBrief, briefKey, type CoachBriefV1 } from '../engine/coach/brief'
+import { buildMonthlyBrief, getInsightTargetMonth } from '../engine/coach/monthly'
 import { buildWeeklyBrief, getInsightTargetWeek, type WeeklyInsightCard } from '../engine/coach/weekly'
 import { ru } from '../content/ru'
 import { useHabitStore } from './habits'
@@ -57,6 +58,10 @@ export interface CoachView {
   cards: CoachText[]
   /** ИИ-инсайты прошедшей недели (роли: trap, lever, record) или null. */
   aiInsights: WeeklyInsightCard[] | null
+  /** Итоговое письмо месяца («Письмо себе») или null. */
+  aiMonthly: { month: string; letter: string } | null
+  /** Текущий агрегированный бриф для контекста диалога. */
+  brief: CoachBriefV1 | null
   /** Детерминированный план Наставника V2. */
   plan: CoachPlan | null
   /** Источник реплики: 'ai' или локальный движок 'local'. */
@@ -136,9 +141,11 @@ export function useCoach(): CoachView {
   const aiSettings = useCoachAiStore((s) => s.settings)
   const aiLine = useCoachAiStore((s) => s.line)
   const aiInsights = useCoachAiStore((s) => s.insights)
+  const aiMonthly = useCoachAiStore((s) => s.monthly)
   const outcomes = useCoachAiStore((s) => s.outcomes)
   const ensureLine = useCoachAiStore((s) => s.ensureLine)
   const ensureWeeklyInsights = useCoachAiStore((s) => s.ensureWeeklyInsights)
+  const ensureMonthlySummary = useCoachAiStore((s) => s.ensureMonthlySummary)
   const isNudgeDismissed = useCoachAiStore((s) => s.isNudgeDismissed)
   const recordImpression = useCoachAiStore((s) => s.recordImpression)
   const recordNudgeAction = useCoachAiStore((s) => s.recordNudgeAction)
@@ -224,6 +231,7 @@ export function useCoach(): CoachView {
   }, [plan, facts, date, hour, toneSetting])
 
   const targetWeek = useMemo(() => getInsightTargetWeek(date, hour), [date, hour])
+  const targetMonth = useMemo(() => getInsightTargetMonth(date), [date])
 
   const weeklyBrief = useMemo(() => {
     if (!aiSettings?.enabled) return null
@@ -256,6 +264,29 @@ export function useCoach(): CoachView {
     })
   }, [aiSettings?.enabled, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts, urges])
 
+  const monthlyBrief = useMemo(() => {
+    if (!aiSettings?.enabled) return null
+    const brief = buildMonthlyBrief({
+      targetMonth: targetMonth.month,
+      habits: habits.map((h) => ({
+        id: h.id,
+        title: h.title,
+        schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
+        archived: h.archived,
+      })),
+      checkins: checkins.map((c) => ({
+        habitId: c.habitId,
+        date: c.date,
+        status: c.status,
+      })),
+      streaks,
+      sessions: sessions.map((s) => ({ date: s.date, minutes: s.minutes })),
+      tasks: tasks.map((t) => ({ status: t.status, completedAt: t.completedAt })),
+      reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
+    })
+    return brief.daysCompleted > 0 || brief.practiceMinutes > 0 || brief.tasksDone > 0 ? brief : null
+  }, [aiSettings?.enabled, targetMonth.month, habits, checkins, streaks, sessions, tasks, reflections])
+
   // Автоматический запрос ИИ-реплики при изменении брифа или возврате из фона
   useEffect(() => {
     if (!brief || !token || !aiSettings?.enabled) return
@@ -275,6 +306,12 @@ export function useCoach(): CoachView {
     if (!weeklyBrief || !token || !aiSettings?.enabled) return
     void ensureWeeklyInsights(targetWeek, weeklyBrief, token)
   }, [targetWeek, weeklyBrief, token, aiSettings?.enabled, ensureWeeklyInsights])
+
+  // Автоматический запрос итога месяца (раз в месяц, на deep-модели)
+  useEffect(() => {
+    if (!monthlyBrief || !token || !aiSettings?.enabled) return
+    void ensureMonthlySummary(targetMonth.month, monthlyBrief, token)
+  }, [targetMonth.month, monthlyBrief, token, aiSettings?.enabled, ensureMonthlySummary])
 
   const serverRiskWindows = useMemo(() => {
     if (!recoveryPlan?.enabled) return []
@@ -319,6 +356,9 @@ export function useCoach(): CoachView {
   const aiInsightsCards = (aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
     ? aiInsights.cards
     : null
+  const aiMonthlyCard = (aiSettings?.enabled && aiMonthly && aiMonthly.month === targetMonth.month)
+    ? aiMonthly
+    : null
 
   // Фиксируем показ активной срочной плашки один раз за слот для расчёта конверсии рычагов
   useEffect(() => {
@@ -343,6 +383,8 @@ export function useCoach(): CoachView {
     line,
     cards,
     aiInsights: aiInsightsCards,
+    aiMonthly: aiMonthlyCard,
+    brief,
     plan,
     source,
     urgent,

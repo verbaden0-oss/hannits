@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronUp, Lightbulb } from 'lucide-react'
+import { ChevronDown, ChevronUp, Lightbulb, Loader2, Sparkles } from 'lucide-react'
 import type { CatalogItem, Weekday } from '../../db/types'
+import type { SuggestedHabitDraft } from '../../db/coach'
 import { ru } from '../../content/ru'
 import {
+  Button,
   Card,
   Chip,
   HABIT_COLORS,
@@ -22,6 +24,8 @@ import {
 import { habitGoalSeeds } from '../../engine/creatorSuggestions'
 import { useHabitStore } from '../../state/habits'
 import { useGoalStore } from '../../state/goals'
+import { useCoachAiStore } from '../../state/coachAi'
+import { useSyncStore } from '../../state/sync'
 import { enableNotifications } from '../../state/reminders'
 import { useUiStore } from '../../state/ui'
 import { CatalogPicker } from './CatalogPicker'
@@ -94,6 +98,49 @@ export function HabitBuilderScreen() {
   const [identity, setIdentity] = useState('')
   const [signature, setSignature] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestions, setSuggestions] = useState<SuggestedHabitDraft[]>([])
+
+  const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
+  const suggestHabits = useCoachAiStore((s) => s.suggestHabits)
+  const syncToken = useSyncStore((s) => s.session?.token ?? null)
+
+  const handleSuggestHabits = async () => {
+    const goalText = title.trim()
+    if (goalText.length < 3) {
+      toast(ru.coachAi.suggestHabits.needTitle)
+      return
+    }
+    if (!syncToken || suggesting) return
+    setSuggesting(true)
+    try {
+      const res = await suggestHabits(goalText, syncToken)
+      if (res && !res.crisis && res.habits.length > 0) {
+        setSuggestions(res.habits)
+      } else {
+        toast(ru.coachAi.suggestHabits.error)
+      }
+    } catch {
+      toast(ru.coachAi.suggestHabits.error)
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  const applySuggestion = (draft: SuggestedHabitDraft) => {
+    setItem(null)
+    setCustom(true)
+    setTitle(draft.title)
+    setMini(draft.mini)
+    setFull(draft.full)
+    setAnchor(null)
+    setCustomAnchor(draft.anchor)
+    setFallback(draft.fallback)
+    setTime(draft.time)
+    setRemind(true)
+    setSuggestions([])
+    setStep(2)
+  }
 
   const pick = (next: CatalogItem) => {
     setItem(next)
@@ -184,19 +231,45 @@ export function HabitBuilderScreen() {
         nextDisabled={title.trim().length === 0}
       >
         {custom && (
-          <label className="flex flex-col gap-0.5">
-            <span className="px-1 text-caption text-label-secondary">{ru.habitBuilder.customLabel}</span>
-            <input
-              className="field"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={ru.habitBuilder.whatPlaceholder}
-              enterKeyHint="next"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && title.trim()) fromStep1()
-              }}
-            />
-          </label>
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-0.5">
+              <span className="px-1 text-caption text-label-secondary">{ru.habitBuilder.customLabel}</span>
+              <input
+                className="field"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={ru.habitBuilder.whatPlaceholder}
+                enterKeyHint="next"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && title.trim()) fromStep1()
+                }}
+              />
+            </label>
+            {aiEnabled && syncToken && (
+              <Button variant="secondary" onClick={() => void handleSuggestHabits()} disabled={suggesting}>
+                <Icon icon={suggesting ? Loader2 : Sparkles} size={16} />
+                <span>{suggesting ? ru.coachAi.suggestHabits.loading : ru.coachAi.suggestHabits.button}</span>
+              </Button>
+            )}
+            {suggestions.length > 0 && (
+              <div className="flex flex-col gap-1 pt-0.5">
+                <p className="px-1 text-caption font-semibold text-label-secondary">{ru.coachAi.suggestHabits.title}</p>
+                {suggestions.map((s) => (
+                  <button
+                    key={s.title}
+                    type="button"
+                    onClick={() => applySuggestion(s)}
+                    className="touch surface flex flex-col items-start gap-0.5 rounded-card p-1.5 text-left transition-transform active:scale-[0.99]"
+                  >
+                    <span className="text-body font-semibold text-label">{s.title}</span>
+                    <span className="text-caption text-label-secondary">
+                      {ru.coachAi.suggestHabits.miniLabel}: {s.mini} · {ru.coachAi.suggestHabits.anchorLabel}: {s.anchor}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
         {item && (
           <p className="px-1 text-caption text-label-secondary">

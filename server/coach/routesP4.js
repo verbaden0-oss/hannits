@@ -1,0 +1,515 @@
+/**
+ * server/coach/routesP4.js — обработчики P4-эндпоинтов Наставника (#112b–#112e):
+ *   - POST /coach/lapse           (ДБТ-цепочка срыва)
+ *   - POST /coach/suggest-habits  (3 микро-привычки по цели)
+ *   - POST /coach/chat            (короткий диалог с Наставником без хранения логов)
+ *   - POST /coach/monthly         (итог месяца на deepseek-v4-pro)
+ */
+
+import { parseBrief, allowedNumbers } from '../../src/engine/coach/brief.ts'
+import { detectCrisis } from '../../src/engine/coach/crisis.ts'
+import { validateCoachText } from '../../src/engine/coach/validate.ts'
+import { validateMonthlySummary } from '../../src/engine/coach/monthly.ts'
+import { ru } from '../../src/content/ru.ts'
+import { scrub } from './scrub.js'
+import { checkLimits } from './limits.js'
+import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
+
+const CJK_OR_MD_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]|[*#_`]/
+
+function str(v, maxLen) {
+  return typeof v === 'string' && v.trim().length > 0 && v.trim().length <= maxLen && !CJK_OR_MD_RE.test(v)
+}
+
+export function createCoachP4Handlers({
+  db,
+  deepseek,
+  enabled,
+  models,
+  limitsConfig,
+  now,
+  response,
+  safeRecordEvent,
+  checkAlertsAfterUsage,
+  hasGamblingWords,
+}) {
+  async function handleLapse(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+
+    const settings = db.getSettings(session.id)
+    if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
+
+    const currentTime = now()
+    const day = new Date(currentTime).toISOString().slice(0, 10)
+    checkLimits({ db, userId: session.id, kind: 'lapse', day, ...limitsConfig })
+
+    const body = await request.json().catch(() => null)
+    const what = typeof body?.whatHappened === 'string' ? body.whatHappened.trim() : ''
+    if (what.length < 4 || what.length > 600) {
+      return response(400, { error: 'invalid-lapse' })
+    }
+    const parts = [
+      what,
+      typeof body?.triggers === 'string' ? body.triggers.trim() : '',
+      typeof body?.thoughts === 'string' ? body.thoughts.trim() : '',
+      typeof body?.feelings === 'string' ? body.feelings.trim() : '',
+      typeof body?.whatHelped === 'string' ? body.whatHelped.trim() : '',
+    ].filter(Boolean)
+
+    if (detectCrisis(parts.join(' '), ru.coachAi.lexicon.crisis)) {
+      return response(200, { crisis: true })
+    }
+
+    const payload = {
+      whatHappened: scrub(what.slice(0, 350)),
+      triggers: typeof body?.triggers === 'string' ? scrub(body.triggers.trim().slice(0, 200)) : '',
+      thoughts: typeof body?.thoughts === 'string' ? scrub(body.thoughts.trim().slice(0, 250)) : '',
+      feelings: typeof body?.feelings === 'string' ? scrub(body.feelings.trim().slice(0, 150)) : '',
+      whatHelped: typeof body?.whatHelped === 'string' ? scrub(body.whatHelped.trim().slice(0, 200)) : '',
+    }
+
+    let successResult = null
+    let lastFailReason = 'unknown'
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const startMs = performance.now()
+      try {
+        const res = await deepseek.complete({
+          kind: 'lapse',
+          model: models.fast,
+          system: SYSTEM_PROMPTS.lapse,
+          user: userFor('lapse', payload),
+          maxTokens: 280,
+          temperature: 0.4,
+          userId: session.id,
+        })
+        const latencyMs = Math.round(performance.now() - startMs)
+        const json = res.json
+        const chainOk =
+          json &&
+          Array.isArray(json.chain) &&
+          json.chain.length >= 2 &&
+          json.chain.length <= 5 &&
+          json.chain.every((step) => str(step, 100) && !hasGamblingWords(step, ru.coachAi.lexicon.banned))
+        const breakOk = json && str(json.breakPoint, 160) && !hasGamblingWords(json.breakPoint, ru.coachAi.lexicon.banned)
+        const barrierOk =
+          json &&
+          str(json.barrier, 100) &&
+          !hasGamblingWords(json.barrier, ru.coachAi.lexicon.gamblingActions) &&
+          !hasGamblingWords(json.barrier, ru.coachAi.lexicon.banned)
+
+        const valid = Boolean(chainOk && breakOk && barrierOk)
+        if (!valid) lastFailReason = !chainOk ? 'invalid-chain' : !breakOk ? 'invalid-breakpoint' : 'invalid-barrier'
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'lapse',
+          model: models.fast,
+          failure: !valid,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (valid) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'lapse_served',
+            kind: 'lapse',
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
+          successResult = {
+            crisis: false,
+            chain: json.chain.map((s) => s.trim()),
+            breakPoint: json.breakPoint.trim(),
+            barrier: json.barrier.trim(),
+          }
+          break
+        }
+      } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
+        db.recordUsage({ day, userId: session.id, kind: 'lapse', model: models.fast, failure: true })
+        checkAlertsAfterUsage(now(), day)
+        if (err.status === 429 || err.code === 'coach-unavailable') throw err
+      }
+    }
+
+    checkAlertsAfterUsage(now(), day)
+    if (!successResult) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'lapse_fallback',
+        kind: 'lapse',
+        source: 'local',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
+      return response(204)
+    }
+    return response(200, successResult)
+  }
+
+  async function handleSuggestHabits(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+
+    const settings = db.getSettings(session.id)
+    if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
+
+    const currentTime = now()
+    const day = new Date(currentTime).toISOString().slice(0, 10)
+    checkLimits({ db, userId: session.id, kind: 'suggest', day, ...limitsConfig })
+
+    const body = await request.json().catch(() => null)
+    const goalTitle = typeof body?.goalTitle === 'string' ? body.goalTitle.trim() : ''
+    if (goalTitle.length < 3 || goalTitle.length > 160) {
+      return response(400, { error: 'invalid-goal' })
+    }
+    if (detectCrisis(goalTitle, ru.coachAi.lexicon.crisis)) {
+      return response(200, { crisis: true, habits: [] })
+    }
+
+    const cleanGoal = scrub(goalTitle)
+    let successHabits = null
+    let lastFailReason = 'unknown'
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const startMs = performance.now()
+      try {
+        const res = await deepseek.complete({
+          kind: 'suggest',
+          model: models.fast,
+          system: SYSTEM_PROMPTS.suggestHabits,
+          user: userFor('suggestHabits', { goal: cleanGoal }),
+          maxTokens: 420,
+          temperature: 0.6,
+          userId: session.id,
+        })
+        const latencyMs = Math.round(performance.now() - startMs)
+        const list = res.json?.habits
+        const valid =
+          Array.isArray(list) &&
+          list.length === 3 &&
+          list.every(
+            (h) =>
+              h &&
+              str(h.title, 60) &&
+              str(h.mini, 80) &&
+              str(h.full, 90) &&
+              str(h.anchor, 75) &&
+              str(h.fallback, 80) &&
+              (h.time === null || h.time === undefined || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(h.time))) &&
+              !hasGamblingWords(`${h.title} ${h.mini} ${h.full}`, ru.coachAi.lexicon.gamblingActions),
+          )
+        if (!valid) lastFailReason = 'invalid-habit-suggestions'
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'suggest',
+          model: models.fast,
+          failure: !valid,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (valid) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'suggest_served',
+            kind: 'suggest',
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
+          successHabits = list.map((h) => ({
+            title: h.title.trim(),
+            mini: h.mini.trim(),
+            full: h.full.trim(),
+            anchor: h.anchor.trim(),
+            fallback: h.fallback.trim(),
+            time: typeof h.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.time) ? h.time : '08:30',
+          }))
+          break
+        }
+      } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
+        db.recordUsage({ day, userId: session.id, kind: 'suggest', model: models.fast, failure: true })
+        checkAlertsAfterUsage(now(), day)
+        if (err.status === 429 || err.code === 'coach-unavailable') throw err
+      }
+    }
+
+    checkAlertsAfterUsage(now(), day)
+    if (!successHabits) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'suggest_fallback',
+        kind: 'suggest',
+        source: 'local',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
+      return response(204)
+    }
+    return response(200, { crisis: false, habits: successHabits })
+  }
+
+  async function handleChat(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+
+    const settings = db.getSettings(session.id)
+    if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
+
+    const currentTime = now()
+    const day = new Date(currentTime).toISOString().slice(0, 10)
+    checkLimits({ db, userId: session.id, kind: 'chat', day, ...limitsConfig })
+
+    const body = await request.json().catch(() => null)
+    const rawMsg = typeof body?.message === 'string' ? body.message.trim() : ''
+    if (rawMsg.length < 2 || rawMsg.length > 400) {
+      return response(400, { error: 'invalid-message' })
+    }
+
+    const history = Array.isArray(body?.history)
+      ? body.history
+          .filter(
+            (m) =>
+              m &&
+              (m.role === 'user' || m.role === 'assistant') &&
+              typeof m.text === 'string' &&
+              m.text.trim().length > 0,
+          )
+          .slice(-4)
+      : []
+
+    const allUserTexts = [rawMsg, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join(' ')
+    if (detectCrisis(allUserTexts, ru.coachAi.lexicon.crisis)) {
+      return response(200, { crisis: true })
+    }
+
+    const brief = body?.brief ? parseBrief(body.brief) : null
+    const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 5, 7, 10])
+    for (const m of rawMsg.match(/\b\d+\b/g) ?? []) {
+      const n = parseInt(m, 10)
+      if (Number.isInteger(n)) allowedNums.add(n)
+    }
+
+    const cleanPayload = {
+      message: scrub(rawMsg),
+      history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 320)) })),
+      ...(brief ? { brief } : {}),
+    }
+
+    let replyText = null
+    let lastFailReason = 'unknown'
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const startMs = performance.now()
+      try {
+        const res = await deepseek.complete({
+          kind: 'chat',
+          model: models.fast,
+          system: SYSTEM_PROMPTS.chat,
+          user: userFor('chat', cleanPayload),
+          maxTokens: 200,
+          temperature: 0.55,
+          userId: session.id,
+        })
+        const latencyMs = Math.round(performance.now() - startMs)
+        const text = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
+        const val = validateCoachText(text, {
+          maxChars: 320,
+          maxSentences: 6,
+          allowedNumbers: allowedNums,
+          bannedWords: [...ru.coachAi.lexicon.banned, ...ru.coachAi.lexicon.gamblingActions],
+        })
+        if (!val.ok) lastFailReason = val.reason
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'chat',
+          model: models.fast,
+          failure: !val.ok,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (val.ok) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'chat_served',
+            kind: 'chat',
+            source: 'ai',
+            model: models.fast,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
+          replyText = text
+          break
+        }
+      } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
+        db.recordUsage({ day, userId: session.id, kind: 'chat', model: models.fast, failure: true })
+        checkAlertsAfterUsage(now(), day)
+        if (err.status === 429 || err.code === 'coach-unavailable') throw err
+      }
+    }
+
+    checkAlertsAfterUsage(now(), day)
+    if (!replyText) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'chat_fallback',
+        kind: 'chat',
+        source: 'local',
+        model: models.fast,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
+      return response(204)
+    }
+    return response(200, { crisis: false, reply: replyText })
+  }
+
+  async function handleMonthly(request, session) {
+    if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
+    if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+
+    const settings = db.getSettings(session.id)
+    if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
+
+    const currentTime = now()
+    const day = new Date(currentTime).toISOString().slice(0, 10)
+    checkLimits({ db, userId: session.id, kind: 'monthly', day, ...limitsConfig })
+
+    const body = await request.json().catch(() => null)
+    const month = typeof body?.month === 'string' ? body.month.trim() : ''
+    const brief = body?.brief ?? null
+    if (!/^\d{4}-\d{2}$/.test(month) || !brief || typeof brief !== 'object' || brief.v !== 1) {
+      return response(400, { error: 'invalid-monthly-brief' })
+    }
+
+    const cacheKey = `v${PROMPT_VERSION}:${models.deep}:${month}`
+    const nowIso = new Date(currentTime).toISOString()
+    const cached = db.getCache(session.id, 'monthly', cacheKey, nowIso)
+    if (cached) {
+      safeRecordEvent({
+        ts: currentTime,
+        userId: session.id,
+        event: 'monthly_cached',
+        kind: 'monthly',
+        source: 'ai',
+        model: models.deep,
+        promptVersion: PROMPT_VERSION,
+        latencyMs: 0,
+      })
+      return response(200, cached)
+    }
+
+    let letter = null
+    let lastFailReason = 'unknown'
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const startMs = performance.now()
+      try {
+        const res = await deepseek.complete({
+          kind: 'monthly',
+          model: models.deep,
+          system: SYSTEM_PROMPTS.monthly,
+          user: userFor('monthly', brief),
+          maxTokens: 320,
+          temperature: 0.4,
+          userId: session.id,
+        })
+        const latencyMs = Math.round(performance.now() - startMs)
+        const text = typeof res.json?.letter === 'string' ? res.json.letter.trim() : ''
+        const val = validateMonthlySummary(text, brief, [
+          ...ru.coachAi.lexicon.banned,
+          ...ru.coachAi.lexicon.pushBanned,
+        ])
+        if (!val.ok) lastFailReason = val.reason
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'monthly',
+          model: models.deep,
+          failure: !val.ok,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (val.ok) {
+          safeRecordEvent({
+            ts: now(),
+            userId: session.id,
+            event: 'monthly_served',
+            kind: 'monthly',
+            source: 'ai',
+            model: models.deep,
+            promptVersion: PROMPT_VERSION,
+            latencyMs,
+          })
+          letter = text
+          break
+        }
+      } catch (err) {
+        lastFailReason = err.code || 'upstream-error'
+        db.recordUsage({ day, userId: session.id, kind: 'monthly', model: models.deep, failure: true })
+        checkAlertsAfterUsage(now(), day)
+        if (err.status === 429 || err.code === 'coach-unavailable') throw err
+      }
+    }
+
+    checkAlertsAfterUsage(now(), day)
+    if (!letter) {
+      safeRecordEvent({
+        ts: now(),
+        userId: session.id,
+        event: 'monthly_fallback',
+        kind: 'monthly',
+        source: 'local',
+        model: models.deep,
+        promptVersion: PROMPT_VERSION,
+        reason: lastFailReason,
+      })
+      return response(204)
+    }
+
+    const result = { month, letter }
+    const expiresIso = new Date(currentTime + 35 * 86_400_000).toISOString()
+    db.setCache(session.id, 'monthly', cacheKey, result, expiresIso)
+    return response(200, result)
+  }
+
+  return {
+    handleLapse,
+    handleSuggestHabits,
+    handleChat,
+    handleMonthly,
+  }
+}

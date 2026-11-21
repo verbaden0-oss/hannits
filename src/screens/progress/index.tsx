@@ -8,6 +8,7 @@ import {
   Flame,
   Lightbulb,
   Lock,
+  Mail,
   Timer,
   Trophy,
   Zap,
@@ -67,8 +68,9 @@ export function ProgressScreen() {
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
   const hasAiInsights = Boolean(coach.aiInsights && coach.aiInsights.length === 3)
+  const hasAiMonthly = Boolean(coach.aiMonthly?.letter)
   const hasAdaptive = coach.streakRisks.length > 0 || coach.frictionItems.length > 0 || coach.habitPairs.length > 0
-  const hasInsights = hasAiInsights || hasAdaptive || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
+  const hasInsights = hasAiInsights || hasAiMonthly || hasAdaptive || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
 
   return (
     <Screen title={ru.screens.progress} leading={<ProfileButton />} tabbed>
@@ -211,6 +213,20 @@ export function ProgressScreen() {
                 ))}
               </Card>
             ) : null}
+            {coach.aiMonthly && (
+              <Card padding={2} className="flex flex-col gap-1 border border-accent/25">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <Icon icon={Mail} size={16} className="text-accent" />
+                    <h4 className="text-body font-semibold">{ru.coachAi.monthly.title}</h4>
+                  </div>
+                  <span className="rounded-full bg-surface-muted px-1.5 py-0.5 text-caption font-semibold uppercase tracking-wider text-label-secondary">
+                    {ru.coachAi.monthly.badge}
+                  </span>
+                </div>
+                <p className="text-body text-label">{coach.aiMonthly.letter}</p>
+              </Card>
+            )}
             {moodInsight && (
               <Card padding={2} className="flex items-start gap-1.5">
                 <Icon icon={Lightbulb} size={20} className="text-warning" />

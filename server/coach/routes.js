@@ -12,6 +12,7 @@ import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { SYSTEM_PROMPTS, PROMPT_VERSION, userFor } from './prompts.js'
 import { personalizePush } from './push.js'
+import { createCoachP4Handlers } from './routesP4.js'
 import { ServiceError } from '../telegram/transport.js'
 
 function getSlotExpiryIso(currentTimeMs, userHour) {
@@ -78,6 +79,19 @@ export function createCoachRoutes({
     }
     return Response.json(body, { status: code, headers: { 'Cache-Control': 'no-store', ...extraHeaders } })
   }
+
+  const p4 = createCoachP4Handlers({
+    db,
+    deepseek,
+    enabled,
+    models,
+    limitsConfig,
+    now,
+    response,
+    safeRecordEvent,
+    checkAlertsAfterUsage,
+    hasGamblingWords,
+  })
 
   async function handleSettings(request, session) {
     if (request.method === 'GET') {
@@ -625,6 +639,18 @@ export function createCoachRoutes({
       }
       if (action === 'coach/insights') {
         return handleInsights(request, session)
+      }
+      if (action === 'coach/lapse') {
+        return p4.handleLapse(request, session)
+      }
+      if (action === 'coach/suggest-habits') {
+        return p4.handleSuggestHabits(request, session)
+      }
+      if (action === 'coach/chat') {
+        return p4.handleChat(request, session)
+      }
+      if (action === 'coach/monthly') {
+        return p4.handleMonthly(request, session)
       }
       if (action === 'coach/events') {
         return handleEvents(request, session)

@@ -575,6 +575,130 @@ const remainingEv = store.rawDb.query('SELECT COUNT(*) as c FROM coach_events WH
 assert.equal(Number(remainingEv.c), 0, 'DELETE /coach/settings должен очищать coach_events пользователя')
 console.log('   OK: coach_events, белый список POST /coach/events и Telegram-алерты работают корректно')
 
+// 15. Проверка P4-эндпоинтов (#112: lapse, suggest-habits, chat, monthly)
+console.log('15. Проверка P4-эндпоинтов (#112)...')
+await callApi('/api/telegram/coach/settings', { method: 'PUT', token: 'push-jwt', body: { enabled: true } })
+
+// 15a. /coach/lapse — кризис перехватывается до сети
+mockFetchCount = 0
+const lapseCrisis = await callApi('/api/telegram/coach/lapse', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { whatHappened: 'Очень тяжело, не хочу жить дальше' },
+})
+assert.equal(lapseCrisis.status, 200)
+assert.equal(lapseCrisis.body.crisis, true)
+assert.equal(mockFetchCount, 0)
+
+// 15b. /coach/lapse — нормальный ДБТ-разбор
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        chain: ['Усталость после работы', 'Мысль расслабиться', 'Открыл сайт'],
+        breakPoint: 'Сразу после возвращения домой сделать паузу и выпить воды.',
+        barrier: 'Удалить сохранённые ссылки из закладок браузера',
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 50, prompt_cache_miss_tokens: 20, completion_tokens: 40 }
+}
+const lapseOk = await callApi('/api/telegram/coach/lapse', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { whatHappened: 'Вечером после усталости сорвался', triggers: 'один дома' },
+})
+assert.equal(lapseOk.status, 200)
+assert.equal(lapseOk.body.crisis, false)
+assert.equal(lapseOk.body.chain.length, 3)
+
+// 15c. /coach/suggest-habits — ровно 3 микро-привычки
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        habits: [
+          { title: 'Стакан воды', mini: '3 глотка воды', full: 'Полный стакан утром', anchor: 'После подъёма', fallback: 'Глоток перед кофе', time: '08:00' },
+          { title: 'Разминка спины', mini: '1 потягивание', full: '5 минут растяжки', anchor: 'После воды', fallback: 'Встать у стола', time: '08:15' },
+          { title: 'Ранний свет', mini: 'Подойти к окну на 1 мин', full: '10 мин на балконе', anchor: 'После умывания', fallback: 'Открыть шторы', time: '08:30' },
+        ]
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 50, prompt_cache_miss_tokens: 20, completion_tokens: 80 }
+}
+const suggestRes = await callApi('/api/telegram/coach/suggest-habits', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { goalTitle: 'Чувствовать больше энергии утром' },
+})
+assert.equal(suggestRes.status, 200)
+assert.equal(suggestRes.body.habits.length, 3)
+
+// 15d. /coach/chat — ответ валидируется и переписка не сохраняется в SQLite
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({ reply: 'Сделай самую простую мини-версию на две минуты — этого хватит для темпа.' })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 40, prompt_cache_miss_tokens: 15, completion_tokens: 25 }
+}
+const chatRes = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { message: 'Совсем нет сил на вечернюю тренировку, как не забросить?' },
+})
+assert.equal(chatRes.status, 200)
+assert.equal(chatRes.body.crisis, false)
+assert.ok(chatRes.body.reply.length > 10)
+const cacheRows = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
+assert.equal(cacheRows.length, 0, 'переписка чата не должна сохраняться в БД')
+
+// 15e. /coach/monthly — итог месяца с кэшированием на 35 дней
+mockFetchCount = 0
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        letter: 'В октябре у тебя получилось удержать ритм 14 дней, лучшая серия достигла 9, а практика заняла 120 минут. Опирайся на утренний якорь и береги мини-версию в загруженные дни.'
+      })
+    }
+  }],
+  usage: { prompt_cache_hit_tokens: 80, prompt_cache_miss_tokens: 50, completion_tokens: 45 }
+}
+const testMonthlyBrief = {
+  v: 1,
+  month: '2026-10',
+  startDate: '2026-10-01',
+  endDate: '2026-10-31',
+  daysCompleted: 14,
+  totalPlanned: 30,
+  totalDone: 14,
+  completionRatePct: 47,
+  maxStreak: 9,
+  practiceMinutes: 120,
+  tasksDone: 5,
+  topHabit: { title: 'Чтение', doneDays: 14 },
+  avgMood: 4.1,
+  limits: { maxChars: 420, maxSentences: 6 },
+}
+const m1 = await callApi('/api/telegram/coach/monthly', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { month: '2026-10', brief: testMonthlyBrief },
+})
+assert.equal(m1.status, 200)
+assert.ok(m1.body.letter.includes('14'))
+const m2 = await callApi('/api/telegram/coach/monthly', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { month: '2026-10', brief: testMonthlyBrief },
+})
+assert.equal(m2.status, 200)
+assert.equal(mockFetchCount, 1, 'повторный запрос итога месяца должен браться из кэша')
+console.log('   OK: P4-эндпоинты (#112: lapse, suggest-habits, chat, monthly) работают корректно')
+
 // Очистка временной директории
 store.close()
 rmSync(testDir, { recursive: true, force: true })

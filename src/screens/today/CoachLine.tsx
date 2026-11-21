@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Sparkles, ShieldAlert, PartyPopper, Compass, HeartHandshake } from 'lucide-react'
+import { Sparkles, ShieldAlert, PartyPopper, Compass, HeartHandshake, MessageCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Icon } from '../../design/components'
@@ -17,7 +17,15 @@ const TONE_STYLE: Record<CoachTone, { icon: LucideIcon; wrap: string; accent: st
 }
 
 /** Реплика Наставника на «Сегодня»: мягкая карточка со значком по тону и текстом. */
-export function CoachLine({ line, source = 'local' }: { line: CoachText; source?: 'ai' | 'local' }) {
+export function CoachLine({
+  line,
+  source = 'local',
+  onAsk,
+}: {
+  line: CoachText
+  source?: 'ai' | 'local'
+  onAsk?: () => void
+}) {
   const m = useMotion()
   const style = TONE_STYLE[line.tone]
   return (
@@ -34,7 +42,7 @@ export function CoachLine({ line, source = 'local' }: { line: CoachText; source?
         <span className={['flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full', style.wrap, style.accent].join(' ')}>
           <Icon icon={style.icon} size={20} />
         </span>
-        <span className="flex flex-col">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
             <span>{ru.coach.title}</span>
             {source === 'ai' && (
@@ -44,6 +52,16 @@ export function CoachLine({ line, source = 'local' }: { line: CoachText; source?
             )}
           </span>
           <span className="text-body">{line.text}</span>
+          {onAsk && (
+            <button
+              type="button"
+              onClick={onAsk}
+              className="touch -ml-1 flex items-center gap-1 self-start px-1 text-caption font-semibold text-accent"
+            >
+              <Icon icon={MessageCircle} size={15} />
+              <span>{ru.coachAi.chat.open}</span>
+            </button>
+          )}
         </span>
       </motion.div>
     </AnimatePresence>

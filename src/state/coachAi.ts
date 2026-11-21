@@ -12,15 +12,25 @@ import { ru } from '../content/ru'
 import {
   deleteCoachSettings,
   fetchCoachLine,
+  fetchCoachLapseAnalysis,
+  fetchCoachMonthly,
   fetchCoachThought,
   fetchCoachInsights,
+  fetchHabitSuggestions,
   getCoachSettings,
   saveCoachSettings,
+  sendCoachChatTurn,
   sendCoachEvent,
   updateCoachState,
+  type CoachChatMessage,
+  type CoachChatResult,
+  type CoachLapseInput,
+  type CoachLapseResult,
   type CoachSettings,
+  type CoachSuggestHabitsResult,
   type CoachThoughtResult,
 } from '../db/coach'
+import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 import { readJSON, writeJSON } from './local'
 
@@ -28,6 +38,7 @@ const COACH_LINE_KEY = 'stride:coach-line'
 const COACH_SETTINGS_KEY = 'stride:coach-settings'
 const COACH_NUDGE_DISMISSED_KEY = 'stride:coach-nudge-dismissed'
 const COACH_INSIGHTS_KEY = 'stride:coach-insights'
+const COACH_MONTHLY_KEY = 'stride:coach-monthly'
 const COACH_OUTCOMES_KEY = 'stride:coach-outcomes'
 const COACH_LAST_SHOWN_KEY = 'stride:coach-last-shown'
 export const THOUGHT_CONSENT_KEY = 'stride:thought-consent'
@@ -99,12 +110,19 @@ export interface CachedWeeklyInsights {
   cards: WeeklyInsightCard[]
 }
 
+export interface CachedMonthlySummary {
+  month: string
+  letter: string
+}
+
 interface CoachAiState {
   settings: CoachSettings | null
   line: CachedCoachLine | null
   pendingKey: string | null
   insights: CachedWeeklyInsights | null
   pendingInsightsWeek: string | null
+  monthly: CachedMonthlySummary | null
+  pendingMonthly: string | null
   dismissedSlot: string | null
   hasThoughtConsent: boolean
   outcomes: LeverOutcomeMap
@@ -115,6 +133,7 @@ interface CoachAiState {
   disableCoach(token: string | null): Promise<void>
   ensureLine(brief: CoachBriefV1, token: string | null, userName?: string): Promise<void>
   ensureWeeklyInsights(targetWeek: { week: string }, brief: WeeklyBriefV1, token: string | null): Promise<void>
+  ensureMonthlySummary(month: string, brief: MonthlyBriefV1, token: string | null): Promise<void>
   dismissNudge(slotKey: string): void
   isNudgeDismissed(slotKey: string): boolean
   recordImpression(params: Omit<LastCoachImpression, 'shownAt' | 'resolved'>, token: string | null, nowMs?: number): void
@@ -122,6 +141,13 @@ interface CoachAiState {
   recordNudgeDismiss(slotKey: string, token: string | null): void
   recordHabitCheckinOutcome(habitId: string, nowMs?: number): void
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
+  analyzeLapse(input: CoachLapseInput, token: string | null, signal?: AbortSignal): Promise<CoachLapseResult | null>
+  suggestHabits(goalTitle: string, token: string | null, signal?: AbortSignal): Promise<CoachSuggestHabitsResult | null>
+  sendChatTurn(
+    params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+    token: string | null,
+    signal?: AbortSignal,
+  ): Promise<CoachChatResult | null>
   syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]): void
   reset(): void
 }
@@ -141,6 +167,12 @@ function isCachedInsights(v: unknown): v is CachedWeeklyInsights {
   if (!v || typeof v !== 'object') return false
   const c = v as Partial<CachedWeeklyInsights>
   return typeof c.week === 'string' && Array.isArray(c.cards)
+}
+
+function isCachedMonthly(v: unknown): v is CachedMonthlySummary {
+  if (!v || typeof v !== 'object') return false
+  const c = v as Partial<CachedMonthlySummary>
+  return typeof c.month === 'string' && typeof c.letter === 'string'
 }
 
 function isCoachSettings(v: unknown): v is CoachSettings {
@@ -179,6 +211,7 @@ let lastKnownToken: string | null = null
 export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
   const initialInsights = readJSON<CachedWeeklyInsights>(COACH_INSIGHTS_KEY, isCachedInsights)
+  const initialMonthly = readJSON<CachedMonthlySummary>(COACH_MONTHLY_KEY, isCachedMonthly)
   const initialSettings = readJSON<CoachSettings>(COACH_SETTINGS_KEY, isCoachSettings)
   const initialDismissed = readJSON<string>(COACH_NUDGE_DISMISSED_KEY, (v): v is string => typeof v === 'string')
   const initialThoughtConsent = hasThoughtConsent()
@@ -191,6 +224,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     pendingKey: null,
     insights: initialInsights,
     pendingInsightsWeek: null,
+    monthly: initialMonthly,
+    pendingMonthly: null,
     dismissedSlot: initialDismissed,
     hasThoughtConsent: initialThoughtConsent,
     outcomes: initialOutcomes,
@@ -383,6 +418,7 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       writeJSON(COACH_SETTINGS_KEY, null)
       writeJSON(COACH_LINE_KEY, null)
       writeJSON(COACH_INSIGHTS_KEY, null)
+      writeJSON(COACH_MONTHLY_KEY, null)
       writeJSON(COACH_NUDGE_DISMISSED_KEY, null)
       writeJSON(COACH_OUTCOMES_KEY, null)
       writeJSON(COACH_LAST_SHOWN_KEY, null)
@@ -392,6 +428,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         pendingKey: null,
         insights: null,
         pendingInsightsWeek: null,
+        monthly: null,
+        pendingMonthly: null,
         dismissedSlot: null,
         outcomes: {},
         lastImpression: null,
@@ -481,6 +519,30 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       }
     },
 
+    async ensureMonthlySummary(month: string, brief: MonthlyBriefV1, token: string | null) {
+      const settings = get().settings
+      if (!settings?.enabled) return
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+
+      const current = get().monthly
+      if (current && current.month === month) return
+      if (get().pendingMonthly === month) return
+      set({ pendingMonthly: month })
+
+      try {
+        const res = await fetchCoachMonthly(month, brief, token)
+        if (res && res.letter) {
+          const cached: CachedMonthlySummary = { month, letter: res.letter }
+          writeJSON(COACH_MONTHLY_KEY, cached)
+          set({ monthly: cached, pendingMonthly: null })
+        } else {
+          set({ pendingMonthly: null })
+        }
+      } catch {
+        set({ pendingMonthly: null })
+      }
+    },
+
     async analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null> {
       // 1. Проверка кризиса на устройстве до любого обращения к сети
       if (detectCrisis(thought, ru.coachAi.lexicon.crisis)) {
@@ -493,6 +555,44 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       }
 
       return fetchCoachThought(thought, token, signal)
+    },
+
+    async analyzeLapse(input: CoachLapseInput, token: string | null, signal?: AbortSignal): Promise<CoachLapseResult | null> {
+      const joined = [input.whatHappened, input.triggers, input.thoughts, input.feelings, input.whatHelped]
+        .filter(Boolean)
+        .join(' ')
+      if (detectCrisis(joined, ru.coachAi.lexicon.crisis)) {
+        return { crisis: true }
+      }
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+      return fetchCoachLapseAnalysis(input, token, signal)
+    },
+
+    async suggestHabits(goalTitle: string, token: string | null, signal?: AbortSignal): Promise<CoachSuggestHabitsResult | null> {
+      if (detectCrisis(goalTitle, ru.coachAi.lexicon.crisis)) {
+        return { crisis: true, habits: [] }
+      }
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+      return fetchHabitSuggestions(goalTitle, token, signal)
+    },
+
+    async sendChatTurn(
+      params: { message: string; history: CoachChatMessage[]; brief?: CoachBriefV1 | null },
+      token: string | null,
+      signal?: AbortSignal,
+    ): Promise<CoachChatResult | null> {
+      const allText = [params.message, ...params.history.filter((m) => m.role === 'user').map((m) => m.text)].join(' ')
+      if (detectCrisis(allText, ru.coachAi.lexicon.crisis)) {
+        return { crisis: true }
+      }
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+      return sendCoachChatTurn(params, token, signal)
     },
 
     syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]) {
