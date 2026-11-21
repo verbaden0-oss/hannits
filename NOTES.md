@@ -38,7 +38,16 @@
   - `bun run build` — TypeScript и Vite без ошибок, 28 PWA precache записей.
   - `bun run test:ui` — 50/50 проверок на 375×844 в светлой и тёмной темах.
   - `bun scripts/dev_tools/eval_gate.ts --no-live` — ГЕЙТ ПРОЙДЕН.
-- Осталось: выложить сборку на `hannits.duckdns.org` по команде владельца.
+- Выкладка на продакшен (2026-11-22):
+  1. Выложен статический PWA-фронтенд (`dist/`, `assets/index-DNMgf3RP.js`, `assets/index-C96p9aT6.css`) через `deploy\deploy.ps1` на `hannits.duckdns.org` (`/srv/stride/dist`).
+  2. Скомпилирован и атомарно заменён бинарник `/srv/stride/telegram/stride-telegram` (включая `server/coach/prompts.js` `PROMPT_VERSION = 7`, `routesP4.js` и `deepseek.js`), сервис `stride-telegram` перезапущен.
+  3. Созданы резервные копии на VPS: `/srv/stride/backups/stride-dist-*.tar.gz`, `/srv/stride/backups/stride-project-*.tar.gz`, `/srv/stride/backups/telegram-v7-20261121_222922/stride-telegram.bak`.
+  4. Проверено в бою:
+     - Сервисы на VPS: `stride-telegram`, `stride-pocketbase`, `nginx` — `active`.
+     - `verify_live.py`: критические маршруты (200), манифест PWA (200), сервис-воркер (200), ассеты `index-DNMgf3RP.js` и `index-C96p9aT6.css` (200), заголовки безопасности — OK.
+     - API: `https://hannits.duckdns.org/api/telegram/health` → `200`, `coach/settings` → `401`.
+     - Соседний сервис «Стоп-Протокол» (`https://ccpptt.duckdns.org/`) не затронут, возвращает `200`.
+- Осталось: принять задачу владельцем.
 
 ### 2026-11-21 · Gemini · задача 133 (выкладка) — деплой фронтенда и `stride-telegram` (`PROMPT_VERSION = 6`) на `hannits.duckdns.org`
 - Сделано:
