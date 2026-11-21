@@ -16,6 +16,19 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 107 — P0: 8 критических фиксов ИИ-движка и кэша
+- Сделано:
+  1. Оживлён режим `momentum` и рычаг `momentumChallenge` (`src/engine/coach/levers.ts`, `src/state/coach.ts`): в `planCoach` передаются реальные `habits` и `checkins`.
+  2. Исправлен `briefKey(brief)` (`src/engine/coach/brief.ts`): рекурсивная каноническая сериализация всех вложенных полей без `hour` (слот уже задан в `slot`); в серверный кэш `routes.js` добавлены `PROMPT_VERSION` и имя модели.
+  3. Исправлен `personalizePush` (`server/coach/push.js`, `routes.js`): передаётся `habit.createdAt`, читается `streakInfo.current`, пробрасывается `limitsConfig`.
+  4. Исправлен учёт токенов и сбоев (`routes.js`, `push.js`): `recordUsage` вызывается на каждой попытке (включая `failure: true` при провалах валидатора/сети).
+  5. `useCoach` (`src/state/coach.ts`) подписан на реактивный `useRecoveryStore((s) => s.urges)`.
+  6. В `useCoachAiStore` (`src/state/coachAi.ts`) добавлен `reset()`; в `src/state/sync.ts` подключена автозагрузка `loadSettings(token)` при входе/старте и сброс кэша при выходе/смене аккаунта.
+  7. Кнопка `miniHabit` в `TodayScreen` вызывает `mark(act.habitId, 'mini')` вместо `view.toggle`.
+  8. `getSlotExpiryIso` (`server/coach/routes.js`) рассчитывает TTL по `brief.hour` пользователя.
+- Проверено: `audit_stride.ts` (0/0), `bun run test` (51 файл, 341 тест), `check-coach.js` (13/13 + проверка `failures >= 2`), `eval_gate.ts --no-live` (пройден).
+- Осталось: Волна 3 (`#108` — P1 телеметрия `coach_events`, трекинг конверсии, `coach_report.ts`, Telegram-алерты).
+
 ### 2026-11-21 · Gemini · задача 106 — вкладка «Опора» в таб-баре и плиточный редизайн «Восстановления»
 - Сделано:
   1. Навигация: в нижнем `TabBar.tsx` 4-й вкладкой выведена **«Опора»** (`/recovery`, иконка `ShieldCheck`): `Сегодня · Путь · План · Опора · Прогресс`. «Профиль» перенесён в единую кнопку `ProfileButton` (`44×44 px`, `src/screens/shell/ProfileButton.tsx`) в левом верхнем углу (`leading`) всех 5 основных вкладок и работает как стековый экран (`/profile` с `back="/today"` и свайпом назад).

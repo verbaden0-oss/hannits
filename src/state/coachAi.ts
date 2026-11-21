@@ -93,6 +93,7 @@ interface CoachAiState {
   isNudgeDismissed(slotKey: string): boolean
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
   syncPacing(pacing: string | null, token: string | null): void
+  reset(): void
 }
 
 function isCachedLine(v: unknown): v is CachedCoachLine {
@@ -209,6 +210,26 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
 
     isNudgeDismissed(slotKey: string) {
       return get().dismissedSlot === slotKey
+    },
+
+    reset() {
+      if (pacingTimeout) {
+        clearTimeout(pacingTimeout)
+        pacingTimeout = null
+      }
+      writeJSON(COACH_SETTINGS_KEY, null)
+      writeJSON(COACH_LINE_KEY, null)
+      writeJSON(COACH_INSIGHTS_KEY, null)
+      writeJSON(COACH_NUDGE_DISMISSED_KEY, null)
+      set({
+        settings: null,
+        line: null,
+        pendingKey: null,
+        insights: null,
+        pendingInsightsWeek: null,
+        dismissedSlot: null,
+        hasThoughtConsent: hasThoughtConsent(),
+      })
     },
 
     async ensureLine(brief: CoachBriefV1, token: string | null, userName?: string) {

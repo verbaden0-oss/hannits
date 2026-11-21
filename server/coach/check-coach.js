@@ -257,12 +257,14 @@ const lineInvalidNumber = await callApi('/api/telegram/coach/line', {
   body: { brief: briefWithNumbers },
 })
 assert.equal(lineInvalidNumber.status, 204, 'при выдуманном числе должен вернуться 204 No Content')
+const aliceFailuresRow = store.rawDb.query("SELECT SUM(failures) as f FROM coach_usage WHERE user_id = 'alice' AND kind = 'line'").get()
+assert.ok(Number(aliceFailuresRow?.f ?? 0) >= 2, 'обе провалившие валидацию попытки должны фиксироваться в coach_usage.failures')
 
 // 8. Проверка 402 и предохранителя
 console.log('7. Проверка 402 Payment Required и предохранителя...')
 mockFetchStatus = 402
 mockFetchCount = 0
-const briefFor402 = { ...sampleBrief, hour: 13 }
+const briefFor402 = { ...sampleBrief, hour: 13, slot: 'day' }
 const res402 = await callApi('/api/telegram/coach/line', {
   method: 'POST',
   token: 'alice-jwt',
@@ -276,7 +278,7 @@ mockFetchCount = 0
 const resCircuitBlocked = await callApi('/api/telegram/coach/line', {
   method: 'POST',
   token: 'alice-jwt',
-  body: { brief: { ...sampleBrief, hour: 14 } },
+  body: { brief: { ...sampleBrief, hour: 14, slot: 'day' } },
 })
 assert.equal(resCircuitBlocked.status, 503)
 assert.equal(mockFetchCount, 0, 'при открытом предохранителе сеть не должна опрашиваться')

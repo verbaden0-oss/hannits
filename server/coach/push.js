@@ -62,6 +62,7 @@ export async function personalizePush({
   coachDb,
   deepseek,
   model = 'deepseek-flash',
+  limitsConfig = {},
   now = () => Date.now(),
 }) {
   if (!deepseek || !coachDb || !reminder) return null
@@ -73,9 +74,9 @@ export async function personalizePush({
   const clock = localClock(currentTime, userSettings?.timezone || 'UTC')
   const day = clock.date
 
-  // Проверка дневного лимита пушей (8/день по умолчанию, до 80 с множителем)
+  // Проверка дневного лимита пушей и бюджета с учётом limitsConfig
   try {
-    checkLimits({ db: coachDb, userId, kind: 'push', day })
+    checkLimits({ db: coachDb, userId, kind: 'push', day, ...limitsConfig })
   } catch {
     return null
   }
@@ -98,12 +99,12 @@ export async function personalizePush({
     const habit = tables.habits.find((h) => h.id === reminder.refId)
     if (habit) {
       const habitCheckins = tables.checkins.filter((c) => c.habitId === habit.id)
-      const streakInfo = computeStreak(habit.days || [], habitCheckins, clock.date, clock.date)
+      const streakInfo = computeStreak(habit.days || [], habitCheckins, clock.date, habit.createdAt || clock.date)
       entityContext = {
         kind: 'habit',
         title: habit.title,
         mini: habit.mini,
-        streak: streakInfo.streak,
+        streak: streakInfo.current ?? 0,
         anchor: habit.anchor || null,
       }
     }
@@ -146,7 +147,20 @@ export async function personalizePush({
       userId,
     })
 
-    if (!result?.json) return null
+    if (!result?.json) {
+      coachDb.recordUsage({
+        day,
+        userId,
+        kind: 'push',
+        model,
+        failure: true,
+        hitTokens: result?.usage?.hitTokens ?? 0,
+        missTokens: result?.usage?.missTokens ?? 0,
+        outTokens: result?.usage?.outTokens ?? 0,
+        usd: result?.usage?.usd ?? 0,
+      })
+      return null
+    }
 
     let titleText = ''
     let bodyText = ''
@@ -158,20 +172,22 @@ export async function personalizePush({
       bodyText = result.json.text.trim()
     }
 
-    if (!validatePushText(titleText, bodyText)) {
-      return null
-    }
-
+    const valid = validatePushText(titleText, bodyText)
     coachDb.recordUsage({
       day,
       userId,
       kind: 'push',
       model,
+      failure: !valid,
       hitTokens: result.usage?.hitTokens ?? 0,
       missTokens: result.usage?.missTokens ?? 0,
       outTokens: result.usage?.outTokens ?? 0,
       usd: result.usage?.usd ?? 0,
     })
+
+    if (!valid) {
+      return null
+    }
 
     return {
       title: titleText,
@@ -179,6 +195,13 @@ export async function personalizePush({
       text: `Stride · ${titleText}\n${bodyText}`,
     }
   } catch {
+    coachDb.recordUsage({
+      day,
+      userId,
+      kind: 'push',
+      model,
+      failure: true,
+    })
     return null
   }
 }

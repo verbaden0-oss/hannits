@@ -368,6 +368,42 @@ describe('Stage 1 (#99) Coach Engine V2', () => {
       expect(plan?.lever).toBe('identityStake')
       expect(plan?.message.kind).toBe('identity')
     })
+
+    it('activates momentum pacing and momentumChallenge when real habits and checkins are passed (#107)', () => {
+      const habit = {
+        id: 'h1',
+        title: 'Чтение',
+        days: [1, 2, 3, 4, 5, 6, 7] as const,
+        createdAt: '2026-10-01',
+        archived: false,
+        level: 0,
+        levels: 3,
+        current: 12,
+      }
+      const checkins = Array.from({ length: 14 }, (_, i) => ({
+        habitId: 'h1',
+        date: `2026-11-${String(8 + i).padStart(2, '0')}`,
+        status: 'done' as const,
+      }))
+      const facts = mockFacts({
+        habits: [{ id: 'h1', title: 'Чтение', rate: 0.95, planned: 14, current: 12, level: 0, levels: 3, openToday: true }],
+        openToday: [{ id: 'h1', title: 'Чтение', rate: 0.95, planned: 14, current: 12, level: 0, levels: 3, openToday: true }],
+      })
+
+      const plan = planCoach({
+        facts,
+        signals: emptySignals,
+        today: TODAY,
+        hour: 10,
+        tone: 'direct',
+        habits: [habit],
+        checkins,
+      })
+
+      expect(plan?.pacing).toBe('momentum')
+      expect(plan?.lever).toBe('momentumChallenge')
+      expect(plan?.action).toEqual({ kind: 'levelUp', habitId: 'h1' })
+    })
   })
 
   describe('Brief Construction and Parsing (buildBrief, parseBrief, briefKey)', () => {
@@ -445,6 +481,25 @@ describe('Stage 1 (#99) Coach Engine V2', () => {
       const key2 = briefKey(brief2)
       expect(key1).toBe(key2)
       expect(key1).toMatch(/^[0-9a-f]{8}$/)
+
+      // Same slot, different hour -> same cache key
+      const briefSameSlotDiffHour = buildBrief(plan, mockFacts(), { date: TODAY, hour: 10, tone: 'soft' })
+      expect(briefKey(briefSameSlotDiffHour)).toBe(key1)
+
+      // Different nested facts/message -> DIFFERENT cache key (regression for JSON.stringify replacer bug #107)
+      const briefDiffFacts = buildBrief(plan, mockFacts({ weekDone: 99 }), { date: TODAY, hour: 8, tone: 'soft' })
+      expect(briefKey(briefDiffFacts)).not.toBe(key1)
+      const briefDiffMsg = buildBrief(
+        { ...plan, message: { kind: 'risk', title: 'Медитация', streak: 10 }, lever: 'lossAversion' },
+        mockFacts(),
+        { date: TODAY, hour: 8, tone: 'soft' },
+      )
+      const briefDiffTitle = buildBrief(
+        { ...plan, message: { kind: 'risk', title: 'Зарядка', streak: 10 }, lever: 'lossAversion' },
+        mockFacts(),
+        { date: TODAY, hour: 8, tone: 'soft' },
+      )
+      expect(briefKey(briefDiffMsg)).not.toBe(briefKey(briefDiffTitle))
     })
 
     it('allowedNumbers extracts all integer numbers from brief', () => {

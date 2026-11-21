@@ -255,5 +255,65 @@ describe('Coach Push Personalization (#103)', () => {
         })
       )
     })
+
+    it('передаёт реальную серию (current) по createdAt, учитывает limitsConfig и пишет failure: true при отказе (#107)', async () => {
+      const recordsWithStreak = [
+        {
+          tbl: 'habits',
+          deleted: false,
+          data: { id: 'h1', title: 'Вода', mini: '1 стакан', days: [1, 2, 3, 4, 5, 6, 7], createdAt: '2026-11-18' },
+        },
+        { tbl: 'checkins', deleted: false, data: { habitId: 'h1', date: '2026-11-19', status: 'done' } },
+        { tbl: 'checkins', deleted: false, data: { habitId: 'h1', date: '2026-11-20', status: 'done' } },
+        { tbl: 'checkins', deleted: false, data: { habitId: 'h1', date: '2026-11-21', status: 'done' } },
+      ]
+      const deepseek = {
+        complete: vi.fn().mockResolvedValue({
+          json: { title: 'Ставка на успех', body: 'Запрещённое слово' },
+          usage: { hitTokens: 10, missTokens: 20, outTokens: 5, usd: 0.0001 },
+        }),
+      }
+      const fixedNow = () => Date.parse('2026-11-21T10:00:00Z')
+
+      const res = await personalizePush({
+        userId: testUserId,
+        reminder: sampleReminder,
+        records: recordsWithStreak,
+        userSettings: { timezone: 'UTC' },
+        coachDb: mockCoachDb,
+        deepseek,
+        now: fixedNow,
+      })
+
+      expect(res).toBeNull()
+      expect(deepseek.complete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user: expect.stringContaining('"streak":3'),
+        })
+      )
+      expect(mockCoachDb.recordUsage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'push',
+          failure: true,
+          outTokens: 5,
+        })
+      )
+
+      // Кастомный budgetUsd через limitsConfig блокирует вызов
+      mockCoachDb.getMonthlyUsd.mockReturnValueOnce(5)
+      deepseek.complete.mockClear()
+      const blocked = await personalizePush({
+        userId: testUserId,
+        reminder: sampleReminder,
+        records: recordsWithStreak,
+        userSettings: { timezone: 'UTC' },
+        coachDb: mockCoachDb,
+        deepseek,
+        limitsConfig: { budgetUsd: 5, dailyLimit: 100 },
+        now: fixedNow,
+      })
+      expect(blocked).toBeNull()
+      expect(deepseek.complete).not.toHaveBeenCalled()
+    })
   })
 })

@@ -253,7 +253,7 @@ export function TodayScreen() {
         navigate('/sos')
         break
       case 'miniHabit':
-        void view.toggle(act.habitId)
+        void runAction(() => mark(act.habitId, 'mini'))
         break
       case 'levelUp':
         navigate('/path')

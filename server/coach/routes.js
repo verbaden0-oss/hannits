@@ -10,25 +10,23 @@ import { validateWeeklyInsights } from '../../src/engine/coach/weekly.ts'
 import { ru } from '../../src/content/ru.ts'
 import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
-import { SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { SYSTEM_PROMPTS, PROMPT_VERSION, userFor } from './prompts.js'
 import { personalizePush } from './push.js'
 import { ServiceError } from '../telegram/transport.js'
 
-function getSlotExpiryIso(currentTimeMs) {
-  const d = new Date(currentTimeMs)
-  const h = d.getHours()
-  const exp = new Date(currentTimeMs)
+function getSlotExpiryIso(currentTimeMs, userHour) {
+  const h = typeof userHour === 'number' && Number.isFinite(userHour) ? userHour : new Date(currentTimeMs).getUTCHours()
+  let hoursLeft = 1
   if (h >= 5 && h < 12) {
-    exp.setHours(12, 0, 0, 0)
+    hoursLeft = 12 - h
   } else if (h >= 12 && h < 18) {
-    exp.setHours(18, 0, 0, 0)
+    hoursLeft = 18 - h
   } else if (h >= 18) {
-    exp.setDate(exp.getDate() + 1)
-    exp.setHours(0, 0, 0, 0)
+    hoursLeft = 24 - h
   } else {
-    exp.setHours(5, 0, 0, 0)
+    hoursLeft = 5 - h
   }
-  return exp.toISOString()
+  return new Date(currentTimeMs + Math.max(1, hoursLeft) * 3_600_000).toISOString()
 }
 
 function hasGamblingWords(text, words) {
@@ -102,7 +100,7 @@ export function createCoachRoutes({
     const brief = parseBrief(body?.brief ?? body)
     if (!brief) return response(400, { error: 'invalid-brief' })
 
-    const key = briefKey(brief)
+    const key = `v${PROMPT_VERSION}:${models.fast}:${briefKey(brief)}`
     const nowIso = new Date(currentTime).toISOString()
     const cached = db.getCache(session.id, 'line', key, nowIso)
     if (cached) {
@@ -138,14 +136,36 @@ export function createCoachRoutes({
         const text = res.json?.text
         const lever = res.json?.lever
 
+        let valid = false
         if (lever === brief.lever && text && typeof text === 'string') {
           const val = validateCoachText(text, validationRules)
           if (val.ok) {
+            valid = true
             successResult = { text, lever, usage: res.usage }
-            break
           }
         }
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'line',
+          model: models.fast,
+          failure: !valid,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (valid) break
       } catch (err) {
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'line',
+          model: models.fast,
+          failure: true,
+        })
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
@@ -157,18 +177,8 @@ export function createCoachRoutes({
       return response(204)
     }
 
-    const expiresIso = getSlotExpiryIso(currentTime)
+    const expiresIso = getSlotExpiryIso(currentTime, brief.hour)
     db.setCache(session.id, 'line', key, { text: successResult.text, lever: successResult.lever }, expiresIso)
-    db.recordUsage({
-      day,
-      userId: session.id,
-      kind: 'line',
-      model: models.fast,
-      hitTokens: successResult.usage?.hitTokens ?? 0,
-      missTokens: successResult.usage?.missTokens ?? 0,
-      outTokens: successResult.usage?.outTokens ?? 0,
-      usd: successResult.usage?.usd ?? 0,
-    })
 
     return response(200, { text: successResult.text, lever: successResult.lever })
   }
@@ -215,7 +225,7 @@ export function createCoachRoutes({
         })
 
         const json = res.json
-        if (
+        const valid = Boolean(
           json &&
           Array.isArray(json.distortions) &&
           json.distortions.length >= 1 &&
@@ -232,7 +242,21 @@ export function createCoachRoutes({
           json.action.minutes >= 1 &&
           json.action.minutes <= 10 &&
           !hasGamblingWords(json.action.text, ru.coachAi.lexicon.gamblingActions)
-        ) {
+        )
+
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'thought',
+          model: models.fast,
+          failure: !valid,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
+        if (valid) {
           successResult = {
             distortions: json.distortions,
             payoff: json.payoff,
@@ -246,6 +270,13 @@ export function createCoachRoutes({
           break
         }
       } catch (err) {
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'thought',
+          model: models.fast,
+          failure: true,
+        })
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
@@ -255,17 +286,6 @@ export function createCoachRoutes({
     if (!successResult) {
       return response(204)
     }
-
-    db.recordUsage({
-      day,
-      userId: session.id,
-      kind: 'thought',
-      model: models.fast,
-      hitTokens: successResult.usage?.hitTokens ?? 0,
-      missTokens: successResult.usage?.missTokens ?? 0,
-      outTokens: successResult.usage?.outTokens ?? 0,
-      usd: successResult.usage?.usd ?? 0,
-    })
 
     return response(200, {
       crisis: false,
@@ -294,8 +314,9 @@ export function createCoachRoutes({
       return response(400, { error: 'invalid-weekly-brief' })
     }
 
+    const cacheKey = `v${PROMPT_VERSION}:${models.deep}:${week}`
     const nowIso = new Date(currentTime).toISOString()
-    const cached = db.getCache(session.id, 'insights', week, nowIso)
+    const cached = db.getCache(session.id, 'insights', cacheKey, nowIso)
     if (cached) {
       return response(200, cached)
     }
@@ -320,6 +341,18 @@ export function createCoachRoutes({
         })
 
         const validation = validateWeeklyInsights(res.json, brief, bannedWords)
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'insights',
+          model: models.deep,
+          failure: !validation.ok,
+          hitTokens: res.usage?.hitTokens ?? 0,
+          missTokens: res.usage?.missTokens ?? 0,
+          outTokens: res.usage?.outTokens ?? 0,
+          usd: res.usage?.usd ?? 0,
+        })
+
         if (validation.ok) {
           successResult = {
             cards: validation.cards,
@@ -328,6 +361,13 @@ export function createCoachRoutes({
           break
         }
       } catch (err) {
+        db.recordUsage({
+          day,
+          userId: session.id,
+          kind: 'insights',
+          model: models.deep,
+          failure: true,
+        })
         if (err.status === 429 || err.code === 'coach-unavailable') {
           throw err
         }
@@ -340,17 +380,7 @@ export function createCoachRoutes({
 
     // Кэш на 14 дней (до конца следующей недели)
     const expiresIso = new Date(currentTime + 14 * 86_400_000).toISOString()
-    db.setCache(session.id, 'insights', week, { cards: successResult.cards }, expiresIso)
-    db.recordUsage({
-      day,
-      userId: session.id,
-      kind: 'insights',
-      model: models.deep,
-      hitTokens: successResult.usage?.hitTokens ?? 0,
-      missTokens: successResult.usage?.missTokens ?? 0,
-      outTokens: successResult.usage?.outTokens ?? 0,
-      usd: successResult.usage?.usd ?? 0,
-    })
+    db.setCache(session.id, 'insights', cacheKey, { cards: successResult.cards }, expiresIso)
 
     return response(200, { cards: successResult.cards })
   }
@@ -389,6 +419,7 @@ export function createCoachRoutes({
         coachDb: db,
         deepseek,
         model: models.fast,
+        limitsConfig,
         now,
       })
     },

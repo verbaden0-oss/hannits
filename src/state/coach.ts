@@ -36,7 +36,6 @@ import { useRecoveryStore } from './recovery'
 import { useTaskStore } from './tasks'
 import { useSyncStore } from './sync'
 import { useCoachAiStore, getSlot } from './coachAi'
-import { urgeLog } from './urges'
 
 export interface CoachText {
   text: string
@@ -114,6 +113,7 @@ export function useCoach(): CoachView {
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const reviews = useRecoveryStore((s) => s.reviews)
   const thoughts = useRecoveryStore((s) => s.thoughts)
+  const urges = useRecoveryStore((s) => s.urges)
   const tasks = useTaskStore((s) => s.tasks)
   const token = useSyncStore((s) => s.session?.token ?? null)
 
@@ -150,7 +150,6 @@ export function useCoach(): CoachView {
       tasks: tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, postponedCount: t.postponedCount })),
     }
 
-    const urges = urgeLog()
     const pausedHabitsCount = habits.filter((h) => streaks[h.id]?.paused).length
     const lapses: string[] = [
       ...(recoveryPlan?.relapses ?? []),
@@ -176,6 +175,8 @@ export function useCoach(): CoachView {
       hour: h,
       tone: toneSetting,
       seed: s,
+      habits: input.habits,
+      checkins: input.checkins,
     })
 
     const prim = p?.message ?? coachLine(f, s, { evening: h >= 18 })
@@ -187,7 +188,7 @@ export function useCoach(): CoachView {
       .map((m, i) => renderLocal(m, s + i))
 
     return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h }
-  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, tasks, toneSetting])
+  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting])
 
   const brief = useMemo(() => {
     if (!plan) return null
@@ -220,7 +221,7 @@ export function useCoach(): CoachView {
       recovery: recoveryPlan?.enabled
         ? {
             enabled: true,
-            urges: urgeLog().map((u) => ({ date: u.date, intensity: u.intensity, hour: u.hour })),
+            urges: urges.map((u) => ({ date: u.date, intensity: u.intensity, hour: u.hour })),
             lapses: [
               ...(recoveryPlan.relapses ?? []).map((d) => ({ date: d })),
               ...reviews.map((r) => ({ date: r.date })),
@@ -229,7 +230,7 @@ export function useCoach(): CoachView {
           }
         : undefined,
     })
-  }, [aiSettings?.enabled, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts])
+  }, [aiSettings?.enabled, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts, urges])
 
   // Автоматический запрос ИИ-реплики при изменении брифа или возврате из фона
   useEffect(() => {

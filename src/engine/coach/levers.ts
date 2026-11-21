@@ -4,7 +4,7 @@
  */
 
 import type { DateString } from '../dates'
-import type { CoachFacts } from './analyze'
+import type { CoachCheckin, CoachFacts, CoachHabit } from './analyze'
 import { coachLine, type CoachMessage } from './compose'
 import { pacingMode, type PacingMode, type PacingSignals } from './pacing'
 
@@ -41,12 +41,13 @@ export function planCoach(params: {
   hour: number
   tone: CoachToneSetting
   seed?: number
+  habits?: readonly CoachHabit[]
+  checkins?: readonly CoachCheckin[]
 }): CoachPlan | null {
-  const { facts, signals, today, hour, tone, seed = 0 } = params
+  const { facts, signals, today, hour, tone, seed = 0, habits, checkins } = params
 
-  // 1. Determine pacing mode
-  // Build minimal CoachHabit array from facts.habits
-  const habitsInput = facts.habits.map((h) => ({
+  // 1. Determine pacing mode using real habits/checkins when provided
+  const habitsInput: readonly CoachHabit[] = habits ?? facts.habits.map((h) => ({
     id: h.id,
     title: h.title,
     days: [],
@@ -59,7 +60,7 @@ export function planCoach(params: {
     identity: h.identity,
   }))
 
-  const pacing = pacingMode({ habits: habitsInput, checkins: [] }, signals, today)
+  const pacing = pacingMode({ habits: habitsInput, checkins: checkins ?? [] }, signals, today)
 
   // 2. In overload and afterLapse, tone is strictly forced to soft
   const effectiveTone: CoachToneSetting = (pacing === 'overload' || pacing === 'afterLapse') ? 'soft' : tone

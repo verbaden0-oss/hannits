@@ -118,9 +118,28 @@ export function fnv1a(str: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+function canonicalJson(val: unknown): string {
+  if (val === null || typeof val !== 'object') {
+    return JSON.stringify(val)
+  }
+  if (Array.isArray(val)) {
+    return `[${val.map((item) => canonicalJson(item)).join(',')}]`
+  }
+  const obj = val as Record<string, unknown>
+  const keys = Object.keys(obj).sort()
+  const parts: string[] = []
+  for (const k of keys) {
+    if (obj[k] === undefined) continue
+    parts.push(`${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
+  }
+  return `{${parts.join(',')}}`
+}
+
 export function briefKey(brief: CoachBriefV1): string {
-  const canonical = JSON.stringify(brief, Object.keys(brief).sort())
-  return fnv1a(canonical)
+  // Исключаем hour, так как временное окно уже закодировано в slot (morning/day/evening).
+  const { hour: _ignoredHour, ...slotScoped } = brief
+  void _ignoredHour
+  return fnv1a(canonicalJson(slotScoped))
 }
 
 /** Recursively extracts all integer numbers from an object/array */

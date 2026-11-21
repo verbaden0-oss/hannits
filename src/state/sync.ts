@@ -11,6 +11,7 @@ import { SyncError, createPocketBaseApi, type Session, type SyncErrorCode } from
 import { dataOwner, forgetUser, hasLocalData, setDataOwner, syncOnce, wipeLocal } from '../db/sync/run'
 import { ru } from '../content/ru'
 import { clearDeviceData, readJSON, writeJSON } from './local'
+import { useCoachAiStore } from './coachAi'
 import { reloadSyncedStores } from './reload'
 import { syncPushSubscriptionToServer } from './reminders'
 
@@ -99,6 +100,7 @@ async function finish(session: Session): Promise<void> {
   refreshed = true
   await setDataOwner(db, session.userId)
   useSyncStore.setState({ session, pending: null, status: 'idle', error: null })
+  void useCoachAiStore.getState().loadSettings(session.token)
   void syncPushSubscriptionToServer().catch(() => undefined)
   await useSyncStore.getState().syncNow()
 }
@@ -124,6 +126,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     if (mode === 'replace') {
       await wipeLocal(db)
       clearDeviceData()
+      useCoachAiStore.getState().reset()
       await reloadSyncedStores()
     }
     await finish(session)
@@ -140,6 +143,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     if (running) await running
     saveSession(null)
     if (session) await forgetUser(db, session.userId)
+    useCoachAiStore.getState().reset()
     set({ session: null, status: 'signed-out', lastSyncAt: null, error: null })
     if (mode === 'erase') {
       // На сервере данные остаются; устройство — как новое (онбординг или вход).
@@ -159,6 +163,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     await api.deleteAccount(session)
     saveSession(null)
     await wipeSyncMeta()
+    useCoachAiStore.getState().reset()
     set({ session: null, status: 'signed-out', lastSyncAt: null, error: null })
   },
 
@@ -221,6 +226,8 @@ export function useSyncScheduler(ready: boolean): void {
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync()
     }
+    const tok = useSyncStore.getState().session?.token ?? null
+    if (tok) void useCoachAiStore.getState().loadSettings(tok)
     sync()
     const unsubscribe = onLocalChange(later)
     const interval = setInterval(sync, PERIOD_MS)
