@@ -58,16 +58,56 @@ chmod 755 "$home"
 install -m 0755 "$stage/deploy/setup-server.sh" /srv/stride/setup-server.sh
 install -m 0755 "$stage/stride-telegram" "$home/stride-telegram.next"
 mv -f "$home/stride-telegram.next" "$home/stride-telegram"
-# Keep the existing encryption key across updates. Only refresh bot credentials.
+# Keep the existing encryption key and unmanaged variables (including VAPID_*) across updates.
 if [ -f "$home/telegram.env" ]; then
   python3 - "$home/telegram.env" "$stage/telegram.env" <<'PY'
 import pathlib, sys
-old, new = map(pathlib.Path, sys.argv[1:])
-previous = [line for line in old.read_text().splitlines() if line.startswith("SESSION_SECRET=")]
-if len(previous) != 1:
+old_path, new_path = map(pathlib.Path, sys.argv[1:])
+
+def parse_entries(text):
+    entries = []
+    for line in text.splitlines():
+        trimmed = line.strip()
+        if not trimmed or trimmed.startswith('#') or '=' not in line:
+            entries.append((None, line))
+        else:
+            k = line.split('=', 1)[0].strip()
+            entries.append((k, line))
+    return entries
+
+old_entries = parse_entries(old_path.read_text())
+new_entries = parse_entries(new_path.read_text())
+
+old_map = {k: line for k, line in old_entries if k is not None}
+
+if "SESSION_SECRET" in old_map:
+    session_secret_line = old_map["SESSION_SECRET"]
+elif any(k == "SESSION_SECRET" for k, _ in new_entries):
+    session_secret_line = next(line for k, line in new_entries if k == "SESSION_SECRET")
+else:
     raise SystemExit("Existing SESSION_SECRET is missing; refusing to replace encryption key")
-lines = [line for line in new.read_text().splitlines() if not line.startswith("SESSION_SECRET=")]
-new.write_text("\n".join(lines + previous) + "\n")
+
+final_lines = []
+handled = set()
+
+# Process new file entries, preserving old SESSION_SECRET
+for k, line in new_entries:
+    if k == "SESSION_SECRET":
+        final_lines.append(session_secret_line)
+        handled.add("SESSION_SECRET")
+    elif k is not None:
+        final_lines.append(line)
+        handled.add(k)
+    else:
+        final_lines.append(line)
+
+# Preserve all unmanaged keys from old file (e.g. VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, etc.)
+for k, line in old_entries:
+    if k is not None and k not in handled:
+        final_lines.append(line)
+        handled.add(k)
+
+new_path.write_text("\n".join(final_lines) + "\n")
 PY
 fi
 install -o root -g root -m 0600 "$stage/telegram.env" "$home/telegram.env"
@@ -85,6 +125,7 @@ User=stride-telegram
 Group=stride-telegram
 WorkingDirectory=/srv/stride/telegram
 EnvironmentFile=/srv/stride/telegram/telegram.env
+EnvironmentFile=-/srv/stride/telegram/coach.env
 Environment=NODE_ENV=production
 Environment=POCKETBASE_URL=http://127.0.0.1:8090
 Environment=TELEGRAM_DATA_PATH=/srv/stride/telegram/data/notifications.sqlite

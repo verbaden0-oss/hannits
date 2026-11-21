@@ -1,12 +1,27 @@
 import { challenge, hash } from './security.js'
-import { DEFAULT_SETTINGS, selectReminders, validateSettings } from './schedule.js'
+import { DEFAULT_SETTINGS, selectReminders, validateSettings, validTimezone } from './schedule.js'
 import { ServiceError } from './transport.js'
 import { sendWebPush } from './webpush.js'
 
 const PUBLIC_ERRORS = new Set(['auth-required', 'server-unavailable', 'bot-unavailable', 'bot-blocked',
-  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed'])
+  'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed', 'push-expired'])
 
-export function createService({ store, vault, pocketbase, telegram, configured, vapid, clock = () => Date.now() }) {
+function isValidPushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 500) return false
+  try {
+    const url = new URL(endpoint)
+    if (url.protocol !== 'https:') return false
+    const host = url.hostname.toLowerCase()
+    return host === 'web.push.apple.com' ||
+      host === 'fcm.googleapis.com' ||
+      host === 'updates.push.services.mozilla.com' ||
+      host.endsWith('.notify.windows.com')
+  } catch {
+    return false
+  }
+}
+
+export function createService({ store, vault, pocketbase, telegram, configured, vapid, clock = () => Date.now(), version = '0.1.0' }) {
   let polling = false
   let scheduling = false
   function userWithSession(session, settings) {
@@ -26,13 +41,19 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
     try {
       const url = new URL(request.url)
       const action = url.pathname.replace(/^\/api\/telegram\/?/, '')
-      if (action === 'health' && request.method === 'GET') return response(200, { ok: true })
+      if (action === 'health' && request.method === 'GET') return response(200, { ok: true, version, features: ['webpush'] })
       if (!['status', 'history', 'link', 'settings', 'test', 'connection', 'push-subscription', 'test-push'].includes(action)) return response(404, { error: 'not-found' })
       const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
       if (action === 'push-subscription' && request.method === 'POST') {
         const body = await request.json().catch(() => null)
         const sub = body?.subscription ?? body
-        if (!sub || typeof sub !== 'object' || !sub.endpoint) throw new ServiceError('invalid-settings', 400)
+        if (!sub || typeof sub !== 'object' || !isValidPushEndpoint(sub.endpoint)) throw new ServiceError('invalid-settings', 400)
+        if (!sub.keys || typeof sub.keys !== 'object' || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
+          throw new ServiceError('invalid-settings', 400)
+        }
+        if (body?.timezone !== undefined && !validTimezone(body.timezone)) {
+          throw new ServiceError('invalid-settings', 400)
+        }
         const current = store.get(session.id) ?? userWithSession(session)
         const tz = typeof body?.timezone === 'string' && body.timezone ? body.timezone : current.settings?.timezone
         const settings = tz ? { ...current.settings, timezone: tz } : current.settings
@@ -44,12 +65,21 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
         const current = store.get(session.id)
         if (!current?.push_subscription) throw new ServiceError('not-connected', 409)
         if (!vapid?.publicKey || !vapid?.privateKey) throw new ServiceError('server-unavailable', 503)
-        await sendWebPush(current.push_subscription, {
-          title: 'Stride',
-          body: '🔔 Тестовое уведомление с сервера Stride доставлено!',
-          url: '/today'
-        }, vapid)
-        return response(200, { ok: true })
+        try {
+          await sendWebPush(current.push_subscription, {
+            title: 'Stride',
+            body: '🔔 Тестовое уведомление с сервера Stride доставлено!',
+            url: '/today'
+          }, vapid)
+          return response(200, { ok: true })
+        } catch (err) {
+          if (err.status === 404 || err.status === 410 || err.code === 'push-expired') {
+            const fresh = store.get(session.id)
+            if (fresh) store.put({ ...fresh, push_subscription: null })
+            throw new ServiceError('push-expired', 410)
+          }
+          throw err
+        }
       }
       // History stays readable if sending is temporarily disabled. Identity comes only from the verified session.
       if (action === 'history') {
@@ -180,7 +210,13 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
                   deliveredPush = true
                 } catch (err) {
                   console.error('Web Push delivery error:', err.message)
-                  if (!lastError) lastError = err
+                  if (err.status === 404 || err.status === 410 || err.code === 'push-expired') {
+                    const fresh = store.get(user.id)
+                    if (fresh) store.put({ ...fresh, push_subscription: null })
+                    lastError = Object.assign(new Error('Push subscription expired'), { code: 'push-expired', status: err.status })
+                  } else if (!lastError) {
+                    lastError = err
+                  }
                 }
               }
 
@@ -191,9 +227,11 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
                 throw lastError
               }
             } catch (error) {
+              const resultCode = error?.code === 'push-expired' ? 'push-expired'
+                : (PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable')
               store.finish(user.id, reminder.key, error?.code === 'rate-limited' ? 'retry' : 'failed',
                 clock() + (error?.retryAfter || 60) * 1000,
-                PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable', clock())
+                resultCode, clock())
               store.skipRetries(user.id, reminders.map((item) => item.key), clock())
               if (error?.code === 'rate-limited') store.setMeta('backoff', clock() + error.retryAfter * 1000)
               throw error

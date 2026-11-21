@@ -45,7 +45,14 @@ try {
     for (const name of ['setup-telegram.sh', 'setup-server.sh']) {
       await run(`umask 077; cat > '${stage}/deploy/${name}'`, await readFile(`deploy/${name}`))
     }
-    const environment = `TELEGRAM_BOT_TOKEN=${quote(token)}\nSESSION_SECRET=${quote(secret)}\n`
+    const envLines = [
+      `TELEGRAM_BOT_TOKEN=${quote(token)}`,
+      `SESSION_SECRET=${quote(secret)}`,
+    ]
+    for (const key of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT']) {
+      if (process.env[key]) envLines.push(`${key}=${quote(process.env[key])}`)
+    }
+    const environment = envLines.join('\n') + '\n'
     await run(`umask 077; cat > '${stage}/telegram.env'; chmod 600 '${stage}/telegram.env'`, environment)
     console.log(await run(`bash '${stage}/deploy/setup-telegram.sh' '${stage}'`))
     await run(`rm -rf '${stage}'`)

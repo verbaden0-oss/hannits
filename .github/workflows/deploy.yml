@@ -22,7 +22,14 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Architecture audit & tests
+        run: |
+          bun scripts/dev_tools/audit_stride.ts
+          bun run test
+
       - name: Build project
+        env:
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
         run: bun run build
 
       - name: Package artifacts

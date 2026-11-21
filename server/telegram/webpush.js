@@ -196,12 +196,17 @@ export async function sendWebPush(subscription, payload, { publicKey, privateKey
       'TTL': '86400',
     },
     body,
+    signal: AbortSignal.timeout(10_000),
+    redirect: 'error',
   })
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
     const err = new Error(`Web Push failed with status ${response.status}: ${text}`)
     err.status = response.status
+    if (response.status === 404 || response.status === 410) {
+      err.code = 'push-expired'
+    }
     throw err
   }
   return true

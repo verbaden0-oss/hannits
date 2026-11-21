@@ -16,6 +16,21 @@
 
 ## Журнал
 
+### 2026-11-21 · Gemini · задача 98 — подготовка сервиса уведомлений к ИИ-наставнику
+- Сделано: 
+  1. В `deploy/setup-telegram.sh` добавлено подключение `EnvironmentFile=-/srv/stride/telegram/coach.env` в systemd-юнит `stride-telegram.service`.
+  2. Обновлено слияние `telegram.env` в `setup-telegram.sh` и `deploy/telegram.mjs`: сохраняются все неуправляемые строки и переменные из предыдущего файла (включая `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`), исключая затирание ключей при повторном релизе демона.
+  3. В `server/telegram/webpush.js: sendWebPush` добавлены таймаут `AbortSignal.timeout(10_000)` и `redirect: 'error'`.
+  4. В `server/telegram/service.js` реализована автоочистка push-подписки при получении от push-сервиса (Apple APNs и др.) статусов 404 или 410 с фиксацией статуса `push-expired` в истории доставки.
+  5. В маршруте `push-subscription` внедрена строгая валидация эндпоинта (протокол `https:`, белый список доверенных провайдеров Apple, Google FCM, Mozilla, Microsoft) и проверка валидности часового пояса.
+  6. Эндпоинт `GET /api/telegram/health` расширен до возврата `{ ok: true, version, features: ['webpush'] }`, где версия считывается из `package.json`.
+  7. В `server/telegram/index.js` проброшен сервер и добавлен `server.timeout(request, 45)` для путей `/api/telegram/coach/`.
+  8. В `.claude/launch.json` исправлен порт на 5000; в `.github/workflows/deploy.yml` добавлены предварительный аудит и тесты, а также публичная переменная `VITE_VAPID_PUBLIC_KEY`.
+  9. Написаны интеграционные тесты в `server/telegram/check-webpush.js` и `server/telegram/webpush_service.test.js`.
+- Проверено: `audit_stride.ts` (0 ошибок, 0 долга), 259/259 тестов Vitest (45 файлов), `bun run build` (tsc + vite), `eval_gate.ts --no-live` (гейт пройден).
+- [решение]: Слияние `telegram.env` сохраняет исходный `SESSION_SECRET` и любые дополнительные ключи (`VAPID_*`, `CUSTOM_*`), перезаписывая только явно переданные в релизе переменные.
+- Осталось: перейти к этапу 1 (#99) — разработка чистых функций движка Наставника V2 в `src/engine/coach/`.
+
 ### 2026-11-21 · Gemini · задача 52 — исправление гонки AbortController и защита таймзоны
 - Сделано: 
   1. В `src/state/sync.ts` устранена гонка `AbortController` при повторном вызове `syncNow()`: контроллер теперь инициализируется строго в момент создания нового промиса синхронизации и сбрасывается в `finally`, гарантируя надёжное прерывание активной синхронизации при выходе/удалении аккаунта.

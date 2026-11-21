@@ -4,6 +4,7 @@ import { openStore } from './store.js'
 import { tokenVault } from './security.js'
 import { pocketbaseApi, telegramApi } from './transport.js'
 import { createService } from './service.js'
+import pkg from '../../package.json' with { type: 'json' }
 
 process.umask(0o077)
 const token = process.env.TELEGRAM_BOT_TOKEN
@@ -25,10 +26,17 @@ const service = createService({
   pocketbase: pocketbaseApi(process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090'),
   telegram: telegramApi(token ?? ''), configured: Boolean(token),
   vapid,
+  version: pkg.version,
 })
 const server = Bun.serve({
   hostname: process.argv.includes('--public') ? '0.0.0.0' : '127.0.0.1', port: Number(process.env.TELEGRAM_PORT ?? 8099),
-  maxRequestBodySize: 16 * 1024, development: false, fetch: service.handle,
+  maxRequestBodySize: 16 * 1024, development: false,
+  fetch(request, srv) {
+    if (request.url.includes('/api/telegram/coach/')) {
+      try { srv.timeout(request, 45) } catch { /* ignore if not supported */ }
+    }
+    return service.handle(request, srv)
+  },
 })
 console.log(`Telegram notification service listening on ${server.port}. Credentials are server-only.`)
 // No Telegram requests before a signed-in user explicitly starts connecting.
