@@ -1,8 +1,20 @@
-import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Check, MessageCircle, Sparkles, X } from 'lucide-react'
 import { ActionMenu, type ActionMenuProps } from './ActionMenu'
 import { FlipTile } from './FlipTile'
 import { Icon } from './Icon'
+import { ru } from '../../content/ru'
+import { haptic } from '../haptics'
+import { openChatSheet } from '../navigation'
+
+export interface EntityAdvice {
+  /** Полный заголовок / текст сущности. */
+  fullText?: string
+  /** Краткий персональный совет Наставника. */
+  advice: string
+  /** Затравка для диалога в чате Наставника. */
+  discussPrompt?: string
+}
 
 export interface EntityTileProps {
   /** Перевёрнута ли плитка (выполнено / показан оборот). */
@@ -39,6 +51,8 @@ export interface EntityTileProps {
   doneMeta?: ReactNode
   /** Выпадающее меню действий в правом верхнем углу («…»). */
   menu?: ActionMenuProps
+  /** Совет Наставника: при удержании плитка переворачивается к этой подсказке. */
+  advice?: EntityAdvice
 }
 
 /**
@@ -63,9 +77,26 @@ export function EntityTile({
   back,
   doneMeta,
   menu,
+  advice,
 }: EntityTileProps) {
+  const [adviceOpen, setAdviceOpen] = useState(false)
   const isMini = size === 'mini'
   const isCompact = size === 'compact'
+
+  const handleTilePress = () => {
+    if (adviceOpen) {
+      setAdviceOpen(false)
+      return
+    }
+    onPress?.()
+  }
+
+  const handleLongPress = advice
+    ? () => {
+        haptic(15)
+        setAdviceOpen((prev) => !prev)
+      }
+    : undefined
 
   const frontFace = isMini ? (
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
@@ -124,20 +155,80 @@ export function EntityTile({
     </>
   )
 
+  const adviceBack = advice ? (
+    <div className="flex size-full flex-col justify-between overflow-hidden">
+      <div className="flex items-center justify-between gap-1 text-accent">
+        <span className="flex items-center gap-1 text-tab-label font-bold uppercase tracking-wider">
+          <Icon icon={Sparkles} size={13} className="shrink-0 text-accent" />
+          <span>{ru.coachAi.habitAdvice.coachTitle}</span>
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            setAdviceOpen(false)
+          }}
+          aria-label={ru.coachAi.habitAdvice.closeAria}
+          className="touch flex size-6 items-center justify-center rounded-full text-label-secondary"
+        >
+          <Icon icon={X} size={14} />
+        </button>
+      </div>
+      <div className="my-auto flex flex-col gap-0.5 overflow-hidden py-0.5">
+        {advice.fullText && (
+          <span className="line-clamp-2 text-caption font-semibold leading-tight text-label">
+            {advice.fullText}
+          </span>
+        )}
+        <p className="line-clamp-3 text-caption font-medium leading-snug text-label-secondary">
+          {advice.advice}
+        </p>
+      </div>
+      <div className="flex items-center justify-between pt-0.5">
+        {advice.discussPrompt ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              openChatSheet({ prompt: advice.discussPrompt })
+            }}
+            className="inline-flex h-6 items-center gap-1 rounded-full bg-accent/15 px-2 text-tab-label font-semibold text-accent"
+          >
+            <Icon icon={MessageCircle} size={11} />
+            <span>{ru.coachAi.habitAdvice.discuss}</span>
+          </button>
+        ) : (
+          <div />
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            setAdviceOpen(false)
+          }}
+          className="text-tab-label font-medium text-label-secondary"
+        >
+          {ru.common.close}
+        </button>
+      </div>
+    </div>
+  ) : null
+
   return (
     <FlipTile
-      flipped={flipped}
-      toggle={toggle}
+      flipped={adviceOpen ? true : flipped}
+      toggle={adviceOpen ? false : toggle}
       pressed={pressed}
       muted={muted}
       wide={wide}
       size={size}
       color={color}
       label={label}
-      onPress={onPress}
+      onPress={handleTilePress}
+      onLongPress={handleLongPress}
       front={frontFace}
-      back={back ?? defaultBack}
-      corner={menu ? <ActionMenu {...menu} /> : undefined}
+      back={adviceOpen ? adviceBack : (back ?? defaultBack)}
+      corner={menu && !adviceOpen ? <ActionMenu {...menu} /> : undefined}
     />
   )
 }

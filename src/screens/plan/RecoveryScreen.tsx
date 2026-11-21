@@ -614,6 +614,10 @@ export function RecoveryScreen() {
         open={viewingCard !== null}
         card={viewingCard}
         onClose={() => setViewingCard(null)}
+        onBack={() => {
+          setViewingCard(null)
+          setCopingHubOpen(true)
+        }}
         onEdit={(card) => {
           setViewingCard(null)
           setReturnToCopingHub(true)
@@ -633,6 +637,11 @@ export function RecoveryScreen() {
           setCardEditorOpen(false)
           setReturnToCopingHub(false)
         }}
+        onBack={returnToCopingHub ? () => {
+          setCardEditorOpen(false)
+          setReturnToCopingHub(false)
+          setCopingHubOpen(true)
+        } : undefined}
         onSave={async (data) => {
           if (editingCard) {
             await updateCopingCard(editingCard.id, data)

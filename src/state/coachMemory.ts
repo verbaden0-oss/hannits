@@ -24,9 +24,9 @@ const APPLIED_KEY = 'stride:bridge-applied'
 const HISTORY_KEY = 'stride:bridge-history'
 const CHAT_HISTORY_KEY = 'stride:coach-chat-history'
 
-export const MAX_COACH_MEMORY = 40
+export const MAX_COACH_MEMORY = 60
 const MAX_AUTO_NOTES = 10
-const MAX_CUSTOM_NOTES = 30
+const MAX_CUSTOM_NOTES = 50
 const MAX_STORED_CHAT_TURNS = 24
 const DISMISS_TTL_MS = 7 * 86_400_000
 const APPLIED_TTL_MS = 24 * 3_600_000

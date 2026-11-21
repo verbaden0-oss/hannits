@@ -15,12 +15,13 @@ export interface CopingCardViewSheetProps {
   open: boolean
   card: CopingCard | null
   onClose: () => void
+  onBack?: () => void
   onEdit: (card: CopingCard) => void
   onAddTask: (card: CopingCard) => void
 }
 
 /** Просмотр Coping-карты на пол-экрана: быстрая точка опоры и персонализированные подсказки Наставника. */
-export function CopingCardViewSheet({ open, card, onClose, onEdit, onAddTask }: CopingCardViewSheetProps) {
+export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAddTask }: CopingCardViewSheetProps) {
   const m = useMotion()
   const notes = useCoachMemoryStore((s) => s.notes)
   const checkins = useHabitStore((s) => s.checkins)
@@ -54,6 +55,7 @@ export function CopingCardViewSheet({ open, card, onClose, onEdit, onAddTask }: 
     <Sheet
       open={open && card !== null}
       onClose={onClose}
+      onBack={onBack}
       label={card?.title ?? ru.plan.recovery.coping.sectionTitle}
       footer={
         card ? (

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
 
@@ -10,6 +10,8 @@ export interface FlipTileProps {
   /** Подпись для экранного диктора (вся плитка — одна кнопка). */
   label: string
   onPress?: () => void
+  /** Долгое нажатие (удержание 500–600 мс) для вызова совета Наставника или быстрого действия. */
+  onLongPress?: () => void
   /** Плитка-переключатель (отметка привычки): aria-pressed = pressed ?? flipped. */
   toggle?: boolean
   /** Явное состояние aria-pressed, если отметка не переворачивает плитку на оборот. */
@@ -38,6 +40,7 @@ export function FlipTile({
   back,
   label,
   onPress,
+  onLongPress,
   toggle = false,
   pressed,
   color,
@@ -48,6 +51,47 @@ export function FlipTile({
   corner,
 }: FlipTileProps) {
   const m = useMotion()
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isLongPressRef = useRef(false)
+  const startPosRef = useRef<{ x: number; y: number } | null>(null)
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (!onLongPress) return
+    isLongPressRef.current = false
+    startPosRef.current = { x: e.clientX, y: e.clientY }
+    timerRef.current = setTimeout(() => {
+      isLongPressRef.current = true
+      onLongPress()
+    }, 550)
+  }
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!timerRef.current || !startPosRef.current) return
+    const dx = Math.abs(e.clientX - startPosRef.current.x)
+    const dy = Math.abs(e.clientY - startPosRef.current.y)
+    if (dx > 8 || dy > 8) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  const handlePointerUp = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (isLongPressRef.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      isLongPressRef.current = false
+      return
+    }
+    onPress?.()
+  }
+
   const resolvedSize = size ?? (tall ? 'tall' : 'default')
   const heightClass =
     resolvedSize === 'mini'
@@ -74,7 +118,14 @@ export function FlipTile({
         aria-pressed={toggle ? (pressed ?? flipped) : undefined}
         whileTap={m.press.whileTap}
         transition={m.spring}
-        onClick={onPress}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onContextMenu={(e) => {
+          if (onLongPress) e.preventDefault()
+        }}
+        onClick={handleClick}
         className={[
           'block w-full text-left perspective-[var(--stride-tile-perspective)]',
           heightClass,

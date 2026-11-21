@@ -514,6 +514,11 @@ export function CopingCardTile({ card, wide = false, size = 'compact', onOpen, o
     { id: 'delete', icon: Trash2, label: ru.plan.recovery.coping.deleteAction, danger: true, dividerBefore: true, onSelect: onDelete },
   ]
   const preview = card.thought || card.trigger
+  const advice = {
+    fullText: `${card.title}: ${card.thought || card.trigger}`,
+    advice: card.action,
+    discussPrompt: ru.plan.recovery.coping.coachAdviceDiscussSeed(card.title),
+  }
 
   return (
     <EntityTile
@@ -521,6 +526,7 @@ export function CopingCardTile({ card, wide = false, size = 'compact', onOpen, o
       size={size}
       flipped={false}
       color={habitColor(card.color)}
+      advice={advice}
       label={`${card.title}. ${preview}`}
       leading={<HabitIcon name={card.icon} color={card.color} />}
       title={card.title}

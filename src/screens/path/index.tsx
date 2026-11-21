@@ -8,6 +8,7 @@ import {
   BookOpen,
   ChevronRight,
   Flame,
+  Gamepad2,
   Pencil,
   Play,
   Plus,
@@ -43,6 +44,7 @@ import { useUiStore } from '../../state/ui'
 import { HabitEditSheet } from '../today/HabitEditSheet'
 import { HistoryDots } from '../today/HabitTile'
 import { GoalSheet } from '../plan/GoalSheet'
+import { generateHabitTileAdvice } from '../../engine/coach/tileAdvice'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { GoalCard } from './GoalCard'
@@ -285,12 +287,18 @@ export function PathScreen() {
                   const linkedGoals = links.habitGoals[habit.id] ?? []
                   const color = habitColor(habit.color)
                   const goalRef = linkedGoals[0] ?? null
+                  const advice = generateHabitTileAdvice({
+                    habit,
+                    streak: current,
+                    lexicon: ru.coachAi.habitAdvice,
+                  })
                   return (
                     <EntityTile
                       key={habit.id}
                       wide={habits.length === 1}
                       flipped={flippedHabitId === habit.id}
                       color={color}
+                      advice={advice}
                       label={habit.title}
                       onPress={() => setFlippedHabitId((cur) => (cur === habit.id ? null : habit.id))}
                       leading={
@@ -424,12 +432,18 @@ export function PathScreen() {
                   const metaText = row.stage
                     ? ru.path.skillStageShort(row.skill.currentStage + 1, row.skill.stages.length, row.done, row.stage.targetSessions)
                     : ru.skills.finished
+                  const skillAdvice = {
+                    fullText: row.skill.title,
+                    advice: `${ru.skills.coachGuide.step1} ${ru.skills.coachGuide.step2}`,
+                    discussPrompt: ru.skills.coachGuide.coachPrompt(row.skill.title),
+                  }
                   return (
                     <EntityTile
                       key={row.skill.id}
                       wide={skills.length === 1}
                       flipped={flippedSkillId === row.skill.id}
                       color="var(--color-ring-green)"
+                      advice={skillAdvice}
                       label={row.skill.title}
                       onPress={() => setFlippedSkillId((cur) => (cur === row.skill.id ? null : row.skill.id))}
                       leading={
@@ -437,10 +451,25 @@ export function PathScreen() {
                           <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
                             <Icon icon={BookOpen} size={20} />
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-caption font-semibold text-ring-green-label">
-                            <Icon icon={Timer} size={13} />
-                            <span className="tabular-nums">{row.xp}</span>
-                          </span>
+                          <div className="flex items-center gap-1">
+                            <motion.button
+                              type="button"
+                              whileTap={motionConfig.pressIcon.whileTap}
+                              transition={motionConfig.spring}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                navigate(`/skill/${row.skill.id}/session`)
+                              }}
+                              aria-label={ru.skills.coachGuide.gameplayIconAria(row.skill.title)}
+                              className="touch flex size-7 items-center justify-center rounded-full bg-ring-green/20 text-ring-green-label"
+                            >
+                              <Icon icon={Gamepad2} size={15} />
+                            </motion.button>
+                            <span className="inline-flex items-center gap-0.5 text-caption font-semibold text-ring-green-label">
+                              <Icon icon={Timer} size={13} />
+                              <span className="tabular-nums">{row.xp}</span>
+                            </span>
+                          </div>
                         </div>
                       }
                       title={row.skill.title}

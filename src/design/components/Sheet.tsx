@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { useMotion } from '../motion'
 import { haptic } from '../haptics'
 import { useRegisterSheet } from '../sheetDepth'
-import { X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { containDialogFocus } from '../dialogFocus'
 
@@ -20,13 +20,15 @@ export interface SheetProps {
   footer?: ReactNode
   /** Открыть во весь экран (для Чата Наставника и полноэкранного просмотра Coping-карты). */
   fullScreen?: boolean
+  /** Кнопка «Назад» в шапке шторки: позволяет вернуться на предыдущий шаг без полного закрытия окна. */
+  onBack?: () => void
 }
 
 /**
  * Шторка снизу: тянется за «ручку» (зона 44 px сверху), закрывается свайпом вниз,
  * касанием фона и клавишей Esc. Поля и прокрутка внутри не утаскивают шторку.
  */
-export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false }: SheetProps) {
+export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false, onBack }: SheetProps) {
   const m = useMotion()
   const controls = useDragControls()
   const panel = useRef<HTMLDivElement>(null)
@@ -82,7 +84,24 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
             }}
           >
             {fullScreen ? (
-              <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-end px-1">
+              <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-between px-1">
+                {onBack ? (
+                  <motion.button
+                    type="button"
+                    aria-label={ru.common.back}
+                    whileTap={m.pressIcon.whileTap}
+                    transition={m.spring}
+                    onClick={() => {
+                      haptic()
+                      onBack()
+                    }}
+                    className="touch flex items-center justify-center rounded-full text-label-secondary"
+                  >
+                    <ChevronLeft size={22} aria-hidden="true" />
+                  </motion.button>
+                ) : (
+                  <div className="size-[var(--stride-touch)]" />
+                )}
                 <motion.button
                   type="button"
                   aria-label={ru.common.close}
@@ -102,6 +121,22 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
                 className="relative flex h-[var(--stride-touch)] shrink-0 cursor-grab touch-none items-start justify-center pt-1"
                 onPointerDown={(e) => controls.start(e)}
               >
+                {onBack && (
+                  <motion.button
+                    type="button"
+                    aria-label={ru.common.back}
+                    whileTap={m.pressIcon.whileTap}
+                    transition={m.spring}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      haptic()
+                      onBack()
+                    }}
+                    className="touch absolute left-1 top-0 flex items-center justify-center rounded-full text-label-secondary"
+                  >
+                    <ChevronLeft size={20} aria-hidden="true" />
+                  </motion.button>
+                )}
                 <div className="h-[var(--stride-sheet-handle-height)] w-[var(--stride-sheet-handle-width)] rounded-full bg-separator" />
                 <motion.button
                   type="button"

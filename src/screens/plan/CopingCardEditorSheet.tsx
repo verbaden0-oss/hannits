@@ -20,6 +20,7 @@ export interface CopingCardEditorSheetProps {
   open: boolean
   card: CopingCard | null
   onClose: () => void
+  onBack?: () => void
   onSave: (data: {
     title: string
     trigger: string
@@ -31,7 +32,7 @@ export interface CopingCardEditorSheetProps {
 }
 
 /** Шторка создания и редактирования Coping-карты. */
-export function CopingCardEditorSheet({ open, card, onClose, onSave }: CopingCardEditorSheetProps) {
+export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: CopingCardEditorSheetProps) {
   const [title, setTitle] = useState('')
   const [trigger, setTrigger] = useState('')
   const [thought, setThought] = useState('')
@@ -84,6 +85,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onSave }: CopingCar
     <Sheet
       open={open}
       onClose={onClose}
+      onBack={onBack}
       label={card ? ru.plan.recovery.coping.editTitle : ru.plan.recovery.coping.newTitle}
       footer={
         <Button className="w-full" disabled={!canSave} onClick={() => void submit()}>

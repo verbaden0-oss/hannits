@@ -4,6 +4,7 @@ import {
   BookOpen,
   Brain,
   Check,
+  ChevronLeft,
   Compass,
   Eye,
   HeartHandshake,
@@ -162,25 +163,25 @@ function ActionProposalCard({
       initial="initial"
       animate="animate"
       transition={m.spring}
-      className="surface flex flex-col gap-1 rounded-tile px-2 py-1.5"
+      className="surface flex max-w-xs flex-col gap-1 rounded-card px-2 py-1 shadow-sm"
     >
-      <div className="flex min-w-0 items-start gap-1.5">
+      <div className="flex min-w-0 items-start gap-1">
         <span
           className={[
-            'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full',
+            'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full',
             cfg.tone,
           ].join(' ')}
         >
-          <Icon icon={cfg.icon} size={14} />
+          <Icon icon={cfg.icon} size={12} />
         </span>
-        <span className="min-w-0 flex-1 break-words text-caption font-semibold leading-snug text-label">
+        <span className="min-w-0 flex-1 break-words text-caption font-semibold leading-tight text-label">
           {title}
         </span>
       </div>
       {state.status === 'done' ? (
         <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-caption font-semibold text-ring-green-label">
-            <Icon icon={Check} size={13} />
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-tab-label font-semibold text-ring-green-label">
+            <Icon icon={Check} size={12} />
             <span>{ru.coachAi.chat.applied}</span>
           </span>
           {(state.target || state.undo) && (
@@ -195,9 +196,9 @@ function ActionProposalCard({
                     onInspect()
                   }}
                   aria-label={ru.coachAi.chat.inspectAdded}
-                  className="flex size-7 items-center justify-center rounded-full bg-accent/12 text-accent"
+                  className="flex size-6 items-center justify-center rounded-full bg-accent/12 text-accent"
                 >
-                  <Icon icon={Eye} size={14} />
+                  <Icon icon={Eye} size={12} />
                 </motion.button>
               )}
               {state.undo && (
@@ -210,9 +211,9 @@ function ActionProposalCard({
                     onUndo()
                   }}
                   aria-label={ru.coachAi.chat.deleteAdded}
-                  className="flex size-7 items-center justify-center rounded-full bg-danger/10 text-danger"
+                  className="flex size-6 items-center justify-center rounded-full bg-danger/10 text-danger"
                 >
-                  <Icon icon={Trash2} size={14} />
+                  <Icon icon={Trash2} size={12} />
                 </motion.button>
               )}
             </div>
@@ -229,7 +230,7 @@ function ActionProposalCard({
               haptic()
               onApply()
             }}
-            className="inline-flex h-7 items-center justify-center rounded-full bg-accent px-2.5 text-caption font-semibold text-on-accent shadow-sm disabled:opacity-40"
+            className="inline-flex h-6 items-center justify-center rounded-full bg-accent px-2 text-tab-label font-medium text-on-accent shadow-sm disabled:opacity-40"
           >
             {state.status === 'busy' ? '…' : ctaLabel}
           </motion.button>
@@ -456,11 +457,23 @@ export function CoachChatPanel({
 
   const runAllInTurn = async (turn: StoredChatTurn) => {
     if (!turn.proposals) return
+    let appliedCount = 0
     for (const p of turn.proposals) {
       const st = proposalStates[p.id]
       if (!st || st.status === 'idle') {
         await runProposal(p.id, p.action)
+        appliedCount += 1
       }
+    }
+    if (appliedCount > 0) {
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: `batch-report:${Date.now()}`,
+          role: 'assistant',
+          text: ru.coachAi.chat.batchDone(appliedCount),
+        },
+      ])
     }
   }
 
@@ -524,6 +537,21 @@ export function CoachChatPanel({
       {variant === 'sheet' && (
         <div className="flex shrink-0 items-center justify-between gap-1">
           <div className="flex min-w-0 items-center gap-1.5">
+            {memoryOpen && (
+              <motion.button
+                type="button"
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  toggleMemory()
+                }}
+                aria-label={ru.common.back}
+                className="touch flex size-7 items-center justify-center rounded-full bg-fill text-label-secondary"
+              >
+                <Icon icon={ChevronLeft} size={18} />
+              </motion.button>
+            )}
             <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
             </span>
@@ -877,7 +905,7 @@ export function CoachChatPanel({
                 >
                   <textarea
                     ref={textareaRef}
-                    className="min-h-[var(--stride-touch)] max-h-24 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm leading-snug outline-none"
+                    className="min-h-[var(--stride-touch)] max-h-24 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug outline-none"
                     rows={1}
                     maxLength={400}
                     value={draft}

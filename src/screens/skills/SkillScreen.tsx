@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Check, Gamepad2, MessageCircle, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
-import { useGoBack } from '../../design/navigation'
+import { openChatSheet, useGoBack } from '../../design/navigation'
+import { useMotion } from '../../design/motion'
 import { useUiStore } from '../../state/ui'
 import { today } from '../../engine/dates'
 import { useSkillStore } from '../../state/skills'
@@ -26,6 +28,7 @@ export function SkillScreen() {
   const removeSkill = useSkillStore((s) => s.remove)
   const toast = useUiStore((s) => s.toast)
   const goBack = useGoBack('/path')
+  const m = useMotion()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [showAllCards, setShowAllCards] = useState(false)
@@ -138,6 +141,39 @@ export function SkillScreen() {
           </Button>
         </Card>
       )}
+
+      <Card padding={2} className="flex flex-col gap-1.5 border border-ring-green/30 bg-ring-green/5">
+        <div className="flex items-center justify-between gap-1 text-ring-green-label">
+          <span className="flex items-center gap-1 text-caption font-bold uppercase tracking-wider">
+            <Icon icon={Gamepad2} size={15} />
+            <span>{ru.skills.coachGuide.title}</span>
+          </span>
+          <motion.button
+            type="button"
+            whileTap={m.press.whileTap}
+            transition={m.spring}
+            onClick={() => openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })}
+            className="inline-flex h-6 items-center gap-1 rounded-full bg-ring-green/15 px-2 text-tab-label font-semibold text-ring-green-label"
+          >
+            <Icon icon={MessageCircle} size={11} />
+            <span>{ru.skills.coachGuide.askCoach}</span>
+          </motion.button>
+        </div>
+        <div className="flex flex-col gap-1 text-caption leading-relaxed text-label">
+          <p className="flex items-start gap-1">
+            <span className="text-ring-green-label">•</span>
+            <span>{ru.skills.coachGuide.step1}</span>
+          </p>
+          <p className="flex items-start gap-1">
+            <span className="text-ring-green-label">•</span>
+            <span>{ru.skills.coachGuide.step2}</span>
+          </p>
+          <p className="flex items-start gap-1">
+            <span className="text-ring-green-label">•</span>
+            <span>{ru.skills.coachGuide.step3}</span>
+          </p>
+        </div>
+      </Card>
 
       <SectionTitle>{ru.skill.plan}</SectionTitle>
       <div className="grid grid-cols-2 gap-1">

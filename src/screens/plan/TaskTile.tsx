@@ -4,6 +4,7 @@ import { ru } from '../../content/ru'
 import { EntityTile, Icon, type ActionMenuItem } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { PlanLabels } from '../../state/planView'
+import { generateTaskTileAdvice } from '../../engine/coach/tileAdvice'
 
 function metaOf(task: Task, labels: PlanLabels, overdue: boolean): string {
   const parts: string[] = []
@@ -76,12 +77,19 @@ export function TaskTile({
   items.push({ id: 'edit', icon: Pencil, label: ru.today.actionEdit, onSelect: onOpen })
   items.push({ id: 'delete', icon: Trash2, label: ru.plan.task.delete, danger: true, dividerBefore: true, onSelect: onDelete })
 
+  const advice = generateTaskTileAdvice({
+    task,
+    overdue,
+    lexicon: ru.coachAi.taskAdvice,
+  })
+
   return (
     <EntityTile
       flipped={done}
       toggle
       wide={wide}
       color={color}
+      advice={advice}
       label={`${task.title}. ${meta}`}
       leading={leading}
       title={task.title}
