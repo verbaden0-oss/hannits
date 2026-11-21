@@ -51,7 +51,6 @@ import { WeekStrip } from './WeekStrip'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
-import { CoachChatSheet } from './CoachChatSheet'
 import { useCoach, type BridgeViewItem } from '../../state/coach'
 import { executeBridgeAction } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
@@ -128,15 +127,12 @@ export function TodayScreen() {
   const [showOthers, setShowOthers] = useState(false)
   const [showSecondary, setShowSecondary] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
-  const [chatPrompt, setChatPrompt] = useState<string | null>(null)
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const canOpenChat = aiEnabled && hasSession
 
   const openChatWith = (prompt: string | null = null) => {
-    setChatPrompt(prompt)
-    setChatOpen(true)
+    navigate('/chat', prompt ? { state: { prompt } } : undefined)
   }
 
   const handleInlineBridge = (item: BridgeViewItem) => {
@@ -691,21 +687,6 @@ export function TodayScreen() {
       </Sheet>
 
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
-      <CoachChatSheet
-        open={chatOpen}
-        onClose={() => {
-          setChatOpen(false)
-          setChatPrompt(null)
-        }}
-        brief={coach.brief}
-        snapshot={coach.chatSnapshot}
-        inbox={coach.smartBridge.inbox}
-        chips={coach.smartBridge.chips}
-        canUseAi={canOpenChat}
-        initialPrompt={chatPrompt}
-        onNavigate={(to) => navigate(to)}
-        onRecordBridgeEvent={coach.recordBridgeEvent}
-      />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
     </Screen>

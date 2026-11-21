@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, ChevronRight, LifeBuoy, Settings, User } from 'lucide-react'
+import { BarChart3, Bell, ChevronRight, LifeBuoy, Settings, User } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Card, Icon, Screen, SectionTitle } from '../../design/components'
 import { useRecoveryView } from '../../state/planView'
@@ -61,8 +61,13 @@ export function ProfileScreen() {
       </button>
 
       <SectionTitle>{ru.profile.rhythmTitle}</SectionTitle>
-      <button type="button" onClick={() => navigate('/progress')} aria-label={ru.profile.rhythmOpen} className="touch w-full text-left">
-        <Card padding={2} className="flex items-center gap-1">
+      <Card padding={1}>
+        <button
+          type="button"
+          onClick={() => navigate('/progress')}
+          aria-label={ru.profile.rhythmOpen}
+          className="touch flex w-full items-center gap-1 p-1 text-left"
+        >
           <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
             <div className="flex flex-col">
               <span className="text-title font-bold tabular-nums">{progress.records.bestStreak}</span>
@@ -80,8 +85,24 @@ export function ProfileScreen() {
             </div>
           </div>
           <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-        </Card>
-      </button>
+        </button>
+        <div className="row-separator">
+          <button
+            type="button"
+            onClick={() => navigate('/progress')}
+            className="touch flex w-full items-center gap-2 p-1 text-left"
+          >
+            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+              <Icon icon={BarChart3} size={20} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-body font-semibold">{ru.profile.progressRowTitle}</span>
+              <span className="truncate text-caption text-label-secondary">{ru.profile.progressRowHint}</span>
+            </span>
+            <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+          </button>
+        </div>
+      </Card>
 
       <SectionTitle>{ru.profile.systemTitle}</SectionTitle>
       <Card padding={1}>

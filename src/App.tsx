@@ -27,6 +27,7 @@ import { TodayScreen } from './screens/today'
 import { PathScreen } from './screens/path'
 import { PlanScreen } from './screens/plan'
 import { RecoveryScreen } from './screens/plan/RecoveryScreen'
+import { ChatScreen } from './screens/chat'
 import { ProgressScreen } from './screens/progress'
 import { ProfileScreen } from './screens/profile'
 import { retryableInitialization } from './state/initialization'
@@ -76,7 +77,7 @@ async function loadAll(): Promise<void> {
   useDeviceStore.getState().adoptLegacyTheme()
 }
 
-const TAB_PATHS = ['/', '/today', '/path', '/plan', '/recovery', '/progress']
+const TAB_PATHS = ['/', '/today', '/path', '/plan', '/recovery', '/chat']
 
 function isTabPath(pathname: string): boolean {
   return TAB_PATHS.includes(pathname)
@@ -161,10 +162,11 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
           <Route path="path" element={<PathScreen />} />
           <Route path="plan" element={<PlanScreen />} />
           <Route path="recovery" element={<RecoveryScreen />} />
+          <Route path="chat" element={<ChatScreen />} />
           <Route path="skills" element={<Navigate to="/path" replace />} />
-          <Route path="progress" element={<ProgressScreen />} />
         </Route>
         <Route path="profile" element={<Stacked fallback="/today"><ProfileScreen /></Stacked>} />
+        <Route path="progress" element={<Stacked fallback="/profile"><ProgressScreen /></Stacked>} />
         <Route path="habit/new" element={<Stacked fallback="/today"><HabitBuilderScreen /></Stacked>} />
         <Route path="skill/new" element={<Stacked fallback="/path"><SkillBuilderScreen /></Stacked>} />
         <Route path="skill/:id" element={<Stacked fallback="/path"><SkillScreen /></Stacked>} />

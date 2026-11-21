@@ -2,17 +2,14 @@ import {
   ArrowDownRight,
   ArrowRight,
   BookOpen,
-  ChevronDown,
-  Flag,
   Pencil,
   RotateCcw,
   Snowflake,
-  Sparkles,
+  Target,
 } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
 import type { Goal, Habit } from '../../db/types'
-import { Card, HabitIcon, Icon } from '../../design/components'
-import { ActionMenu } from '../../design/components/ActionMenu'
+import { EntityTile, Icon, type ActionMenuItem, type ActionMenuQuickItem } from '../../design/components'
 import type { GoalView } from '../../state/planView'
 import type { SkillListRow } from '../../state/skillViews'
 
@@ -20,9 +17,9 @@ export type GoalTone = 'green' | 'blue'
 
 export interface GoalCardProps {
   view: GoalView
-  index: number
   tone: GoalTone
   expanded: boolean
+  wide?: boolean
   onExpand: () => void
   habit: Habit | null
   skill: SkillListRow | null
@@ -35,24 +32,24 @@ export interface GoalCardProps {
 
 const TONE = {
   green: {
-    label: 'text-ring-green-label',
-    solid: 'bg-ring-green',
-    track: 'bg-ring-green/15',
-    surface: 'bg-ring-green/10',
+    cssColor: 'var(--color-ring-green)',
+    badgeBg: 'bg-ring-green/15',
+    badgeText: 'text-ring-green-label',
   },
   blue: {
-    label: 'text-ring-blue-label',
-    solid: 'bg-ring-blue',
-    track: 'bg-ring-blue/15',
-    surface: 'bg-ring-blue/10',
+    cssColor: 'var(--color-ring-blue)',
+    badgeBg: 'bg-ring-blue/15',
+    badgeText: 'text-ring-blue-label',
   },
-} satisfies Record<GoalTone, Record<'label' | 'solid' | 'track' | 'surface', string>>
+} satisfies Record<GoalTone, Record<'cssColor' | 'badgeBg' | 'badgeText', string>>
 
 function deadlineText(view: GoalView): string {
   if (view.deadline === 'done') return ru.plan.goal.deadline.done
-  if (view.deadline === 'none' || view.daysLeft === null) return ru.plan.goal.deadline.none
+  if (view.deadline === 'none' || view.daysLeft === null) {
+    return view.goal.targetDate ? formatDate(view.goal.targetDate) : ru.plan.goal.deadline.none
+  }
   if (view.daysLeft < 0) return ru.plan.goal.deadline.overdue(Math.abs(view.daysLeft))
-  if (view.deadline === 'soon') return ru.plan.goal.deadline.soon(view.daysLeft)
+  if (view.daysLeft <= 7) return ru.plan.goal.deadline.soon(view.daysLeft)
   return ru.plan.goal.deadline.ok(view.daysLeft)
 }
 
@@ -62,11 +59,12 @@ function nextStepLabel(view: GoalView): string {
   return ru.pathLayout.noNextStep
 }
 
+/** Плитка цели на вкладке «Путь»: лицо — прогресс и срок, оборот — следующий шаг и опора. */
 export function GoalCard({
   view,
-  index,
   tone,
   expanded,
+  wide = false,
   onExpand,
   habit,
   skill,
@@ -77,116 +75,112 @@ export function GoalCard({
   onOpenNext,
 }: GoalCardProps) {
   const goal = view.goal
-  const color = TONE[tone]
-  const actions = [
+  const palette = TONE[tone]
+  const pct = Math.round(view.progress.ratio * 100)
+  const isMuted = goal.status !== 'active'
+
+  const quickItems: ActionMenuQuickItem[] = [
+    { id: 'next', icon: ArrowRight, label: ru.pathLayout.nextStep, onSelect: onOpenNext },
     { id: 'edit', icon: Pencil, label: ru.plan.goal.editAction, onSelect: onEdit },
-    ...(goal.status === 'active'
-      ? [{ id: 'pause', icon: Snowflake, label: ru.plan.goal.status.paused, onSelect: () => onStatus('paused') }]
-      : goal.status === 'paused'
-        ? [{ id: 'resume', icon: RotateCcw, label: ru.plan.goal.reopen, onSelect: () => onStatus('active') }]
-        : []),
   ]
 
+  const items: ActionMenuItem[] = []
+  if (habit) {
+    items.push({
+      id: 'habit',
+      icon: ArrowRight,
+      label: `${ru.pathLayout.habit}: ${habit.title}`,
+      onSelect: onOpenHabit,
+    })
+  }
+  if (skill) {
+    items.push({
+      id: 'skill',
+      icon: BookOpen,
+      label: `${ru.pathLayout.skill}: ${skill.skill.title}`,
+      onSelect: onOpenSkill,
+    })
+  }
+  if (goal.status === 'active') {
+    items.push({
+      id: 'pause',
+      icon: Snowflake,
+      label: ru.plan.goal.status.paused,
+      dividerBefore: items.length > 0,
+      onSelect: () => onStatus('paused'),
+    })
+  } else if (goal.status === 'paused') {
+    items.push({
+      id: 'resume',
+      icon: RotateCcw,
+      label: ru.plan.goal.reopen,
+      dividerBefore: items.length > 0,
+      onSelect: () => onStatus('active'),
+    })
+  }
+
+  const meta = view.progress.hasPlan
+    ? ru.plan.goal.progress(view.progress.done, view.progress.total)
+    : deadlineText(view)
+
+  const linkLabel = habit
+    ? habit.title
+    : skill
+      ? skill.skill.title
+      : goal.why || ru.pathLayout.noLinks
+
   return (
-    <Card padding={2} className="flex flex-col gap-1">
-      <div className="flex items-start gap-1">
-        <button
-          type="button"
-          onClick={onExpand}
-          aria-expanded={expanded}
-          className="touch flex min-w-0 flex-1 items-start gap-1 text-left"
-        >
-          <span className={['mt-0.5 flex size-4 shrink-0 flex-col items-center text-caption font-semibold tabular-nums', color.label].join(' ')}>
-            {String(index + 1).padStart(2, '0')}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-body font-semibold">{goal.title}</span>
-            <span className="mt-0.5 flex items-start gap-0.5 text-caption text-label-secondary">
-              <Icon icon={Sparkles} size={14} className={['mt-0.5 shrink-0', color.label].join(' ')} />
-              <span>{goal.why || ru.plan.goal.whyLabel}</span>
-            </span>
-          </span>
-          <Icon icon={ChevronDown} size={18} className={['mt-1 shrink-0 transition-transform', expanded ? 'rotate-180' : ''].join(' ')} />
-        </button>
-        <ActionMenu label={ru.today.tileMore(goal.title)} items={actions} />
-      </div>
-
-      <div className="ml-4 flex flex-col gap-0.5">
-        <div
-          role="progressbar"
-          aria-label={`${ru.pathLayout.progress}: ${goal.title}`}
-          aria-valuenow={Math.round(view.progress.ratio * 100)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className={['h-[var(--stride-progress-height)] overflow-hidden rounded-full', color.track].join(' ')}
-        >
+    <EntityTile
+      wide={wide}
+      muted={isMuted}
+      flipped={expanded}
+      color={palette.cssColor}
+      label={goal.title}
+      onPress={onExpand}
+      leading={
+        <div className="flex w-full items-center justify-between gap-1">
           <span
-            className={['block h-full rounded-full transition-[width]', color.solid].join(' ')}
-            style={{ width: `${Math.round(view.progress.ratio * 100)}%` }}
-          />
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-0.5 text-caption text-label-secondary">
-          <span className="font-medium text-label">
-            {view.progress.hasPlan
-              ? ru.plan.goal.progress(view.progress.done, view.progress.total)
-              : ru.plan.goal.noPlan}
-            {' · '}
-            {ru.pathLayout.progressBasis}
-          </span>
-          <span className={['inline-flex items-center gap-0.5', color.label].join(' ')}>
-            <Icon icon={Flag} size={14} />
-            {goal.targetDate ? formatDate(goal.targetDate) : ru.plan.goal.deadline.none}
-          </span>
-        </div>
-        <span className="text-caption text-label-secondary">{ru.plan.goal.status[goal.status]} · {deadlineText(view)}</span>
-      </div>
-
-      {expanded && (
-        <div className="ml-4 mt-1 flex flex-col gap-1 border-t border-separator/40 pt-1">
-          <p className={['text-tab-label font-semibold uppercase', color.label].join(' ')}>{ru.pathLayout.supporting}</p>
-          {habit && (
-            <button type="button" onClick={onOpenHabit} className="touch flex items-center gap-1 rounded-button bg-fill/50 p-1 text-left">
-              <HabitIcon name={habit.icon} color={habit.color} size={36} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-caption font-semibold">{habit.title}</span>
-                <span className="truncate text-tab-label text-label-secondary">{habit.progression[habit.level] ?? habit.mini}</span>
-              </span>
-              <span className="text-tab-label text-label-secondary">{ru.pathLayout.habit}</span>
-            </button>
-          )}
-          {skill && (
-            <button type="button" onClick={onOpenSkill} className="touch flex items-center gap-1 rounded-button bg-fill/50 p-1 text-left">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-button bg-ring-green/15 text-ring-green-label">
-                <BookOpen size={18} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-caption font-semibold">{skill.skill.title}</span>
-                <span className="truncate text-tab-label text-label-secondary">
-                  {skill.stage
-                    ? `${ru.skills.stageOf(skill.skill.currentStage + 1, skill.skill.stages.length)} · ${ru.skills.sessionsProgress(skill.done, skill.stage.targetSessions)}`
-                    : ru.skills.finished}
-                </span>
-              </span>
-              <span className="text-tab-label text-label-secondary">{ru.pathLayout.skill}</span>
-            </button>
-          )}
-          {!habit && !skill && <p className="text-caption text-label-secondary">{ru.pathLayout.noLinks}</p>}
-          <button
-            type="button"
-            onClick={onOpenNext}
-            className={['touch flex items-center gap-1 rounded-button p-1 text-left', color.surface].join(' ')}
+            className={[
+              'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
+              palette.badgeBg,
+              palette.badgeText,
+            ].join(' ')}
           >
-            <span className={['flex size-8 shrink-0 items-center justify-center rounded-button bg-card', color.label].join(' ')}>
-              <ArrowDownRight size={18} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={['text-tab-label font-semibold uppercase', color.label].join(' ')}>{ru.pathLayout.nextStep}</span>
-              <span className="truncate text-caption font-medium">{nextStepLabel(view)}</span>
-            </span>
-            <Icon icon={ArrowRight} size={18} className={['shrink-0', color.label].join(' ')} />
-          </button>
+            <Icon icon={Target} size={20} />
+          </span>
+          <span className={['text-caption font-semibold tabular-nums', palette.badgeText].join(' ')}>
+            {ru.path.goalProgressShort(pct)}
+          </span>
         </div>
-      )}
-    </Card>
+      }
+      title={goal.title}
+      meta={<span className="truncate">{meta}</span>}
+      progress={view.progress.hasPlan ? view.progress.ratio : null}
+      back={
+        <>
+          <div className="flex items-center gap-1 pr-5">
+            <span
+              className={[
+                'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
+                palette.badgeBg,
+                palette.badgeText,
+              ].join(' ')}
+            >
+              <Icon icon={ArrowDownRight} size={20} />
+            </span>
+            <span className={['text-tab-label font-semibold uppercase', palette.badgeText].join(' ')}>
+              {ru.pathLayout.nextStep}
+            </span>
+          </div>
+          <span className="mt-auto line-clamp-2 text-body font-semibold">{nextStepLabel(view)}</span>
+          <span className="truncate text-caption text-label-secondary">{linkLabel}</span>
+        </>
+      }
+      menu={{
+        label: ru.today.tileMore(goal.title),
+        quickItems,
+        items,
+      }}
+    />
   )
 }

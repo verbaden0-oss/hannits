@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, Reorder, motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
   ArchiveRestore,
@@ -11,13 +11,24 @@ import {
   Play,
   Plus,
   Snowflake,
+  Target,
   Timer,
   Trash2,
 } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { Goal } from '../../db/types'
-import { Button, Card, ConfirmSheet, HabitIcon, Icon, Screen, Segmented, habitColor } from '../../design/components'
-import { ActionMenu } from '../../design/components/ActionMenu'
+import {
+  Button,
+  Card,
+  ConfirmSheet,
+  EntityTile,
+  HabitIcon,
+  Icon,
+  Screen,
+  SectionTitle,
+  Segmented,
+  habitColor,
+} from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { today } from '../../engine/dates'
 import { useDevelopmentLinks } from '../../state/development'
@@ -49,10 +60,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   )
 }
 
-function SectionHeading({ children }: { children: string }) {
-  return <h2 className="px-1 text-title font-bold">{children}</h2>
-}
-
+/** Вкладка «Путь»: плиточное представление Целей, Привычек и Навыков в одном стиле с «Опорой» и «Сегодня». */
 export function PathScreen() {
   const navigate = useNavigate()
   const motionConfig = useMotion()
@@ -65,11 +73,12 @@ export function PathScreen() {
   const archiveHabit = useHabitStore((state) => state.archive)
   const restoreHabit = useHabitStore((state) => state.restore)
   const removeHabitForever = useHabitStore((state) => state.removeForever)
-  const reorderHabits = useHabitStore((state) => state.reorder)
   const toast = useUiStore((state) => state.toast)
 
   const [filter, setFilter] = useState<PathFilter>('goals')
-  const [expandedGoal, setExpandedGoal] = useState('')
+  const [flippedGoalId, setFlippedGoalId] = useState<string | null>(null)
+  const [flippedHabitId, setFlippedHabitId] = useState<string | null>(null)
+  const [flippedSkillId, setFlippedSkillId] = useState<string | null>(null)
   const [showOtherGoals, setShowOtherGoals] = useState(false)
   const [showArchive, setShowArchive] = useState(false)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
@@ -85,11 +94,7 @@ export function PathScreen() {
     setEditingGoalId(goal?.id ?? null)
     setGoalOpen(true)
   }
-  const reorder = (ids: string[]) => {
-    const current = habits.map(({ habit }) => habit.id)
-    if (ids.length === current.length && ids.every((id, index) => id === current[index])) return
-    run(reorderHabits(ids))
-  }
+
   const openNext = (view: GoalView) => {
     if (view.next?.kind === 'task') {
       const date = view.next.task.date ?? today()
@@ -98,17 +103,19 @@ export function PathScreen() {
     }
     openGoal(view.goal)
   }
-  const toggleExpanded = (goalId: string) => {
-    setExpandedGoal((current) => (current === goalId ? '__collapsed__' : goalId))
+
+  const toggleGoalFlip = (goalId: string) => {
+    setFlippedGoalId((current) => (current === goalId ? null : goalId))
   }
-  const goalCard = (view: GoalView, index: number) => (
+
+  const renderGoalTile = (view: GoalView, index: number, totalInGroup: number) => (
     <GoalCard
       key={view.goal.id}
       view={view}
-      index={index}
       tone={index % 2 === 0 ? 'green' : 'blue'}
-      expanded={expandedGoal === view.goal.id || (expandedGoal === '' && index === 0)}
-      onExpand={() => toggleExpanded(view.goal.id)}
+      expanded={flippedGoalId === view.goal.id}
+      wide={totalInGroup === 1}
+      onExpand={() => toggleGoalFlip(view.goal.id)}
       habit={links.goalHabits[view.goal.id] ?? null}
       skill={links.goalSkills[view.goal.id] ?? null}
       onEdit={() => openGoal(view.goal)}
@@ -128,13 +135,6 @@ export function PathScreen() {
     />
   )
 
-  const hasCurrentTypeItems =
-    filter === 'goals'
-      ? links.active.length > 0
-      : filter === 'habits'
-        ? habits.length > 0
-        : skills.length > 0
-
   const headerAction =
     filter === 'goals'
       ? ru.plan.addGoal
@@ -147,34 +147,27 @@ export function PathScreen() {
     else navigate('/skill/new')
   }
 
+  const otherGoalsCount = links.paused.length + links.completed.length
+
   return (
     <Screen
       title={ru.screens.path}
       subtitle={ru.pathLayout.hint}
       tabbed
       leading={<ProfileButton />}
-      trailing={hasCurrentTypeItems ? <AddButton label={headerAction} onClick={addItem} /> : undefined}
+      trailing={<AddButton label={headerAction} onClick={addItem} />}
     >
       <div className="flex flex-col gap-2">
         <Segmented options={FILTERS} value={filter} onChange={setFilter} label={ru.pathLayout.directions} />
 
         {filter === 'goals' && (
-          <section className="flex flex-col gap-1">
-            <div className="flex items-end justify-between gap-1">
-              <div>
-                <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.directions}</p>
-                <SectionHeading>{ru.pathLayout.goalsTitle}</SectionHeading>
-              </div>
-              {(links.paused.length > 0 || links.completed.length > 0) && (
-                <Button variant="ghost" onClick={() => setShowOtherGoals((show) => !show)}>
-                  {ru.pathLayout.manage}
-                </Button>
-              )}
-            </div>
-            <p className="px-1 text-caption text-label-secondary">{ru.pathLayout.intro}</p>
+          <section className="flex flex-col gap-1.5">
+            <SectionTitle trailing={<AddButton label={ru.plan.addGoal} onClick={() => openGoal(null)} />}>
+              {ru.pathLayout.goalsTitle}
+            </SectionTitle>
 
-            {links.active.length === 0 && links.paused.length === 0 && links.completed.length === 0 && (
-              <Card padding={2} className="mt-1 flex flex-col items-start gap-1">
+            {links.active.length === 0 && otherGoalsCount === 0 && (
+              <Card padding={2} className="flex flex-col items-start gap-1">
                 <p className="text-title font-semibold">{ru.pathLayout.noGoalTitle}</p>
                 <p className="text-body text-label-secondary">{ru.pathLayout.noGoalHint}</p>
                 <Button onClick={() => openGoal(null)}>{ru.plan.emptyGoalAction}</Button>
@@ -182,111 +175,129 @@ export function PathScreen() {
             )}
 
             {links.active.length > 0 && (
-              <div className="mt-1 flex flex-col gap-1">
-                {links.active.map((view, index) => goalCard(view, index))}
+              <div className="grid grid-cols-2 gap-1">
+                {links.active.map((view, index) => renderGoalTile(view, index, links.active.length))}
               </div>
             )}
 
-            {showOtherGoals && links.paused.length > 0 && (
-              <section className="mt-1 flex flex-col gap-1">
-                <SectionHeading>{ru.pathLayout.pausedGoals}</SectionHeading>
-                {links.paused.map((view, index) => goalCard(view, index))}
-              </section>
-            )}
-            {showOtherGoals && links.completed.length > 0 && (
-              <section className="mt-1 flex flex-col gap-1">
-                <SectionHeading>{ru.pathLayout.completedGoals}</SectionHeading>
-                {links.completed.map((view, index) => goalCard(view, index))}
-              </section>
+            {otherGoalsCount > 0 && (
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherGoals((show) => !show)}
+                  className="touch flex items-center gap-1 self-start px-1 text-body font-medium text-accent"
+                >
+                  <Icon icon={ChevronRight} size={18} className={['transition-transform', showOtherGoals ? 'rotate-90' : ''].join(' ')} />
+                  {showOtherGoals ? ru.path.otherGoalsHide : ru.path.otherGoalsShow(otherGoalsCount)}
+                </button>
+                {showOtherGoals && (
+                  <div className="grid grid-cols-2 gap-1">
+                    {links.paused.map((view, index) => renderGoalTile(view, index, otherGoalsCount))}
+                    {links.completed.map((view, index) => renderGoalTile(view, links.paused.length + index, otherGoalsCount))}
+                  </div>
+                )}
+              </div>
             )}
           </section>
         )}
 
         {filter === 'habits' && (
-          <section className="flex flex-col gap-1">
-            <div>
-              <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.recurring}</p>
-              <SectionHeading>{ru.path.habits}</SectionHeading>
-            </div>
+          <section className="flex flex-col gap-1.5">
+            <SectionTitle
+              trailing={
+                <AddButton
+                  label={ru.path.addHabit}
+                  onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}
+                />
+              }
+            >
+              {ru.path.habits}
+            </SectionTitle>
+
             {habits.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
                 <p className="text-body text-label-secondary">{ru.path.habitsEmptyHint}</p>
-                <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>{ru.path.habitsEmptyAction}</Button>
+                <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>
+                  {ru.path.habitsEmptyAction}
+                </Button>
               </Card>
             ) : (
-              <Reorder.Group axis="y" values={habits.map(({ habit }) => habit.id)} onReorder={reorder} className="flex flex-col gap-1">
+              <div className="grid grid-cols-2 gap-1">
                 {habits.map(({ habit, current, best, levelText, paused, history }) => {
                   const linkedGoals = links.habitGoals[habit.id] ?? []
                   const color = habitColor(habit.color)
+                  const goalRef = linkedGoals[0] ?? null
                   return (
-                    <Reorder.Item key={habit.id} value={habit.id} className="list-none">
-                      <Card padding={1} className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setEditingHabitId(habit.id)}
-                            className="touch flex min-w-0 flex-1 items-center gap-1 text-left"
-                            aria-label={ru.path.actionEdit + ': ' + habit.title}
-                          >
-                            <HabitIcon name={habit.icon} color={habit.color} />
-                            <span className="flex min-w-0 flex-1 flex-col">
-                              <span className="truncate text-body font-semibold">{habit.title}</span>
-                              <span className="truncate text-caption text-label-secondary">
-                                {ru.path.level(habit.level + 1, habit.progression.length)} · {levelText}
-                              </span>
-                            </span>
-                          </button>
-                          {paused && <Icon icon={Snowflake} size={16} className="shrink-0 text-ring-blue-label" />}
-                          <span className="inline-flex shrink-0 items-center gap-0.5 text-caption font-semibold text-warning">
-                            <Icon icon={Flame} size={14} />
-                            <span>{ru.path.streak(current, best)}</span>
+                    <EntityTile
+                      key={habit.id}
+                      wide={habits.length === 1}
+                      flipped={flippedHabitId === habit.id}
+                      color={color}
+                      label={habit.title}
+                      onPress={() => setFlippedHabitId((cur) => (cur === habit.id ? null : habit.id))}
+                      leading={
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <HabitIcon name={habit.icon} color={habit.color} size={36} />
+                          <span className="inline-flex items-center gap-0.5 text-caption font-semibold text-warning">
+                            <Icon
+                              icon={paused ? Snowflake : Flame}
+                              size={14}
+                              className={paused ? 'text-ring-blue-label' : undefined}
+                            />
+                            <span className="tabular-nums">{current}</span>
                           </span>
-                          <ActionMenu
-                            label={ru.today.tileMore(habit.title)}
-                            items={[
-                              { id: 'edit', icon: Pencil, label: ru.path.actionEdit, onSelect: () => setEditingHabitId(habit.id) },
-                              {
-                                id: 'archive',
-                                icon: Archive,
-                                label: ru.today.actionArchive,
-                                danger: true,
-                                dividerBefore: true,
-                                onSelect: () => run(archiveHabit(habit.id)),
-                              },
-                            ]}
-                          />
                         </div>
-                        <div className="ml-1 flex flex-wrap items-center justify-between gap-1">
-                          {linkedGoals.length > 0 ? (
-                            <div className="flex min-w-0 flex-1 flex-wrap gap-0.5">
-                              {linkedGoals.map((goal) => (
-                                <button
-                                  key={goal.id}
-                                  type="button"
-                                  onClick={() => openGoal(goal)}
-                                  className="touch max-w-full truncate text-left text-caption text-accent"
-                                >
-                                  {ru.pathLayout.contribution(goal.title)}
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="min-w-0 flex-1 text-caption text-label-secondary">{ru.pathLayout.ownHabit}</span>
-                          )}
-                          <span className="shrink-0 text-tab-label text-label-secondary">{ru.path.historyLabel}</span>
-                        </div>
-                        <div className="ml-1">
+                      }
+                      title={habit.title}
+                      meta={
+                        <span className="flex w-full items-center justify-between gap-1">
+                          <span className="truncate">{levelText}</span>
                           <HistoryDots marks={history} color={color} />
-                        </div>
-                      </Card>
-                    </Reorder.Item>
+                        </span>
+                      }
+                      back={
+                        <>
+                          <div className="flex items-center gap-1 pr-5">
+                            <HabitIcon name={habit.icon} color={habit.color} size={36} />
+                            <span className="text-tab-label font-semibold uppercase text-label-secondary">
+                              {ru.path.levelShort(habit.level + 1, habit.progression.length)}
+                            </span>
+                          </div>
+                          <span className="mt-auto line-clamp-2 text-body font-semibold">
+                            {ru.path.streak(current, best)}
+                          </span>
+                          <span className="truncate text-caption text-label-secondary">
+                            {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownHabit}
+                          </span>
+                        </>
+                      }
+                      menu={{
+                        label: ru.today.tileMore(habit.title),
+                        quickItems: [
+                          { id: 'edit', icon: Pencil, label: ru.path.actionEdit, onSelect: () => setEditingHabitId(habit.id) },
+                        ],
+                        items: [
+                          ...(goalRef
+                            ? [{ id: 'goal', icon: Target, label: goalRef.title, onSelect: () => openGoal(goalRef) }]
+                            : []),
+                          {
+                            id: 'archive',
+                            icon: Archive,
+                            label: ru.today.actionArchive,
+                            danger: true,
+                            dividerBefore: Boolean(goalRef),
+                            onSelect: () => run(archiveHabit(habit.id)),
+                          },
+                        ],
+                      }}
+                    />
                   )
                 })}
-              </Reorder.Group>
+              </div>
             )}
-            <p className="px-1 pt-0.5 text-caption text-label-secondary">{ru.pathLayout.standaloneHint}</p>
+
             {archived.length > 0 && (
-              <section className="mt-1 flex flex-col gap-1">
+              <section className="flex flex-col gap-1">
                 <button
                   type="button"
                   onClick={() => setShowArchive((show) => !show)}
@@ -337,11 +348,11 @@ export function PathScreen() {
         )}
 
         {filter === 'skills' && (
-          <section className="flex flex-col gap-1">
-            <div>
-              <p className="text-tab-label font-semibold uppercase tracking-wide text-label-secondary">{ru.pathLayout.learning}</p>
-              <SectionHeading>{ru.path.skills}</SectionHeading>
-            </div>
+          <section className="flex flex-col gap-1.5">
+            <SectionTitle trailing={<AddButton label={ru.skills.add} onClick={() => navigate('/skill/new')} />}>
+              {ru.path.skills}
+            </SectionTitle>
+
             {skills.length === 0 ? (
               <Card padding={2} className="flex flex-col items-start gap-1">
                 <p className="text-title font-semibold">{ru.skills.emptyTitle}</p>
@@ -349,72 +360,81 @@ export function PathScreen() {
                 <Button onClick={() => navigate('/skill/new')}>{ru.skills.emptyAction}</Button>
               </Card>
             ) : (
-              <div className="flex flex-col gap-1">
+              <div className="grid grid-cols-2 gap-1">
                 {skills.map((row) => {
                   const linkedGoals = links.skillGoals[row.skill.id] ?? []
+                  const goalRef = linkedGoals[0] ?? null
+                  const stageProgress = row.stage ? row.done / Math.max(1, row.stage.targetSessions) : 1
+                  const metaText = row.stage
+                    ? ru.path.skillStageShort(row.skill.currentStage + 1, row.skill.stages.length, row.done, row.stage.targetSessions)
+                    : ru.skills.finished
                   return (
-                    <Card key={row.skill.id} padding={1} className="flex flex-col gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/skill/${row.skill.id}`)}
-                        className="touch flex min-h-[var(--stride-touch)] items-center gap-1 text-left"
-                      >
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-button bg-ring-green/15 text-ring-green-label">
-                          <BookOpen size={19} />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-body font-semibold">{row.skill.title}</span>
-                          <span className="truncate text-caption text-label-secondary">
-                            {row.stage
-                              ? ru.skills.stageOf(row.skill.currentStage + 1, row.skill.stages.length)
-                              : ru.skills.finished}
+                    <EntityTile
+                      key={row.skill.id}
+                      wide={skills.length === 1}
+                      flipped={flippedSkillId === row.skill.id}
+                      color="var(--color-ring-green)"
+                      label={row.skill.title}
+                      onPress={() => setFlippedSkillId((cur) => (cur === row.skill.id ? null : row.skill.id))}
+                      leading={
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                            <Icon icon={BookOpen} size={20} />
                           </span>
-                        </span>
-                        <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
-                      </button>
-                      {linkedGoals.length > 0 ? (
-                        <div className="ml-1 flex flex-wrap gap-0.5">
-                          {linkedGoals.map((goal) => (
-                            <button
-                              key={goal.id}
-                              type="button"
-                              onClick={() => openGoal(goal)}
-                              className="touch max-w-full truncate text-left text-caption text-accent"
-                            >
-                              {ru.pathLayout.contribution(goal.title)}
-                            </button>
-                          ))}
+                          <span className="inline-flex items-center gap-0.5 text-caption font-semibold text-ring-green-label">
+                            <Icon icon={Timer} size={13} />
+                            <span className="tabular-nums">{row.xp}</span>
+                          </span>
                         </div>
-                      ) : (
-                        <span className="ml-1 text-caption text-label-secondary">{ru.pathLayout.ownSkill}</span>
-                      )}
-                      <div className="ml-1 flex flex-wrap items-center justify-between gap-0.5 text-caption text-label-secondary">
-                        <span>
-                          {row.stage
-                            ? ru.skills.sessionsProgress(row.done, row.stage.targetSessions)
-                            : ru.skills.finished}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <Icon icon={Timer} size={14} className="text-ring-green-label" />
-                          {ru.path.skillMinutes(row.xp)}
-                        </span>
-                      </div>
-                      {row.due > 0 && <span className="ml-1 text-caption text-accent">{ru.skills.dueCards(row.due)}</span>}
-                      <div className="mt-0.5 flex gap-0.5">
-                        <Button variant="secondary" className="flex-1" onClick={() => navigate(`/skill/${row.skill.id}`)}>
-                          {ru.path.actionOpen}
-                        </Button>
-                        <Button className="flex-1" onClick={() => navigate(`/skill/${row.skill.id}/session`)}>
-                          <Icon icon={Play} size={16} className="mr-0.5" />
-                          {ru.skills.startSession}
-                        </Button>
-                      </div>
-                    </Card>
+                      }
+                      title={row.skill.title}
+                      meta={<span className="truncate">{metaText}</span>}
+                      progress={stageProgress}
+                      back={
+                        <>
+                          <div className="flex items-center gap-1 pr-5">
+                            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                              <Icon icon={Play} size={18} />
+                            </span>
+                            {row.due > 0 && (
+                              <span className="text-tab-label font-semibold uppercase text-accent">
+                                {ru.path.skillCardsBadge(row.due)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="mt-auto line-clamp-2 text-body font-semibold">
+                            {row.due > 0 ? ru.skills.dueCards(row.due) : ru.path.skillMinutes(row.xp)}
+                          </span>
+                          <span className="truncate text-caption text-label-secondary">
+                            {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownSkill}
+                          </span>
+                        </>
+                      }
+                      menu={{
+                        label: ru.today.tileMore(row.skill.title),
+                        quickItems: [
+                          {
+                            id: 'start',
+                            icon: Play,
+                            label: ru.skills.startSession,
+                            onSelect: () => navigate(`/skill/${row.skill.id}/session`),
+                          },
+                          {
+                            id: 'open',
+                            icon: BookOpen,
+                            label: ru.path.actionOpen,
+                            onSelect: () => navigate(`/skill/${row.skill.id}`),
+                          },
+                        ],
+                        items: goalRef
+                          ? [{ id: 'goal', icon: Target, label: goalRef.title, onSelect: () => openGoal(goalRef) }]
+                          : [],
+                      }}
+                    />
                   )
                 })}
               </div>
             )}
-            <p className="px-1 pt-0.5 text-caption text-label-secondary">{ru.pathLayout.standaloneHint}</p>
           </section>
         )}
       </div>
@@ -441,5 +461,4 @@ export function PathScreen() {
       />
     </Screen>
   )
-
 }
