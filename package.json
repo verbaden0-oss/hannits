@@ -9,7 +9,8 @@
     "build": "bun ./node_modules/typescript/bin/tsc -b && bun ./node_modules/vite/bin/vite.js build",
     "preview": "bun ./node_modules/vite/bin/vite.js preview",
     "test": "bunx vitest run",
-    "test:ui": "bun scripts/dev_tools/ui_layout_regression.mjs"
+    "test:ui": "bun scripts/dev_tools/ui_layout_regression.mjs",
+    "deploy:ui": "bun deploy/deploy-ui.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",

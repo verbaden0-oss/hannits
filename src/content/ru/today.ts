@@ -117,6 +117,11 @@ export const ruToday = {
     overdueDateLabel: 'Новая дата',
     overdueDateHint: 'Выбери сегодня или любой будущий день.',
     overdueMove: 'Перенести',
+    overdueMoveAll: (n: number) => `Перенести все (${n})`,
+    overdueBulkTitle: 'Перенос всех задач',
+    overdueBulkHint: 'Все открытые задачи из списка будут перенесены на одну дату.',
+    overdueBulkDateLabel: 'Общая дата',
+    overdueMovedAll: (n: number) => `Перенесено задач: ${n}`,
   },
 
   habitBuilder: {

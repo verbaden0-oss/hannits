@@ -764,9 +764,94 @@ async function verifyOverdueTaskFlow(page, baseUrl, report) {
   })
   assert.equal(resolvedTask.status, 'done', 'Completing an overdue task should remove it from the warning.')
 
+  const bulkDates = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    const now = new Date()
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-')
+    const shiftDate = (date, offset) => {
+      const value = new Date(`${date}T12:00:00`)
+      value.setDate(value.getDate() + offset)
+      return [
+        value.getFullYear(),
+        String(value.getMonth() + 1).padStart(2, '0'),
+        String(value.getDate()).padStart(2, '0'),
+      ].join('-')
+    }
+    const oldDate = shiftDate(today, -2)
+    const recentDate = shiftDate(today, -1)
+    const makeTask = (id, date) => ({
+      id,
+      title: id,
+      note: null,
+      date,
+      time: null,
+      durationMin: null,
+      priority: 2,
+      status: 'open',
+      completedAt: null,
+      goalId: null,
+      habitId: null,
+      skillId: null,
+      practiceKey: null,
+      repeat: 'none',
+      seriesId: null,
+      remind: false,
+      sortOrder: 0,
+      createdAt: today,
+    })
+    await db.tasks.bulkPut([
+      makeTask('ui-bulk-old', oldDate),
+      makeTask('ui-bulk-recent', recentDate),
+    ])
+    return { today, oldDate, recentDate, targetDate: shiftDate(today, 4) }
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.splash').waitFor({ state: 'detached' })
+  const bulkNotice = page.getByRole('button', { name: /Незавершённые задачи/ })
+  await bulkNotice.waitFor({ state: 'visible' })
+  await bulkNotice.click()
+  const bulkSheet = page.getByRole('dialog', { name: 'Незавершённые задачи' })
+  await bulkSheet.getByRole('button', { name: 'Перенести все (2)' }).click()
+  await bulkSheet.getByLabel('Общая дата').fill(bulkDates.targetDate)
+  const bulkAudit = await auditLayout(page, '[role="dialog"]', 'bulk overdue date picker')
+  report.scenarios.push(bulkAudit)
+  console.log(`Passed ${bulkAudit.label}`)
+  await bulkSheet.getByRole('button', { name: 'Перенести все (2)' }).click()
+  await bulkSheet.waitFor({ state: 'hidden' })
+  const bulkToast = page.getByRole('status').filter({ hasText: 'Перенесено задач: 2' })
+  await bulkToast.waitFor({ state: 'visible' })
+  await page.waitForFunction(async ({ ids, date }) => {
+    const { db } = await import('/src/db/schema.ts')
+    const tasks = await Promise.all(ids.map((id) => db.tasks.get(id)))
+    return tasks.every((task) => task?.date === date && task.postponedCount === 1)
+  }, { ids: ['ui-bulk-old', 'ui-bulk-recent'], date: bulkDates.targetDate })
+  await bulkToast.getByRole('button', { name: 'Отменить' }).click()
+  await page.waitForFunction(async ({ ids, dates }) => {
+    const { db } = await import('/src/db/schema.ts')
+    const tasks = await Promise.all(ids.map((id) => db.tasks.get(id)))
+    return tasks[0]?.date === dates[0] && tasks[1]?.date === dates[1] &&
+      tasks.every((task) => task?.postponedCount === undefined)
+  }, { ids: ['ui-bulk-old', 'ui-bulk-recent'], dates: [bulkDates.oldDate, bulkDates.recentDate] })
+  await page.getByRole('button', { name: /Незавершённые задачи/ }).waitFor({ state: 'visible' })
+  report.scenarios.push({ label: 'Bulk overdue move shares a date and Undo restores every task', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed bulk overdue rescheduling and Undo')
+
   await page.evaluate(async () => {
     const { db } = await import('/src/db/schema.ts')
-    await db.tasks.bulkDelete(['ui-overdue-old', 'ui-overdue-mid', 'ui-overdue-recent', 'ui-overdue-done', 'ui-overdue-someday', 'ui-overdue-cancelled'])
+    await db.tasks.bulkDelete([
+      'ui-overdue-old',
+      'ui-overdue-mid',
+      'ui-overdue-recent',
+      'ui-overdue-done',
+      'ui-overdue-someday',
+      'ui-overdue-cancelled',
+      'ui-bulk-old',
+      'ui-bulk-recent',
+    ])
   })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.splash').waitFor({ state: 'detached' })

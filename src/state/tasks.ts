@@ -32,6 +32,8 @@ interface TaskState {
   remove(id: string): Promise<void>
   reschedule(id: string, date: string): Promise<void>
   rescheduleGuiltFree(id: string, date: string): Promise<void>
+  rescheduleMany(ids: readonly string[], date: string): Promise<Task[]>
+  restoreSnapshots(tasks: readonly Task[]): Promise<void>
   putSnapshot(task: Task): Promise<void>
   reorder(ids: readonly string[]): Promise<void>
 }
@@ -151,6 +153,27 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
     const task = get().tasks.find((t) => t.id === id)
     if (!task) return
     await db.tasks.put({ ...task, date })
+    set({ tasks: await refresh() })
+  },
+
+  async rescheduleMany(ids, date) {
+    const snapshots: Task[] = []
+    await db.transaction('rw', db.tasks, async () => {
+      for (const id of new Set(ids)) {
+        const task = await db.tasks.get(id)
+        if (!task || task.status !== 'open' || task.date === null || task.date === date) continue
+        snapshots.push(task)
+        await db.tasks.put(rescheduleTask(task, date))
+      }
+    })
+    set({ tasks: await refresh() })
+    return snapshots
+  },
+
+  async restoreSnapshots(tasks) {
+    await db.transaction('rw', db.tasks, async () => {
+      for (const task of tasks) await db.tasks.put(task)
+    })
     set({ tasks: await refresh() })
   },
 

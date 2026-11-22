@@ -23,9 +23,12 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
   const toggleTask = useTaskStore((state) => state.toggle)
   const removeTask = useTaskStore((state) => state.remove)
   const rescheduleTask = useTaskStore((state) => state.reschedule)
+  const rescheduleMany = useTaskStore((state) => state.rescheduleMany)
+  const restoreSnapshots = useTaskStore((state) => state.restoreSnapshots)
   const updateTask = useTaskStore((state) => state.update)
   const toast = useUiStore((state) => state.toast)
   const [dateTask, setDateTask] = useState<Task | null>(null)
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false)
   const [newDate, setNewDate] = useState('')
   const [deleteTask, setDeleteTask] = useState<Task | null>(null)
   const todayDate = today()
@@ -51,6 +54,7 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
   useEffect(() => {
     if (!open) {
       setDateTask(null)
+      setBulkMoveOpen(false)
       setNewDate('')
     }
   }, [open])
@@ -84,13 +88,34 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
   }
 
   const openDatePicker = (task: Task) => {
+    setBulkMoveOpen(false)
     setDateTask(task)
     setNewDate(tomorrowDate)
+  }
+
+  const openBulkDatePicker = () => {
+    setDateTask(null)
+    setBulkMoveOpen(true)
+    setNewDate(todayDate)
   }
 
   const applySelectedDate = () => {
     if (!dateTask || !newDate || newDate < todayDate) return
     moveTask(dateTask, newDate)
+  }
+
+  const applyBulkDate = () => {
+    if (!bulkMoveOpen || !newDate || newDate < todayDate || tasks.length < 2) return
+    safely(async () => {
+      const snapshots = await rescheduleMany(tasks.map((task) => task.id), newDate)
+      setBulkMoveOpen(false)
+      setNewDate('')
+      if (snapshots.length === 0) return
+      toast(ru.today.overdueMovedAll(snapshots.length), {
+        label: ru.common.undo,
+        run: () => safely(() => restoreSnapshots(snapshots)),
+      })
+    })
   }
 
   const openTaskEditor = (task: Task) => {
@@ -123,14 +148,25 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
         onClose={onClose}
         label={ru.today.overdueTitle}
         footer={
-          dateTask ? (
+          dateTask || bulkMoveOpen ? (
             <div className="flex gap-1">
-              <Button variant="secondary" className="flex-1" onClick={() => setDateTask(null)}>
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => {
+                  setDateTask(null)
+                  setBulkMoveOpen(false)
+                }}
+              >
                 {ru.common.cancel}
               </Button>
-              <Button className="flex-1" disabled={!newDate || newDate < todayDate} onClick={applySelectedDate}>
+              <Button
+                className="flex-1"
+                disabled={!newDate || newDate < todayDate}
+                onClick={bulkMoveOpen ? applyBulkDate : applySelectedDate}
+              >
                 <Icon icon={CalendarCheck} size={18} />
-                {ru.today.overdueMove}
+                {bulkMoveOpen ? ru.today.overdueMoveAll(tasks.length) : ru.today.overdueMove}
               </Button>
             </div>
           ) : undefined
@@ -146,6 +182,38 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
               {tasks.length}
             </span>
           </div>
+
+          {tasks.length > 1 && !dateTask && !bulkMoveOpen && (
+            <Button variant="secondary" className="w-full" onClick={openBulkDatePicker}>
+              <Icon icon={CalendarDays} size={18} />
+              {ru.today.overdueMoveAll(tasks.length)}
+            </Button>
+          )}
+
+          {bulkMoveOpen && (
+            <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-background">
+              <div className="flex items-start gap-1">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                  <Icon icon={CalendarDays} size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-body font-semibold">{ru.today.overdueBulkTitle}</p>
+                  <p className="text-caption text-label-secondary">{ru.today.overdueBulkHint}</p>
+                </div>
+              </div>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-caption font-semibold text-label-secondary">{ru.today.overdueBulkDateLabel}</span>
+                <input
+                  className="field bg-card"
+                  type="date"
+                  min={todayDate}
+                  value={newDate}
+                  onChange={(event) => setNewDate(event.target.value)}
+                  aria-label={ru.today.overdueBulkDateLabel}
+                />
+              </label>
+            </Card>
+          )}
 
           {dateTask && (
             <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-background">

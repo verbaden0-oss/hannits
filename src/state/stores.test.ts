@@ -4,16 +4,42 @@ import { db, SCHEMA_VERSION } from '../db/schema'
 import { seedCatalog } from '../db/seed'
 import { exportBackup, importBackup, validateBackup } from '../db/backup'
 import { addDays, eachDay, today, weekKey } from '../engine/dates'
+import type { Task } from '../db/types'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
 import { useProfileStore } from './profile'
 import { useDeviceStore } from './device'
+import { useTaskStore } from './tasks'
 import { skillXp } from './skillViews'
 
 function resetStores() {
   useHabitStore.setState({ loaded: false, habits: [], checkins: [], streaks: {}, proposals: {} })
   useSkillStore.setState({ loaded: false, skills: [], sessions: [], cards: [], stageReady: {}, slowDown: {} })
   useProfileStore.setState({ loaded: false, reflections: [] })
+  useTaskStore.setState({ loaded: false, tasks: [] })
+}
+
+function testTask(id: string, date: string | null, status: Task['status'] = 'open'): Task {
+  return {
+    id,
+    title: id,
+    note: null,
+    date,
+    time: null,
+    durationMin: null,
+    priority: 2,
+    status,
+    completedAt: status === 'done' ? new Date().toISOString() : null,
+    goalId: null,
+    habitId: null,
+    skillId: null,
+    practiceKey: null,
+    repeat: 'none',
+    seriesId: null,
+    remind: false,
+    sortOrder: 0,
+    createdAt: today(),
+  }
 }
 
 describe('хранилища: сквозной сценарий (задачи 21–22)', () => {
@@ -406,5 +432,34 @@ describe('хранилища: сквозной сценарий (задачи 21
     await useHabitStore.getState().clearToday(habitId)
     expect(useHabitStore.getState().streaks[habitId].current).toBe(0)
     expect(await db.checkins.where('[habitId+date]').equals([habitId, today()]).first()).toBeUndefined()
+  })
+
+  it('массовый перенос задач проходит целиком и Undo восстанавливает даты', async () => {
+    const oldDate = addDays(today(), -3)
+    const recentDate = addDays(today(), -1)
+    const oldTask = testTask('old-open', oldDate)
+    const recentTask = testTask('recent-open', recentDate)
+    const doneTask = testTask('already-done', oldDate, 'done')
+    const somedayTask = testTask('undated', null)
+    await db.tasks.bulkPut([oldTask, recentTask, doneTask, somedayTask])
+    await useTaskStore.getState().load()
+
+    const snapshots = await useTaskStore.getState().rescheduleMany(
+      ['old-open', 'recent-open', 'already-done', 'undated', 'missing'],
+      today(),
+    )
+
+    expect(snapshots.map((task) => task.id).sort()).toEqual(['old-open', 'recent-open'])
+    expect((await db.tasks.get('old-open'))?.date).toBe(today())
+    expect((await db.tasks.get('recent-open'))?.date).toBe(today())
+    expect((await db.tasks.get('old-open'))?.postponedCount).toBe(1)
+    expect((await db.tasks.get('already-done'))?.date).toBe(oldDate)
+    expect((await db.tasks.get('undated'))?.date).toBeNull()
+
+    await useTaskStore.getState().restoreSnapshots(snapshots)
+    expect((await db.tasks.get('old-open'))?.date).toBe(oldDate)
+    expect((await db.tasks.get('recent-open'))?.date).toBe(recentDate)
+    expect((await db.tasks.get('old-open'))?.postponedCount).toBeUndefined()
+    expect(useTaskStore.getState().tasks.find((task) => task.id === 'recent-open')?.date).toBe(recentDate)
   })
 })
