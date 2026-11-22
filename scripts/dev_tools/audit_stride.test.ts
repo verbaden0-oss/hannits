@@ -50,10 +50,12 @@ describe('audit_stride: правила', () => {
     expect(rules('src/state/a.ts', "import { TodayScreen } from '../screens/today'")).toEqual(['layer-state-screens:1'])
   })
 
-  it('тексты: кириллица в JSX и строках — долг; в ru.ts, тестах и комментариях — нет', () => {
+  it('тексты: словарь ru и тесты разрешены; кириллица в JSX и строках вне словаря — долг', () => {
     expect(rules('src/screens/a.tsx', 'export function A() {\n  return <p>Привет</p>\n}')).toEqual(['text-outside-ru:2'])
     expect(rules('src/engine/a.ts', "export const n = 'Знакомство'")).toEqual(['text-outside-ru:1'])
     expect(rules('src/content/ru.ts', "export const ru = { a: 'Привет' }")).toEqual([])
+    expect(rules('src/content/ru/today.ts', "export const today = { title: 'Привет' }")).toEqual([])
+    expect(rules('src/content/ru-extra.ts', "export const label = 'Привет'")).toEqual(['text-outside-ru:1'])
     expect(rules('src/screens/a.tsx', '/** Экран */\nexport function A() { return null }')).toEqual([])
   })
 

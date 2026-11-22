@@ -1,0 +1,208 @@
+import { plural } from './shared'
+
+export const ruProfile = {
+  progress: {
+    heatTitle: 'Год привычек',
+    heat12: '12 недель',
+    heatYear: 'Весь год',
+    heatLegendLess: 'Меньше',
+    heatHint: 'Коснись дня',
+    heatDate: 'Выбрать день на карте',
+    heatLegendMore: 'Больше',
+    best: (n: number) => `рекорд ${n}`,
+    earnedOf: (earned: number, total: number) => `${earned} из ${total}`,
+    recordsTitle: 'Рекорды',
+    recordStreak: 'Лучшая серия',
+    recordDays: 'Дней с отметкой',
+    recordMinutes: 'Минут практики',
+    achievementsTitle: 'Достижения',
+    achievementToast: (title: string) => `Достижение: ${title}`,
+    achievementUnlocked: (date: string) => `Получено ${date}`,
+    earnedNone: 'Первое достижение появится после первых отметок.',
+    lockedShow: (n: number) => `Ещё ${n}`,
+    lockedHide: 'Скрыть',
+    heatSelected: (date: string, pct: string) => `${date}: выполнено ${pct}`,
+    heatSelectedNone: (date: string) => `${date}: нет запланированных дел`,
+    weekTitle: 'Итоги недели',
+    insightsTitle: 'Наблюдения',
+    moodInsight: (diff: string, higher: boolean) =>
+      higher
+        ? `За 4 недели: в дни, когда сделано 80% привычек и больше, настроение выше на ${diff}. Маленькие шаги работают.`
+        : `За 4 недели: в дни с большим числом отметок настроение ниже на ${diff}. Может, планка слишком высокая — попробуй мини-версии.`,
+    votesTitle: 'Голоса за нового себя',
+    votesHint: 'Каждая отметка — голос за того, кем ты становишься.',
+    votes: (n: number) => `${n} ${plural(n, 'голос', 'голоса', 'голосов')}`,
+    insightsHint: 'Наставник, настроение и личные голоса',
+    insightsShow: 'Показать наблюдения',
+    insightsHide: 'Скрыть наблюдения',
+    adaptiveTitle: 'Закономерности и трение',
+    streakRiskItem: (title: string, streak: number) =>
+      `«${title}» (серия ${streak} ${plural(streak, 'день', 'дня', 'дней')}) — сегодня риск срыва; хватит и мини-версии`,
+    frictionHabitItem: (title: string, pct: number) =>
+      `«${title}»: ${pct}% отметок — мини-версии. Возможно, полная планка сейчас велика`,
+    frictionTaskItem: (title: string, count: number) =>
+      `«${title}» переносилась ${count} ${plural(count, 'раз', 'раза', 'раз')} — стоит разбить на маленький шаг`,
+    habitPairItem: (anchor: string, target: string, pct: number) =>
+      `Связка: когда есть «${anchor}», «${target}» выполняется в ${pct}% дней`,
+    recordsShow: 'Показать рекорды',
+    recordsHide: 'Скрыть рекорды',
+    weekHabits: 'Отметок',
+    weekPractice: 'Практики',
+    weekMood: 'Настроение',
+    weekNoMood: '—',
+    weekCompare: (diff: number) =>
+      diff > 0 ? `+${diff} к прошлой неделе` : diff < 0 ? `${diff} к прошлой неделе` : 'как на прошлой неделе',
+  },
+
+  profile: {
+    settingsTitle: 'Настройки',
+    settingsHint: 'Аккаунт, тема, напоминания и данные',
+    localTitle: 'Локальный профиль',
+    localHint: 'На этом устройстве · Настройки',
+    rhythmTitle: 'Мой ритм',
+    rhythmStreak: 'Серия',
+    rhythmDays: 'Дней в ритме',
+    rhythmAwards: 'Достижения',
+    rhythmOpen: 'Открыть прогресс',
+    progressRowTitle: 'Прогресс и наблюдения',
+    progressRowHint: 'Карта года, рекорды, достижения и аналитика',
+    systemTitle: 'Система',
+    theme: 'Тема',
+    themes: { system: 'Как в системе', light: 'Светлая', dark: 'Тёмная' },
+    reminders: 'Напоминания',
+    remindersOff: 'Выключены',
+    reminderTime: 'Время напоминания',
+    reminderNote: 'Общее напоминание, если остались неотмеченные привычки.',
+    importTitle: 'Заменить данные?',
+    importAction: 'Заменить',
+    data: 'Данные',
+    dataHint: 'В копию входят план восстановления, разборы, дневник мыслей и журнал тяги. В файле будут личные записи — храни его в безопасном месте.',
+    recoveryHint: 'Добровольный режим самопомощи',
+    recoveryOff: 'Выключено',
+    recoveryOn: (days: number) => `Вкл · ${days} ${plural(days, 'день', 'дня', 'дней')}`,
+    export: 'Сохранить копию (JSON)',
+    import: 'Загрузить из копии',
+    importConfirm: 'Можно добавить данные из файла к текущим или заменить ими данные на устройстве. При замене локальные записи заменятся только здесь; при добавлении совпадающие записи обновятся.',
+    importConfirmSynced: '«Заменить» заменит синхронизируемые данные на всех устройствах аккаунта. Локальные записи заменятся только на этом устройстве; при добавлении совпадающие записи обновятся. Они не синхронизируются.',
+    importMerge: 'Добавить к текущим',
+    importReplaceAll: 'Заменить на всех устройствах',
+    imported: 'Данные загружены',
+    importError: (message: string) => `Не удалось загрузить: ${message}`,
+    importErrors: {
+      'not-json': 'файл не похож на копию Stride (это не JSON)',
+      'not-object': 'файл не похож на копию Stride',
+      'not-stride': 'это копия другого приложения',
+      'no-version': 'в файле нет версии данных',
+      'newer-version': (v: string) => `копия сделана в более новой версии Stride (схема ${v}) — обнови приложение`,
+      'no-data': 'в файле нет данных',
+      'corrupt-table': (table: string) => `повреждена таблица «${table}»`,
+      'corrupt-private-data': 'повреждены личные записи восстановления',
+      'local-storage': 'не удалось сохранить локальный журнал. Проверь свободное место браузера',
+      unknown: 'неизвестная ошибка',
+    },
+    exported: 'Копия сохранена',
+  },
+
+  sync: {
+    title: 'Аккаунт и синхронизация',
+    hint: 'Войди, чтобы данные были на всех устройствах и не потерялись вместе с телефоном. Без входа всё работает как прежде — только на этом устройстве.',
+    email: 'Email',
+    password: 'Пароль',
+    passwordHint: 'Не короче 8 символов',
+    login: 'Войти',
+    register: 'Создать аккаунт',
+    switchToRegister: 'Нет аккаунта? Создать',
+    switchToLogin: 'Уже есть аккаунт? Войти',
+    logout: 'Выйти',
+    logoutTitle: 'Выйти из аккаунта?',
+    logoutHint: 'На сервере всё сохранится. Если устройство общее — сотри данные с него, чтобы следующий человек их не увидел.',
+    logoutKeep: 'Выйти, данные оставить',
+    deleteAccount: 'Удалить аккаунт',
+    deleteTitle: 'Удалить аккаунт?',
+    deleteHint: 'Аккаунт и все данные на сервере удалятся без возможности вернуть. На этом устройстве данные останутся.',
+    deleteAction: 'Удалить навсегда',
+    deleted: 'Аккаунт удалён. Данные остались на этом устройстве',
+    logoutErase: 'Выйти и стереть с устройства',
+    otherDataTitle: 'На устройстве данные другого аккаунта',
+    otherDataHint: (email: string) => `Привычки и навыки здесь принадлежат не ${email}. Смешивать их без спроса не будем.`,
+    otherDataReplace: 'Заменить данными аккаунта',
+    otherDataMerge: 'Объединить с аккаунтом',
+    syncNow: 'Синхронизировать',
+    signedInAs: (email: string) => `Вход выполнен: ${email}`,
+    status: {
+      'signed-out': 'Не синхронизируется',
+      idle: 'Синхронизировано',
+      syncing: 'Синхронизация…',
+      error: 'Не удалось синхронизировать',
+      offline: 'Нет сети — синхронизирую позже',
+    },
+    lastSync: (time: string) => `Последняя синхронизация в ${time}`,
+    loggedIn: 'Готово! Данные синхронизируются',
+    onboardingLogin: 'Уже пользуешься Stride? Войти',
+    errors: {
+      offline: 'Нет связи с сервером. Проверь интернет.',
+      auth: 'Сессия истекла — войди снова.',
+      'bad-credentials': 'Неверный email или пароль.',
+      'email-taken': 'Этот email уже зарегистрирован — попробуй войти.',
+      'weak-password': 'Пароль слишком простой: нужно не меньше 8 символов.',
+      server: 'Сервер не ответил. Попробуй позже.',
+    },
+  },
+
+  reminders: {
+    habitTitle: (title: string) => `Пора: ${title}`,
+    taskTitle: (time: string) => `Задача на ${time}`,
+    taskBody: (title: string) => title,
+    /** «5 минут — после утреннего кофе. Разрешаю себе: подкаст» — напоминание говорит языком плана из конструктора. */
+    habitBody: (level: string, anchor: string | null, allowance: string | null) => {
+      const when = anchor?.trim() ? ` — ${anchor.trim().charAt(0).toLowerCase()}${anchor.trim().slice(1)}` : ''
+      const treat = allowance?.trim() ? `. Разрешаю себе: ${allowance.trim()}` : ''
+      return `${level}${when}${treat}`
+    },
+    dailyTitle: 'Stride',
+    habitBodyPaused: (mini: string) => `Не пропускай дважды — хватит и мини-версии: ${mini}`,
+    /** «Сегодня ждут: 2 привычки, 1 практика, 5 карточек. Хватит и мини-версии.» */
+    dailyBody: (habits: number, practice = 0, cards = 0, tasks = 0) => {
+      const parts: string[] = []
+      if (habits > 0) parts.push(`${habits} ${plural(habits, 'привычка', 'привычки', 'привычек')}`)
+      if (tasks > 0) parts.push(`${tasks} ${plural(tasks, 'задача', 'задачи', 'задач')}`)
+      if (practice > 0) parts.push(`${practice} ${plural(practice, 'практика', 'практики', 'практик')}`)
+      if (cards > 0) parts.push(`${cards} ${plural(cards, 'карточка', 'карточки', 'карточек')}`)
+      return `Сегодня ждут: ${parts.join(', ')}.${habits > 0 ? ' Хватит и мини-версии.' : ''}`
+    },
+    enable: 'Включить уведомления',
+    test: 'Проверить',
+    testTitle: 'Stride',
+    testBody: 'Так будет выглядеть напоминание',
+    status: {
+      unsupported: 'Этот браузер не умеет показывать уведомления.',
+      'needs-install': 'На iPhone уведомления работают только после установки Stride на экран «Домой».',
+      default: 'Разреши уведомления — пришлю напоминание в выбранное время.',
+      granted: 'Уведомления включены.',
+      denied: 'Уведомления запрещены. Разреши их в настройках браузера для этого сайта.',
+    },
+    howEnable: 'Как включить',
+    howTitle: 'Как включить уведомления',
+    howSteps: [
+      'Открой настройки сайта: значок замка слева от адреса.',
+      'Найди «Уведомления» и выбери «Разрешить».',
+      'Вернись в Stride — статус обновится сам.',
+    ],
+    limits: 'Пока напоминания приходят, когда Stride открыт или свёрнут. Напоминания при закрытом приложении появятся с подключением сервера.',
+  },
+
+  install: {
+    title: 'Установи Stride на экран',
+    hint: 'Откроется как приложение, работает без интернета, а на iPhone — с напоминаниями.',
+    action: 'Установить',
+    later: 'Не сейчас',
+    iosTitle: 'Как установить на iPhone',
+    iosSteps: [
+      'Нажми кнопку «Поделиться» внизу Safari (квадрат со стрелкой вверх).',
+      'Пролистай и выбери «На экран „Домой“».',
+      'Нажми «Добавить» — Stride появится среди приложений.',
+    ],
+    iosNote: 'Открывай сайт именно в Safari — в других браузерах на iPhone этого пункта нет.',
+    done: 'Готово',
+  },
+} as const

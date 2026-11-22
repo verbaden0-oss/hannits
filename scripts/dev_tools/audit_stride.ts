@@ -42,7 +42,7 @@ const RULES = {
   'layer-design-state': { severity: 'debt', task: '#62', title: 'компонент дизайн-системы зависит от хранилища' },
   'layer-state-design': { severity: 'debt', task: '#62', title: 'хранилище импортирует тип из дизайн-системы' },
   'screen-logic': { severity: 'debt', task: '#62', title: 'расчёты в экране (filter/reduce/sort) — место им в state/engine' },
-  'text-outside-ru': { severity: 'debt', task: '#62', title: 'кириллица мимо src/content/ru.ts' },
+  'text-outside-ru': { severity: 'debt', task: '#62', title: 'кириллица вне src/content/ru/' },
   'px-arbitrary': { severity: 'debt', task: '#61', title: 'произвольное значение в px вместо токена' },
   'raw-color': { severity: 'debt', task: '#61', title: 'цвет мимо токенов (hex/rgb/white/black)' },
   'inline-size': { severity: 'debt', task: '#61', title: 'числовой размер в style={{…}}' },
@@ -299,7 +299,8 @@ function auditTs(relPath: string, src: string, push: (rule: RuleId, offset: numb
   const segs = lex(src)
   const layer = layerOf(relPath)
   const isTest = /\.test\.tsx?$/.test(relPath)
-  const isRu = relPath === 'src/content/ru.ts'
+  const isRu =
+    relPath === 'src/content/ru.ts' || /^src\/content\/ru\/[^/]+\.ts$/.test(relPath)
   const isComponent = relPath.endsWith('.tsx')
   const uiLayer = layer === 'screens' || layer === 'design' || layer === 'app'
 
@@ -326,7 +327,7 @@ function auditTs(relPath: string, src: string, push: (rule: RuleId, offset: numb
         const g = new RegExp(SCREEN_LOGIC.source, 'g')
         for (let m = g.exec(s.text); m; m = g.exec(s.text)) push('screen-logic', s.start + m.index, m[0])
       }
-      // JSX-текст живёт в «коде»: кириллица здесь — строка интерфейса мимо ru.ts.
+      // JSX-текст живёт в «коде»: кириллица здесь — строка интерфейса мимо словаря ru.
       if (!isRu && !isTest && CYRILLIC.test(s.text)) {
         const idx = s.text.search(CYRILLIC)
         const lineEnd = s.text.indexOf('\n', idx)

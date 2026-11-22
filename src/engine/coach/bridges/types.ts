@@ -1,0 +1,266 @@
+import type { PracticeKey, Weekday } from '../../../db/types'
+
+export type BridgeDomain = 'today' | 'plan' | 'path' | 'recovery'
+
+export type BridgeNavigateTarget =
+  | '/sos'
+  | '/recovery?open=thought'
+  | '/recovery?open=lapse'
+  | '/recovery?open=halt'
+  | '/recovery?open=coping'
+  | '/plan'
+  | '/path'
+
+export type BridgeAction =
+  | {
+      kind: 'create_task'
+      title: string
+      date: string | null
+      time?: string | null
+      durationMin?: number | null
+      priority?: 1 | 2 | 3
+      goalId?: string | null
+      skillId?: string | null
+      practiceKey?: PracticeKey | null
+      remind?: boolean
+    }
+  | {
+      kind: 'split_task'
+      taskId: string
+      steps: Array<{ title: string; date: string; durationMin?: number }>
+    }
+  | {
+      kind: 'reschedule_tasks'
+      taskIds: string[]
+      targetDate: string
+      guiltFree?: boolean
+    }
+  | {
+      kind: 'mark_mini'
+      habitIds: string[]
+    }
+  | {
+      kind: 'create_habit'
+      title: string
+      mini: string
+      full: string
+      anchor?: string | null
+      fallback?: string | null
+      time?: string | null
+      goalId?: string | null
+    }
+  | {
+      kind: 'update_habit'
+      habitId: string
+      patch: {
+        title?: string
+        anchor?: string | null
+        time?: string | null
+        level?: number
+        fallback?: string | null
+        obstacle?: string | null
+        days?: Weekday[]
+      }
+    }
+  | {
+      kind: 'update_task'
+      taskId: string
+      patch: {
+        title?: string
+        date?: string | null
+        time?: string | null
+        durationMin?: number | null
+        priority?: 1 | 2 | 3
+        goalId?: string | null
+      }
+    }
+  | {
+      kind: 'update_goal'
+      goalId: string
+      patch: {
+        title?: string
+        why?: string | null
+        targetDate?: string | null
+      }
+    }
+  | {
+      kind: 'update_skill'
+      skillId: string
+      patch: {
+        title?: string
+        goal?: string
+        days?: Weekday[]
+        minutesPerSession?: number
+        stageWeeks?: number
+      }
+    }
+  | {
+      kind: 'link_goal'
+      goalId: string
+      habitId?: string | null
+      skillId?: string | null
+    }
+  | {
+      kind: 'add_skill_cards'
+      skillId: string
+      cards: Array<{ front: string; back: string }>
+    }
+  | {
+      kind: 'add_recovery_item'
+      field: 'barriers' | 'triggers' | 'warningSigns'
+      text: string
+    }
+  | {
+      kind: 'create_goal_plan'
+      title: string
+      why?: string | null
+      targetDate?: string | null
+      milestones?: string[]
+      tasks: Array<{
+        title: string
+        date: string | null
+        time?: string | null
+        durationMin?: number | null
+        priority?: 1 | 2 | 3
+      }>
+    }
+  | {
+      kind: 'create_coping_card'
+      title: string
+      trigger: string
+      thought: string
+      action: string
+      color?: string
+      icon?: string
+    }
+  | {
+      kind: 'navigate'
+      to: BridgeNavigateTarget
+    }
+
+/** Deterministic offline proposal descriptor rendered via src/content/ru.ts. */
+export type BridgeCandidate =
+  | {
+      id: string
+      domain: 'today'
+      priority: number
+      reasonKind: 'gentleDay'
+      openHabitsCount: number
+      nonUrgentTasksCount: number
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'riskShield'
+      riskHour: number
+      shieldTime: string
+      skillTitle: string | null
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'plan'
+      priority: number
+      reasonKind: 'stuckTask'
+      taskId: string
+      taskTitle: string
+      postponedCount: number
+      /** Opens chat pre-seeded with split request when AI available, or reschedules locally. */
+      chatPromptKind: 'splitTask'
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'today'
+      priority: number
+      reasonKind: 'simplifyHabit'
+      habitTitle: string
+      miniRate: number
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'path'
+      priority: number
+      reasonKind: 'orphanGoalMilestone'
+      goalTitle: string
+      milestoneTitle: string
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'path'
+      priority: number
+      reasonKind: 'orphanGoalHabit'
+      goalId: string
+      goalTitle: string
+      chatPromptKind: 'habitForGoal'
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'today'
+      priority: number
+      reasonKind: 'pairAnchor'
+      anchorTitle: string
+      targetTitle: string
+      ratePct: number
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'today'
+      priority: number
+      reasonKind: 'timeDrift'
+      habitTitle: string
+      oldTime: string
+      newTime: string
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'path'
+      priority: number
+      reasonKind: 'skillCards'
+      skillId: string
+      skillTitle: string
+      lastFocus: string | null
+      chatPromptKind: 'skillCards'
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'suggestCopingCard'
+      chatPromptKind: 'makeCopingCard'
+      action: BridgeAction
+    }
+
+export interface AiBridgeProposal {
+  id: string
+  domain: BridgeDomain
+  title: string
+  ctaLabel: string
+  action: BridgeAction
+}
+
+export type ChatChipKind =
+  | 'lightenDay'
+  | 'splitStuckTask'
+  | 'protectEvening'
+  | 'habitForGoal'
+  | 'skillCards'
+  | 'anchorRoutine'
+  | 'reviewDay'
+  | 'planGoal'
+  | 'makeCopingCard'
+  | 'analyzeThought'
+
+export interface DailyBridgesResult {
+  primary: BridgeCandidate | null
+  inbox: BridgeCandidate[]
+  chips: ChatChipKind[]
+}

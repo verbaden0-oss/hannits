@@ -22,7 +22,7 @@ import { MAX_COACH_MEMORY, useCoachMemoryStore, type StoredChatTurn } from '../.
 import { useRecoveryStore } from '../../state/recovery'
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
-import { CrisisCard } from '../plan/CrisisCard'
+import { CrisisCard } from '../recovery/CrisisCard'
 import { CoachComposer } from './CoachComposer'
 import { CoachMemoryPanel } from './CoachMemoryPanel'
 import { CoachMessageThread } from './CoachMessageThread'
