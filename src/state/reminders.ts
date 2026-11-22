@@ -7,6 +7,7 @@ import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
 import { useProfileStore } from './profile'
 import { useUiStore } from './ui'
+import { hasMatchingTaskNotification, taskNotificationTag } from './notificationTags'
 
 /**
  * Напоминания, клиентская часть (PLAN §8, задача 44): разрешение, подписка, выбор времени.
@@ -132,6 +133,13 @@ export async function showNotification(title: string, body: string, tag: string)
   const options: NotificationOptions = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: '/today' } }
   try {
     const registration = await navigator.serviceWorker.ready
+    if (tag.startsWith('task-') && typeof registration.getNotifications === 'function') {
+      try {
+        if (hasMatchingTaskNotification(tag, await registration.getNotifications({ tag }))) return
+      } catch {
+        // If notification lookup is unsupported, show the reminder normally.
+      }
+    }
     await registration.showNotification(title, options)
   } catch {
     new Notification(title, options)
@@ -180,11 +188,11 @@ function checkReminders(): void {
   const visible = document.visibilityState === 'visible'
   let changed = false
 
-  const notify = (id: string, title: string, body: string) => {
+  const notify = (id: string, title: string, body: string, tag = `stride-${id}`) => {
     sent.add(id)
     changed = true
     if (visible) useUiStore.getState().toast(`${title}: ${body}`)
-    else void showNotification(title, body, `stride-${id}`)
+    else void showNotification(title, body, tag)
   }
 
   for (const habit of openHabits) {
@@ -201,7 +209,7 @@ function checkReminders(): void {
     const reminderEnabled = task.remindConfigured === true ? task.remind : Boolean(task.time)
     if (task.time && reminderEnabled && inWindow(task.time, now) && !sent.has(task.id) && !sent.has(`task-${task.id}`)) {
       sent.add(task.id)
-      notify(`task-${task.id}`, ru.reminders.taskTitle(task.time), ru.reminders.taskBody(task.title))
+      notify(`task-${task.id}`, ru.reminders.taskTitle(task.time), ru.reminders.taskBody(task.title), taskNotificationTag(task.id, date))
     }
   }
 

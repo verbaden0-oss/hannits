@@ -9,18 +9,28 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'Stride'
+  const tag = data.tag || 'stride-reminder'
   if ('setAppBadge' in self.navigator) {
     self.navigator.setAppBadge(1).catch(() => undefined)
   }
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || '',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: data.tag || 'stride-reminder',
-      renotify: true,
-      data: { url: data.url || '/today' },
-    }),
+    (async () => {
+      let existing = []
+      try {
+        existing = await self.registration.getNotifications({ tag })
+      } catch {
+        // Matching tags still replace notifications in browsers that support tags but not lookup.
+      }
+      for (const notification of existing) notification.close()
+      await self.registration.showNotification(title, {
+        body: data.body || '',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag,
+        renotify: existing.length === 0,
+        data: { url: data.url || '/today' },
+      })
+    })(),
   )
 })
 

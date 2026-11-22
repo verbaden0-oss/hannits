@@ -416,8 +416,8 @@ describe('Telegram interactive callbacks (#111)', () => {
 
     expect(pushCalls).toHaveLength(2)
     expect(pushCalls.map(({ payload }) => payload)).toEqual([
-      { title: 'Задача на 08:00', body: 'Новая задача', url: '/today', tag: 'task-task-current' },
-      { title: 'Задача на 08:05', body: 'Старая задача', url: '/today', tag: 'task-task-legacy' },
+      { title: 'Задача на 08:00', body: 'Новая задача', url: '/today', tag: 'task-task-current-2026-11-21' },
+      { title: 'Задача на 08:05', body: 'Старая задача', url: '/today', tag: 'task-task-legacy-2026-11-21' },
     ])
     expect(pushCalls.every(({ sub }) => sub === subscription)).toBe(true)
     expect(pushCalls.every(({ vapid }) => vapid.publicKey === 'test-public')).toBe(true)

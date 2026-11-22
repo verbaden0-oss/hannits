@@ -22,9 +22,11 @@ describe('Telegram reminder schedule', () => {
   })
   it('selects habits, timed tasks and summary in the user timezone', () => {
     expect(localClock(now, settings.timezone)).toEqual({ date: '2026-11-20', time: '08:30', weekday: 5 })
-    expect(selectReminders(records, settings, now).map((r) => r.key)).toEqual([
+    const reminders = selectReminders(records, settings, now)
+    expect(reminders.map((r) => r.key)).toEqual([
       'habit:h:2026-11-20:08:00', 'task:t:2026-11-20:08:30', 'daily:2026-11-20',
     ])
+    expect(reminders[1].tag).toBe('task-t-2026-11-20')
   })
   it('ignores completed, cancelled, deleted, untimed and future tasks', () => {
     const list = ['done', 'cancelled'].map((status) => row('tasks', { ...records[1].data, status }))

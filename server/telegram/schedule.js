@@ -78,7 +78,7 @@ export function selectReminders(records, settings, now, extra = {}) {
     const taskTitle = title(task.title)
     result.push({
       key: `task:${task.id}:${clock.date}:${task.time}`,
-      tag: `task-${task.id}`,
+      tag: `task-${task.id}-${clock.date}`,
       kind: 'task',
       refId: task.id,
       date: clock.date,
