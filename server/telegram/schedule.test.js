@@ -42,6 +42,14 @@ describe('Telegram reminder schedule', () => {
     expect(selectReminders(records, { ...settings, habits: false, tasks: false, daily: false }, now)).toEqual([])
     expect(localClock(Date.parse('2026-11-19T22:30:00Z'), settings.timezone).date).toBe('2026-11-20')
   })
+  it('defaults legacy timed tasks to reminders and respects an explicit opt-out', () => {
+    const prefs = { ...settings, habits: false, tasks: true, daily: false }
+    const legacy = row('tasks', { ...records[1].data, remind: false })
+    const optedOut = row('tasks', { ...records[1].data, remind: false, remindConfigured: true })
+
+    expect(selectReminders([legacy], prefs, now).map((reminder) => reminder.kind)).toEqual(['task'])
+    expect(selectReminders([optedOut], prefs, now)).toEqual([])
+  })
   it('handles DST without fixed UTC offsets and dedupes repeated local time using the same key', () => {
     const prefs = { ...settings, timezone: 'America/New_York', habits: false, daily: false }
     const task = row('tasks', { id: 'dst', title: 'DST', status: 'open', date: '2026-11-01', time: '01:30' })

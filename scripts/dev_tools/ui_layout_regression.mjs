@@ -630,6 +630,55 @@ async function verifyActionFlows(page, baseUrl, report) {
   report.scenarios.push({ label: 'Plan task completion, reopening, and reload', errors: [], checkedTextFragments: 1, checkedControls: 1 })
   console.log('Passed Plan task completion, reopening, and reload')
 
+  const openTaskCreator = async () => {
+    await page.getByRole('button', { name: 'Добавить' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Что создаём?' })
+    await dialog.getByRole('button', { name: /Задача/ }).click()
+    return page.getByRole('dialog', { name: 'Новая задача' })
+  }
+  const timedTaskNames = ['UI задача с отключённым напоминанием', 'UI задача с напоминанием']
+  const timedTaskIds = []
+  const firstTaskDialog = await openTaskCreator()
+  await firstTaskDialog.getByLabel('Что сделать').fill(timedTaskNames[0])
+  await firstTaskDialog.getByLabel('Время').fill('18:30')
+  const reminderSwitch = firstTaskDialog.getByRole('switch', { name: 'Напоминать в это время' })
+  await reminderSwitch.waitFor({ state: 'visible' })
+  assert.equal(await reminderSwitch.getAttribute('aria-checked'), 'true', 'A task with a time should turn reminders on by default.')
+  await reminderSwitch.click()
+  assert.equal(await reminderSwitch.getAttribute('aria-checked'), 'false', 'The user should be able to opt out.')
+  await firstTaskDialog.getByRole('button', { name: 'Сохранить' }).click()
+  await firstTaskDialog.waitFor({ state: 'hidden' })
+  const firstTimedTask = await page.evaluate(async (title) => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.tasks.toArray()).find((task) => task.title === title)
+  }, timedTaskNames[0])
+  if (firstTimedTask?.id) timedTaskIds.push(firstTimedTask.id)
+  assert.equal(firstTimedTask?.remind, false, 'An explicit opt-out should be stored.')
+  assert.equal(firstTimedTask?.remindConfigured, true, 'The saved preference should be marked explicit.')
+
+  const secondTaskDialog = await openTaskCreator()
+  await secondTaskDialog.getByLabel('Что сделать').fill(timedTaskNames[1])
+  await secondTaskDialog.getByLabel('Время').fill('18:30')
+  const enabledReminder = secondTaskDialog.getByRole('switch', { name: 'Напоминать в это время' })
+  assert.equal(await enabledReminder.getAttribute('aria-checked'), 'true', 'A second timed task should also default to reminders.')
+  await secondTaskDialog.getByRole('button', { name: 'Сохранить' }).click()
+  await secondTaskDialog.waitFor({ state: 'hidden' })
+  const secondTimedTask = await page.evaluate(async (title) => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.tasks.toArray()).find((task) => task.title === title)
+  }, timedTaskNames[1])
+  if (secondTimedTask?.id) timedTaskIds.push(secondTimedTask.id)
+  assert.equal(secondTimedTask?.remind, true)
+  assert.equal(secondTimedTask?.remindConfigured, true)
+  await page.evaluate(async (ids) => {
+    const { db } = await import('/src/db/schema.ts')
+    await db.tasks.bulkDelete(ids.filter(Boolean))
+  }, timedTaskIds)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
+  report.scenarios.push({ label: 'Timed task reminders default on and can be disabled', errors: [], checkedTextFragments: 1, checkedControls: 2 })
+  console.log('Passed timed task reminder defaults and opt-out')
+
   await waitForScreen(page, baseUrl, '/profile')
   await page.getByRole('button', { name: 'Настройки' }).first().click()
   const settingsDialog = page.getByRole('dialog')

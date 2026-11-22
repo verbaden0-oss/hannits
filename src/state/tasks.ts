@@ -20,6 +20,7 @@ export interface TaskInput {
   practiceKey?: PracticeKey | null
   repeat?: TaskRepeat
   remind?: boolean
+  remindConfigured?: boolean
 }
 
 interface TaskState {
@@ -73,7 +74,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       practiceKey: input.practiceKey ?? null,
       repeat: input.repeat ?? 'none',
       seriesId: null,
-      remind: input.remind ?? false,
+      remind: input.remind ?? Boolean(input.time),
+      remindConfigured: input.remindConfigured ?? true,
       sortOrder: nextSortOrder(get().tasks, date),
       createdAt: today(),
     }
@@ -87,6 +89,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
     if (!task) return
     const isPostponed = patch.date !== undefined && task.date !== null && patch.date !== null && patch.date > task.date && task.status === 'open'
     const postponedCount = isPostponed ? (task.postponedCount ?? 0) + 1 : (task.postponedCount)
+    const reminderConfigured = patch.remindConfigured ?? (patch.remind !== undefined ? true : task.remindConfigured)
+    const remind = patch.remind ?? (patch.time && task.remindConfigured !== true ? true : task.remind)
     const next: Task = {
       ...task,
       ...patch,
@@ -97,6 +101,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       habitId: patch.habitId !== undefined ? patch.habitId || null : task.habitId,
       skillId: patch.skillId !== undefined ? patch.skillId || null : task.skillId,
       practiceKey: patch.practiceKey !== undefined ? patch.practiceKey ?? null : task.practiceKey,
+      remind,
+      ...(reminderConfigured !== undefined ? { remindConfigured: reminderConfigured } : {}),
       ...(postponedCount !== undefined ? { postponedCount } : {}),
     }
     await db.tasks.put(next)

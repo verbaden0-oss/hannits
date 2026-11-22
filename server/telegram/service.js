@@ -23,7 +23,7 @@ function isValidPushEndpoint(endpoint) {
   }
 }
 
-export function createService({ store, vault, pocketbase, telegram, configured, vapid, coach, clock = () => Date.now(), version = '0.1.0' }) {
+export function createService({ store, vault, pocketbase, telegram, configured, vapid, coach, sendPush = sendWebPush, clock = () => Date.now(), version = '0.1.0' }) {
   let polling = false
   let scheduling = false
   function userWithSession(session, settings) {
@@ -46,7 +46,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       if (action === 'health' && request.method === 'GET') {
         const features = ['webpush']
         if (coach) features.push('coach')
-        return response(200, { ok: true, version, features })
+        return response(200, { ok: true, version, features, webpushConfigured: Boolean(vapid?.publicKey && vapid?.privateKey) })
       }
       if (action.startsWith('coach/')) {
         const session = await pocketbase.authenticate((request.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''))
@@ -76,7 +76,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
         if (!current?.push_subscription) throw new ServiceError('not-connected', 409)
         if (!vapid?.publicKey || !vapid?.privateKey) throw new ServiceError('server-unavailable', 503)
         try {
-          await sendWebPush(current.push_subscription, {
+          await sendPush(current.push_subscription, {
             title: 'Stride',
             body: '🔔 Тестовое уведомление с сервера Stride доставлено!',
             url: '/today'
@@ -305,7 +305,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
 
               if (latest.push_subscription && vapid?.publicKey && vapid?.privateKey) {
                 try {
-                  await sendWebPush(latest.push_subscription, {
+                  await sendPush(latest.push_subscription, {
                     title: effectiveReminder.title || 'Stride',
                     body: effectiveReminder.body || effectiveReminder.text.replace(/^Stride · /, ''),
                     url: effectiveReminder.url || '/today',

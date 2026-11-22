@@ -30,7 +30,7 @@ const service = createService({ store, vault, pocketbase, telegram, configured: 
 const healthRes = await service.handle(new Request('http://127.0.0.1/api/telegram/health'))
 assert.equal(healthRes.status, 200)
 const healthJson = await healthRes.json()
-assert.deepEqual(healthJson, { ok: true, version: '0.1.0', features: ['webpush'] })
+assert.deepEqual(healthJson, { ok: true, version: '0.1.0', features: ['webpush'], webpushConfigured: false })
 
 // 2. Push subscription validations
 // 2a. Reject http

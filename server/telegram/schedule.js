@@ -50,7 +50,7 @@ export function selectReminders(records, settings, now, extra = {}) {
   const marked = new Set(tables.checkins.filter((c) => c.date === clock.date && c.status !== 'progress').map((c) => c.habitId))
   const habits = tables.habits.filter((h) => !h.archived && Array.isArray(h.days) &&
     h.days.includes(clock.weekday) && !marked.has(h.id))
-  const tasks = tables.tasks.filter((t) => t.status === 'open' && t.date === clock.date && t.remind !== false)
+  const tasks = tables.tasks.filter((t) => t.status === 'open' && t.date === clock.date)
   const result = []
   if (settings.habits) for (const habit of habits) {
     if (!due(habit.time, clock.time)) continue
@@ -71,6 +71,9 @@ export function selectReminders(records, settings, now, extra = {}) {
     })
   }
   if (settings.tasks) for (const task of tasks) {
+    // Old task records had no UI to opt out; their scheduled time implies consent.
+    // New records set remindConfigured and can explicitly disable the notification.
+    if (task.remindConfigured === true && !task.remind) continue
     if (!due(task.time, clock.time)) continue
     const taskTitle = title(task.title)
     result.push({

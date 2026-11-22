@@ -364,4 +364,62 @@ describe('Telegram interactive callbacks (#111)', () => {
     expect(sent[1].reply_markup?.inline_keyboard[0]).toHaveLength(2)
     expect(sent[1].reply_markup?.inline_keyboard[0][0].callback_data).toBe('t:d:t1')
   })
+
+  it('delivers timed task reminders through Web Push, including legacy timed tasks', async () => {
+    const store = createMemStore()
+    const vault = tokenVault('test-secret-key-at-least-32-characters-long!')
+    const nowMs = Date.parse('2026-11-21T08:15:00Z')
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test-subscription',
+      keys: { p256dh: 'test-key', auth: 'test-auth' },
+    }
+    store.put({
+      id: 'u1',
+      credential: vault.encrypt('valid-jwt-token-1234567890'),
+      chat: null,
+      settings: { habits: true, tasks: true, daily: false, dailyTime: '08:00', timezone: 'UTC' },
+      state: 'unlinked',
+      error: null,
+      tested_at: 0,
+      push_subscription: subscription,
+    })
+
+    const pushCalls = []
+    const service = createService({
+      store,
+      vault,
+      pocketbase: {
+        authenticate: async () => ({ id: 'u1', token: 'refreshed-jwt-token-123456' }),
+        records: async () => [
+          { tbl: 'tasks', rid: 'task-current', deleted: false, data: {
+            ...fullTaskData, id: 'task-current', title: 'Новая задача', date: '2026-11-21', time: '08:00',
+            remind: true, remindConfigured: true,
+          } },
+          { tbl: 'tasks', rid: 'task-legacy', deleted: false, data: {
+            ...fullTaskData, id: 'task-legacy', title: 'Старая задача', date: '2026-11-21', time: '08:05',
+            remind: false,
+          } },
+        ],
+      },
+      telegram: async () => {
+        throw new Error('Telegram must not be used for a Web Push-only user')
+      },
+      configured: false,
+      vapid: { publicKey: 'test-public', privateKey: 'test-private', subject: 'mailto:test@example.com' },
+      sendPush: async (sub, payload, vapid) => pushCalls.push({ sub, payload, vapid }),
+      clock: () => nowMs,
+    })
+
+    const health = await service.handle(new Request('http://127.0.0.1/api/telegram/health'))
+    expect((await health.json()).webpushConfigured).toBe(true)
+    await service.runNotifications()
+
+    expect(pushCalls).toHaveLength(2)
+    expect(pushCalls.map(({ payload }) => payload)).toEqual([
+      { title: 'Задача на 08:00', body: 'Новая задача', url: '/today', tag: 'task-task-current' },
+      { title: 'Задача на 08:05', body: 'Старая задача', url: '/today', tag: 'task-task-legacy' },
+    ])
+    expect(pushCalls.every(({ sub }) => sub === subscription)).toBe(true)
+    expect(pushCalls.every(({ vapid }) => vapid.publicKey === 'test-public')).toBe(true)
+  })
 })

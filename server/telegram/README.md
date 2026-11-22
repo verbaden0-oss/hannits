@@ -20,7 +20,7 @@ JWT через `users/auth-refresh`. Из `stride_records` читаются то
 - Поддержка `EnvironmentFile=-/srv/stride/telegram/coach.env` для ИИ-слоя Наставника.
 - Эндпоинты ИИ-Наставника: `/api/telegram/coach/settings` (GET/PUT/DELETE), `/api/telegram/coach/line` (POST), `/api/telegram/coach/thought` (POST).
 - Предохранитель DeepSeek (1 час паузы при 402), SQLite-кэш слотов и учёт токенов/USD в `coach_usage`.
-- Эндпоинт `GET /api/telegram/health` возвращает `{ ok: true, version, features: ['webpush', 'coach'] }` при активном ИИ.
+- Эндпоинт `GET /api/telegram/health` сообщает возможности сервиса и `webpushConfigured` (только факт наличия VAPID-ключей, без их значений).
 
 Бот не знает об изменениях, которые ещё не синхронизированы с PocketBase.
 Перед созданием ссылки приложение требует успешную синхронизацию.

@@ -198,7 +198,8 @@ function checkReminders(): void {
   }
 
   for (const task of openTasks) {
-    if (task.time && inWindow(task.time, now) && task.remind !== false && !sent.has(task.id) && !sent.has(`task-${task.id}`)) {
+    const reminderEnabled = task.remindConfigured === true ? task.remind : Boolean(task.time)
+    if (task.time && reminderEnabled && inWindow(task.time, now) && !sent.has(task.id) && !sent.has(`task-${task.id}`)) {
       sent.add(task.id)
       notify(`task-${task.id}`, ru.reminders.taskTitle(task.time), ru.reminders.taskBody(task.title))
     }

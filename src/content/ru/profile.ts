@@ -72,7 +72,7 @@ export const ruProfile = {
     reminders: 'Напоминания',
     remindersOff: 'Выключены',
     reminderTime: 'Время напоминания',
-    reminderNote: 'Общее напоминание, если остались неотмеченные привычки.',
+    reminderNote: 'Общее напоминание о делах дня; задачи со временем напоминаются отдельно.',
     importTitle: 'Заменить данные?',
     importAction: 'Заменить',
     data: 'Данные',

@@ -462,4 +462,20 @@ describe('хранилища: сквозной сценарий (задачи 21
     expect((await db.tasks.get('old-open'))?.postponedCount).toBeUndefined()
     expect(useTaskStore.getState().tasks.find((task) => task.id === 'recent-open')?.date).toBe(recentDate)
   })
+
+  it('задачи со временем напоминают по умолчанию и сохраняют явный отказ', async () => {
+    await useTaskStore.getState().load()
+    const id = await useTaskStore.getState().add({ title: 'Задача с напоминанием', date: today(), time: '18:30' })
+    expect(useTaskStore.getState().tasks.find((task) => task.id === id)).toMatchObject({
+      time: '18:30',
+      remind: true,
+      remindConfigured: true,
+    })
+
+    await useTaskStore.getState().update(id, { remind: false })
+    expect(useTaskStore.getState().tasks.find((task) => task.id === id)).toMatchObject({
+      remind: false,
+      remindConfigured: true,
+    })
+  })
 })

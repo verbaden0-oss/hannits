@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import type { PracticeKey, Task, TaskRepeat } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Button, ConfirmSheet, Icon, Segmented, Sheet } from '../../design/components'
+import { Button, ConfirmSheet, Icon, Segmented, Sheet, Toggle } from '../../design/components'
 import { today } from '../../engine/dates'
 import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
@@ -42,6 +42,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
   const [note, setNote] = useState('')
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
+  const [remind, setRemind] = useState(false)
   const [duration, setDuration] = useState('')
   const [priority, setPriority] = useState<'1' | '2' | '3'>('1')
   const [repeat, setRepeat] = useState<TaskRepeat>('none')
@@ -58,6 +59,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
     setNote(task?.note ?? '')
     setDate(task ? (task.date ?? '') : defaultDate === null ? '' : (defaultDate ?? today()))
     setTime(task?.time ?? '')
+    setRemind(task ? (task.remindConfigured === true ? task.remind : Boolean(task.time)) : false)
     setDuration(task?.durationMin ? String(task.durationMin) : '')
     setPriority(task ? (String(task.priority) as '1' | '2' | '3') : '1')
     setRepeat(task?.repeat ?? 'none')
@@ -94,6 +96,8 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
       note: note.trim() || null,
       date: date || null,
       time: time || null,
+      remind,
+      remindConfigured: true,
       durationMin: duration ? Math.max(1, Number(duration)) : null,
       priority: Number(priority) as 1 | 2 | 3,
       repeat,
@@ -166,13 +170,21 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
                 type="time"
                 className={['field bg-background', time ? 'pr-5' : ''].join(' ')}
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setTime(next)
+                  if (!next) setRemind(false)
+                  else if (!time) setRemind(true)
+                }}
                 aria-label={ru.plan.task.timeLabel}
               />
               {time && (
                 <button
                   type="button"
-                  onClick={() => setTime('')}
+                  onClick={() => {
+                    setTime('')
+                    setRemind(false)
+                  }}
                   aria-label={ru.plan.task.clearTime}
                   className="touch absolute right-0 flex items-center justify-center text-label-secondary"
                 >
@@ -182,6 +194,15 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             </div>
           </div>
         </div>
+
+        {time && (
+          <div className="rounded-card border border-separator bg-background px-1">
+            <Toggle checked={remind} onChange={setRemind} label={ru.plan.task.remindLabel}>
+              {ru.plan.task.remindLabel}
+            </Toggle>
+            <p className="px-1 pb-1 text-caption text-label-secondary">{ru.plan.task.remindHint}</p>
+          </div>
+        )}
 
         <button
           type="button"

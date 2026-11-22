@@ -232,6 +232,8 @@ export interface Task {
   seriesId: string | null
   /** Локальное напоминание в дату и время. */
   remind: boolean
+  /** Нет у старых задач: заданное время трактуется как согласие на напоминание. */
+  remindConfigured?: boolean
   /** Порядок внутри дня. */
   sortOrder: number
   createdAt: string
