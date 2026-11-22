@@ -29,6 +29,7 @@ import {
 } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { cleanStart, type PracticeTileSummary } from '../../engine/recovery'
+import { requestTileAdvice } from '../../state/coachTileAdvice'
 import type { RecoveryView } from '../../state/planView'
 
 export type RecoveryHistoryTab = 'urges' | 'thoughts' | 'reviews' | 'riskWindows'
@@ -519,6 +520,12 @@ export function CopingCardTile({ card, wide = false, size = 'compact', onOpen, o
     advice: card.action,
     discussPrompt: ru.plan.recovery.coping.coachAdviceDiscussSeed(card.title),
   }
+  const adviceTarget = {
+    id: card.id,
+    kind: 'coping' as const,
+    title: card.title,
+    details: { action: card.action },
+  }
 
   return (
     <EntityTile
@@ -527,6 +534,8 @@ export function CopingCardTile({ card, wide = false, size = 'compact', onOpen, o
       flipped={false}
       color={habitColor(card.color)}
       advice={advice}
+      requestAdvice={() => requestTileAdvice(adviceTarget)}
+      requestAdviceKey={JSON.stringify(adviceTarget)}
       label={`${card.title}. ${preview}`}
       leading={<HabitIcon name={card.icon} color={card.color} />}
       title={card.title}

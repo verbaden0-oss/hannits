@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Check, MessageCircle, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, LoaderCircle, MessageCircle, Sparkles } from 'lucide-react'
 import { ActionMenu, type ActionMenuProps } from './ActionMenu'
 import { Button } from './Button'
 import { FlipTile } from './FlipTile'
@@ -16,6 +16,11 @@ export interface EntityAdvice {
   advice: string
   /** Затравка для диалога в чате Наставника. */
   discussPrompt?: string
+}
+
+export interface EntityAdviceRequestResult {
+  status: 'generated' | 'disabled' | 'offline' | 'unavailable'
+  advice?: string
 }
 
 export interface EntityTileProps {
@@ -55,6 +60,10 @@ export interface EntityTileProps {
   menu?: ActionMenuProps
   /** Совет Наставника: при удержании открывается увеличенный просмотр. */
   advice?: EntityAdvice
+  /** Запрос DeepSeek выполняется только после явного удержания плитки. */
+  requestAdvice?: () => Promise<EntityAdviceRequestResult>
+  /** Смена содержимого карточки сбрасывает ответ для предыдущей версии. */
+  requestAdviceKey?: string
 }
 
 /**
@@ -80,10 +89,44 @@ export function EntityTile({
   doneMeta,
   menu,
   advice,
+  requestAdvice,
+  requestAdviceKey,
 }: EntityTileProps) {
   const [adviceOpen, setAdviceOpen] = useState(false)
+  const [generatedAdvice, setGeneratedAdvice] = useState<string | null>(null)
+  const [adviceRequestState, setAdviceRequestState] = useState<EntityAdviceRequestResult['status'] | 'idle' | 'loading'>('idle')
+  const requestInFlight = useRef(false)
+  const requestAttempted = useRef(false)
   const isMini = size === 'mini'
   const isCompact = size === 'compact'
+
+  useEffect(() => {
+    setGeneratedAdvice(null)
+    setAdviceRequestState('idle')
+    requestInFlight.current = false
+    requestAttempted.current = false
+  }, [requestAdviceKey])
+
+  const loadAdvice = async (retry = false) => {
+    if (!requestAdvice || requestInFlight.current || generatedAdvice) return
+    if (requestAttempted.current && !retry) return
+    requestInFlight.current = true
+    requestAttempted.current = true
+    setAdviceRequestState('loading')
+    try {
+      const result = await requestAdvice()
+      setAdviceRequestState(result.status)
+      if (result.status === 'generated' && result.advice?.trim()) {
+        setGeneratedAdvice(result.advice.trim())
+      } else if (result.status === 'disabled') {
+        requestAttempted.current = false
+      }
+    } catch {
+      setAdviceRequestState('unavailable')
+    } finally {
+      requestInFlight.current = false
+    }
+  }
 
   const handleTilePress = () => {
     onPress?.()
@@ -93,6 +136,7 @@ export function EntityTile({
     ? () => {
         haptic(15)
         setAdviceOpen(true)
+        void loadAdvice()
       }
     : undefined
 
@@ -187,9 +231,48 @@ export function EntityTile({
             <div className="rounded-card bg-fill px-1.5 py-1.5">
               <div className="mb-0.5 flex items-center gap-0.5 text-accent">
                 <Icon icon={Sparkles} size={16} />
-                <span className="text-tab-label font-bold">{ru.coachAi.habitAdvice.coachTitle}</span>
+                <span className="text-tab-label font-bold">
+                  {requestAdvice && adviceRequestState === 'generated'
+                    ? ru.coachAi.habitAdvice.tileAdvice.generatedTitle
+                    : requestAdvice
+                      ? ru.coachAi.habitAdvice.tileAdvice.localTitle
+                      : ru.coachAi.habitAdvice.coachTitle}
+                </span>
               </div>
-              <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-label">{advice.advice}</p>
+              <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-label">
+                {generatedAdvice ?? advice.advice}
+              </p>
+              {requestAdvice && adviceRequestState === 'loading' && (
+                <p className="mt-1 flex items-center gap-1 text-caption text-label-secondary" role="status" aria-live="polite">
+                  <Icon icon={LoaderCircle} size={14} className="animate-spin" />
+                  {ru.coachAi.habitAdvice.tileAdvice.loading}
+                </p>
+              )}
+              {requestAdvice && adviceRequestState === 'disabled' && (
+                <p className="mt-1 text-caption text-label-secondary" role="status" aria-live="polite">
+                  {ru.coachAi.habitAdvice.tileAdvice.disabled}
+                </p>
+              )}
+              {requestAdvice && adviceRequestState === 'offline' && (
+                <div className="mt-1 flex flex-col gap-1">
+                  <p className="text-caption text-label-secondary" role="status" aria-live="polite">
+                    {ru.coachAi.habitAdvice.tileAdvice.offline}
+                  </p>
+                  <Button variant="secondary" onClick={() => void loadAdvice(true)} className="w-full">
+                    {ru.coachAi.habitAdvice.tileAdvice.retry}
+                  </Button>
+                </div>
+              )}
+              {requestAdvice && adviceRequestState === 'unavailable' && (
+                <div className="mt-1 flex flex-col gap-1">
+                  <p className="text-caption text-label-secondary" role="status" aria-live="polite">
+                    {ru.coachAi.habitAdvice.tileAdvice.unavailable}
+                  </p>
+                  <Button variant="secondary" onClick={() => void loadAdvice(true)} className="w-full">
+                    {ru.coachAi.habitAdvice.tileAdvice.retry}
+                  </Button>
+                </div>
+              )}
             </div>
             {advice.discussPrompt ? (
               <Button

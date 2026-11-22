@@ -5,6 +5,7 @@ import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { TodayHabit } from '../../state/today'
 import type { DayMark } from '../../engine/history'
 import { generateHabitTileAdvice } from '../../engine/coach/tileAdvice'
+import { requestTileAdvice } from '../../state/coachTileAdvice'
 
 /** Вид точки истории: сделано — цвет привычки, заморозка — голубая, пропуск — серая, сегодня — контур, не по плану — едва видна. */
 const DOT_CLASS: Record<DayMark, string> = {
@@ -108,6 +109,18 @@ export function HabitTile({ row, muted = false, wide = false, onToggle, onCount,
     done,
     lexicon: ru.coachAi.habitAdvice,
   })
+  const adviceTarget = {
+    id: habit.id,
+    kind: 'habit' as const,
+    title: habit.title,
+    details: {
+      mini: habit.mini,
+      time: habit.time,
+      anchor: habit.anchor,
+      fallback: habit.fallback,
+      streak,
+    },
+  }
 
   return (
     <EntityTile
@@ -117,6 +130,8 @@ export function HabitTile({ row, muted = false, wide = false, onToggle, onCount,
       wide={wide}
       color={color}
       advice={advice}
+      requestAdvice={() => requestTileAdvice(adviceTarget)}
+      requestAdviceKey={JSON.stringify(adviceTarget)}
       label={
         isCounter
           ? `${habit.title}. ${ru.today.counter(count, target ?? 0, row.unit)}`

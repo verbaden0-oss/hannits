@@ -847,6 +847,128 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
   await chatDialog.waitFor({ state: 'hidden', timeout: 5_000 })
 }
 
+async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
+  const adviceRequests = []
+  const settings = {
+    enabled: true,
+    push: false,
+    tone: 'direct',
+    consent_at: '2026-11-22T12:00:00.000Z',
+    pacing: null,
+    pacing_at: null,
+  }
+
+  await page.route('**/api/telegram/coach/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/settings')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ settings }),
+      })
+      return
+    }
+    if (url.pathname.endsWith('/chat')) {
+      const payload = route.request().postDataJSON()
+      adviceRequests.push(payload)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          crisis: false,
+          reply: 'Сделай выбранную прогулку самым коротким первым шагом после обеда.',
+          proposals: [],
+          memoryNote: null,
+          memoryUpdates: [],
+        }),
+      })
+      return
+    }
+    await route.fulfill({ status: 204, body: '' })
+  })
+  await page.route('**/api/collections/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/auth-refresh')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'ui-regression-token',
+          record: { id: 'ui-regression-user', email: 'ui@example.test' },
+        }),
+      })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    })
+  })
+  await page.route('**/api/batch', async (route) => {
+    const payload = route.request().postDataJSON()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify((payload?.requests ?? []).map(() => ({ status: 200 }))),
+    })
+  })
+
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'stride:sync-session',
+      JSON.stringify({ token: 'ui-regression-token', userId: 'ui-regression-user', email: 'ui@example.test' }),
+    )
+    localStorage.setItem(
+      'stride:coach-settings',
+      JSON.stringify({
+        enabled: true,
+        push: false,
+        tone: 'direct',
+        consent_at: '2026-11-22T12:00:00.000Z',
+        pacing: null,
+        pacing_at: null,
+      }),
+    )
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await waitForScreen(page, baseUrl, '/today')
+
+  const habitTile = page.getByRole('button', { name: new RegExp(`^${longHabitTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+  await holdTile(page, habitTile)
+  const preview = page.getByRole('dialog', { name: longHabitTitle })
+  await preview.waitFor({ state: 'visible', timeout: 5_000 })
+  const generatedAdvice = 'Сделай выбранную прогулку самым коротким первым шагом после обеда.'
+  await preview.getByText(generatedAdvice, { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal(
+    await preview.getByText('Персональный совет DeepSeek', { exact: true }).isVisible(),
+    true,
+    'The generated advice should be clearly identified as coming from DeepSeek.',
+  )
+
+  assert.equal(adviceRequests.length, 1, 'Holding a tile should request one generated advice response.')
+  const payload = adviceRequests[0]
+  assert.equal(payload.history.length, 0, 'Tile advice should not include the chat transcript.')
+  assert.equal(payload.thoughtContext, undefined, 'Tile advice must not send a private thought record.')
+  assert.equal(payload.snapshot.v, 2, 'The request should include the compact coach snapshot.')
+  assert.ok(payload.snapshot.habits.length > 0, 'The model should receive habit progress context.')
+  assert.ok(payload.snapshot.tasks.length > 0, 'The model should receive task context.')
+  assert.ok(payload.snapshot.goals.length > 0, 'The model should receive goal context.')
+  assert.equal('thoughts' in payload.snapshot, false, 'The snapshot must not include raw recovery diary entries.')
+
+  const audit = await auditLayout(page, '[role="dialog"]', 'generated long-press tile advice')
+  report.scenarios.push(audit)
+  report.scenarios.push({
+    label: 'Long-press requests one DeepSeek advice with structured plan context and no diary text',
+    errors: [],
+    checkedTextFragments: 1,
+    checkedControls: 1,
+  })
+  await page.keyboard.press('Escape')
+  await preview.waitFor({ state: 'hidden', timeout: 5_000 })
+  console.log('Passed generated DeepSeek tile advice with privacy-safe context')
+}
+
 async function run() {
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -1007,6 +1129,7 @@ async function run() {
     await verifyCreatorFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
     await verifyCoachChatFlow(page, baseUrl, report)
+    await verifyDeepSeekTileAdvice(page, baseUrl, report)
     await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'

@@ -7,6 +7,7 @@ import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { PlanLabels } from '../../state/planView'
 import { agendaTaskDetails } from '../../state/agenda'
 import { generateTaskTileAdvice } from '../../engine/coach/tileAdvice'
+import { requestTileAdvice } from '../../state/coachTileAdvice'
 
 export interface TaskRowProps {
   task: Task
@@ -76,6 +77,18 @@ export function TaskRow({
       }),
     [task, overdue],
   )
+  const adviceTarget = {
+    id: task.id,
+    kind: 'task' as const,
+    title: task.title,
+    details: {
+      date: task.date,
+      time: task.time,
+      duration: task.durationMin,
+      goal: goalTitle,
+      postponed: task.postponedCount,
+    },
+  }
 
   return (
     <EntityTile
@@ -87,6 +100,8 @@ export function TaskRow({
       wide={wide}
       color={color}
       advice={advice}
+      requestAdvice={() => requestTileAdvice(adviceTarget)}
+      requestAdviceKey={JSON.stringify(adviceTarget)}
       label={done ? ru.agenda.reopenLabel(task.title) : ru.agenda.doneLabel(task.title)}
       onPress={() => {
         haptic(done ? 10 : HAPTIC_SUCCESS)

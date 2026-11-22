@@ -50,6 +50,52 @@ export interface TileAdviceResult {
   discussPrompt: string
 }
 
+export type TileAdviceKind = 'habit' | 'task' | 'skill' | 'coping'
+
+export interface TileAdviceTarget {
+  id: string
+  kind: TileAdviceKind
+  title: string
+  details?: Readonly<Record<string, string | number | boolean | null | undefined>>
+}
+
+export interface TileAdvicePromptLexicon {
+  kind: Record<TileAdviceKind, string>
+  header: (kind: string) => string
+  instruction: string
+}
+
+function clipped(value: string, max: number): string {
+  const clean = value.trim().replace(/\s+/g, ' ')
+  return clean.length > max ? clean.slice(0, max) : clean
+}
+
+/** Короткий prompt для одного явного запроса на плитке; максимум 400 символов на сервере. */
+export function buildTileAdvicePrompt(target: TileAdviceTarget, lexicon: TileAdvicePromptLexicon): string {
+  const header = lexicon.header(lexicon.kind[target.kind])
+  const instruction = lexicon.instruction
+
+  const entries = Object.entries(target.details ?? {})
+    .filter((entry): entry is [string, string | number | boolean] => entry[1] !== null && entry[1] !== undefined && entry[1] !== '')
+    .slice(0, 4)
+    .map(([key, value]) => [clipped(key, 16), typeof value === 'string' ? clipped(value, 30) : value] as const)
+
+  const makePayload = (title: string, detailEntries: readonly (readonly [string, string | number | boolean])[]) =>
+    JSON.stringify({ title: clipped(title, 72), details: Object.fromEntries(detailEntries) })
+
+  const fullPayload = makePayload(target.title, entries)
+  if (header.length + fullPayload.length + instruction.length <= 400) return `${header}${fullPayload}${instruction}`
+
+  const compactPayload = makePayload(
+    target.title,
+    entries.slice(0, 2).map(([key, value]) => [key, typeof value === 'string' ? clipped(value, 16) : value] as const),
+  )
+  if (header.length + compactPayload.length + instruction.length <= 400) return `${header}${compactPayload}${instruction}`
+
+  const minimalPayload = makePayload(target.title, [])
+  return `${header}${minimalPayload}${instruction}`.slice(0, 400)
+}
+
 export function generateHabitTileAdvice(input: HabitAdviceInput): TileAdviceResult {
   const { habit, streak = 0, lexicon } = input
 

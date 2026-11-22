@@ -5,6 +5,7 @@ import { EntityTile, Icon, type ActionMenuItem } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { PlanLabels } from '../../state/planView'
 import { generateTaskTileAdvice } from '../../engine/coach/tileAdvice'
+import { requestTileAdvice } from '../../state/coachTileAdvice'
 
 function metaOf(task: Task, labels: PlanLabels, overdue: boolean): string {
   const parts: string[] = []
@@ -82,6 +83,18 @@ export function TaskTile({
     overdue,
     lexicon: ru.coachAi.taskAdvice,
   })
+  const adviceTarget = {
+    id: task.id,
+    kind: 'task' as const,
+    title: task.title,
+    details: {
+      date: task.date,
+      time: task.time,
+      duration: task.durationMin,
+      goal: task.goalId ? labels.goalTitles[task.goalId] : null,
+      postponed: task.postponedCount,
+    },
+  }
 
   return (
     <EntityTile
@@ -90,6 +103,8 @@ export function TaskTile({
       wide={wide}
       color={color}
       advice={advice}
+      requestAdvice={() => requestTileAdvice(adviceTarget)}
+      requestAdviceKey={JSON.stringify(adviceTarget)}
       label={`${task.title}. ${meta}`}
       leading={leading}
       title={task.title}

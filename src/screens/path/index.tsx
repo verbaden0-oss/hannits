@@ -45,6 +45,7 @@ import { HabitEditSheet } from '../today/HabitEditSheet'
 import { HistoryDots } from '../today/HabitTile'
 import { GoalSheet } from '../plan/GoalSheet'
 import { generateHabitTileAdvice } from '../../engine/coach/tileAdvice'
+import { requestTileAdvice } from '../../state/coachTileAdvice'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { GoalCard } from './GoalCard'
@@ -292,6 +293,18 @@ export function PathScreen() {
                     streak: current,
                     lexicon: ru.coachAi.habitAdvice,
                   })
+                  const adviceTarget = {
+                    id: habit.id,
+                    kind: 'habit' as const,
+                    title: habit.title,
+                    details: {
+                      mini: habit.mini,
+                      time: habit.time,
+                      anchor: habit.anchor,
+                      fallback: habit.fallback,
+                      streak: current,
+                    },
+                  }
                   return (
                     <EntityTile
                       key={habit.id}
@@ -299,6 +312,8 @@ export function PathScreen() {
                       flipped={flippedHabitId === habit.id}
                       color={color}
                       advice={advice}
+                      requestAdvice={() => requestTileAdvice(adviceTarget)}
+                      requestAdviceKey={JSON.stringify(adviceTarget)}
                       label={habit.title}
                       onPress={() => setFlippedHabitId((cur) => (cur === habit.id ? null : habit.id))}
                       leading={
@@ -437,6 +452,17 @@ export function PathScreen() {
                     advice: `${ru.skills.coachGuide.step1} ${ru.skills.coachGuide.step2}`,
                     discussPrompt: ru.skills.coachGuide.coachPrompt(row.skill.title),
                   }
+                  const skillAdviceTarget = {
+                    id: row.skill.id,
+                    kind: 'skill' as const,
+                    title: row.skill.title,
+                    details: {
+                      goal: row.skill.goal,
+                      stage: `${row.skill.currentStage + 1}/${row.skill.stages.length}`,
+                      sessions: row.done,
+                      targetSessions: row.stage?.targetSessions,
+                    },
+                  }
                   return (
                     <EntityTile
                       key={row.skill.id}
@@ -444,6 +470,8 @@ export function PathScreen() {
                       flipped={flippedSkillId === row.skill.id}
                       color="var(--color-ring-green)"
                       advice={skillAdvice}
+                      requestAdvice={() => requestTileAdvice(skillAdviceTarget)}
+                      requestAdviceKey={JSON.stringify(skillAdviceTarget)}
                       label={row.skill.title}
                       onPress={() => setFlippedSkillId((cur) => (cur === row.skill.id ? null : row.skill.id))}
                       leading={
