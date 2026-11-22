@@ -361,6 +361,10 @@ export function TodayScreen() {
         <PlanCard />
       </Card>
 
+      {hasOverdueTasks && (
+        <OverdueTasksNotice count={planDay.overdue.length} onOpen={() => setOverdueOpen(true)} />
+      )}
+
       {view.habits.length === 0 ? (
         <Card padding={3} className="flex flex-col items-start gap-1.5">
           <h2 className="text-title font-bold">{ru.today.emptyTitle}</h2>
@@ -445,10 +449,6 @@ export function TodayScreen() {
             )}
           </div>
         </section>
-      )}
-
-      {hasOverdueTasks && (
-        <OverdueTasksNotice count={planDay.overdue.length} onOpen={() => setOverdueOpen(true)} />
       )}
 
       {isUrgentActive && coach.line ? (

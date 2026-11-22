@@ -702,6 +702,12 @@ async function verifyOverdueTaskFlow(page, baseUrl, report) {
   const notice = page.getByRole('button', { name: /Незавершённые задачи/ })
   await notice.waitFor({ state: 'visible', timeout: 5_000 })
   assert.equal(await notice.getByText('3 задачи просрочены').isVisible(), true, 'Only open dated tasks from previous days should be counted.')
+  const noticeIsAboveHabits = await page.evaluate(() => {
+    const overdue = document.querySelector('[aria-label*="Незавершённые задачи"]')
+    const habits = [...document.querySelectorAll('h2')].find((heading) => heading.textContent?.trim() === 'Привычки')
+    return Boolean(overdue && habits && (overdue.compareDocumentPosition(habits) & Node.DOCUMENT_POSITION_FOLLOWING))
+  })
+  assert.equal(noticeIsAboveHabits, true, 'The overdue-task tile should appear above the Habits section.')
   await notice.click()
 
   const sheet = page.getByRole('dialog', { name: 'Незавершённые задачи' })
