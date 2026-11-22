@@ -157,7 +157,7 @@ export function EntityTile({
 
   const adviceBack = advice ? (
     <div className="flex size-full flex-col justify-between overflow-hidden">
-      <div className="flex items-center justify-between gap-1 text-accent">
+      <div className="flex shrink-0 items-center justify-between gap-1 text-accent">
         <span className="flex items-center gap-1 text-tab-label font-bold uppercase tracking-wider">
           <Icon icon={Sparkles} size={13} className="shrink-0 text-accent" />
           <span>{ru.coachAi.habitAdvice.coachTitle}</span>
@@ -169,22 +169,22 @@ export function EntityTile({
             setAdviceOpen(false)
           }}
           aria-label={ru.coachAi.habitAdvice.closeAria}
-          className="touch flex size-6 items-center justify-center rounded-full text-label-secondary"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-card/60 text-label transition-colors"
         >
           <Icon icon={X} size={14} />
         </button>
       </div>
-      <div className="my-auto flex flex-col gap-0.5 overflow-hidden py-0.5">
+      <div className="my-auto flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto py-1 pr-0.5 text-left">
         {advice.fullText && (
-          <span className="line-clamp-2 text-caption font-semibold leading-tight text-label">
+          <span className="text-caption font-bold leading-tight text-label">
             {advice.fullText}
           </span>
         )}
-        <p className="line-clamp-3 text-caption font-medium leading-snug text-label-secondary">
+        <p className="text-caption font-medium leading-snug text-label">
           {advice.advice}
         </p>
       </div>
-      <div className="flex items-center justify-between pt-0.5">
+      <div className="shrink-0 pt-1">
         {advice.discussPrompt ? (
           <button
             type="button"
@@ -192,24 +192,23 @@ export function EntityTile({
               e.stopPropagation()
               openChatSheet({ prompt: advice.discussPrompt })
             }}
-            className="inline-flex h-6 items-center gap-1 rounded-full bg-accent/15 px-2 text-tab-label font-semibold text-accent"
+            className="flex h-7 w-full items-center justify-center gap-1 rounded-full bg-accent px-2 text-tab-label font-semibold text-on-accent shadow-sm"
           >
-            <Icon icon={MessageCircle} size={11} />
-            <span>{ru.coachAi.habitAdvice.discuss}</span>
+            <Icon icon={MessageCircle} size={12} />
+            <span className="truncate">{ru.coachAi.habitAdvice.discuss}</span>
           </button>
         ) : (
-          <div />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setAdviceOpen(false)
+            }}
+            className="flex h-7 w-full items-center justify-center rounded-full bg-fill px-2 text-tab-label font-semibold text-label"
+          >
+            {ru.common.close}
+          </button>
         )}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            setAdviceOpen(false)
-          }}
-          className="text-tab-label font-medium text-label-secondary"
-        >
-          {ru.common.close}
-        </button>
       </div>
     </div>
   ) : null

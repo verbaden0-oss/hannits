@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { CalendarCheck, Check, Clock3, Target } from 'lucide-react'
 import type { Task } from '../../db/types'
 import { ru } from '../../content/ru'
@@ -5,6 +6,7 @@ import { EntityTile, Icon, type ActionMenuItem } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import type { PlanLabels } from '../../state/planView'
 import { agendaTaskDetails } from '../../state/agenda'
+import { generateTaskTileAdvice } from '../../engine/coach/tileAdvice'
 
 export interface TaskRowProps {
   task: Task
@@ -65,6 +67,16 @@ export function TaskRow({
     ...menuItems,
   ]
 
+  const advice = useMemo(
+    () =>
+      generateTaskTileAdvice({
+        task,
+        overdue,
+        lexicon: ru.coachAi.taskAdvice,
+      }),
+    [task, overdue],
+  )
+
   return (
     <EntityTile
       flipped={false}
@@ -74,6 +86,7 @@ export function TaskRow({
       strikethrough={strikeDone}
       wide={wide}
       color={color}
+      advice={advice}
       label={done ? ru.agenda.reopenLabel(task.title) : ru.agenda.doneLabel(task.title)}
       onPress={() => {
         haptic(done ? 10 : HAPTIC_SUCCESS)

@@ -112,11 +112,12 @@ export function FlipTile({
 
   return (
     <motion.div layout="position" transition={m.spring} className={['relative', wide ? 'col-span-2' : '', muted ? 'opacity-60' : ''].join(' ')} style={style}>
-      <motion.button
-        type="button"
-        aria-label={label}
+      <motion.div
+        role={flipped ? undefined : 'button'}
+        tabIndex={flipped ? undefined : 0}
+        aria-label={flipped ? undefined : label}
         aria-pressed={toggle ? (pressed ?? flipped) : undefined}
-        whileTap={m.press.whileTap}
+        whileTap={flipped ? undefined : m.press.whileTap}
         transition={m.spring}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -126,8 +127,15 @@ export function FlipTile({
           if (onLongPress) e.preventDefault()
         }}
         onClick={handleClick}
+        onKeyDown={(e) => {
+          if (!flipped && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            onPress?.()
+          }
+        }}
         className={[
-          'block w-full text-left perspective-[var(--stride-tile-perspective)]',
+          'block w-full text-left perspective-[var(--stride-tile-perspective)] select-none',
+          flipped ? '' : 'cursor-pointer',
           heightClass,
         ].join(' ')}
       >
@@ -156,7 +164,7 @@ export function FlipTile({
             {back}
           </motion.div>
         </motion.div>
-      </motion.button>
+      </motion.div>
       {corner && <div className="absolute right-0 top-0 z-10">{corner}</div>}
     </motion.div>
   )

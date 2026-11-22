@@ -774,7 +774,6 @@ export function CoachChatPanel({
                   return (
                     <motion.div
                       key={turn.id}
-                      layout="position"
                       variants={m.bubbleUser}
                       initial="initial"
                       animate="animate"
@@ -789,7 +788,6 @@ export function CoachChatPanel({
                 return (
                   <motion.div
                     key={turn.id}
-                    layout="position"
                     variants={m.bubbleAssistant}
                     initial="initial"
                     animate="animate"
@@ -912,9 +910,13 @@ export function CoachChatPanel({
                     maxLength={400}
                     value={draft}
                     onChange={(e) => {
-                      setDraft(e.target.value)
-                      e.target.style.height = 'auto'
-                      e.target.style.height = `${Math.min(e.target.scrollHeight, 96)}px`
+                      const val = e.target.value
+                      setDraft(val)
+                      const el = e.target
+                      if (el.scrollHeight > el.clientHeight || val.includes('\n') || val.length === 0) {
+                        el.style.height = 'auto'
+                        el.style.height = `${Math.min(el.scrollHeight, 96)}px`
+                      }
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
