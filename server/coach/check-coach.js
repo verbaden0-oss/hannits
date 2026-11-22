@@ -809,6 +809,7 @@ const chatV5Res = await callApi('/api/telegram/coach/chat', {
 })
 assert.equal(chatV5Res.status, 200)
 assert.equal(chatV5Res.body.crisis, false)
+assert.ok(chatV5Res.body.reply.length <= 680, 'ответ чата не должен превышать согласованный лимит')
 assert.equal(chatV5Res.body.proposals.length, 2)
 assert.equal(chatV5Res.body.proposals[0].action.kind, 'create_goal_plan')
 assert.equal(chatV5Res.body.proposals[1].action.kind, 'create_coping_card')

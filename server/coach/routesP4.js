@@ -414,8 +414,8 @@ export function createCoachP4Handlers({
         const rawText = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
         const text = rawText.replace(/[*_`#]+/g, '').replace(/\s{2,}/g, ' ').trim()
         const val = validateCoachText(text, {
-          maxChars: 850,
-          maxSentences: 11,
+          maxChars: 680,
+          maxSentences: 6,
           allowedNumbers: allowedNums,
           bannedWords: allBanned,
         })

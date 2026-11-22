@@ -4,6 +4,7 @@ import {
   buildChatSnapshot,
   deriveAutoMemoryFacts,
   selectDailyBridges,
+  selectChatChips,
   validateAiProposals,
   validateMemoryNote,
   validateMemoryUpdates,
@@ -170,6 +171,24 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     expect(safeRes.inbox.every((c) => c.reasonKind === 'gentleDay' || c.reasonKind === 'riskShield')).toBe(true)
     expect(safeRes.chips).not.toContain('splitStuckTask')
     expect(safeRes.chips).not.toContain('habitForGoal')
+  })
+
+  it('offers a day plan for open tasks even when no habit is scheduled', () => {
+    const snapshot = buildChatSnapshot(makeInput({ habits: [] }))
+    expect(snapshot.tasks).toHaveLength(1)
+    expect(selectChatChips(snapshot, [], false)).toContain('lightenDay')
+  })
+
+  it('does not offer the day plan when there are no current obligations', () => {
+    const snapshot = buildChatSnapshot(makeInput({
+      habits: [],
+      tasks: [],
+      goals: [],
+      skills: [],
+      recoveryEnabled: false,
+      riskWindows: [],
+    }))
+    expect(selectChatChips(snapshot, [], false)).not.toContain('lightenDay')
   })
 
   it('respects 7-day dismissed cooldown and surfaces pairAnchor / timeDrift when higher ones dismissed', () => {

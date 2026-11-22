@@ -624,7 +624,11 @@ export function selectChatChips(
     if (!chips.includes(c) && chips.length < 4) chips.push(c)
   }
 
-  if (isSafetyMode || snapshot.habits.some((h) => h.openToday)) {
+  if (
+    isSafetyMode ||
+    snapshot.habits.some((h) => h.openToday) ||
+    snapshot.tasks.some((task) => task.date === null || task.date <= snapshot.now.date)
+  ) {
     push('lightenDay')
   }
   if (!isSafetyMode && snapshot.tasks.some((t) => t.postponedCount >= 2)) {

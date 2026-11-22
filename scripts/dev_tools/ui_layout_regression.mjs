@@ -967,6 +967,28 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
   await page.keyboard.press('Escape')
   await preview.waitFor({ state: 'hidden', timeout: 5_000 })
   console.log('Passed generated DeepSeek tile advice with privacy-safe context')
+
+  await page.getByRole('button', { name: 'Открыть чат с Наставником' }).first().click()
+  const chatDialog = page.getByRole('dialog', { name: 'Наставник' })
+  await chatDialog.waitFor({ state: 'visible', timeout: 5_000 })
+  const planDayChip = chatDialog.getByRole('button', { name: 'План дня', exact: true })
+  await planDayChip.waitFor({ state: 'visible', timeout: 5_000 })
+  await planDayChip.click()
+  await chatDialog.getByText(/Составь реалистичный план на сегодня/).waitFor({ state: 'visible', timeout: 5_000 })
+  await chatDialog
+    .getByText('Сделай выбранную прогулку самым коротким первым шагом после обеда.', { exact: true })
+    .waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal(adviceRequests.length, 2, 'The plan-day chip should submit exactly one chat request.')
+  assert.match(adviceRequests[1].message, /^Составь реалистичный план на сегодня/)
+  assert.ok(adviceRequests[1].snapshot.tasks.length > 0, 'The plan request should include existing tasks.')
+  assert.ok(adviceRequests[1].snapshot.habits.length > 0, 'The plan request should include habit context.')
+  report.scenarios.push({
+    label: 'Plan day chip sends a plan prompt with task and habit context',
+    errors: [],
+    checkedTextFragments: 1,
+    checkedControls: 1,
+  })
+  console.log('Passed plan-day quick action with structured context')
 }
 
 async function run() {
