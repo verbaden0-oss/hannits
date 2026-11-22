@@ -4,7 +4,7 @@
  * Strict privacy: never includes raw recovery diaries, urges text, reflection notes, or contacts.
  */
 
-import type { PracticeKey, Weekday } from '../../db/types'
+import type { PracticeKey, SkillKind, Weekday } from '../../db/types'
 import { addDays, eachDay, type DateString } from '../dates'
 import type { CoachCheckin, CoachHabit } from './analyze'
 import type { HabitPair } from './friction'
@@ -59,6 +59,8 @@ export interface SnapshotHabit {
   id: string
   title: string
   mini: string
+  days: Weekday[]
+  weeklyTarget: number | null
   time: string | null
   anchor: string | null
   fallback: string | null
@@ -78,6 +80,7 @@ export interface SnapshotTask {
   title: string
   date: string | null
   time: string | null
+  durationMin: number | null
   priority: 1 | 2 | 3
   postponedCount: number
   goalId: string | null
@@ -86,6 +89,8 @@ export interface SnapshotTask {
 export interface SnapshotGoal {
   id: string
   title: string
+  why: string | null
+  targetDate: string | null
   hasHabit: boolean
   hasSkill: boolean
   openTasksCount: number
@@ -94,7 +99,12 @@ export interface SnapshotGoal {
 
 export interface SnapshotSkill {
   id: string
+  kind: SkillKind
   title: string
+  goal: string
+  baseMinutes: number
+  days: Weekday[]
+  stageWeeks: number
   minutes: number
   sessions7d: number
   lastFocus: string | null
@@ -156,6 +166,8 @@ export interface ChatSnapshotInput {
       time?: string | null
       anchor?: string | null
       fallback?: string | null
+      days: readonly Weekday[]
+      weeklyTarget?: number | null
       progression?: readonly string[]
     }
   >
@@ -166,6 +178,7 @@ export interface ChatSnapshotInput {
     status: string
     date: string | null
     time: string | null
+    durationMin?: number | null
     priority: 1 | 2 | 3
     postponedCount?: number
     goalId: string | null
@@ -176,14 +189,20 @@ export interface ChatSnapshotInput {
     id: string
     title: string
     status: string
+    why: string | null
+    targetDate: string | null
     habitId: string | null
     skillId: string | null
     milestones: ReadonlyArray<{ id: string; title: string; done: boolean }>
   }>
   skills: ReadonlyArray<{
     id: string
+    kind: SkillKind
     title: string
+    goal: string
     minutesPerSession: number
+    days: readonly Weekday[]
+    stageWeeks: number
     stages: ReadonlyArray<{ minutes: number }>
     currentStage: number
   }>
@@ -261,7 +280,7 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
   }
 
   const activeHabits = input.habits.filter((h) => !h.archived)
-  const habits: SnapshotHabit[] = activeHabits.slice(0, 10).map((h) => {
+  const habits: SnapshotHabit[] = activeHabits.slice(0, 30).map((h) => {
     const todayStatus = checkinByKey.get(`${h.id}:${input.today}`)
     const scheduledToday = h.days.length === 0 || h.days.includes(input.weekday)
     const openToday = scheduledToday && todayStatus !== 'done' && todayStatus !== 'mini' && todayStatus !== 'miss' && todayStatus !== 'freeze'
@@ -276,6 +295,8 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       id: h.id,
       title: clip(h.title, 35),
       mini: clip(h.mini ?? h.progression?.[0] ?? '', 40),
+      days: [...h.days],
+      weeklyTarget: h.weeklyTarget ?? null,
       time: h.time ?? null,
       anchor: h.anchor ? clip(h.anchor, 35) : null,
       fallback: h.fallback ? clip(h.fallback, 40) : null,
@@ -298,11 +319,12 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       return a.priority - b.priority
     })
 
-  const tasks: SnapshotTask[] = openTasks.slice(0, 8).map((t) => ({
+  const tasks: SnapshotTask[] = openTasks.slice(0, 40).map((t) => ({
     id: t.id,
     title: clip(t.title, 45),
     date: t.date,
     time: t.time,
+    durationMin: t.durationMin ?? null,
     priority: t.priority,
     postponedCount: t.postponedCount ?? 0,
     goalId: t.goalId,
@@ -321,12 +343,14 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
 
   const goals: SnapshotGoal[] = input.goals
     .filter((g) => g.status === 'active')
-    .slice(0, 5)
+    .slice(0, 20)
     .map((g) => {
       const nextMs = g.milestones.find((m) => !m.done)
       return {
         id: g.id,
         title: clip(g.title, 40),
+        why: g.why ? clip(g.why, 80) : null,
+        targetDate: g.targetDate ?? null,
         hasHabit: Boolean(g.habitId),
         hasSkill: Boolean(g.skillId),
         openTasksCount: openTaskCountByGoal.get(g.id) ?? 0,
@@ -334,7 +358,7 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       }
     })
 
-  const skills: SnapshotSkill[] = input.skills.slice(0, 4).map((s) => {
+  const skills: SnapshotSkill[] = input.skills.slice(0, 20).map((s) => {
     const skillSessions = input.sessions
       .filter((sess) => sess.skillId === s.id)
       .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0))
@@ -343,7 +367,12 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
     const stageMinutes = s.stages[s.currentStage]?.minutes ?? s.minutesPerSession
     return {
       id: s.id,
+      kind: s.kind,
       title: clip(s.title, 35),
+      goal: clip(s.goal, 80),
+      baseMinutes: s.minutesPerSession,
+      days: [...s.days],
+      stageWeeks: s.stageWeeks,
       minutes: stageMinutes,
       sessions7d,
       lastFocus: latest?.focus ? clip(latest.focus, 35) : null,

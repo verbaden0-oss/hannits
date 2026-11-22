@@ -20,6 +20,8 @@ export interface SheetProps {
   footer?: ReactNode
   /** Открыть во весь экран (для Чата Наставника и полноэкранного просмотра Coping-карты). */
   fullScreen?: boolean
+  /** Показать диалог по центру, не меняя раскладку плиток под ним. */
+  centered?: boolean
   /** Кнопка «Назад» в шапке шторки: позволяет вернуться на предыдущий шаг без полного закрытия окна. */
   onBack?: () => void
 }
@@ -28,7 +30,7 @@ export interface SheetProps {
  * Шторка снизу: тянется за «ручку» (зона 44 px сверху), закрывается свайпом вниз,
  * касанием фона и клавишей Esc. Поля и прокрутка внутри не утаскивают шторку.
  */
-export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false, onBack }: SheetProps) {
+export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false, centered = false, onBack }: SheetProps) {
   const m = useMotion()
   const controls = useDragControls()
   const panel = useRef<HTMLDivElement>(null)
@@ -67,23 +69,25 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
             className={
               fullScreen
                 ? 'absolute inset-0 flex h-[100dvh] flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
-                : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                : centered
+                  ? 'absolute left-1/2 top-1/2 flex max-h-[80dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                  : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
             }
-            variants={m.sheet}
+            variants={centered ? m.sheetCenter : m.sheet}
             initial="initial"
             animate="animate"
             exit="exit"
             transition={m.spring}
-            drag={fullScreen ? false : 'y'}
+            drag={fullScreen || centered ? false : 'y'}
             dragListener={false}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => {
-              if (!fullScreen && (info.offset.y > 100 || info.velocity.y > 500)) onClose()
+              if (!fullScreen && !centered && (info.offset.y > 100 || info.velocity.y > 500)) onClose()
             }}
           >
-            {fullScreen ? (
+            {fullScreen || centered ? (
               <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-between px-1">
                 {onBack ? (
                   <motion.button

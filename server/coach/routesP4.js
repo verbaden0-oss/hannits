@@ -12,7 +12,7 @@ import { detectCrisis } from '../../src/engine/coach/crisis.ts'
 import { validateCoachText } from '../../src/engine/coach/validate.ts'
 import { validateMonthlySummary } from '../../src/engine/coach/monthly.ts'
 import { ru } from '../../src/content/ru.ts'
-import { scrub } from './scrub.js'
+import { scrub, scrubValue } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
 
@@ -389,7 +389,7 @@ export function createCoachP4Handlers({
       history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 680)) })),
       ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
       ...(brief ? { brief } : {}),
-      ...(snapshot ? { snapshot } : {}),
+      ...(snapshot ? { snapshot: scrubValue(snapshot) } : {}),
     }
 
     const allBanned = [...ru.coachAi.lexicon.banned, ...ru.coachAi.lexicon.gamblingActions]

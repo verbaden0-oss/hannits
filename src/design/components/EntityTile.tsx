@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Check, MessageCircle, Sparkles, X } from 'lucide-react'
+import { Check, MessageCircle, Sparkles } from 'lucide-react'
 import { ActionMenu, type ActionMenuProps } from './ActionMenu'
+import { Button } from './Button'
 import { FlipTile } from './FlipTile'
 import { Icon } from './Icon'
+import { Sheet } from './Sheet'
 import { ru } from '../../content/ru'
 import { haptic } from '../haptics'
 import { openChatSheet } from '../navigation'
@@ -51,7 +53,7 @@ export interface EntityTileProps {
   doneMeta?: ReactNode
   /** Выпадающее меню действий в правом верхнем углу («…»). */
   menu?: ActionMenuProps
-  /** Совет Наставника: при удержании плитка переворачивается к этой подсказке. */
+  /** Совет Наставника: при удержании открывается увеличенный просмотр. */
   advice?: EntityAdvice
 }
 
@@ -84,17 +86,13 @@ export function EntityTile({
   const isCompact = size === 'compact'
 
   const handleTilePress = () => {
-    if (adviceOpen) {
-      setAdviceOpen(false)
-      return
-    }
     onPress?.()
   }
 
   const handleLongPress = advice
     ? () => {
         haptic(15)
-        setAdviceOpen((prev) => !prev)
+        setAdviceOpen(true)
       }
     : undefined
 
@@ -155,79 +153,66 @@ export function EntityTile({
     </>
   )
 
-  const adviceBack = advice ? (
-    <div className="flex size-full flex-col justify-between overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between gap-1 text-accent">
-        <span className="flex items-center gap-1 text-tab-label font-bold uppercase tracking-wider">
-          <Icon icon={Sparkles} size={13} className="shrink-0 text-accent" />
-          <span>{ru.coachAi.habitAdvice.coachTitle}</span>
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            setAdviceOpen(false)
-          }}
-          aria-label={ru.coachAi.habitAdvice.closeAria}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-card/60 text-label transition-colors"
-        >
-          <Icon icon={X} size={14} />
-        </button>
-      </div>
-      <div className="my-auto flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto py-1 pr-0.5 text-left">
-        {advice.fullText && (
-          <span className="text-caption font-bold leading-tight text-label">
-            {advice.fullText}
-          </span>
-        )}
-        <p className="text-caption font-medium leading-snug text-label">
-          {advice.advice}
-        </p>
-      </div>
-      <div className="shrink-0 pt-1">
-        {advice.discussPrompt ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              openChatSheet({ prompt: advice.discussPrompt })
-            }}
-            className="flex h-7 w-full items-center justify-center gap-1 rounded-full bg-accent px-2 text-tab-label font-semibold text-on-accent shadow-sm"
-          >
-            <Icon icon={MessageCircle} size={12} />
-            <span className="truncate">{ru.coachAi.habitAdvice.discuss}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              setAdviceOpen(false)
-            }}
-            className="flex h-7 w-full items-center justify-center rounded-full bg-fill px-2 text-tab-label font-semibold text-label"
-          >
-            {ru.common.close}
-          </button>
-        )}
-      </div>
-    </div>
-  ) : null
-
   return (
-    <FlipTile
-      flipped={adviceOpen ? true : flipped}
-      toggle={adviceOpen ? false : toggle}
-      pressed={pressed}
-      muted={muted}
-      wide={wide}
-      size={size}
-      color={color}
-      label={label}
-      onPress={handleTilePress}
-      onLongPress={handleLongPress}
-      front={frontFace}
-      back={adviceOpen ? adviceBack : (back ?? defaultBack)}
-      corner={menu && !adviceOpen ? <ActionMenu {...menu} /> : undefined}
-    />
+    <>
+      <FlipTile
+        flipped={flipped}
+        toggle={toggle}
+        pressed={pressed}
+        muted={muted}
+        wide={wide}
+        size={size}
+        color={color}
+        label={label}
+        onPress={handleTilePress}
+        onLongPress={handleLongPress}
+        front={frontFace}
+        back={back ?? defaultBack}
+        corner={menu ? <ActionMenu {...menu} /> : undefined}
+      />
+      {advice && (
+        <Sheet
+          centered
+          open={adviceOpen}
+          onClose={() => setAdviceOpen(false)}
+          label={advice.fullText ?? title}
+        >
+          <div className="flex flex-col gap-2 px-2 pb-3 pt-0">
+            <div className="flex items-start gap-1.5">
+              <div className="mt-0.5 shrink-0">{leading}</div>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <h2 className="break-words text-title font-bold leading-tight text-label">
+                  {advice.fullText ?? title}
+                </h2>
+                <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
+              </div>
+            </div>
+            <div className="rounded-card bg-fill px-1.5 py-1.5">
+              <div className="mb-0.5 flex items-center gap-0.5 text-accent">
+                <Icon icon={Sparkles} size={16} />
+                <span className="text-tab-label font-bold">{ru.coachAi.habitAdvice.coachTitle}</span>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-label">{advice.advice}</p>
+            </div>
+            {advice.discussPrompt ? (
+              <Button
+                onClick={() => {
+                  setAdviceOpen(false)
+                  openChatSheet({ prompt: advice.discussPrompt })
+                }}
+                className="w-full"
+              >
+                <Icon icon={MessageCircle} size={18} />
+                {ru.coachAi.habitAdvice.discuss}
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={() => setAdviceOpen(false)} className="w-full">
+                {ru.common.close}
+              </Button>
+            )}
+          </div>
+        </Sheet>
+      )}
+    </>
   )
 }

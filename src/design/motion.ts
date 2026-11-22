@@ -72,6 +72,13 @@ export const sheet: Variants = {
   exit: { y: '100%' },
 }
 
+/** Плитка-предпросмотр: увеличивается по центру, не сдвигая соседние плитки. */
+export const sheetCenter: Variants = {
+  initial: { opacity: 0, scale: 0.94 },
+  animate: { opacity: 1, scale: 1 },
+  exit: { opacity: 0, scale: 0.96 },
+}
+
 /** Фон под шторкой: затемнение. */
 export const backdrop: Variants = {
   initial: { opacity: 0 },
@@ -96,6 +103,7 @@ export interface MotionPresets {
   pressSoft: { whileTap: TargetAndTransition }
   screen: Variants
   sheet: Variants
+  sheetCenter: Variants
   backdrop: Variants
   fade: Variants
   stack: Variants
@@ -116,6 +124,7 @@ export function resolveMotion(reduced: boolean): MotionPresets {
       pressSoft: { whileTap: {} },
       screen: fade,
       sheet: fade,
+      sheetCenter: fade,
       backdrop: fade,
       fade,
       stack: stackFade,
@@ -133,6 +142,7 @@ export function resolveMotion(reduced: boolean): MotionPresets {
     pressSoft: { whileTap: { scale: pressSoftScale } },
     screen,
     sheet,
+    sheetCenter,
     backdrop,
     fade,
     stack,

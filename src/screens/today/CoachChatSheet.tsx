@@ -138,8 +138,63 @@ function withoutSavedNote(
   return next
 }
 
+function editDetails(action: BridgeAction, snapshot: ChatSnapshotV2): string[] {
+  const fields = ru.coachAi.chat.editFields
+  const values = ru.coachAi.chat.editValues
+  const details: string[] = []
+  const add = (label: string, value: string) => details.push(`${label}: ${value}`)
+  const formatDay = (date: string | null) =>
+    date ? formatDate(date, Number(date.slice(0, 4))) : values.noDate
+  const formatTime = (time: string | null) => time ?? values.noTime
+  const formatDays = (days: readonly number[]) => days.map((day) => ru.weekdaysShort[day - 1]).join(', ')
+
+  if (action.kind === 'update_task') {
+    const target = snapshot.tasks.find((task) => task.id === action.taskId)?.title
+    if (target) add(ru.coachAi.chat.editTarget, target)
+    const patch = action.patch
+    if (patch.title !== undefined) add(fields.title, patch.title)
+    if (patch.date !== undefined) add(fields.date, formatDay(patch.date))
+    if (patch.time !== undefined) add(fields.time, formatTime(patch.time))
+    if (patch.durationMin !== undefined) add(fields.duration, patch.durationMin === null ? values.noDuration : values.minutes(patch.durationMin))
+    if (patch.priority !== undefined) add(fields.priority, [values.highPriority, values.normalPriority, values.lowPriority][patch.priority - 1])
+    if (patch.goalId !== undefined) {
+      add(fields.goal, patch.goalId ? snapshot.goals.find((goal) => goal.id === patch.goalId)?.title ?? values.noGoal : values.noGoal)
+    }
+  } else if (action.kind === 'update_habit') {
+    const target = snapshot.habits.find((habit) => habit.id === action.habitId)?.title
+    if (target) add(ru.coachAi.chat.editTarget, target)
+    const patch = action.patch
+    if (patch.title !== undefined) add(fields.title, patch.title)
+    if (patch.time !== undefined) add(fields.time, formatTime(patch.time))
+    if (patch.days !== undefined) add(fields.days, formatDays(patch.days))
+    if (patch.anchor !== undefined) add(fields.anchor, patch.anchor ?? values.noAnchor)
+    if (patch.level !== undefined) add(fields.level, values.level(patch.level + 1))
+    if (patch.fallback !== undefined) add(fields.fallback, patch.fallback ?? values.noFallback)
+    if (patch.obstacle !== undefined) add(fields.obstacle, patch.obstacle ?? values.noObstacle)
+  } else if (action.kind === 'update_goal') {
+    const target = snapshot.goals.find((goal) => goal.id === action.goalId)?.title
+    if (target) add(ru.coachAi.chat.editTarget, target)
+    const patch = action.patch
+    if (patch.title !== undefined) add(fields.title, patch.title)
+    if (patch.why !== undefined) add(fields.why, patch.why ?? values.noWhy)
+    if (patch.targetDate !== undefined) add(fields.date, formatDay(patch.targetDate))
+  } else if (action.kind === 'update_skill') {
+    const target = snapshot.skills.find((skill) => skill.id === action.skillId)?.title
+    if (target) add(ru.coachAi.chat.editTarget, target)
+    const patch = action.patch
+    if (patch.title !== undefined) add(fields.title, patch.title)
+    if (patch.goal !== undefined) add(fields.goal, patch.goal)
+    if (patch.days !== undefined) add(fields.days, formatDays(patch.days))
+    if (patch.minutesPerSession !== undefined) add(fields.minutes, values.minutes(patch.minutesPerSession))
+    if (patch.stageWeeks !== undefined) add(fields.stageWeeks, values.weeks(patch.stageWeeks))
+  }
+  return details
+}
+
 function ActionProposalCard({
   domain,
+  action,
+  snapshot,
   title,
   ctaLabel,
   state,
@@ -148,6 +203,8 @@ function ActionProposalCard({
   onInspect,
 }: {
   domain: BridgeDomain
+  action: BridgeAction
+  snapshot: ChatSnapshotV2
   title: string
   ctaLabel: string
   state: ProposalState
@@ -157,6 +214,8 @@ function ActionProposalCard({
 }) {
   const m = useMotion()
   const cfg = DOMAIN_STYLE[domain]
+  const details = editDetails(action, snapshot)
+  const isEdit = action.kind === 'update_task' || action.kind === 'update_habit' || action.kind === 'update_goal' || action.kind === 'update_skill'
   return (
     <motion.div
       variants={m.chipPop}
@@ -178,6 +237,12 @@ function ActionProposalCard({
           {title}
         </span>
       </div>
+      {details.length > 0 && (
+        <p className="break-words text-caption leading-snug text-label-secondary">
+          <span className="font-semibold">{ru.coachAi.chat.editDetails}: </span>
+          {details.join(' · ')}
+        </p>
+      )}
       {state.status === 'done' ? (
         <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
           <span className="inline-flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-tab-label font-semibold text-ring-green-label">
@@ -210,10 +275,10 @@ function ActionProposalCard({
                     haptic()
                     onUndo()
                   }}
-                  aria-label={ru.coachAi.chat.deleteAdded}
+                  aria-label={isEdit ? ru.coachAi.chat.undoEdit : ru.coachAi.chat.deleteAdded}
                   className="flex size-6 items-center justify-center rounded-full bg-danger/10 text-danger"
                 >
-                  <Icon icon={Trash2} size={12} />
+                  <Icon icon={isEdit ? RotateCcw : Trash2} size={12} />
                 </motion.button>
               )}
             </div>
@@ -750,6 +815,8 @@ export function CoachChatPanel({
                       <ActionProposalCard
                         key={item.id}
                         domain={item.domain}
+                        action={item.action}
+                        snapshot={snapshot}
                         title={item.title}
                         ctaLabel={item.ctaLabel}
                         state={st}
@@ -805,6 +872,8 @@ export function CoachChatPanel({
                               <ActionProposalCard
                                 key={p.id}
                                 domain={p.domain}
+                                action={p.action}
+                                snapshot={snapshot}
                                 title={p.title}
                                 ctaLabel={p.ctaLabel}
                                 state={st}

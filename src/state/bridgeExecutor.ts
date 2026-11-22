@@ -139,6 +139,28 @@ export async function executeBridgeAction(
       }
     }
 
+    case 'update_task': {
+      const taskStore = useTaskStore.getState()
+      const existing = taskStore.tasks.find((task) => task.id === action.taskId && task.status === 'open')
+      if (!existing) return { ok: false, label: ru.common.saveError }
+      const snapshot: Task = { ...existing }
+      const { date, ...fields } = action.patch
+      if (date !== undefined) {
+        if (date === null) await useTaskStore.getState().update(existing.id, { date: null })
+        else await useTaskStore.getState().rescheduleGuiltFree(existing.id, date)
+      }
+      if (Object.keys(fields).length > 0) await useTaskStore.getState().update(existing.id, fields)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.update_task,
+        target: { kind: 'task', id: existing.id, route: `/plan?date=${date ?? existing.date ?? today()}&task=${existing.id}` },
+        undo: wrapUndo(async () => {
+          await useTaskStore.getState().putSnapshot(snapshot)
+        }),
+      }
+    }
+
     case 'mark_mini': {
       const habitStore = useHabitStore.getState()
       const todayStr = today()
@@ -202,14 +224,18 @@ export async function executeBridgeAction(
     }
 
     case 'update_habit': {
-      const existing = useHabitStore.getState().habits.find((h) => h.id === action.habitId)
-      if (!existing) return { ok: false, label: ru.common.saveError }
+      const existing = useHabitStore.getState().habits.find((h) => h.id === action.habitId && !h.archived)
+      if (!existing || (action.patch.level !== undefined && action.patch.level >= existing.progression.length)) {
+        return { ok: false, label: ru.common.saveError }
+      }
       const prevPatch = {
+        title: existing.title,
         anchor: existing.anchor,
         time: existing.time,
         level: existing.level,
         fallback: existing.fallback,
         obstacle: existing.obstacle ?? null,
+        days: existing.days,
       }
       await useHabitStore.getState().update(existing.id, action.patch)
       markApplied()
@@ -219,6 +245,42 @@ export async function executeBridgeAction(
         target: { kind: 'habit', id: existing.id, route: `/path?habit=${existing.id}` },
         undo: wrapUndo(async () => {
           await useHabitStore.getState().update(existing.id, prevPatch)
+        }),
+      }
+    }
+
+    case 'update_goal': {
+      const existing = useGoalStore.getState().goals.find((goal) => goal.id === action.goalId && goal.status === 'active')
+      if (!existing) return { ok: false, label: ru.common.saveError }
+      const previous = {
+        title: existing.title,
+        why: existing.why,
+        targetDate: existing.targetDate,
+      }
+      await useGoalStore.getState().update(existing.id, action.patch)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.update_goal,
+        target: { kind: 'goal', id: existing.id, route: `/path?goal=${existing.id}` },
+        undo: wrapUndo(async () => {
+          await useGoalStore.getState().update(existing.id, previous)
+        }),
+      }
+    }
+
+    case 'update_skill': {
+      const existing = useSkillStore.getState().skills.find((skill) => skill.id === action.skillId)
+      if (!existing) return { ok: false, label: ru.common.saveError }
+      const snapshot = { ...existing, days: [...existing.days], stages: existing.stages.map((stage) => ({ ...stage })) }
+      await useSkillStore.getState().update(existing.id, action.patch)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.update_skill,
+        target: { kind: 'skill', id: existing.id, route: `/skill/${existing.id}` },
+        undo: wrapUndo(async () => {
+          await useSkillStore.getState().putSnapshot(snapshot)
         }),
       }
     }

@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openCoachDb } from './db.js'
-import { scrub } from './scrub.js'
+import { scrub, scrubValue } from './scrub.js'
 import { checkLimits, USER_DAILY_LIMITS } from './limits.js'
 import { createDeepSeek } from './deepseek.js'
 import { createCoachRoutes } from './routes.js'
@@ -22,16 +22,22 @@ console.log('--- Наставник V2: Проверка серверного м
 
 // 1. Тесты модуля scrub.js
 console.log('1. Проверка scrub.js...')
-const rawText = 'Позвони мне на +7 (999) 123-45-67 или 89110001122, напиши test.user@mail.com или @my_handle. Вот ссылка: https://casino.com/play и www.scam.org. Моя карта 4276 1234 5678 9012. Хочу сделать 5 минут перерыв.'
+const rawText = 'Позвони мне на +7 (999) 123-45-67, 89110001122, +380 67 123 45 67 или 067 123-45-67, напиши test.user@mail.com или @my_handle. Вот ссылка: https://casino.com/play и www.scam.org. Моя карта 4276 1234 5678 9012. Хочу сделать 5 минут перерыв. Дата 2026-11-22 должна сохраниться.'
 const scrubbed = scrub(rawText)
 assert.ok(!scrubbed.includes('+7 (999) 123-45-67'), 'телефон +7 должен быть скрыт')
 assert.ok(!scrubbed.includes('89110001122'), 'телефон 89... должен быть скрыт')
+assert.ok(!scrubbed.includes('+380 67 123 45 67'), 'украинский международный номер должен быть скрыт')
+assert.ok(!scrubbed.includes('067 123-45-67'), 'украинский локальный номер должен быть скрыт')
 assert.ok(!scrubbed.includes('test.user@mail.com'), 'email должен быть скрыт')
 assert.ok(!scrubbed.includes('@my_handle'), 'никнейм должен быть скрыт')
 assert.ok(!scrubbed.includes('https://casino.com/play'), 'http ссылка должна быть скрыта')
 assert.ok(!scrubbed.includes('www.scam.org'), 'www ссылка должна быть скрыта')
 assert.ok(!scrubbed.includes('4276 1234 5678 9012'), 'номер карты должен быть скрыт')
 assert.ok(scrubbed.includes('5 минут'), 'обычные числа должны сохраняться')
+assert.ok(scrubbed.includes('2026-11-22'), 'даты должны оставаться читаемыми')
+const scrubbedContext = scrubValue({ tasks: [{ title: 'Позвони +380 67 123 45 67' }], date: '2026-11-22' })
+assert.ok(!JSON.stringify(scrubbedContext).includes('+380 67 123 45 67'), 'structured snapshot text must be scrubbed')
+assert.equal(scrubbedContext.date, '2026-11-22', 'structured dates must not be scrubbed')
 console.log('   OK: scrub.js корректно маскирует все виды ПДн')
 
 // 2. Изолированная тестовая среда для БД и сервиса
@@ -652,6 +658,11 @@ mockFetchPayload = {
             ctaLabel: 'Сломать',
             action: { kind: 'update_habit', habitId: 'non-existent-id', patch: { time: '22:00' } },
           },
+          {
+            title: 'Обновить задачу из среза',
+            ctaLabel: 'Переименовать',
+            action: { kind: 'update_task', taskId: 'task-real-1', patch: { title: 'Отправить итоговый отчёт', time: '11:00' } },
+          },
         ],
         memoryNote: {
           category: 'schedule',
@@ -671,7 +682,7 @@ const chatRes = await callApi('/api/telegram/coach/chat', {
       v: 2,
       now: { date: '2026-11-21', weekday: 6, hour: 19, pacing: 'steady', tone: 'direct' },
       habits: [],
-      tasks: [{ id: 'task-real-1', title: 'Отчёт', date: '2026-11-21', time: null, priority: 2, postponedCount: 2, goalId: null }],
+       tasks: [{ id: 'task-real-1', title: 'Отчёт', date: '2026-11-21', time: null, durationMin: null, priority: 2, postponedCount: 2, goalId: null }],
       completedTasks7d: { count: 1, recentTitles: [] },
       goals: [],
       skills: [],
@@ -685,8 +696,9 @@ const chatRes = await callApi('/api/telegram/coach/chat', {
 assert.equal(chatRes.status, 200)
 assert.equal(chatRes.body.crisis, false)
 assert.ok(chatRes.body.reply.length > 10)
-assert.equal(chatRes.body.proposals.length, 1, 'фейковый ID должен быть отброшен, валидная карточка сохранена')
+assert.equal(chatRes.body.proposals.length, 2, 'фейковый ID должен быть отброшен, валидные карточки сохранены')
 assert.equal(chatRes.body.proposals[0].action.kind, 'reschedule_tasks')
+assert.equal(chatRes.body.proposals[1].action.kind, 'update_task')
 assert.equal(chatRes.body.memoryNote?.category, 'schedule')
 const cacheRows = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
 assert.equal(cacheRows.length, 0, 'переписка чата не должна сохраняться в БД')

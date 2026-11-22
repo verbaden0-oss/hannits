@@ -87,6 +87,8 @@ interface SkillState {
   remove(skillId: string): Promise<void>
   /** Правка навыка; при смене дней, длины сессии или этапа пересчитываются текущий и будущие этапы. */
   update(skillId: string, patch: SkillEdit): Promise<void>
+  /** Восстановить полный снимок навыка, например при отмене действия Наставника. */
+  putSnapshot(skill: Skill): Promise<void>
 }
 
 export interface SkillEdit {
@@ -307,6 +309,25 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
       skills: get().skills.map((s) => (s.id === skillId ? updated : s)),
       stageReady: { ...get().stageReady, [skillId]: computeStageReady(updated, sessions, date) },
       slowDown: { ...get().slowDown, [skillId]: slowDownNeeded(updated, sessions, date) },
+    })
+  },
+
+  async putSnapshot(skill) {
+    await db.skills.put(skill)
+    const current = get()
+    const date = today()
+    set({
+      skills: current.skills.some((item) => item.id === skill.id)
+        ? current.skills.map((item) => (item.id === skill.id ? skill : item))
+        : [...current.skills, skill],
+      stageReady: {
+        ...current.stageReady,
+        [skill.id]: computeStageReady(skill, current.sessions, date),
+      },
+      slowDown: {
+        ...current.slowDown,
+        [skill.id]: slowDownNeeded(skill, current.sessions, date),
+      },
     })
   },
 

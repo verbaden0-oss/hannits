@@ -3,7 +3,7 @@
  * Pure module: zero Date/DOM/DB calls and zero hardcoded Russian UI text (text-outside-ru compliant).
  */
 
-import type { PracticeKey } from '../../db/types'
+import type { PracticeKey, Weekday } from '../../db/types'
 import { addDays } from '../dates'
 import type {
   ChatSnapshotV2,
@@ -65,11 +65,45 @@ export type BridgeAction =
       kind: 'update_habit'
       habitId: string
       patch: {
+        title?: string
         anchor?: string | null
         time?: string | null
         level?: number
         fallback?: string | null
         obstacle?: string | null
+        days?: Weekday[]
+      }
+    }
+  | {
+      kind: 'update_task'
+      taskId: string
+      patch: {
+        title?: string
+        date?: string | null
+        time?: string | null
+        durationMin?: number | null
+        priority?: 1 | 2 | 3
+        goalId?: string | null
+      }
+    }
+  | {
+      kind: 'update_goal'
+      goalId: string
+      patch: {
+        title?: string
+        why?: string | null
+        targetDate?: string | null
+      }
+    }
+  | {
+      kind: 'update_skill'
+      skillId: string
+      patch: {
+        title?: string
+        goal?: string
+        days?: Weekday[]
+        minutesPerSession?: number
+        stageWeeks?: number
       }
     }
   | {
@@ -284,6 +318,19 @@ const VALID_COPING_ICONS = new Set([
   'flame',
   'notebook-pen',
 ])
+
+function parseWeekdays(value: unknown): Weekday[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 7) return null
+  if (value.some((day) => typeof day !== 'number' || !Number.isInteger(day) || day < 1 || day > 7)) return null
+  const days = value as Weekday[]
+  return new Set(days).size === days.length ? days : null
+}
+
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -628,6 +675,7 @@ function domainOfAction(action: BridgeAction): BridgeDomain {
     case 'create_task':
     case 'split_task':
     case 'reschedule_tasks':
+    case 'update_task':
       return 'plan'
     case 'mark_mini':
     case 'create_habit':
@@ -636,6 +684,8 @@ function domainOfAction(action: BridgeAction): BridgeDomain {
     case 'link_goal':
     case 'add_skill_cards':
     case 'create_goal_plan':
+    case 'update_goal':
+    case 'update_skill':
       return 'path'
     case 'add_recovery_item':
     case 'create_coping_card':
@@ -660,9 +710,11 @@ export function validateAiProposals(
   if (!Array.isArray(raw)) return []
 
   const habitIds = new Set(snapshot?.habits.map((h) => h.id) ?? [])
+  const habitsById = new Map(snapshot?.habits.map((h) => [h.id, h]) ?? [])
   const taskIds = new Set(snapshot?.tasks.map((t) => t.id) ?? [])
   const goalIds = new Set(snapshot?.goals.map((g) => g.id) ?? [])
   const skillIds = new Set(snapshot?.skills.map((s) => s.id) ?? [])
+  const skillsById = new Map(snapshot?.skills.map((s) => [s.id, s]) ?? [])
 
   const valid: AiBridgeProposal[] = []
 
@@ -680,7 +732,7 @@ export function validateAiProposals(
 
     if (a.kind === 'create_task') {
       if (!isCleanStr(a.title, 2, 70, bannedWords)) continue
-      const date = a.date === null || a.date === undefined ? null : typeof a.date === 'string' && DATE_RE.test(a.date) ? a.date : undefined
+      const date = a.date === null || a.date === undefined ? null : isValidDate(a.date) ? a.date : undefined
       if (date === undefined) continue
       const time = a.time === null || a.time === undefined ? null : typeof a.time === 'string' && TIME_RE.test(a.time) ? a.time : undefined
       if (time === undefined) continue
@@ -710,15 +762,15 @@ export function validateAiProposals(
         if (!st || typeof st !== 'object') continue
         const s = st as Record<string, unknown>
         if (!isCleanStr(s.title, 2, 65, bannedWords)) continue
-        const d = typeof s.date === 'string' && DATE_RE.test(s.date) ? s.date : (snapshot?.now.date ?? '')
-        if (!DATE_RE.test(d)) continue
+        const d = isValidDate(s.date) ? s.date : (snapshot?.now.date ?? '')
+        if (!isValidDate(d)) continue
         const dur = typeof s.durationMin === 'number' && s.durationMin >= 1 && s.durationMin <= 60 ? Math.round(s.durationMin) : undefined
         steps.push({ title: s.title.trim(), date: d, ...(dur ? { durationMin: dur } : {}) })
       }
       if (steps.length < 2) continue
       parsed = { kind: 'split_task', taskId: a.taskId, steps }
     } else if (a.kind === 'reschedule_tasks') {
-      if (!Array.isArray(a.taskIds) || typeof a.targetDate !== 'string' || !DATE_RE.test(a.targetDate)) continue
+      if (!Array.isArray(a.taskIds) || !isValidDate(a.targetDate)) continue
       const ids = a.taskIds.filter((id): id is string => typeof id === 'string' && taskIds.has(id)).slice(0, 8)
       if (ids.length === 0) continue
       parsed = {
@@ -757,28 +809,133 @@ export function validateAiProposals(
     } else if (a.kind === 'update_habit') {
       if (typeof a.habitId !== 'string' || !habitIds.has(a.habitId) || !a.patch || typeof a.patch !== 'object') continue
       const p = a.patch as Record<string, unknown>
-      const patch: { anchor?: string | null; time?: string | null; level?: number; fallback?: string | null; obstacle?: string | null } = {}
+      const allowed = new Set(['title', 'anchor', 'time', 'level', 'fallback', 'obstacle', 'days'])
+      if (Object.keys(p).some((key) => !allowed.has(key))) continue
+      const patch: Extract<BridgeAction, { kind: 'update_habit' }>['patch'] = {}
+      if (p.title !== undefined) {
+        if (!isCleanStr(p.title, 2, 50, bannedWords)) continue
+        patch.title = p.title.trim()
+      }
       if (p.anchor !== undefined) {
         if (p.anchor === null) patch.anchor = null
         else if (isCleanStr(p.anchor, 2, 65, bannedWords)) patch.anchor = p.anchor.trim()
+        else continue
       }
       if (p.time !== undefined) {
         if (p.time === null) patch.time = null
         else if (typeof p.time === 'string' && TIME_RE.test(p.time)) patch.time = p.time
+        else continue
       }
-      if (p.level !== undefined && typeof p.level === 'number' && Number.isInteger(p.level) && p.level >= 0 && p.level <= 5) {
+      const habit = habitsById.get(a.habitId)
+      if (p.level !== undefined) {
+        if (typeof p.level !== 'number' || !Number.isInteger(p.level) || p.level < 0 || p.level > (habit?.maxLevel ?? 0)) continue
         patch.level = p.level
       }
       if (p.fallback !== undefined) {
         if (p.fallback === null) patch.fallback = null
         else if (isCleanStr(p.fallback, 2, 70, bannedWords)) patch.fallback = p.fallback.trim()
+        else continue
       }
       if (p.obstacle !== undefined) {
         if (p.obstacle === null) patch.obstacle = null
         else if (isCleanStr(p.obstacle, 2, 70, bannedWords)) patch.obstacle = p.obstacle.trim()
+        else continue
+      }
+      if (p.days !== undefined) {
+        const days = parseWeekdays(p.days)
+        if (!days || habit?.weeklyTarget) continue
+        patch.days = days
       }
       if (Object.keys(patch).length === 0) continue
       parsed = { kind: 'update_habit', habitId: a.habitId, patch }
+    } else if (a.kind === 'update_task') {
+      if (typeof a.taskId !== 'string' || !taskIds.has(a.taskId) || !a.patch || typeof a.patch !== 'object') continue
+      const p = a.patch as Record<string, unknown>
+      const allowed = new Set(['title', 'date', 'time', 'durationMin', 'priority', 'goalId'])
+      if (Object.keys(p).some((key) => !allowed.has(key))) continue
+      const patch: Extract<BridgeAction, { kind: 'update_task' }>['patch'] = {}
+      if (p.title !== undefined) {
+        if (!isCleanStr(p.title, 2, 70, bannedWords)) continue
+        patch.title = p.title.trim()
+      }
+      if (p.date !== undefined) {
+        if (p.date === null) patch.date = null
+        else if (isValidDate(p.date)) patch.date = p.date
+        else continue
+      }
+      if (p.time !== undefined) {
+        if (p.time === null) patch.time = null
+        else if (typeof p.time === 'string' && TIME_RE.test(p.time)) patch.time = p.time
+        else continue
+      }
+      if (p.durationMin !== undefined) {
+        if (p.durationMin === null) patch.durationMin = null
+        else if (typeof p.durationMin === 'number' && Number.isInteger(p.durationMin) && p.durationMin >= 1 && p.durationMin <= 180) patch.durationMin = p.durationMin
+        else continue
+      }
+      if (p.priority !== undefined) {
+        if (p.priority !== 1 && p.priority !== 2 && p.priority !== 3) continue
+        patch.priority = p.priority
+      }
+      if (p.goalId !== undefined) {
+        if (p.goalId === null) patch.goalId = null
+        else if (typeof p.goalId === 'string' && goalIds.has(p.goalId)) patch.goalId = p.goalId
+        else continue
+      }
+      if (Object.keys(patch).length === 0) continue
+      parsed = { kind: 'update_task', taskId: a.taskId, patch }
+    } else if (a.kind === 'update_goal') {
+      if (typeof a.goalId !== 'string' || !goalIds.has(a.goalId) || !a.patch || typeof a.patch !== 'object') continue
+      const p = a.patch as Record<string, unknown>
+      const allowed = new Set(['title', 'why', 'targetDate'])
+      if (Object.keys(p).some((key) => !allowed.has(key))) continue
+      const patch: Extract<BridgeAction, { kind: 'update_goal' }>['patch'] = {}
+      if (p.title !== undefined) {
+        if (!isCleanStr(p.title, 2, 70, bannedWords)) continue
+        patch.title = p.title.trim()
+      }
+      if (p.why !== undefined) {
+        if (p.why === null) patch.why = null
+        else if (isCleanStr(p.why, 2, 160, bannedWords)) patch.why = p.why.trim()
+        else continue
+      }
+      if (p.targetDate !== undefined) {
+        if (p.targetDate === null) patch.targetDate = null
+        else if (isValidDate(p.targetDate)) patch.targetDate = p.targetDate
+        else continue
+      }
+      if (Object.keys(patch).length === 0) continue
+      parsed = { kind: 'update_goal', goalId: a.goalId, patch }
+    } else if (a.kind === 'update_skill') {
+      if (typeof a.skillId !== 'string' || !skillIds.has(a.skillId) || !a.patch || typeof a.patch !== 'object') continue
+      const p = a.patch as Record<string, unknown>
+      const allowed = new Set(['title', 'goal', 'days', 'minutesPerSession', 'stageWeeks'])
+      if (Object.keys(p).some((key) => !allowed.has(key))) continue
+      const patch: Extract<BridgeAction, { kind: 'update_skill' }>['patch'] = {}
+      if (p.title !== undefined) {
+        if (!isCleanStr(p.title, 2, 70, bannedWords)) continue
+        patch.title = p.title.trim()
+      }
+      if (p.goal !== undefined) {
+        if (!isCleanStr(p.goal, 2, 160, bannedWords)) continue
+        patch.goal = p.goal.trim()
+      }
+      if (p.days !== undefined) {
+        const days = parseWeekdays(p.days)
+        if (!days) continue
+        patch.days = days
+      }
+      if (p.minutesPerSession !== undefined) {
+        if (typeof p.minutesPerSession !== 'number' || !Number.isInteger(p.minutesPerSession) || p.minutesPerSession < 5 || p.minutesPerSession > 180) continue
+        patch.minutesPerSession = p.minutesPerSession
+      }
+      if (p.stageWeeks !== undefined) {
+        if (typeof p.stageWeeks !== 'number' || !Number.isInteger(p.stageWeeks) || p.stageWeeks < 2 || p.stageWeeks > 4) continue
+        if (skillsById.get(a.skillId)?.kind === 'hobby' && p.stageWeeks !== 3) continue
+        patch.stageWeeks = p.stageWeeks
+      }
+      if (Object.keys(patch).length === 0) continue
+      parsed = { kind: 'update_skill', skillId: a.skillId, patch }
     } else if (a.kind === 'link_goal') {
       if (typeof a.goalId !== 'string' || !goalIds.has(a.goalId)) continue
       const habitId = typeof a.habitId === 'string' && habitIds.has(a.habitId) ? a.habitId : undefined
@@ -808,7 +965,7 @@ export function validateAiProposals(
       )
       if (dupGoal || !Array.isArray(a.tasks)) continue
       const why = isCleanStr(a.why, 2, 160, bannedWords) ? a.why.trim() : null
-      const targetDate = typeof a.targetDate === 'string' && DATE_RE.test(a.targetDate) ? a.targetDate : null
+      const targetDate = isValidDate(a.targetDate) ? a.targetDate : null
       const milestones: string[] = []
       if (Array.isArray(a.milestones)) {
         for (const m of a.milestones.slice(0, 5)) {
@@ -829,7 +986,7 @@ export function validateAiProposals(
         const date =
           tr.date === null || tr.date === undefined
             ? null
-            : typeof tr.date === 'string' && DATE_RE.test(tr.date)
+              : isValidDate(tr.date)
               ? tr.date
               : undefined
         if (date === undefined) continue

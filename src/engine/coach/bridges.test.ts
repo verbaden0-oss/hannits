@@ -65,6 +65,7 @@ function makeInput(overrides: Partial<ChatSnapshotInput> = {}): ChatSnapshotInpu
         status: 'open',
         date: '2026-11-21',
         time: null,
+        durationMin: 25,
         priority: 2,
         postponedCount: 3,
         goalId: null,
@@ -75,6 +76,8 @@ function makeInput(overrides: Partial<ChatSnapshotInput> = {}): ChatSnapshotInpu
         id: 'g1',
         title: 'Выучить английский',
         status: 'active',
+        why: 'Для общения в поездках',
+        targetDate: null,
         habitId: null,
         skillId: null,
         milestones: [{ id: 'm1', title: 'Пройти вводный тест', done: false }],
@@ -83,8 +86,12 @@ function makeInput(overrides: Partial<ChatSnapshotInput> = {}): ChatSnapshotInpu
     skills: [
       {
         id: 's1',
+        kind: 'skill',
         title: 'Гитара',
+        goal: 'Играть песни',
         minutesPerSession: 15,
+        days: [1, 3, 5],
+        stageWeeks: 3,
         stages: [{ minutes: 15 }],
         currentStage: 0,
       },
@@ -227,6 +234,92 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     expect(validated).toHaveLength(2)
     expect(validated[0].action.kind).toBe('split_task')
     expect(validated[1].action.kind).toBe('add_skill_cards')
+  })
+
+  it('validates edits for existing tasks, habits, goals, and skills with field and range limits', () => {
+    const snap = buildChatSnapshot(makeInput())
+    const routineEdits = validateAiProposals(
+      [
+        {
+          title: 'Уточнить задачу',
+          ctaLabel: 'Применить',
+          action: {
+            kind: 'update_task',
+            taskId: 't1',
+            patch: { title: 'Отправить итоговый отчёт', date: '2026-11-22', durationMin: 30, priority: 1, goalId: 'g1' },
+          },
+        },
+        {
+          title: 'Уточнить цель',
+          ctaLabel: 'Обновить',
+          action: {
+            kind: 'update_goal',
+            goalId: 'g1',
+            patch: { title: 'Подтянуть английский', why: 'Для общения в поездках', targetDate: '2027-03-01' },
+          },
+        },
+        {
+          title: 'Настроить привычку',
+          ctaLabel: 'Обновить',
+          action: {
+            kind: 'update_habit',
+            habitId: 'h1',
+            patch: { title: 'Читать каждый день', days: [1, 3, 5], level: 2 },
+          },
+        },
+        {
+          title: 'Подменить задачу',
+          ctaLabel: 'Применить',
+          action: { kind: 'update_task', taskId: 'invented-task', patch: { title: 'Выдуманная задача' } },
+        },
+      ],
+      snap,
+      [],
+    )
+    expect(routineEdits).toHaveLength(3)
+    expect(routineEdits.map((proposal) => proposal.action.kind)).toEqual(['update_task', 'update_goal', 'update_habit'])
+    expect(routineEdits[0].domain).toBe('plan')
+    expect(routineEdits[1].domain).toBe('path')
+    expect(routineEdits[2].action).toMatchObject({
+      kind: 'update_habit',
+      patch: { days: [1, 3, 5], level: 2 },
+    })
+
+    const skillEdit = validateAiProposals(
+      [
+        {
+          title: 'Уточнить занятия',
+          ctaLabel: 'Обновить',
+          action: {
+            kind: 'update_skill',
+            skillId: 's1',
+            patch: { title: 'Гитара: смена аккордов', goal: 'Играть две песни', days: [2, 4], minutesPerSession: 20, stageWeeks: 4 },
+          },
+        },
+      ],
+      snap,
+      [],
+    )
+    expect(skillEdit).toHaveLength(1)
+    expect(skillEdit[0].action).toMatchObject({ kind: 'update_skill', patch: { days: [2, 4], minutesPerSession: 20 } })
+    expect(skillEdit[0].domain).toBe('path')
+
+    const unsafeEdits = validateAiProposals(
+      [
+        { title: 'Сменить статус', ctaLabel: 'Готово', action: { kind: 'update_task', taskId: 't1', patch: { status: 'done' } } },
+        { title: 'Некорректные дни', ctaLabel: 'Обновить', action: { kind: 'update_habit', habitId: 'h1', patch: { days: [1, 1] } } },
+        { title: 'Чужой навык', ctaLabel: 'Обновить', action: { kind: 'update_skill', skillId: 'fake-skill', patch: { title: 'Чтение' } } },
+      ],
+      snap,
+      [],
+    )
+    expect(unsafeEdits).toHaveLength(0)
+    const invalidLevel = validateAiProposals(
+      [{ title: 'Слишком высокий уровень', ctaLabel: 'Обновить', action: { kind: 'update_habit', habitId: 'h1', patch: { level: 3 } } }],
+      snap,
+      [],
+    )
+    expect(invalidLevel).toHaveLength(0)
   })
 
   it('validates memoryNote rejecting PII, links, duplicates, and unsafe words', () => {

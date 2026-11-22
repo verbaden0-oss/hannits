@@ -97,6 +97,44 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     expect(restored?.date).toBe('2026-11-21')
   })
 
+  it('edits existing tasks guilt-free and restores the complete task snapshot', async () => {
+    const goalId = await useGoalStore.getState().add({ title: 'Закончить отчёт' })
+    const taskId = await useTaskStore.getState().add({
+      title: 'Черновик отчёта',
+      date: '2026-11-21',
+      time: '10:00',
+      durationMin: 20,
+      priority: 3,
+      goalId,
+    })
+    const original = { ...useTaskStore.getState().tasks.find((task) => task.id === taskId)! }
+    const result = await executeBridgeAction({
+      kind: 'update_task',
+      taskId,
+      patch: { title: 'Отправить отчёт', date: '2026-11-22', time: '11:30', durationMin: 35, priority: 1 },
+    })
+    expect(result.ok).toBe(true)
+    const updated = useTaskStore.getState().tasks.find((task) => task.id === taskId)
+    expect(updated).toMatchObject({
+      title: 'Отправить отчёт',
+      date: '2026-11-22',
+      time: '11:30',
+      durationMin: 35,
+      priority: 1,
+    })
+    expect(updated?.postponedCount ?? 0).toBe(0)
+    await result.undo?.()
+    expect(useTaskStore.getState().tasks.find((task) => task.id === taskId)).toMatchObject({
+      title: original.title,
+      date: original.date,
+      time: original.time,
+      durationMin: original.durationMin,
+      priority: original.priority,
+      goalId: original.goalId,
+      status: original.status,
+    })
+  })
+
   it('creates habit linked to a goal and cleanly unlinks + deletes habit on undo', async () => {
     const goalId = await useGoalStore.getState().add({ title: 'Английский B2' })
     const res = await executeBridgeAction({
@@ -116,6 +154,98 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     await res.undo?.()
     expect(useHabitStore.getState().habits).toHaveLength(0)
     expect(useGoalStore.getState().goals[0].habitId).toBeNull()
+  })
+
+  it('edits active habits, goals, and skills and restores each on undo', async () => {
+    const goalId = await useGoalStore.getState().add({
+      title: 'Изучить музыку',
+      why: 'Для себя',
+      targetDate: '2027-02-01',
+    })
+    const habitId = await useHabitStore.getState().addCustom({
+      title: 'Практика гамм',
+      mini: 'Сыграть одну гамму',
+      full: 'Поиграть 10 минут',
+      days: [1, 3, 5],
+      time: '18:00',
+      icon: 'sparkles',
+      color: 'blue',
+      anchor: 'После работы',
+      fallback: 'Сыграть одну ноту',
+    })
+    const habitBefore = useHabitStore.getState().habits.find((habit) => habit.id === habitId)!
+    const habitEdit = await executeBridgeAction({
+      kind: 'update_habit',
+      habitId,
+      patch: { title: 'Короткая практика', time: '19:00', days: [2, 4], fallback: 'Открыть ноты' },
+    })
+    expect(habitEdit.ok).toBe(true)
+    expect(useHabitStore.getState().habits.find((habit) => habit.id === habitId)).toMatchObject({
+      title: 'Короткая практика',
+      time: '19:00',
+      days: [2, 4],
+    })
+    await habitEdit.undo?.()
+    expect(useHabitStore.getState().habits.find((habit) => habit.id === habitId)).toMatchObject({
+      title: habitBefore.title,
+      time: habitBefore.time,
+      days: habitBefore.days,
+      fallback: habitBefore.fallback,
+    })
+
+    const goalBefore = { ...useGoalStore.getState().goals.find((goal) => goal.id === goalId)! }
+    const goalEdit = await executeBridgeAction({
+      kind: 'update_goal',
+      goalId,
+      patch: { title: 'Выучить любимые песни', why: 'Играть для близких', targetDate: '2027-03-01' },
+    })
+    expect(goalEdit.ok).toBe(true)
+    expect(useGoalStore.getState().goals.find((goal) => goal.id === goalId)).toMatchObject({
+      title: 'Выучить любимые песни',
+      targetDate: '2027-03-01',
+    })
+    await goalEdit.undo?.()
+    expect(useGoalStore.getState().goals.find((goal) => goal.id === goalId)).toMatchObject({
+      title: goalBefore.title,
+      why: goalBefore.why,
+      targetDate: goalBefore.targetDate,
+      status: goalBefore.status,
+    })
+
+    const skillId = await useSkillStore.getState().create({
+      kind: 'skill',
+      title: 'Гитара',
+      goal: 'Играть песни',
+      startLevel: 1,
+      minutesPerSession: 15,
+      days: [1, 3, 5],
+      stageWeeks: 2,
+    })
+    const skillBefore = structuredClone(useSkillStore.getState().skills.find((skill) => skill.id === skillId)!)
+    const skillEdit = await executeBridgeAction({
+      kind: 'update_skill',
+      skillId,
+      patch: { title: 'Гитара: аккорды', goal: 'Играть две песни', days: [2, 4], minutesPerSession: 20, stageWeeks: 3 },
+    })
+    expect(skillEdit.ok).toBe(true)
+    expect(useSkillStore.getState().skills.find((skill) => skill.id === skillId)).toMatchObject({
+      title: 'Гитара: аккорды',
+      goal: 'Играть две песни',
+      days: [2, 4],
+      minutesPerSession: 20,
+      stageWeeks: 3,
+    })
+    await skillEdit.undo?.()
+    expect(useSkillStore.getState().skills.find((skill) => skill.id === skillId)).toMatchObject({
+      title: skillBefore.title,
+      goal: skillBefore.goal,
+      days: skillBefore.days,
+      minutesPerSession: skillBefore.minutesPerSession,
+      stageWeeks: skillBefore.stageWeeks,
+      currentStage: skillBefore.currentStage,
+      stageStartedAt: skillBefore.stageStartedAt,
+      stages: skillBefore.stages,
+    })
   })
 
   it('adds skill flashcards and local recovery barriers with full undo', async () => {

@@ -15,6 +15,8 @@ const longGoalTitle =
   'Запустить образовательную мастерскую для русскоязычных подростков и наставников к осени следующего года'
 const longTaskTitle =
   'Подготовить подробную программу первого открытого занятия для участников образовательной мастерской'
+const longHabitTitle =
+  'Пройтись после обеда без телефона и спокойно вернуться к делам'
 
 const textScaleCss = `
   :root {
@@ -88,7 +90,7 @@ async function waitForServer(baseUrl, server, serverOutput) {
 }
 
 async function seedSyntheticData(page) {
-  await page.evaluate(async ({ goalTitle, taskTitle }) => {
+  await page.evaluate(async ({ goalTitle, taskTitle, longHabitTitle }) => {
     const { db } = await import('/src/db/schema.ts')
     await db.open()
     const now = new Date()
@@ -224,6 +226,28 @@ async function seedSyntheticData(page) {
         levelChangedAt: null,
         archived: false,
       })
+      await db.habits.put({
+        id: 'ui-regression-long-habit',
+        catalogId: null,
+        title: longHabitTitle,
+        mini: 'Выйти на две минуты',
+        full: 'Пройтись десять минут без телефона',
+        anchor: 'После обеда',
+        days: [1, 2, 3, 4, 5, 6, 7],
+        time: null,
+        color: 'green',
+        icon: 'footprints',
+        level: 0,
+        progression: ['Выйти на две минуты', 'Пройтись десять минут без телефона'],
+        identity: null,
+        place: null,
+        fallback: null,
+        allowance: null,
+        contractSigned: null,
+        createdAt: habitStart,
+        levelChangedAt: null,
+        archived: false,
+      })
       await db.checkins.bulkPut([-2, -1, 0].map((offset) => {
         const date = shiftDate(today, offset)
         return { id: `${habitId}:${date}`, habitId, date, status: 'done' }
@@ -251,7 +275,7 @@ async function seedSyntheticData(page) {
       thoughts: [thoughtRecord],
       urges: [urgeEntry],
     })
-  }, { goalTitle: longGoalTitle, taskTitle: longTaskTitle })
+  }, { goalTitle: longGoalTitle, taskTitle: longTaskTitle, longHabitTitle })
 }
 
 async function auditLayout(page, scopeSelector, label) {
@@ -491,6 +515,53 @@ async function waitForScreen(page, baseUrl, route) {
   await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
   await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
   await page.locator('.splash').waitFor({ state: 'detached' })
+}
+
+async function holdTile(page, tile) {
+  const bounds = await tile.boundingBox()
+  assert(bounds, 'The tile should be visible before long-pressing it.')
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(650)
+  await page.mouse.up()
+}
+
+async function verifyLongPressPreviews(page, baseUrl, report) {
+  await page.emulateMedia({ colorScheme: 'light' })
+
+  await waitForScreen(page, baseUrl, '/today')
+  const habitTile = page.getByRole('button', { name: new RegExp(`^${longHabitTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+  assert.equal(await habitTile.count(), 1, 'The long-title habit should be available to long-press.')
+  await holdTile(page, habitTile)
+  const habitPreview = page.getByRole('dialog', { name: longHabitTitle })
+  await habitPreview.waitFor({ state: 'visible', timeout: 3_000 })
+  assert.equal(await habitPreview.getByRole('heading', { name: longHabitTitle }).isVisible(), true, 'The full habit title should be readable in the expanded preview.')
+  assert.equal(await habitTile.getAttribute('aria-pressed'), 'false', 'Holding a habit must not complete it.')
+  const habitAudit = await auditLayout(page, '[role="dialog"]', 'long-press habit preview')
+  report.scenarios.push(habitAudit)
+  await page.keyboard.press('Escape')
+  await habitPreview.waitFor({ state: 'hidden' })
+
+  await waitForScreen(page, baseUrl, '/plan')
+  const taskTile = page.getByRole('button', { name: `Отметить «${longTaskTitle}» выполненной` })
+  await taskTile.waitFor({ state: 'visible' })
+  await taskTile.scrollIntoViewIfNeeded()
+  await holdTile(page, taskTile)
+  const taskPreview = page.getByRole('dialog', { name: longTaskTitle })
+  await taskPreview.waitFor({ state: 'visible', timeout: 3_000 })
+  assert.equal(await taskPreview.getByRole('heading', { name: longTaskTitle }).isVisible(), true, 'The full task title should be readable in the expanded preview.')
+  assert.equal(await taskTile.getAttribute('aria-pressed'), 'false', 'Holding a task must not complete it.')
+  const taskAudit = await auditLayout(page, '[role="dialog"]', 'long-press task preview')
+  report.scenarios.push(taskAudit)
+  await page.keyboard.press('Escape')
+  await taskPreview.waitFor({ state: 'hidden' })
+  report.scenarios.push({
+    label: 'Long-press previews show full habit/task text without changing completion',
+    errors: [],
+    checkedTextFragments: 2,
+    checkedControls: 2,
+  })
+  console.log('Passed long-press previews for habits and tasks')
 }
 
 async function verifyActionFlows(page, baseUrl, report) {
@@ -931,6 +1002,7 @@ async function run() {
       }
     }
 
+    await verifyLongPressPreviews(page, baseUrl, report)
     await verifyActionFlows(page, baseUrl, report)
     await verifyCreatorFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
