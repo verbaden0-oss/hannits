@@ -105,6 +105,7 @@ flowchart TD
 - `screens/profile/`, `screens/builder-habit/`, `screens/builder-skill/`,
   `screens/skills/`, `screens/session/` — настройки, конструкторы, карточка
   навыка и его сессия.
+- `screens/recovery/MoodTracker.tsx` — отметки настроения, энергии и стресса с недельным обзором; данные находятся в синхронизируемой таблице `reflections`.
 
 ### Данные и синхронизация
 
@@ -112,6 +113,7 @@ flowchart TD
 Изменения синхронизации отслеживает `src/db/changeTracking.ts`; список
 `SYNCED_TABLES` в нём — фактический allowlist того, что отправляется на сервер.
 Клиент синхронизации и слияние находятся в `src/db/sync/`.
+Записи `reflections` синхронизируют настроение, энергию, стресс и заметку.
 
 Личные записи восстановления (`recoveryPlan`, `lapseReviews`,
 `thoughtRecords`, журнал тяги из `src/state/urges.ts`) не входят в

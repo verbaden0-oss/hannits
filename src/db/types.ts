@@ -167,6 +167,10 @@ export interface Reflection {
   /** Настроение 1–5. */
   mood: number
   note: string | null
+  /** Самооценка уровня энергии 1–5; нет в записях, созданных до v6. */
+  energy?: number
+  /** Самооценка напряжения 1–5; нет в записях, созданных до v6. */
+  stress?: number
 }
 
 export type ThemeSetting = 'system' | 'light' | 'dark'

@@ -54,8 +54,12 @@ interface ProfileState {
   reflections: Reflection[]
   load(): Promise<void>
   update(patch: Partial<Profile>): Promise<void>
-  /** Вечерняя рефлексия — одна запись на дату. */
-  recordReflection(mood: number, note?: string | null): Promise<void>
+  /** Личная отметка состояния — одна синхронизируемая запись на дату. */
+  recordReflection(
+    mood: number,
+    note?: string | null,
+    metrics?: Partial<Pick<Reflection, 'energy' | 'stress'>>,
+  ): Promise<void>
   /** Выдаёт новые достижения по правилам; возвращает их id. */
   grantAchievements(): Promise<string[]>
 }
@@ -86,9 +90,22 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
     set({ profile: updated })
   },
 
-  async recordReflection(mood, note = null) {
+  async recordReflection(mood, note = null, metrics) {
     const date = today()
-    const reflection: Reflection = { date, mood: Math.min(5, Math.max(1, mood)), note }
+    const previous = await db.reflections.get(date)
+    const clamp = (value: number) => Math.min(5, Math.max(1, Math.round(value)))
+    const reflection: Reflection = {
+      ...previous,
+      date,
+      mood: clamp(mood),
+      note,
+      ...(metrics?.energy !== undefined
+        ? { energy: clamp(metrics.energy) }
+        : previous?.energy !== undefined ? { energy: previous.energy } : {}),
+      ...(metrics?.stress !== undefined
+        ? { stress: clamp(metrics.stress) }
+        : previous?.stress !== undefined ? { stress: previous.stress } : {}),
+    }
     await db.reflections.put(reflection)
     const reflections = await db.reflections.toArray()
     set({ reflections })

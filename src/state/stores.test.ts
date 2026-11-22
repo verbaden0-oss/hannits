@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db, SCHEMA_VERSION } from '../db/schema'
 import { seedCatalog } from '../db/seed'
-import { exportBackup, importBackup } from '../db/backup'
+import { exportBackup, importBackup, validateBackup } from '../db/backup'
 import { addDays, eachDay, today, weekKey } from '../engine/dates'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
@@ -186,10 +186,15 @@ describe('хранилища: сквозной сценарий (задачи 21
     await useProfileStore.getState().load()
     expect(useProfileStore.getState().profile.id).toBe('me')
 
-    await useProfileStore.getState().recordReflection(4, 'День хороший')
+    await useProfileStore.getState().recordReflection(4, 'День хороший', { energy: 2, stress: 5 })
     const reflections = useProfileStore.getState().reflections
     expect(reflections).toHaveLength(1)
     expect(reflections[0].mood).toBe(4)
+    expect(reflections[0]).toMatchObject({ energy: 2, stress: 5 })
+    await useProfileStore.getState().recordReflection(3, 'Обновлённая заметка')
+    expect(useProfileStore.getState().reflections[0]).toMatchObject({
+      mood: 3, note: 'Обновлённая заметка', energy: 2, stress: 5,
+    })
     expect(useProfileStore.getState().profile.achievements['first-reflection']).toBe(today())
   })
 
@@ -203,6 +208,16 @@ describe('хранилища: сквозной сценарий (задачи 21
     expect(backup.schemaVersion).toBe(SCHEMA_VERSION)
     expect(backup.data.catalog).toHaveLength(150)
     expect(backup.data.habits).toHaveLength(1)
+    backup.data.reflections = [{ date: today(), mood: 4, note: 'ok', energy: 3, stress: 2 }]
+    expect(validateBackup(backup).data.reflections).toMatchObject([
+      { mood: 4, energy: 3, stress: 2 },
+    ])
+    expect(() =>
+      validateBackup({
+        ...backup,
+        data: { ...backup.data, reflections: [{ date: today(), mood: 4, note: null, energy: 6, stress: 2 }] },
+      }),
+    ).toThrow()
 
     await db.habits.clear()
     await db.catalog.clear()

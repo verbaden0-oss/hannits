@@ -78,6 +78,22 @@ afterEach(async () => {
 })
 
 describe('синхронизация: два устройства', () => {
+  it('синхронизирует оценки энергии и стресса вместе с рефлексией', async () => {
+    const { api } = fakeServer()
+    const reflection = {
+      date: '2026-11-17',
+      mood: 4,
+      note: 'Спокойный день',
+      energy: 3,
+      stress: 2,
+    }
+    await a.reflections.put(reflection)
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+
+    expect(await b.reflections.get(reflection.date)).toMatchObject(reflection)
+  })
+
   it('сохраняет выполненный статус и время завершения задачи на обоих устройствах', async () => {
     const { api } = fakeServer()
     const linkedGoal = goal('g1', 'Подготовить проект')

@@ -12,7 +12,6 @@ import {
   Layers,
   LifeBuoy,
   Lightbulb,
-  MoonStar,
   Pencil,
   Play,
   Plus,
@@ -38,12 +37,10 @@ import {
   type ActionMenuQuickItem,
 } from '../../design/components'
 import { useMotion } from '../../design/motion'
-import { haptic } from '../../design/haptics'
 import { openAddSheet, openChatSheet } from '../../design/navigation'
 import { currentHour, weekday } from '../../engine/dates'
 import { useToday, type TodayHabit } from '../../state/today'
 import { useHabitStore } from '../../state/habits'
-import { useProfileStore } from '../../state/profile'
 import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
@@ -56,15 +53,16 @@ import { useCoach, type BridgeViewItem } from '../../state/coach'
 import { executeBridgeAction } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
+import { usePlanDay } from '../../state/planView'
+import { useTaskStore } from '../../state/tasks'
 import type { CoachAction } from '../../engine/coach'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
 import { HabitPlan } from './HabitPlan'
 import { ReviewSheet } from './ReviewSheet'
 import { PlanCard } from './PlanCard'
-
-/** [решение] Вечерняя рефлексия показывается с 17:00 (или если уже записана) — утром вопрос «как прошёл день» не к месту. */
-const REFLECTION_FROM_HOUR = 17
+import { OverdueTasksNotice } from './OverdueTasksNotice'
+import { OverdueTasksSheet } from './OverdueTasksSheet'
 
 function greeting(): string {
   const h = currentHour()
@@ -74,7 +72,7 @@ function greeting(): string {
   return ru.today.greetingEvening
 }
 
-/** Содержимое стороны плитки для повторения и вечерней рефлексии. */
+/** Содержимое стороны плитки для повторения. */
 function TileFace({ icon, emoji, tone, title, meta }: { icon?: LucideIcon; emoji?: string; tone?: string; title: string; meta: string }) {
   return (
     <>
@@ -106,6 +104,8 @@ export function TodayScreen() {
   const navigate = useNavigate()
   const m = useMotion()
   const view = useToday()
+  const planDay = usePlanDay(view.date)
+  const tasksLoaded = useTaskStore((state) => state.loaded)
   const coach = useCoach()
   const acceptProposal = useHabitStore((s) => s.acceptProposal)
   const declineProposal = useHabitStore((s) => s.declineProposal)
@@ -115,7 +115,6 @@ export function TodayScreen() {
   const archive = useHabitStore((s) => s.archive)
   const restore = useHabitStore((s) => s.restore)
   const habits = useHabitStore((s) => s.habits)
-  const recordReflection = useProfileStore((s) => s.recordReflection)
   const toast = useUiStore((s) => s.toast)
   const celebrate = useUiStore((s) => s.celebrate)
 
@@ -124,13 +123,14 @@ export function TodayScreen() {
   const [editId, setEditId] = useState<string | null>(null)
   const [woopId, setWoopId] = useState<string | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [moodOpen, setMoodOpen] = useState(false)
   const [showOthers, setShowOthers] = useState(false)
   const [showSecondary, setShowSecondary] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
+  const [overdueOpen, setOverdueOpen] = useState(false)
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const canOpenChat = aiEnabled && hasSession
+  const hasOverdueTasks = tasksLoaded && planDay.overdue.length > 0
 
   const openChatWith = (prompt: string | null = null) => {
     openChatSheet({ prompt })
@@ -169,13 +169,6 @@ export function TodayScreen() {
   const [, mo, d] = view.date.split('-').map(Number)
   const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
   const title = greeting()
-  const { reflection } = view
-
-  // Черновик заметки живёт в ui-хранилище: написанное до выбора настроения не теряется при уходе с экрана.
-  const draft = useUiStore((s) => s.reflectionDraft)
-  const setDraft = useUiStore((s) => s.setReflectionDraft)
-  const noteText = draft?.date === view.date ? draft.text : (reflection?.note ?? '')
-
   // Кольцо привычек или все три кольца замкнулись прямо сейчас (не при открытии экрана) — конфетти и похвала.
   const wasAllHabitsDone = useRef(view.allHabitsDone)
   const wasAllRingsDone = useRef(view.allRingsDone)
@@ -283,7 +276,6 @@ export function TodayScreen() {
     }
   }
 
-  const showReflection = reflection !== null || currentHour() >= REFLECTION_FROM_HOUR
   const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
   const isUrgentActive = Boolean(coach.urgent && !coach.dismissed && coach.line)
   const hasSecondary = view.proposals.length > 0 || Boolean(view.tip)
@@ -369,28 +361,6 @@ export function TodayScreen() {
         <PlanCard />
       </Card>
 
-      {isUrgentActive && coach.line ? (
-        <CoachNudge
-          line={coach.line}
-          action={coach.plan?.action ?? null}
-          source={coach.source}
-          hasInbox={coach.smartBridge.inbox.length > 0}
-          onAsk={() => openChatWith(null)}
-          onAction={handleCoachAction}
-          onDismiss={coach.dismissNudge}
-        />
-      ) : coach.line ? (
-        <CoachLine
-          line={coach.line}
-          source={coach.source}
-          bridge={coach.smartBridge.primary}
-          hasInbox={coach.smartBridge.inbox.length > 0}
-          onAsk={() => openChatWith(null)}
-          onBridgeApply={handleInlineBridge}
-          onBridgeDismiss={coach.dismissBridge}
-        />
-      ) : null}
-
       {view.habits.length === 0 ? (
         <Card padding={3} className="flex flex-col items-start gap-1.5">
           <h2 className="text-title font-bold">{ru.today.emptyTitle}</h2>
@@ -433,7 +403,7 @@ export function TodayScreen() {
         </section>
       )}
 
-      {(view.practice.length > 0 || view.dueCards > 0 || showReflection) && (
+      {(view.practice.length > 0 || view.dueCards > 0) && (
         <section className="flex flex-col">
           <SectionTitle>{ru.today.practiceTitle}</SectionTitle>
           <div className="mt-3 grid grid-cols-2 gap-1">
@@ -473,28 +443,35 @@ export function TodayScreen() {
                 back={null}
               />
             )}
-            {showReflection && (
-              <FlipTile
-                wide={(view.practice.length + (view.dueCards > 0 ? 1 : 0)) % 2 === 0}
-                flipped={reflection !== null}
-                color="var(--color-ring-blue)"
-                label={ru.today.reflectionTitle}
-                onPress={() => setMoodOpen(true)}
-                front={<TileFace icon={MoonStar} tone="bg-ring-blue/15 text-ring-blue-label" title={ru.today.reflectionTitle} meta={ru.today.reflectionTileTodo} />}
-                back={
-                  reflection && (
-                    <TileFace
-                      emoji={ru.today.moods[reflection.mood - 1]}
-                      title={ru.today.reflectionTitle}
-                      meta={ru.today.reflectionTileDone(ru.today.moodLabels[reflection.mood - 1])}
-                    />
-                  )
-                }
-              />
-            )}
           </div>
         </section>
       )}
+
+      {hasOverdueTasks && (
+        <OverdueTasksNotice count={planDay.overdue.length} onOpen={() => setOverdueOpen(true)} />
+      )}
+
+      {isUrgentActive && coach.line ? (
+        <CoachNudge
+          line={coach.line}
+          action={coach.plan?.action ?? null}
+          source={coach.source}
+          hasInbox={coach.smartBridge.inbox.length > 0}
+          onAsk={() => openChatWith(null)}
+          onAction={handleCoachAction}
+          onDismiss={coach.dismissNudge}
+        />
+      ) : coach.line && !hasOverdueTasks ? (
+        <CoachLine
+          line={coach.line}
+          source={coach.source}
+          bridge={coach.smartBridge.primary}
+          hasInbox={coach.smartBridge.inbox.length > 0}
+          onAsk={() => openChatWith(null)}
+          onBridgeApply={handleInlineBridge}
+          onBridgeDismiss={coach.dismissBridge}
+        />
+      ) : null}
 
       <InstallBanner />
 
@@ -562,57 +539,6 @@ export function TodayScreen() {
           </div>
         </section>
       )}
-
-      <Sheet open={moodOpen} onClose={() => setMoodOpen(false)} label={ru.today.reflectionTitle}>
-        <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
-          <div>
-            <h2 className="text-title font-bold">{ru.today.reflectionTitle}</h2>
-            <p className="text-caption text-label-secondary">{reflection ? ru.today.reflectionDone : ru.today.reflectionHint}</p>
-          </div>
-          <div className="flex justify-between gap-0.5">
-            {ru.today.moods.map((emoji, i) => {
-              const mood = i + 1
-              const active = reflection?.mood === mood
-              return (
-                <motion.button
-                  key={emoji}
-                  type="button"
-                  aria-label={ru.today.moodLabels[i]}
-                  aria-pressed={active}
-                  whileTap={m.press.whileTap}
-                  animate={{ scale: active ? 1.12 : 1, opacity: reflection && !active ? 0.45 : 1 }}
-                  transition={m.spring}
-                  onClick={() => {
-                    haptic()
-                    void recordReflection(mood, noteText.trim() || null).catch(() => toast(ru.common.saveError))
-                  }}
-                  className={[
-                    'touch flex size-[var(--stride-mood)] items-center justify-center rounded-full text-[length:var(--stride-text-emoji)]',
-                    active ? 'bg-ring-blue/25' : 'bg-background',
-                  ].join(' ')}
-                >
-                  {emoji}
-                </motion.button>
-              )
-            })}
-          </div>
-          {!reflection && noteText.trim() && <p className="text-caption text-label-secondary">{ru.today.reflectionNoteDraft}</p>}
-          <input
-            className="field bg-background"
-            value={noteText}
-            onChange={(e) => setDraft(view.date, e.target.value)}
-            placeholder={ru.today.reflectionNotePlaceholder}
-            onBlur={() => {
-              if (reflection && noteText.trim() !== (reflection.note ?? '')) {
-                void recordReflection(reflection.mood, noteText.trim() || null).catch(() => toast(ru.common.saveError))
-              }
-            }}
-          />
-          <Button onClick={() => setMoodOpen(false)} disabled={reflection === null}>
-            {ru.common.done}
-          </Button>
-        </div>
-      </Sheet>
 
       <Sheet open={tipOpen} onClose={() => setTipOpen(false)} label={ru.today.tipTitle}>
         {view.tip && (
@@ -687,6 +613,7 @@ export function TodayScreen() {
       </Sheet>
 
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <OverdueTasksSheet open={overdueOpen} tasks={planDay.overdue} onClose={() => setOverdueOpen(false)} />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
     </Screen>

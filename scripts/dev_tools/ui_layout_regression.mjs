@@ -568,6 +568,11 @@ async function verifyActionFlows(page, baseUrl, report) {
   await page.emulateMedia({ colorScheme: 'light' })
 
   await waitForScreen(page, baseUrl, '/today')
+  assert.equal(
+    await page.getByRole('button', { name: 'Как прошёл день?', exact: true }).count(),
+    0,
+    'The mood check-in should live on the Recovery tab, not Today.',
+  )
   const habitButton = page.getByRole('button', { name: /^Короткая прогулка\./ })
   assert.equal(await habitButton.count(), 1, 'The synthetic habit should be available as one toggle.')
   assert.equal(await habitButton.getAttribute('aria-pressed'), 'true', 'The synthetic habit should start completed.')
@@ -639,6 +644,136 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed Profile settings open, expand, and close')
 }
 
+async function verifyOverdueTaskFlow(page, baseUrl, report) {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await waitForScreen(page, baseUrl, '/today')
+  const dates = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    const now = new Date()
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-')
+    const shiftDate = (date, offset) => {
+      const value = new Date(`${date}T12:00:00`)
+      value.setDate(value.getDate() + offset)
+      return [
+        value.getFullYear(),
+        String(value.getMonth() + 1).padStart(2, '0'),
+        String(value.getDate()).padStart(2, '0'),
+      ].join('-')
+    }
+    const task = (id, title, date, overrides = {}) => ({
+      id,
+      title,
+      note: null,
+      date,
+      time: null,
+      durationMin: null,
+      priority: 2,
+      status: 'open',
+      completedAt: null,
+      goalId: null,
+      habitId: null,
+      skillId: null,
+      practiceKey: null,
+      repeat: 'none',
+      seriesId: null,
+      remind: false,
+      sortOrder: 0,
+      createdAt: today,
+      ...overrides,
+    })
+    const targetDate = shiftDate(today, 3)
+    await db.tasks.bulkPut([
+      task('ui-overdue-old', 'Старая задача', shiftDate(today, -3), { goalId: 'ui-regression-goal' }),
+      task('ui-overdue-mid', 'Позавчерашняя задача', shiftDate(today, -2)),
+      task('ui-overdue-recent', 'Вчерашняя задача', shiftDate(today, -1)),
+      task('ui-overdue-done', 'Уже закрытая задача', shiftDate(today, -2), { status: 'done', completedAt: now.toISOString() }),
+      task('ui-overdue-someday', 'Задача без срока', null),
+      task('ui-overdue-cancelled', 'Снятая задача', shiftDate(today, -1), { status: 'cancelled' }),
+    ])
+    return { today, targetDate }
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.splash').waitFor({ state: 'detached' })
+
+  const notice = page.getByRole('button', { name: /Незавершённые задачи/ })
+  await notice.waitFor({ state: 'visible', timeout: 5_000 })
+  assert.equal(await notice.getByText('3 задачи просрочены').isVisible(), true, 'Only open dated tasks from previous days should be counted.')
+  await notice.click()
+
+  const sheet = page.getByRole('dialog', { name: 'Незавершённые задачи' })
+  await sheet.waitFor({ state: 'visible' })
+  const sheetBounds = await sheet.boundingBox()
+  assert.ok(sheetBounds && sheetBounds.height < 800, `Overdue task list should remain a bottom sheet, not fullscreen (got ${JSON.stringify(sheetBounds)}).`)
+  assert.equal(await sheet.locator('h3').count(), 3, 'Open overdue tasks should be grouped by their original dates.')
+  await sheet.getByRole('button', { name: 'Отметить «Старая задача» выполненной' }).waitFor({ state: 'visible' })
+  await sheet.getByRole('button', { name: 'Отметить «Позавчерашняя задача» выполненной' }).waitFor({ state: 'visible' })
+  await sheet.getByRole('button', { name: 'Отметить «Вчерашняя задача» выполненной' }).waitFor({ state: 'visible' })
+
+  const layoutAudit = await auditLayout(page, '[role="dialog"]', 'overdue task bottom sheet')
+  report.scenarios.push(layoutAudit)
+  console.log(`Passed ${layoutAudit.label}`)
+
+  const oldTaskMenu = sheet.getByRole('button', { name: 'Действия: Старая задача' })
+  await oldTaskMenu.click()
+  const menu = page.getByRole('menu')
+  for (const action of ['На сегодня', 'На завтра', 'Выбрать дату', 'Изменить', 'Удалить']) {
+    await menu.getByRole('menuitem', { name: action }).waitFor({ state: 'visible' })
+  }
+  await menu.getByRole('menuitem', { name: 'Удалить' }).click()
+  const confirmDelete = page.getByRole('dialog', { name: 'Удалить «Старая задача»?' })
+  await confirmDelete.waitFor({ state: 'visible' })
+  await confirmDelete.getByRole('button', { name: 'Отмена' }).click()
+  await confirmDelete.waitFor({ state: 'hidden' })
+
+  await oldTaskMenu.click()
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Выбрать дату' }).click()
+  const dateInput = sheet.getByLabel('Новая дата')
+  await dateInput.fill(dates.targetDate)
+  await sheet.getByRole('button', { name: 'Перенести' }).click()
+  await page.waitForFunction(async ({ id, date }) => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.tasks.get(id))?.date === date
+  }, { id: 'ui-overdue-old', date: dates.targetDate })
+  const movedTask = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return db.tasks.get('ui-overdue-old')
+  })
+  assert.equal(movedTask.postponedCount, 1, 'Choosing a later date should use the normal reschedule tracking.')
+  await sheet.getByRole('button', { name: 'Отметить «Старая задача» выполненной' }).waitFor({ state: 'hidden' })
+  report.scenarios.push({ label: 'Overdue task can be moved to a chosen future date with undo support', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed overdue task custom-date rescheduling')
+
+  const recentTaskMenu = sheet.getByRole('button', { name: 'Действия: Вчерашняя задача' })
+  await recentTaskMenu.click()
+  await page.getByRole('menu').getByRole('menuitem', { name: 'На сегодня' }).click()
+  await page.waitForFunction(async ({ id, date }) => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.tasks.get(id))?.date === date
+  }, { id: 'ui-overdue-recent', date: dates.today })
+
+  await sheet.getByRole('button', { name: 'Отметить «Позавчерашняя задача» выполненной' }).click()
+  await sheet.waitFor({ state: 'hidden' })
+  await notice.waitFor({ state: 'detached' })
+  const resolvedTask = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return db.tasks.get('ui-overdue-mid')
+  })
+  assert.equal(resolvedTask.status, 'done', 'Completing an overdue task should remove it from the warning.')
+
+  await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    await db.tasks.bulkDelete(['ui-overdue-old', 'ui-overdue-mid', 'ui-overdue-recent', 'ui-overdue-done', 'ui-overdue-someday', 'ui-overdue-cancelled'])
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.splash').waitFor({ state: 'detached' })
+  report.scenarios.push({ label: 'Overdue warning clears after tasks are rescheduled or completed', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed overdue task reschedule, completion, and cleanup')
+}
+
 async function verifyCreatorFlows(page, baseUrl, report) {
   await page.emulateMedia({ colorScheme: 'light' })
 
@@ -695,6 +830,34 @@ async function verifyCreatorFlows(page, baseUrl, report) {
 
 async function verifyRecoveryFlows(page, baseUrl, report) {
   await waitForScreen(page, baseUrl, '/recovery')
+
+  const moodTracker = page.getByRole('region', { name: 'Самочувствие' })
+  await moodTracker.waitFor({ state: 'visible' })
+  await moodTracker.getByRole('button', { name: 'Отметить', exact: true }).click()
+  const moodDialog = page.getByRole('dialog', { name: 'Самочувствие' })
+  const moodAudit = await auditLayout(page, '[role="dialog"]', 'mood tracker input sheet')
+  report.scenarios.push(moodAudit)
+  console.log(`Passed ${moodAudit.label}`)
+  await moodDialog.getByRole('button', { name: 'Хорошо: 4 из 5' }).click()
+  await moodDialog.getByRole('button', { name: 'Энергия: 3 из 5' }).click()
+  await moodDialog.getByRole('button', { name: 'Стресс: 2 из 5' }).click()
+  await moodDialog.getByLabel('Что могло повлиять? Необязательно').fill('Спал лучше обычного')
+  await moodDialog.getByRole('button', { name: 'Готово', exact: true }).click()
+  await page.getByRole('status').getByText('Отметка сохранена', { exact: true }).waitFor({ state: 'visible' })
+  const savedReflection = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    const now = new Date()
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    return db.reflections.get(date)
+  })
+  assert.deepEqual(
+    { mood: savedReflection?.mood, energy: savedReflection?.energy, stress: savedReflection?.stress, note: savedReflection?.note },
+    { mood: 4, energy: 3, stress: 2, note: 'Спал лучше обычного' },
+    'The tracker should save all three ratings and the optional note.',
+  )
+  await moodTracker.getByRole('button', { name: 'Показать записи' }).click()
+  await moodTracker.getByText('Энергия: 3/5', { exact: true }).waitFor({ state: 'visible' })
+  await moodTracker.getByText('Стресс: 2/5', { exact: true }).waitFor({ state: 'visible' })
 
   await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).click()
   await page.waitForURL(/\/sos(?:$|[?#])/, { timeout: 5_000 })
@@ -1152,6 +1315,7 @@ async function run() {
     await verifyRecoveryFlows(page, baseUrl, report)
     await verifyCoachChatFlow(page, baseUrl, report)
     await verifyDeepSeekTileAdvice(page, baseUrl, report)
+    await verifyOverdueTaskFlow(page, baseUrl, report)
     await verifyDetector(page, report)
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'

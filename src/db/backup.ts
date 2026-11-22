@@ -84,6 +84,8 @@ function isRecord(value: unknown): value is Rec {
 
 const str = (v: unknown) => typeof v === 'string'
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+const scale1to5 = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5
 const strOrNull = (v: unknown) => v === null || typeof v === 'string'
 const strArr = (v: unknown) => Array.isArray(v) && v.every(str)
 const dayArr = (v: unknown) => Array.isArray(v) && v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)
@@ -172,7 +174,10 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
     num(r.currentStage) && num(r.xp) && date(r.createdAt),
   sessions: (r) => str(r.id) && str(r.skillId) && date(r.date) && num(r.minutes) && num(r.rating),
   cards: (r) => str(r.id) && str(r.skillId) && str(r.front) && str(r.back) && num(r.intervalDays) && date(r.dueDate),
-  reflections: (r) => date(r.date) && num(r.mood),
+  reflections: (r) =>
+    date(r.date) && num(r.mood) &&
+    (r.energy === undefined || scale1to5(r.energy)) &&
+    (r.stress === undefined || scale1to5(r.stress)),
   profile: (r) => r.id === 'me' && isRecord(r.settings) && isRecord(r.achievements),
   tasks: (r) =>
     str(r.id) && str(r.title) && TASK_STATUSES.includes(r.status) && num(r.priority) && TASK_REPEATS.includes(r.repeat) &&

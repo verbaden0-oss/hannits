@@ -109,6 +109,14 @@ export const ruToday = {
     quickMini: 'Мини',
     quickFreeze: 'Заморозка',
     quickSkip: 'Пропуск',
+    overdueTitle: 'Незавершённые задачи',
+    overdueCount: (n: number) => `${n} ${plural(n, 'задача просрочена', 'задачи просрочены', 'задач просрочены')}`,
+    overdueOpen: 'Открыть',
+    overdueHint: 'Выполни задачу или перенеси на день, который подходит.',
+    overdueDate: (date: string, weekday: string) => `${weekday} · ${date}`,
+    overdueDateLabel: 'Новая дата',
+    overdueDateHint: 'Выбери сегодня или любой будущий день.',
+    overdueMove: 'Перенести',
   },
 
   habitBuilder: {

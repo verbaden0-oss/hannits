@@ -16,13 +16,18 @@ interface UiState {
   toasts: ToastItem[]
   /** Счётчик конфетти: растёт — экран запускает вспышку. */
   confetti: number
-  /** Черновик заметки рефлексии: не теряется при переходе между вкладками до выбора настроения. */
-  reflectionDraft: { date: string; text: string } | null
+  /** Черновик дневной отметки: не теряется при переходе между вкладками до сохранения. */
+  reflectionDraft: { date: string; text: string; mood?: number; energy?: number; stress?: number } | null
   /** Показать тост; экран сам снимает его по id. */
   toast(message: string, action?: ToastAction): void
   dismiss(id: number): void
   celebrate(): void
-  setReflectionDraft(date: string, text: string): void
+  setReflectionDraft(
+    date: string,
+    text: string,
+    scores?: { mood?: number; energy?: number; stress?: number },
+  ): void
+  clearReflectionDraft(date: string): void
 }
 
 let nextId = 1
@@ -44,7 +49,22 @@ export const useUiStore = create<UiState>()((set, get) => ({
   celebrate() {
     set({ confetti: get().confetti + 1 })
   },
-  setReflectionDraft(date, text) {
-    set({ reflectionDraft: { date, text } })
+  setReflectionDraft(date, text, scores) {
+    const previous = get().reflectionDraft
+    set({
+      reflectionDraft: {
+        date,
+        text,
+        ...(previous?.date === date ? {
+          ...(previous.mood !== undefined ? { mood: previous.mood } : {}),
+          ...(previous.energy !== undefined ? { energy: previous.energy } : {}),
+          ...(previous.stress !== undefined ? { stress: previous.stress } : {}),
+        } : {}),
+        ...scores,
+      },
+    })
+  },
+  clearReflectionDraft(date) {
+    if (get().reflectionDraft?.date === date) set({ reflectionDraft: null })
   },
 }))

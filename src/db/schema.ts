@@ -21,7 +21,7 @@ import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './cha
 export * from './types'
 
 /** Версия схемы: каждое изменение — новая версия с upgrade, старые не редактируются (PLAN §6). */
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /**
  * База `stride`.
@@ -33,6 +33,7 @@ export const SCHEMA_VERSION = 5
  * отметки, навыки, сессии, карточки, рефлексии, профиль, задачи, цели и coachMemory.
  * Личные таблицы «Опоры» (план, мысли и разборы срывов) остаются локальными и переносятся
  * только через приватный блок JSON-копии; список src/db/changeTracking.ts — источник истины.
+ * v6 — у рефлексий появились необязательные оценки энергии и стресса; старые записи остаются совместимыми.
  */
 export class StrideDB extends Dexie {
   catalog!: EntityTable<CatalogItem, 'id'>
@@ -85,6 +86,13 @@ export class StrideDB extends Dexie {
     this.version(5).stores({
       coachMemory: 'id',
     })
+    this.version(6)
+      .stores({})
+      .upgrade((tx) =>
+        tx.table('reflections').toCollection().modify((reflection: Reflection) => {
+          if (reflection.note === undefined) reflection.note = null
+        }),
+      )
     this.use(changeTrackingMiddleware)
   }
 }

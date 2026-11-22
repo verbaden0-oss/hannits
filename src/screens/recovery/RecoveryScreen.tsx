@@ -16,6 +16,7 @@ import { CopingCardEditorSheet } from './CopingCardEditorSheet'
 import { CopingCardViewSheet } from './CopingCardViewSheet'
 import { CopingHubSheet } from './CopingHubSheet'
 import { LapseReviewSheet } from './LapseReviewSheet'
+import { MoodTracker } from './MoodTracker'
 import { QuickUrgeSheet } from './QuickUrgeSheet'
 import { RecoverySettingsSheet } from './RecoverySettingsSheet'
 import {
@@ -178,6 +179,7 @@ export function RecoveryScreen() {
             }}
           />
         </div>
+        <MoodTracker />
         <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.intro}</p>
         <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
 
@@ -259,6 +261,8 @@ export function RecoveryScreen() {
           ))}
         </div>
       </section>
+
+      <MoodTracker />
 
       <section className="flex flex-col gap-1" aria-labelledby="recovery-rhythm-heading">
         <SectionTitle>
