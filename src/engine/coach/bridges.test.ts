@@ -307,6 +307,7 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     const unsafeEdits = validateAiProposals(
       [
         { title: 'Сменить статус', ctaLabel: 'Готово', action: { kind: 'update_task', taskId: 't1', patch: { status: 'done' } } },
+        { title: 'Несуществующая дата', ctaLabel: 'Обновить', action: { kind: 'update_task', taskId: 't1', patch: { date: '2026-02-30' } } },
         { title: 'Некорректные дни', ctaLabel: 'Обновить', action: { kind: 'update_habit', habitId: 'h1', patch: { days: [1, 1] } } },
         { title: 'Чужой навык', ctaLabel: 'Обновить', action: { kind: 'update_skill', skillId: 'fake-skill', patch: { title: 'Чтение' } } },
       ],

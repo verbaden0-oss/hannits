@@ -261,7 +261,7 @@ function ActionProposalCard({
                     onInspect()
                   }}
                   aria-label={ru.coachAi.chat.inspectAdded}
-                  className="flex size-6 items-center justify-center rounded-full bg-accent/12 text-accent"
+                  className="flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-accent/12 text-accent"
                 >
                   <Icon icon={Eye} size={12} />
                 </motion.button>
@@ -276,7 +276,7 @@ function ActionProposalCard({
                     onUndo()
                   }}
                   aria-label={isEdit ? ru.coachAi.chat.undoEdit : ru.coachAi.chat.deleteAdded}
-                  className="flex size-6 items-center justify-center rounded-full bg-danger/10 text-danger"
+                  className="flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-danger/10 text-danger"
                 >
                   <Icon icon={isEdit ? RotateCcw : Trash2} size={12} />
                 </motion.button>
@@ -295,7 +295,7 @@ function ActionProposalCard({
               haptic()
               onApply()
             }}
-            className="inline-flex h-6 items-center justify-center rounded-full bg-accent px-2 text-tab-label font-medium text-on-accent shadow-sm disabled:opacity-40"
+            className="inline-flex min-h-[var(--stride-touch)] min-w-[var(--stride-touch)] items-center justify-center rounded-full bg-accent px-3 py-1 text-tab-label font-medium text-on-accent shadow-sm disabled:opacity-40"
           >
             {state.status === 'busy' ? '…' : ctaLabel}
           </motion.button>

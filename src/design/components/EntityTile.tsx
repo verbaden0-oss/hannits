@@ -178,14 +178,11 @@ export function EntityTile({
           label={advice.fullText ?? title}
         >
           <div className="flex flex-col gap-2 px-2 pb-3 pt-0">
-            <div className="flex items-start gap-1.5">
-              <div className="mt-0.5 shrink-0">{leading}</div>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <h2 className="break-words text-title font-bold leading-tight text-label">
-                  {advice.fullText ?? title}
-                </h2>
-                <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
-              </div>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h2 className="min-w-0 whitespace-normal break-words text-title font-bold leading-tight text-label [overflow-wrap:anywhere]">
+                {advice.fullText ?? title}
+              </h2>
+              <span className="flex min-w-0 items-center gap-1 text-caption text-label-secondary">{meta}</span>
             </div>
             <div className="rounded-card bg-fill px-1.5 py-1.5">
               <div className="mb-0.5 flex items-center gap-0.5 text-accent">

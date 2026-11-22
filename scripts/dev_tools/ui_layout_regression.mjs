@@ -573,7 +573,7 @@ async function verifyActionFlows(page, baseUrl, report) {
   assert.equal(await habitButton.getAttribute('aria-pressed'), 'true', 'The synthetic habit should start completed.')
   await habitButton.click()
   await page.waitForFunction((pressed) => {
-    const tile = [...document.querySelectorAll('button[aria-label]')].find((element) =>
+    const tile = [...document.querySelectorAll('[role="button"][aria-label]')].find((element) =>
       element.getAttribute('aria-label')?.startsWith('Короткая прогулка.'),
     )
     return tile?.getAttribute('aria-pressed') === String(pressed)
@@ -583,7 +583,7 @@ async function verifyActionFlows(page, baseUrl, report) {
   assert.equal(await habitButton.getAttribute('aria-pressed'), 'false', 'The habit change should survive a reload.')
   await habitButton.click()
   await page.waitForFunction((pressed) => {
-    const tile = [...document.querySelectorAll('button[aria-label]')].find((element) =>
+    const tile = [...document.querySelectorAll('[role="button"][aria-label]')].find((element) =>
       element.getAttribute('aria-label')?.startsWith('Короткая прогулка.'),
     )
     return tile?.getAttribute('aria-pressed') === String(pressed)
