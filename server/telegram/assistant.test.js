@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   buildTelegramSnapshot,
   formatTelegramToday,
+  isExplicitTelegramAction,
   parseTelegramCommand,
   supportsTelegramAction,
+  telegramActionId,
 } from './assistant.js'
 
 describe('Telegram assistant context and commands', () => {
@@ -11,6 +13,16 @@ describe('Telegram assistant context and commands', () => {
     expect(parseTelegramCommand('/TODAY@StrideBot')).toBe('today')
     expect(parseTelegramCommand('/ai_on')).toBe('ai_on')
     expect(parseTelegramCommand('помоги спланировать день')).toBeNull()
+  })
+
+  it('detects direct action requests without treating thoughts or negation as commands', () => {
+    expect(isExplicitTelegramAction('Добавь задачу позвонить врачу завтра')).toBe(true)
+    expect(isExplicitTelegramAction('Можешь, пожалуйста, перенести задачу на пятницу?')).toBe(true)
+    expect(isExplicitTelegramAction('Я хочу, чтобы ты создал привычку прогулки')).toBe(true)
+    expect(isExplicitTelegramAction('Я думаю, может, стоит добавить привычку')).toBe(false)
+    expect(isExplicitTelegramAction('Не добавляй пока новую задачу')).toBe(false)
+    expect(telegramActionId('user-1', 42, 0)).toBe(telegramActionId('user-1', 42, 0))
+    expect(telegramActionId('user-1', 42, 0)).not.toBe(telegramActionId('user-1', 42, 1))
   })
 
   it('builds a limited snapshot without private reflection text', () => {

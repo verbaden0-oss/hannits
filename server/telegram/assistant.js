@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { ru } from '../../src/content/ru.ts'
 import { localClock } from './schedule.js'
 
@@ -19,6 +20,24 @@ function tableData(records, table) {
 export function parseTelegramCommand(text) {
   const match = /^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i.exec(String(text ?? '').trim())
   return match ? match[1].toLowerCase() : null
+}
+
+export function isExplicitTelegramAction(text) {
+  const value = String(text ?? '').trim()
+  if (!value || /(?:^|[\s,])не\s+(?:надо|нужно|хочу|просил(?:а)?|созда|добав|измен|перенес|удал|отмет|помен|обнов)(?:$|[\s,])/i.test(value)) {
+    return false
+  }
+  const withoutCourtesy = value
+    .replace(/^(?:(?:пожалуйста|давай|ты|можешь|мог(?:ла)?\s+бы|я\s+хочу|хочу|мне\s+нужно|нужно|надо)\s*,?\s*){0,4}/i, '')
+    .replace(/^чтобы\s+ты\s+/i, '')
+  return /^(?:создай|создать|создал[аи]?|создадим|добавь|добавить|добавил[аи]?|добавим|поставь|поставить|поставил[аи]?|запланируй|запланировать|запланировал[аи]?|измени|изменить|изменил[аи]?|изменим|обнови|обновить|переименуй|переименовать|перенеси|перенести|перенёс|перенесла|передвинь|сдвинь|поменяй|поменять|замени|заменить|удали|удалить|отмени|отменить|отметь|отметить|пометь|пометить)(?=$|[^а-яё])/i.test(withoutCourtesy)
+}
+
+export function telegramActionId(userId, updateId, index = 0) {
+  return createHash('sha256')
+    .update(`stride-telegram:${userId}:${updateId}:${index}`)
+    .digest('hex')
+    .slice(0, 16)
 }
 
 export function buildTelegramSnapshot(records, settings, nowMs) {
@@ -193,6 +212,9 @@ export const telegramCommandText = {
   voiceUnsupported: ru.telegram.commandsVoiceUnsupported,
   crisis: ru.telegram.commandsCrisis,
   applied: ru.telegram.commandsApplied,
+  autoApplied: ru.telegram.commandsAutoApplied,
+  autoPartial: ru.telegram.commandsAutoPartial,
+  noAction: ru.telegram.commandsNoAction,
   undone: ru.telegram.commandsUndone,
   stale: ru.telegram.commandsStale,
   cancelled: ru.telegram.commandsCancelled,

@@ -387,6 +387,7 @@ export function createCoachP4Handlers({
     const cleanPayload = {
       message: scrub(rawMsg),
       history: history.map((m) => ({ role: m.role, text: scrub(m.text.slice(0, 680)) })),
+      channel: body?.channel === 'telegram' ? 'telegram' : 'app',
       ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
       ...(brief ? { brief } : {}),
       ...(snapshot ? { snapshot: scrubValue(snapshot) } : {}),

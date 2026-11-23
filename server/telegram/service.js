@@ -4,12 +4,13 @@ import { buildReminderReplyMarkup, executeCallbackAction, parseCallbackData } fr
 import { ServiceError } from './transport.js'
 import { sendWebPush } from './webpush.js'
 import {
-  buildProposalMarkup,
   buildTelegramSnapshot,
   buildUndoMarkup,
   formatTelegramToday,
+  isExplicitTelegramAction,
   parseTelegramCommand,
   supportsTelegramAction,
+  telegramActionId,
   telegramCommandText,
 } from './assistant.js'
 import { applyTelegramCoachAction, undoTelegramCoachAction } from './assistant-actions.js'
@@ -67,7 +68,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
     return session
   }
 
-  async function handleLinkedMessage(message, initialUser) {
+  async function handleLinkedMessage(message, initialUser, updateId) {
     const chatId = String(message.chat.id)
     const command = parseTelegramCommand(message.text)
     const current = store.get(initialUser.id)
@@ -136,7 +137,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       const request = new Request('http://stride.internal/api/telegram/coach/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history: [], snapshot }),
+        body: JSON.stringify({ message: text, history: [], snapshot, channel: 'telegram' }),
       })
       const coachResponse = await coach.dispatch(request, 'coach/chat', session)
       const body = await coachResponse.json().catch(() => ({}))
@@ -157,17 +158,69 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
 
       const proposals = Array.isArray(body?.proposals) ? body.proposals : []
       const supported = proposals.filter((proposal) => supportsTelegramAction(proposal?.action))
+      const directRequest = isExplicitTelegramAction(text)
+      if (directRequest && proposals.length > 0 && supported.length === proposals.length) {
+        const latestUser = store.get(current.id)
+        if (!latestUser || latestUser.state !== 'linked' || latestUser.chat !== chatId ||
+          !latestUser.settings?.commands) {
+          await sendBotMessage(chatId, telegramCommandText.disabled)
+          return
+        }
+
+        const completed = []
+        const failed = []
+        const undoRows = []
+        let currentRecords = records
+        for (const [index, proposal] of supported.entries()) {
+          try {
+            const result = await applyTelegramCoachAction({
+              rawAction: proposal.action,
+              idempotencyId: telegramActionId(current.id, updateId, index),
+              records: currentRecords,
+              session,
+              pocketbase,
+              clock,
+              timezone: latestUser.settings?.timezone,
+            })
+            if (!result.ok) {
+              failed.push(String(proposal.title ?? '').slice(0, 60))
+              continue
+            }
+            completed.push(String(proposal.title ?? proposal.ctaLabel ?? 'Действие').slice(0, 60))
+            undoRows.push(...buildUndoMarkup(current.id, result.undo, store, clock()).inline_keyboard)
+            try {
+              currentRecords = await pocketbase.records(session)
+            } catch {
+              failed.push('refresh')
+              break
+            }
+          } catch {
+            failed.push(String(proposal.title ?? '').slice(0, 60))
+          }
+        }
+
+        if (completed.length > 0) {
+          const lines = completed.map((title) => `• ${title}`).join('\n')
+          const suffix = failed.length ? `\n\n${telegramCommandText.autoPartial}` : ''
+          await sendBotMessage(chatId, `${telegramCommandText.autoApplied}\n${lines}${suffix}`,
+            undoRows.length ? { inline_keyboard: undoRows } : null)
+          return
+        }
+        await sendBotMessage(chatId, failed.length ? telegramCommandText.stale : telegramCommandText.noAction)
+        return
+      }
+
       let reply = typeof body?.reply === 'string' && body.reply.trim()
         ? body.reply.trim()
         : telegramCommandText.unavailable
       if (proposals.length > 0 && supported.length === 0) {
         reply += `\n\n${telegramCommandText.openApp}`
+      } else if (directRequest && proposals.length > supported.length) {
+        reply += `\n\n${telegramCommandText.openApp}`
+      } else if (directRequest || supported.length > 0) {
+        reply += `\n\n${telegramCommandText.noAction}`
       }
-      await sendBotMessage(
-        chatId,
-        reply,
-        buildProposalMarkup(supported, current.id, store, clock()),
-      )
+      await sendBotMessage(chatId, reply)
     } catch {
       await sendBotMessage(chatId, telegramCommandText.unavailable).catch(() => {})
     }
@@ -466,7 +519,7 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
           const user = store.getByChat(String(message.chat.id))
           if (user?.state === 'linked') {
             try {
-              await handleLinkedMessage(message, user)
+              await handleLinkedMessage(message, user, update.update_id)
             } catch {
               await sendBotMessage(message.chat.id, telegramCommandText.unavailable).catch(() => {})
             }
