@@ -27,4 +27,6 @@ deepseek-harness/
 # локальные отчёты и артефакты браузерных проверок (не в Git)
 generated-artifacts/
 .vitest/
+desktop/dist/
+desktop/*.ico
 
