@@ -7,6 +7,9 @@
 `docs/archive/agent-context/`.
 Компактная машинно-сгенерированная опись крупных модулей и маршрутов:
 [`AGENT_INDEX.md`](AGENT_INDEX.md); обновление — `bun scripts/dev_tools/gen_agent_map.ts --write`.
+Для краткого списка файлов одной области используй, например,
+`bun scripts/dev_tools/gen_agent_map.ts --area src/screens/today` — общий индекс
+при этом не перезаписывается.
 
 ## С чего начать
 

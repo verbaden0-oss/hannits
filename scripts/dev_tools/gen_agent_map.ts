@@ -228,11 +228,64 @@ function renderIndex(modules: ModuleInfo[]): string {
   return `${lines.join('\n')}\n`;
 }
 
+function renderAreaIndex(modules: ModuleInfo[], requestedArea: string): string | null {
+  const area = requestedArea.replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/\/+$/, '');
+  const areaModules = modules.filter(
+    (module) => module.path === area || module.path.startsWith(`${area}/`),
+  );
+  if (areaModules.length === 0) return null;
+
+  const totalLines = areaModules.reduce((sum, module) => sum + module.lines, 0);
+  const lines = [
+    '# Краткая карта области Stride',
+    '',
+    `Область: \`${area}\` · ${areaModules.length} файлов · ${totalLines} строк.`,
+    'Показаны сигнатуры крупных модулей; исходники не включаются.',
+    '',
+    '| Файл | Строк | Размер | Экспорты |',
+    '| --- | ---: | ---: | --- |',
+  ];
+
+  for (const module of areaModules) {
+    const exports = module.exports.length > 0 ? module.exports.join(', ') : '—';
+    lines.push(
+      `| \`${module.path}\` | ${module.lines} | ${(module.bytes / 1024).toFixed(1)} KB | ${exports} |`,
+    );
+  }
+
+  const routes = areaModules.flatMap((module) =>
+    module.routes.map((route) => ({ path: module.path, route })),
+  );
+  if (routes.length > 0) {
+    lines.push('', '## Маршруты', '', '| Маршрут | Файл |', '| --- | --- |');
+    for (const { path, route } of routes) {
+      lines.push(`| \`${route}\` | \`${path}\` |`);
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
 const modules = await collectModules();
 const generated = renderIndex(modules);
 const checkOnly = process.argv.includes('--check');
+const areaFlagIndex = process.argv.indexOf('--area');
 
-if (checkOnly) {
+if (areaFlagIndex >= 0) {
+  const requestedArea = process.argv[areaFlagIndex + 1];
+  if (!requestedArea || requestedArea.startsWith('--')) {
+    console.error('Использование: bun scripts/dev_tools/gen_agent_map.ts --area src/screens/today');
+    process.exitCode = 1;
+  } else {
+    const areaIndex = renderAreaIndex(modules, requestedArea);
+    if (areaIndex === null) {
+      console.error(`В области "${requestedArea}" не найдено исходных модулей.`);
+      process.exitCode = 1;
+    } else {
+      process.stdout.write(areaIndex);
+    }
+  }
+} else if (checkOnly) {
   let current = '';
   try {
     current = await readFile(outputPath, 'utf8');

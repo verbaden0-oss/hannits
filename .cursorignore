@@ -12,6 +12,10 @@ coverage/
 .vitest/
 generated-artifacts/
 scripts/dev_tools/.out/
+# Крупные проверки открывать вручную только для соответствующих тестовых задач
+scripts/dev_tools/ui_layout_regression.mjs
+scripts/dev_tools/telegram_ui_regression.mjs
+scripts/dev_tools/audit_stride.ts
 *.tsbuildinfo
 *.log
 *.map
