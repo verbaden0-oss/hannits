@@ -3,6 +3,7 @@ export interface TelegramSettings {
   habits: boolean
   tasks: boolean
   daily: boolean
+  commands: boolean
   dailyTime: string
   timezone: string
 }

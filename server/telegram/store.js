@@ -123,6 +123,9 @@ export function openStore(path) {
       if (!row) return null
       try { return JSON.parse(row.payload) } catch { return null }
     },
+    removeCallback(id, userId) {
+      db.query('DELETE FROM tg_callbacks WHERE id = ? AND user_id = ?').run(id, userId)
+    },
     meta(key) { return db.query('SELECT value FROM metadata WHERE key = ?').get(key)?.value ?? null },
     setMeta(key, value) { db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)) },
     clean(now) {

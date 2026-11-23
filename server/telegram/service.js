@@ -3,6 +3,16 @@ import { DEFAULT_SETTINGS, selectReminders, validateSettings, validTimezone } fr
 import { buildReminderReplyMarkup, executeCallbackAction, parseCallbackData } from './callbacks.js'
 import { ServiceError } from './transport.js'
 import { sendWebPush } from './webpush.js'
+import {
+  buildProposalMarkup,
+  buildTelegramSnapshot,
+  buildUndoMarkup,
+  formatTelegramToday,
+  parseTelegramCommand,
+  supportsTelegramAction,
+  telegramCommandText,
+} from './assistant.js'
+import { applyTelegramCoachAction, undoTelegramCoachAction } from './assistant-actions.js'
 
 const PUBLIC_ERRORS = new Set(['auth-required', 'server-unavailable', 'bot-unavailable', 'bot-blocked',
   'not-connected', 'rate-limited', 'invalid-settings', 'delivery-uncertain', 'telegram-error', 'record-limit', 'push-failed', 'push-expired',
@@ -26,6 +36,7 @@ function isValidPushEndpoint(endpoint) {
 export function createService({ store, vault, pocketbase, telegram, configured, vapid, coach, sendPush = sendWebPush, clock = () => Date.now(), version = '0.1.0' }) {
   let polling = false
   let scheduling = false
+  const assistantLastRequest = new Map()
   function userWithSession(session, settings) {
     const previous = store.get(session.id)
     return previous ? { ...previous, credential: vault.encrypt(session.token) } : {
@@ -36,9 +47,132 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
   }
   function status(user) {
     return { configured, initialized: Boolean(user), connected: Boolean(user?.chat), state: user?.state ?? 'unlinked',
-      settings: user?.settings ?? { ...DEFAULT_SETTINGS }, error: user?.error ?? null, hasPush: Boolean(user?.push_subscription) }
+      settings: { ...DEFAULT_SETTINGS, ...(user?.settings ?? {}) }, error: user?.error ?? null, hasPush: Boolean(user?.push_subscription) }
   }
   const response = (code, body) => Response.json(body, { status: code, headers: { 'Cache-Control': 'no-store' } })
+
+  async function sendBotMessage(chatId, text, replyMarkup = null) {
+    await telegram('sendMessage', {
+      chat_id: String(chatId),
+      text: String(text).slice(0, 3900),
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    })
+  }
+
+  async function authenticateLinkedUser(user) {
+    const session = await pocketbase.authenticate(vault.decrypt(user.credential))
+    if (session.id !== user.id) throw new ServiceError('auth-required', 401)
+    const current = store.get(user.id)
+    if (current) store.put({ ...current, credential: vault.encrypt(session.token) })
+    return session
+  }
+
+  async function handleLinkedMessage(message, initialUser) {
+    const chatId = String(message.chat.id)
+    const command = parseTelegramCommand(message.text)
+    const current = store.get(initialUser.id)
+    if (!current || current.state !== 'linked' || current.chat !== chatId) return
+
+    if (message.voice) {
+      await sendBotMessage(chatId, telegramCommandText.voiceUnsupported)
+      return
+    }
+
+    if (command === 'help') {
+      await sendBotMessage(chatId, telegramCommandText.help)
+      return
+    }
+    if (command === 'ai_on') {
+      store.put({ ...current, settings: { ...current.settings, commands: true } })
+      await sendBotMessage(chatId, telegramCommandText.enabled)
+      return
+    }
+    if (command === 'ai_off') {
+      store.put({ ...current, settings: { ...current.settings, commands: false } })
+      await sendBotMessage(chatId, telegramCommandText.disabled)
+      return
+    }
+    if (command === 'today') {
+      try {
+        const session = await authenticateLinkedUser(current)
+        const records = await pocketbase.records(session)
+        await sendBotMessage(chatId, formatTelegramToday(records, current.settings, clock()))
+      } catch {
+        await sendBotMessage(chatId, telegramCommandText.unavailable)
+      }
+      return
+    }
+    if (command) {
+      await sendBotMessage(chatId, telegramCommandText.help)
+      return
+    }
+
+    const text = typeof message.text === 'string' ? message.text.trim() : ''
+    if (!text) return
+    if (!current.settings?.commands) {
+      await sendBotMessage(chatId, telegramCommandText.off)
+      return
+    }
+    if (text.length > 400) {
+      await sendBotMessage(chatId, telegramCommandText.tooLong)
+      return
+    }
+    if (!coach || typeof coach.dispatch !== 'function') {
+      await sendBotMessage(chatId, telegramCommandText.unavailable)
+      return
+    }
+
+    const previousRequest = assistantLastRequest.get(current.id) ?? 0
+    if (clock() - previousRequest < 2_500) {
+      await sendBotMessage(chatId, telegramCommandText.wait)
+      return
+    }
+    assistantLastRequest.set(current.id, clock())
+
+    try {
+      const session = await authenticateLinkedUser(current)
+      const records = await pocketbase.records(session)
+      const snapshot = buildTelegramSnapshot(records, current.settings, clock())
+      const request = new Request('http://stride.internal/api/telegram/coach/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, history: [], snapshot }),
+      })
+      const coachResponse = await coach.dispatch(request, 'coach/chat', session)
+      const body = await coachResponse.json().catch(() => ({}))
+
+      if (!coachResponse.ok) {
+        await sendBotMessage(
+          chatId,
+          body?.error === 'coach-consent-required'
+            ? telegramCommandText.needConsent
+            : telegramCommandText.unavailable,
+        )
+        return
+      }
+      if (body?.crisis) {
+        await sendBotMessage(chatId, telegramCommandText.crisis)
+        return
+      }
+
+      const proposals = Array.isArray(body?.proposals) ? body.proposals : []
+      const supported = proposals.filter((proposal) => supportsTelegramAction(proposal?.action))
+      let reply = typeof body?.reply === 'string' && body.reply.trim()
+        ? body.reply.trim()
+        : telegramCommandText.unavailable
+      if (proposals.length > 0 && supported.length === 0) {
+        reply += `\n\n${telegramCommandText.openApp}`
+      }
+      await sendBotMessage(
+        chatId,
+        reply,
+        buildProposalMarkup(supported, current.id, store, clock()),
+      )
+    } catch {
+      await sendBotMessage(chatId, telegramCommandText.unavailable).catch(() => {})
+    }
+  }
+
   async function handle(request) {
     try {
       const url = new URL(request.url)
@@ -183,6 +317,98 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
       await clearButtons(null)
       return
     }
+    if (action.kind === 'coach') {
+      if (action.op === 'cancel') {
+        store.removeCallback?.(action.id, user.id)
+        await safeAnswer(telegramCommandText.cancelled)
+        await clearButtons(telegramCommandText.cancelled)
+        return
+      }
+      if (action.op === 'apply' && !user.settings?.commands) {
+        store.removeCallback?.(action.id, user.id)
+        await safeAnswer(telegramCommandText.disabled)
+        await clearButtons(telegramCommandText.disabled)
+        return
+      }
+      try {
+        const session = await pocketbase.authenticate(vault.decrypt(user.credential))
+        if (session.id !== user.id) throw new ServiceError('auth-required', 401)
+        const fresh = store.get(user.id)
+        if (!fresh || fresh.state !== 'linked' || fresh.chat !== chatId) {
+          await safeAnswer('Чат не подключён к Stride')
+          return
+        }
+        if (action.op === 'apply' && !fresh.settings?.commands) {
+          store.removeCallback?.(action.id, user.id)
+          await safeAnswer(telegramCommandText.disabled)
+          await clearButtons(telegramCommandText.disabled)
+          return
+        }
+        store.put({ ...fresh, credential: vault.encrypt(session.token) })
+        const records = await pocketbase.records(session)
+
+        if (action.op === 'apply') {
+          const result = await applyTelegramCoachAction({
+            rawAction: action.action,
+            idempotencyId: action.id,
+            records,
+            session,
+            pocketbase,
+            clock,
+            timezone: fresh.settings?.timezone,
+          })
+          if (!result.ok) {
+            store.removeCallback?.(action.id, user.id)
+            await safeAnswer(telegramCommandText.stale)
+            await clearButtons(telegramCommandText.stale)
+            return
+          }
+
+          store.removeCallback?.(action.id, user.id)
+          const undoMarkup = buildUndoMarkup(user.id, result.undo, store, clock())
+          const confirmation = `${telegramCommandText.applied}${action.label ? `\n${action.label}` : ''}`
+          await safeAnswer(telegramCommandText.applied)
+          try {
+            await telegram('editMessageText', {
+              chat_id: chatId,
+              message_id: messageId,
+              text: `${cb.message?.text ?? ''}\n\n${confirmation}`,
+              reply_markup: undoMarkup,
+            })
+          } catch {
+            await sendBotMessage(chatId, confirmation, undoMarkup).catch(() => {})
+          }
+          return
+        }
+
+        if (action.op === 'undo') {
+          const result = await undoTelegramCoachAction({
+            undo: action.undo,
+            records,
+            session,
+            pocketbase,
+            clock,
+          })
+          if (!result.ok) {
+            store.removeCallback?.(action.id, user.id)
+            await safeAnswer(telegramCommandText.stale)
+            await clearButtons(telegramCommandText.stale)
+            return
+          }
+          store.removeCallback?.(action.id, user.id)
+          await safeAnswer(telegramCommandText.undone)
+          await clearButtons(telegramCommandText.undone)
+          return
+        }
+      } catch (error) {
+        if (error?.code === 'auth-required') {
+          await safeAnswer(telegramCommandText.authRequired)
+        } else {
+          await safeAnswer(telegramCommandText.unavailable)
+        }
+        return
+      }
+    }
     try {
       const session = await pocketbase.authenticate(vault.decrypt(user.credential))
       if (session.id !== user.id) throw new ServiceError('auth-required', 401)
@@ -225,15 +451,26 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
         const message = update.message
         const text = message?.text ?? ''
         const match = /^\/start(?:@[A-Za-z0-9_]+)? ([A-Za-z0-9_-]{32})$/.exec(text)
-        if (message?.chat?.type === 'private' && message.from?.id === message.chat.id && match) {
+        const privateSelf = message?.chat?.type === 'private' && message.from?.id === message.chat.id
+        if (privateSelf && match) {
           const bound = store.bind(hash(match[1]), String(message.chat.id), clock())
           // A durable offset prevents replay after a successful binding.
           store.setMeta('offset', update.update_id + 1)
           try {
             await telegram('sendMessage', { chat_id: String(message.chat.id), text: bound
-              ? 'Stride подключён. Настройки уведомлений доступны в профиле приложения.'
+              ? telegramCommandText.linked
               : 'Ссылка недействительна или истекла. Откройте новую ссылку из своего профиля Stride.' })
           } catch { /* Binding is durable. Confirmation can be tested from the profile. */ }
+        } else if (privateSelf) {
+          store.setMeta('offset', update.update_id + 1)
+          const user = store.getByChat(String(message.chat.id))
+          if (user?.state === 'linked') {
+            try {
+              await handleLinkedMessage(message, user)
+            } catch {
+              await sendBotMessage(message.chat.id, telegramCommandText.unavailable).catch(() => {})
+            }
+          }
         } else {
           store.setMeta('offset', update.update_id + 1)
         }

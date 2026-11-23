@@ -32,6 +32,8 @@ export function TelegramPanel({ active }: { active: boolean }) {
               <Toggle checked={model.settings.habits} onChange={(habits) => model.setSettings({ ...model.settings, habits })} label={ru.telegram.habits}>{ru.telegram.habits}</Toggle>
               <Toggle checked={model.settings.tasks} onChange={(tasks) => model.setSettings({ ...model.settings, tasks })} label={ru.telegram.tasks}>{ru.telegram.tasks}</Toggle>
               <Toggle checked={model.settings.daily} onChange={(daily) => model.setSettings({ ...model.settings, daily })} label={ru.telegram.daily}>{ru.telegram.daily}</Toggle>
+              <Toggle checked={model.settings.commands} onChange={(commands) => model.setSettings({ ...model.settings, commands })} label={ru.telegram.commandsLabel}>{ru.telegram.commandsLabel}</Toggle>
+              <p className="text-caption text-label-secondary">{ru.telegram.commandsHint}</p>
               {model.settings.daily && <label className="flex flex-col gap-0.5">
                 <span className="text-caption text-label-secondary">{ru.telegram.dailyTime}</span>
                 <input type="time" className="field bg-background" value={model.settings.dailyTime} onChange={(e) => model.setSettings({ ...model.settings, dailyTime: e.target.value })} />

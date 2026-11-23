@@ -5,6 +5,7 @@
  */
 
 import { localClock } from './schedule.js'
+import { supportsTelegramAction } from './assistant.js'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const CALLBACK_TTL_MS = 14 * 86400_000
@@ -80,6 +81,15 @@ export function parseCallbackData(raw, userId, store, now) {
     }
     if (saved.kind === 'task' && ['done', 'postpone'].includes(saved.op) && typeof saved.id === 'string') {
       return { kind: 'task', op: saved.op, id: saved.id }
+    }
+    if (saved.kind === 'coach' && saved.op === 'apply' && supportsTelegramAction(saved.action)) {
+      return { kind: 'coach', op: 'apply', id: shortId, action: saved.action, label: String(saved.label ?? '').slice(0, 60) }
+    }
+    if (saved.kind === 'coach' && saved.op === 'cancel') {
+      return { kind: 'coach', op: 'cancel', id: shortId }
+    }
+    if (saved.kind === 'coach' && saved.op === 'undo' && saved.undo && typeof saved.undo === 'object') {
+      return { kind: 'coach', op: 'undo', id: shortId, undo: saved.undo }
     }
     return null
   }

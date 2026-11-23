@@ -7,7 +7,7 @@ import { TelegramPanel } from './TelegramPanel'
 vi.mock('../../state/telegram', () => ({ useTelegramNotifications: vi.fn() }))
 
 function model(): ReturnType<typeof useTelegramNotifications> {
-  const settings = { habits: true, tasks: true, daily: false, dailyTime: '08:00', timezone: 'UTC' }
+  const settings = { habits: true, tasks: true, daily: false, commands: false, dailyTime: '08:00', timezone: 'UTC' }
   return {
     signedIn: true, status: { configured: true, initialized: true, connected: true,
       state: 'linked', settings, error: null },
@@ -57,5 +57,13 @@ describe('Telegram history panel', () => {
     const html = renderToStaticMarkup(<TelegramPanel active />)
     expect(html).toContain(ru.telegram.signedOut)
     expect(html).not.toContain(ru.telegram.historyTitle)
+  })
+
+  it('explains the text-only AI controls and renders the opt-in toggle', () => {
+    const html = renderToStaticMarkup(<TelegramPanel active />)
+    expect(html).toContain(ru.telegram.commandsLabel)
+    expect(html).toContain(ru.telegram.commandsHint)
+    expect(html).toContain(ru.telegram.privacy)
+    expect(html).toContain('role="switch"')
   })
 })

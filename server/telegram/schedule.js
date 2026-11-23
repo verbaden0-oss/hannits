@@ -1,5 +1,5 @@
 /** Pure reminder selection. All clocks and user-owned records are arguments. */
-export const DEFAULT_SETTINGS = { habits: true, tasks: true, daily: true, dailyTime: '08:00', timezone: 'UTC' }
+export const DEFAULT_SETTINGS = { habits: true, tasks: true, daily: true, commands: false, dailyTime: '08:00', timezone: 'UTC' }
 
 export function validTimezone(zone) {
   if (typeof zone !== 'string' || zone.length > 80) return false
@@ -9,8 +9,9 @@ export function validTimezone(zone) {
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || !validTimezone(value.timezone) ||
     !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.dailyTime) ||
-    ['habits', 'tasks', 'daily'].some((key) => typeof value[key] !== 'boolean')) return null
-  return { habits: value.habits, tasks: value.tasks, daily: value.daily, dailyTime: value.dailyTime, timezone: value.timezone }
+    ['habits', 'tasks', 'daily'].some((key) => typeof value[key] !== 'boolean') ||
+    (value.commands !== undefined && typeof value.commands !== 'boolean')) return null
+  return { habits: value.habits, tasks: value.tasks, daily: value.daily, commands: value.commands === true, dailyTime: value.dailyTime, timezone: value.timezone }
 }
 
 export function localClock(now, timezone) {

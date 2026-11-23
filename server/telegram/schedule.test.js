@@ -11,6 +11,11 @@ const records = [
 describe('Telegram reminder schedule', () => {
   it('validates preferences and IANA timezone', () => {
     expect(validateSettings(settings)).toEqual(settings)
+    const legacySettings = {
+      habits: settings.habits, tasks: settings.tasks, daily: settings.daily,
+      dailyTime: settings.dailyTime, timezone: settings.timezone,
+    }
+    expect(validateSettings(legacySettings)?.commands).toBe(false)
     expect(validateSettings({ ...settings, timezone: '../../etc/passwd' })).toBeNull()
     expect(validateSettings({ ...settings, dailyTime: '24:01' })).toBeNull()
     expect(validateSettings({ ...settings, tasks: 'yes' })).toBeNull()

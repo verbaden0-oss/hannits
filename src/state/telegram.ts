@@ -3,7 +3,7 @@ import { TelegramError, telegramRequest, type TelegramSettings, type TelegramSta
 import { useSyncStore } from './sync'
 
 function initialSettings(): TelegramSettings {
-  return { habits: true, tasks: true, daily: true, dailyTime: '08:00', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+  return { habits: true, tasks: true, daily: true, commands: false, dailyTime: '08:00', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
 }
 
 export function useTelegramNotifications(active: boolean) {
@@ -61,7 +61,9 @@ export function useTelegramNotifications(active: boolean) {
       setError(null)
       if (next.connected && next.state === 'linked') setLink(null)
       // Keep the browser's timezone for first-time setup; preserve server settings after setup.
-      setSettings(next.initialized ? next.settings : initialSettings())
+      setSettings(next.initialized
+        ? { ...initialSettings(), ...next.settings, commands: next.settings.commands === true }
+        : initialSettings())
     } catch (e) {
       if (epoch.current === version) setError(e instanceof TelegramError ? e.code : 'server-unavailable')
     } finally { await historyRequest }
