@@ -1,5 +1,8 @@
 # Временные зависимости, сборки, кэш и отчёты
 node_modules/
+__tests__/
+tests/
+test/
 dist/
 dev-dist/
 build/
@@ -11,6 +14,16 @@ generated-artifacts/
 scripts/dev_tools/.out/
 *.tsbuildinfo
 *.log
+*.map
+
+# Локальные секреты и настройки среды
+.env
+.env.*
+.ssh/
+*.pem
+*.key
+.claude/worktrees/
+.claude/*.local.json
 
 # Большие локальные архивы, серверные копии и вложения
 .local/deploy/

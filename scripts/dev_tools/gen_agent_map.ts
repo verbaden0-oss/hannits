@@ -1,7 +1,6 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as ts from 'typescript';
 
 interface ModuleInfo {
   path: string;
@@ -22,77 +21,73 @@ const skippedDirectories = new Set([
   '.local',
   '.vite',
   '.vitest',
+  '__tests__',
   'build',
   'coverage',
   'dist',
   'generated-artifacts',
   'node_modules',
+  'test',
+  'tests',
 ]);
-const routeMethods = new Set(['all', 'delete', 'get', 'patch', 'post', 'put', 'use']);
+const routeMethods = new Set(['all', 'delete', 'get', 'patch', 'post', 'put', 'route', 'use']);
 
-function scriptKind(path: string): ts.ScriptKind {
-  const extension = extname(path);
-  if (extension === '.tsx') return ts.ScriptKind.TSX;
-  if (extension === '.jsx') return ts.ScriptKind.JSX;
-  if (extension === '.js' || extension === '.mjs' || extension === '.cjs') {
-    return ts.ScriptKind.JS;
+function getExports(content: string): string[] {
+  const exports = new Set<string>();
+  const declarationPattern =
+    /^\s*export\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|enum|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
+  const namedExportPattern = /^\s*export\s+(?:type\s+)?\{([^}]+)\}/gm;
+  const starExportPattern = /^\s*export\s+\*\s+from\s+(['"])([^'"]+)\1/gm;
+
+  for (const match of content.matchAll(declarationPattern)) {
+    exports.add(match[1] ?? 'default');
   }
-  return ts.ScriptKind.TS;
-}
-
-function declarationName(node: ts.Node): string[] {
-  if (ts.isExportAssignment(node)) return ['default'];
-
-  if (ts.isExportDeclaration(node)) {
-    if (node.exportClause && ts.isNamedExports(node.exportClause)) {
-      return node.exportClause.elements.map((element) => element.name.text);
+  for (const match of content.matchAll(namedExportPattern)) {
+    const names = match[1];
+    if (!names) continue;
+    for (const item of names.split(',')) {
+      const parts = item.trim().replace(/^type\s+/, '').split(/\s+as\s+/);
+      const exportedName = parts.at(-1)?.trim();
+      if (exportedName) exports.add(exportedName);
     }
-    return node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)
-      ? [`* from ${node.moduleSpecifier.text}`]
-      : ['*'];
   }
-
-  if (!ts.canHaveModifiers(node)) return [];
-  const modifiers = ts.getModifiers(node) ?? [];
-  if (!modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
-    return [];
+  for (const match of content.matchAll(starExportPattern)) {
+    const modulePath = match[2];
+    if (modulePath) exports.add(`* from ${modulePath}`);
   }
-  if (modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
-    return ['default'];
-  }
-
-  if (ts.isVariableStatement(node)) {
-    return node.declarationList.declarations.flatMap((declaration) =>
-      ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
-    );
-  }
-
-  const named = node as ts.NamedDeclaration;
-  return named.name && ts.isIdentifier(named.name) ? [named.name.text] : [];
+  if (/^\s*export\s+default\b/m.test(content)) exports.add('default');
+  return [...exports].sort();
 }
 
-function getRoutes(source: ts.SourceFile): string[] {
+function getRoutes(projectPath: string, content: string): string[] {
   const routes = new Set<string>();
+  const routePattern =
+    /\b[\w$]+\.(all|delete|get|patch|post|put|route|use)\s*\(\s*(['"])(\/[^'"]*)\2/g;
+  for (const match of content.matchAll(routePattern)) {
+    const method = match[1];
+    const path = match[3];
+    if (method && path && routeMethods.has(method)) {
+      routes.add(`${method.toUpperCase()} ${path}`);
+    }
+  }
 
-  function visit(node: ts.Node): void {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      routeMethods.has(node.expression.name.text)
-    ) {
-      const firstArgument = node.arguments[0];
-      if (
-        firstArgument &&
-        (ts.isStringLiteral(firstArgument) ||
-          ts.isNoSubstitutionTemplateLiteral(firstArgument))
-      ) {
-        routes.add(`${node.expression.name.text.toUpperCase()} ${firstArgument.text}`);
+  if (projectPath === 'server/telegram/service.js') {
+    const actionPattern = /\baction\s*===\s*(['"])([^'"]+)\1/g;
+    for (const match of content.matchAll(actionPattern)) {
+      const action = match[2];
+      if (action && !action.startsWith('coach/')) {
+        routes.add(`API /api/telegram/${action}`);
       }
     }
-    ts.forEachChild(node, visit);
   }
 
-  visit(source);
+  if (projectPath === 'server/coach/routes.js') {
+    const coachActionPattern = /\baction\s*===\s*(['"])(coach\/[^'"]+)\1/g;
+    for (const match of content.matchAll(coachActionPattern)) {
+      const action = match[2];
+      if (action) routes.add(`COACH /api/telegram/${action}`);
+    }
+  }
   return [...routes].sort();
 }
 
@@ -102,7 +97,10 @@ function areaFor(path: string): string {
 }
 
 function isTestFile(path: string): boolean {
-  return /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(path);
+  return (
+    /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(path) ||
+    /(^|\/)check-[^/]+\.(ts|js|mjs|cjs)$/.test(path)
+  );
 }
 
 async function collectModules(): Promise<ModuleInfo[]> {
@@ -143,29 +141,20 @@ async function collectModules(): Promise<ModuleInfo[]> {
       stat(absolutePath),
     ]);
     const projectPath = relative(root, absolutePath).split(sep).join('/');
-    const source = ts.createSourceFile(
-      projectPath,
-      content,
-      ts.ScriptTarget.Latest,
-      true,
-      scriptKind(projectPath),
-    );
-    const lines = content === '' ? 0 : content.split(/\r?\n/).length;
-    const exports = new Set<string>();
-
-    if (lines > 300) {
-      for (const statement of source.statements) {
-        for (const name of declarationName(statement)) exports.add(name);
-      }
-    }
+    const physicalLines = content === '' ? [] : content.split(/\r?\n/);
+    const lines =
+      physicalLines.length -
+      (content.endsWith('\n') || content.endsWith('\r') ? 1 : 0);
 
     modules.push({
       path: projectPath,
       area: areaFor(projectPath),
       bytes: fileStats.size,
       lines,
-      exports: [...exports].sort(),
-      routes: projectPath.startsWith('server/') ? getRoutes(source) : [],
+      exports: lines > 300 ? getExports(content) : [],
+      routes: projectPath.startsWith('server/')
+        ? getRoutes(projectPath, content)
+        : [],
     });
   }
 
@@ -221,9 +210,9 @@ function renderIndex(modules: ModuleInfo[]): string {
   );
   lines.push(
     '',
-    '## Статические серверные маршруты',
+    '## Маршруты и серверные dispatch-пути',
     '',
-    'Динамически собранные пути могут не отображаться; проверяй реализацию через поиск.',
+    'Для API/dispatch указан путь без HTTP-метода; динамически собранные пути могут не отображаться.',
     '',
     '| Маршрут | Файл |',
     '| --- | --- |',
