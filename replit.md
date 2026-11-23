@@ -48,9 +48,10 @@ Web Push дополнительно требует `VITE_VAPID_PUBLIC_KEY` и о
 описаны в `server/telegram/README.md`; подготовленный деплой — `node deploy/telegram.mjs`
 после проверок и только по прямому запросу владельца.
 
-Локальный workflow `Telegram notifications` остановлен намеренно:
-не запускать второй отправитель с production-токеном, иначе два процесса будут
-конкурировать за `getUpdates`. Это не признак поломки Preview.
+Статус локального workflow `Telegram notifications` зависит от текущей среды.
+Перед запуском проверь список активных процессов: второй poller с production-
+токеном может конкурировать с сервером за `getUpdates`. Не меняй workflow или
+внешний сервис без отдельного запроса владельца.
 Сам Preview всё ещё не подключён к внешнему PocketBase.
 
 Текущий сервер — ограниченный LXC: systemd mount namespaces недоступны.

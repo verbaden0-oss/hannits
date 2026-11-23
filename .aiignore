@@ -1,0 +1,27 @@
+# Временные зависимости, сборки, кэш и отчёты
+node_modules/
+dist/
+dev-dist/
+build/
+coverage/
+.cache/
+.vite/
+.vitest/
+generated-artifacts/
+scripts/dev_tools/.out/
+*.tsbuildinfo
+*.log
+
+# Большие локальные архивы, серверные копии и вложения
+.local/deploy/
+.local/share/
+.local/telegram/
+attached_assets/
+docs/archive/agent-context/
+
+# Файлы установки зависимостей сохраняются в Git, но не нужны в обычном контексте
+*.lock
+*.lockb
+package-lock.json
+pnpm-lock.yaml
+bun.lock
