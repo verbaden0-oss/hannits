@@ -7,7 +7,7 @@
 
 | Область | Файлов | Строк кода |
 | --- | ---: | ---: |
-| `server/coach` | 11 | 2383 |
+| `server/coach` | 13 | 2816 |
 | `server/telegram` | 10 | 2154 |
 | `src/` | 4 | 338 |
 | `src/content` | 11 | 2255 |
@@ -24,7 +24,7 @@
 | Файл | Строк | Размер | Экспорты |
 | --- | ---: | ---: | --- |
 | `server/coach/routes.js` | 750 | 23.2 KB | createCoachRoutes |
-| `server/coach/routesP4.js` | 653 | 23.8 KB | createCoachP4Handlers |
+| `server/coach/routesP4.js` | 680 | 24.8 KB | createCoachP4Handlers |
 | `server/telegram/assistant-actions.js` | 333 | 12.1 KB | applyTelegramCoachAction, undoTelegramCoachAction |
 | `server/telegram/service.js` | 648 | 28.9 KB | createService |
 | `src/content/ru/coach-ai.ts` | 485 | 33.5 KB | ruCoachAi |

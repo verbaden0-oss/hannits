@@ -1,0 +1,240 @@
+const MAX_SNAPSHOT_BYTES = 40 * 1024
+const MAX_SNAPSHOT_DEPTH = 8
+const MAX_SNAPSHOT_NODES = 5000
+const MAX_SNAPSHOT_TEXT_BYTES = 36 * 1024
+
+const MEMORY_CATEGORIES = new Set([
+  'like', 'dislike', 'character', 'distortion', 'pattern', 'contradiction',
+  'tactic', 'schedule', 'preference', 'trigger', 'strength', 'goal',
+])
+const PACING_MODES = new Set(['afterLapse', 'overload', 'momentum', 'steady'])
+const TONES = new Set(['soft', 'direct', 'hard'])
+const SKILL_KINDS = new Set(['skill', 'hobby'])
+
+function fail() {
+  throw new Error('invalid-chat-snapshot')
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function boundedText(value, max, nullable = false) {
+  if (nullable && value === null) return null
+  if (typeof value !== 'string') return fail()
+  return value.trim().slice(0, max)
+}
+
+function boundedId(value) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 128) return fail()
+  if (!/^[\p{L}\p{N}_.:@/-]+$/u.test(value)) return fail()
+  return value
+}
+
+function integer(value, min, max) {
+  if (!Number.isInteger(value) || value < min || value > max) return fail()
+  return value
+}
+
+function finite(value, min, max) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) return fail()
+  return value
+}
+
+function date(value, nullable = false) {
+  if (nullable && value === null) return null
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fail()
+  return value
+}
+
+function time(value) {
+  if (value === null) return null
+  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return fail()
+  return value
+}
+
+function stringList(value, maxItems, maxText) {
+  if (!Array.isArray(value) || value.length > maxItems) return fail()
+  return value.map((item) => {
+    const result = boundedText(item, maxText)
+    if (!result) return fail()
+    return result
+  })
+}
+
+function weekdayList(value) {
+  if (!Array.isArray(value) || value.length > 7) return fail()
+  return value.map((item) => integer(item, 1, 7))
+}
+
+function measureTree(root) {
+  const stack = [[root, 0]]
+  let nodes = 0
+  let textBytes = 0
+  const encoder = new TextEncoder()
+  while (stack.length) {
+    const [value, depth] = stack.pop()
+    nodes += 1
+    if (nodes > MAX_SNAPSHOT_NODES || depth > MAX_SNAPSHOT_DEPTH) return false
+    if (typeof value === 'string') {
+      textBytes += encoder.encode(value).byteLength
+      if (textBytes > MAX_SNAPSHOT_TEXT_BYTES) return false
+    } else if (Array.isArray(value)) {
+      for (const item of value) stack.push([item, depth + 1])
+    } else if (isRecord(value)) {
+      for (const [key, item] of Object.entries(value)) {
+        textBytes += encoder.encode(key).byteLength
+        stack.push([item, depth + 1])
+      }
+      if (textBytes > MAX_SNAPSHOT_TEXT_BYTES) return false
+    }
+  }
+  return true
+}
+
+function parseSnapshot(snapshot) {
+  if (!isRecord(snapshot) || snapshot.v !== 2 || !measureTree(snapshot)) return fail()
+  if (new TextEncoder().encode(JSON.stringify(snapshot)).byteLength > MAX_SNAPSHOT_BYTES) return fail()
+
+  const now = snapshot.now
+  if (!isRecord(now) || !PACING_MODES.has(now.pacing) || !TONES.has(now.tone)) return fail()
+  if (!Number.isInteger(now.weekday) || now.weekday < 1 || now.weekday > 7) return fail()
+
+  const { habits, tasks, goals, skills } = snapshot
+  if (!Array.isArray(habits) || habits.length > 30) return fail()
+  if (!Array.isArray(tasks) || tasks.length > 40) return fail()
+  if (!Array.isArray(goals) || goals.length > 20) return fail()
+  if (!Array.isArray(skills) || skills.length > 20) return fail()
+  if (!Array.isArray(snapshot.mood7d) || snapshot.mood7d.length > 7) return fail()
+  if (!Array.isArray(snapshot.memory) || snapshot.memory.length > 25) return fail()
+
+  const completed = snapshot.completedTasks7d
+  const recovery = snapshot.recoveryMeta
+  const history = snapshot.coachHistory
+  if (!isRecord(completed) || !isRecord(recovery) || !isRecord(history)) return fail()
+  if (typeof recovery.enabled !== 'boolean' || typeof recovery.hasRiskWindowGap !== 'boolean') return fail()
+  if (!Array.isArray(history.acceptedKinds) || !Array.isArray(history.dismissedKinds)) return fail()
+  if (history.acceptedKinds.length > 6 || history.dismissedKinds.length > 6) return fail()
+
+  const cleaned = {
+    v: 2,
+    now: {
+      date: date(now.date),
+      weekday: integer(now.weekday, 1, 7),
+      hour: integer(now.hour, 0, 23),
+      pacing: now.pacing,
+      tone: now.tone,
+    },
+    habits: habits.map((item) => {
+      if (!isRecord(item) || typeof item.openToday !== 'boolean') return fail()
+      const log7d = boundedText(item.log7d, 7)
+      if (!/^[dmxf.]*$/.test(log7d)) return fail()
+      return {
+        id: boundedId(item.id),
+        title: boundedText(item.title, 100),
+        mini: boundedText(item.mini, 80),
+        days: weekdayList(item.days),
+        weeklyTarget: item.weeklyTarget === null ? null : integer(item.weeklyTarget, 0, 7),
+        time: time(item.time),
+        anchor: boundedText(item.anchor, 100, true),
+        fallback: boundedText(item.fallback, 100, true),
+        openToday: item.openToday,
+        level: integer(item.level, 0, 100),
+        maxLevel: integer(item.maxLevel, 0, 100),
+        log7d,
+        actualHour: item.actualHour === null ? null : integer(item.actualHour, 0, 23),
+        miniRate14d: item.miniRate14d === null ? null : integer(item.miniRate14d, 0, 100),
+      }
+    }),
+    tasks: tasks.map((item) => {
+      if (!isRecord(item)) return fail()
+      return {
+        id: boundedId(item.id),
+        title: boundedText(item.title, 120),
+        date: date(item.date, true),
+        time: time(item.time),
+        durationMin: item.durationMin === null ? null : integer(item.durationMin, 0, 1440),
+        priority: integer(item.priority, 1, 3),
+        postponedCount: integer(item.postponedCount, 0, 10000),
+        goalId: item.goalId === null ? null : boundedId(item.goalId),
+      }
+    }),
+    completedTasks7d: {
+      count: integer(completed.count, 0, 100000),
+      recentTitles: stringList(completed.recentTitles, 3, 60),
+    },
+    goals: goals.map((item) => {
+      if (!isRecord(item) || typeof item.hasHabit !== 'boolean' || typeof item.hasSkill !== 'boolean') return fail()
+      return {
+        id: boundedId(item.id),
+        title: boundedText(item.title, 100),
+        why: boundedText(item.why, 160, true),
+        targetDate: date(item.targetDate, true),
+        hasHabit: item.hasHabit,
+        hasSkill: item.hasSkill,
+        openTasksCount: integer(item.openTasksCount, 0, 10000),
+        nextMilestone: boundedText(item.nextMilestone, 100, true),
+      }
+    }),
+    skills: skills.map((item) => {
+      if (!isRecord(item) || !SKILL_KINDS.has(item.kind)) return fail()
+      return {
+        id: boundedId(item.id),
+        kind: item.kind,
+        title: boundedText(item.title, 100),
+        goal: boundedText(item.goal, 160),
+        baseMinutes: integer(item.baseMinutes, 0, 1440),
+        days: weekdayList(item.days),
+        stageWeeks: integer(item.stageWeeks, 0, 52),
+        minutes: integer(item.minutes, 0, 1440),
+        sessions7d: integer(item.sessions7d, 0, 1000),
+        lastFocus: boundedText(item.lastFocus, 100, true),
+        lastRating: item.lastRating === null ? null : finite(item.lastRating, 0, 10),
+      }
+    }),
+    mood7d: snapshot.mood7d.map((item) => {
+      if (!isRecord(item)) return fail()
+      return { date: date(item.date), mood: finite(item.mood, 1, 5) }
+    }),
+    recoveryMeta: {
+      enabled: recovery.enabled,
+      riskWindowHourToday:
+        recovery.riskWindowHourToday === null ? null : integer(recovery.riskWindowHourToday, 0, 23),
+      hasRiskWindowGap: recovery.hasRiskWindowGap,
+    },
+    coachHistory: {
+      acceptedKinds: stringList(history.acceptedKinds, 6, 40),
+      dismissedKinds: stringList(history.dismissedKinds, 6, 40),
+    },
+    memory: snapshot.memory.map((item) => {
+      if (!isRecord(item) || !MEMORY_CATEGORIES.has(item.category)) return fail()
+      return {
+        id: boundedId(item.id),
+        category: item.category,
+        text: boundedText(item.text, 160),
+        ...(item.evidenceCount === undefined ? {} : { evidenceCount: integer(item.evidenceCount, 1, 100000) }),
+      }
+    }),
+  }
+
+  if (snapshot.psychology !== undefined) {
+    const p = snapshot.psychology
+    if (!isRecord(p)) return fail()
+    cleaned.psychology = {
+      topDistortions: stringList(p.topDistortions, 8, 40),
+      contradictions: stringList(p.contradictions, 8, 40),
+      recommendedTactic: boundedText(p.recommendedTactic, 50),
+      copingCardsCount: integer(p.copingCardsCount, 0, 10000),
+      recentThoughtsCount: integer(p.recentThoughtsCount, 0, 10000),
+    }
+  }
+  return cleaned
+}
+
+export function parseChatSnapshot(snapshot) {
+  try {
+    return parseSnapshot(snapshot)
+  } catch {
+    return null
+  }
+}

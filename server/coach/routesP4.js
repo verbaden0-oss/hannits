@@ -15,6 +15,7 @@ import { ru } from '../../src/content/ru.ts'
 import { scrub, scrubValue } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { compactChatSnapshot, MAX_CHAT_USER_BYTES, readBoundedJsonBody } from './chat-context.js'
 
 const CJK_OR_MD_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]|[*#_`]/
 
@@ -303,13 +304,17 @@ export function createCoachP4Handlers({
     const day = new Date(currentTime).toISOString().slice(0, 10)
     checkLimits({ db, userId: session.id, kind: 'chat', day, ...limitsConfig })
 
-    const body = await request.json().catch(() => null)
+    const parsedBody = await readBoundedJsonBody(request)
+    if (!parsedBody.ok) {
+      return response(parsedBody.error === 'body-too-large' ? 413 : 400, { error: parsedBody.error })
+    }
+    const body = parsedBody.value
     const rawMsg = typeof body?.message === 'string' ? body.message.trim() : ''
     if (rawMsg.length < 2 || rawMsg.length > 400) {
       return response(400, { error: 'invalid-message' })
     }
 
-    const history = Array.isArray(body?.history)
+    const historyEntries = Array.isArray(body?.history)
       ? body.history
           .filter(
             (m) =>
@@ -320,6 +325,10 @@ export function createCoachP4Handlers({
           )
           .slice(-8)
       : []
+    const crisisHistory = historyEntries
+      .filter((m) => m.role === 'user')
+      .map((m) => m.text)
+    const history = historyEntries.map((m) => ({ role: m.role, text: m.text.trim().slice(0, 680) }))
 
     const rawTc = body?.thoughtContext
     const parsedTc =
@@ -345,7 +354,7 @@ export function createCoachP4Handlers({
 
     const allUserTexts = [
       rawMsg,
-      ...history.filter((m) => m.role === 'user').map((m) => m.text),
+      ...crisisHistory,
       ...(validThoughtContext
         ? [validThoughtContext.situation, validThoughtContext.automaticThought, validThoughtContext.emotions]
         : []),
@@ -355,13 +364,28 @@ export function createCoachP4Handlers({
     }
 
     const brief = body?.brief ? parseBrief(body.brief) : null
-    const snapshot =
-      body?.snapshot && typeof body.snapshot === 'object' && body.snapshot.v === 2 ? body.snapshot : null
+    let snapshot = null
+    if (body?.snapshot !== undefined && body.snapshot !== null) {
+      const compacted = compactChatSnapshot(
+        body.snapshot,
+        [
+          rawMsg,
+          ...history.filter((m) => m.role === 'user').map((m) => m.text),
+          ...(validThoughtContext
+            ? [validThoughtContext.situation, validThoughtContext.automaticThought, validThoughtContext.emotions]
+            : []),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+      if (!compacted.ok) return response(400, { error: compacted.error })
+      snapshot = compacted.snapshot
+    }
 
     const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 4, 5, 7, 10, 15, 20, 30])
     for (const n of [1, 2, 3, 4, 5, 7, 10, 15, 20, 30]) allowedNums.add(n)
     collectNumbersFromValue(rawMsg, allowedNums)
-    collectNumbersFromValue(history, allowedNums)
+    collectNumbersFromValue(historyEntries, allowedNums)
     if (validThoughtContext) collectNumbersFromValue(validThoughtContext, allowedNums)
     if (snapshot) collectNumbersFromValue(snapshot, allowedNums)
 
@@ -391,6 +415,9 @@ export function createCoachP4Handlers({
       ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
       ...(brief ? { brief } : {}),
       ...(snapshot ? { snapshot: scrubValue(snapshot) } : {}),
+    }
+    if (new TextEncoder().encode(JSON.stringify(cleanPayload)).byteLength > MAX_CHAT_USER_BYTES) {
+      return response(413, { error: 'context-too-large' })
     }
 
     const allBanned = [...ru.coachAi.lexicon.banned, ...ru.coachAi.lexicon.gamblingActions]

@@ -702,6 +702,21 @@ assert.equal(chatRes.body.proposals[1].action.kind, 'update_task')
 assert.equal(chatRes.body.memoryNote?.category, 'schedule')
 const cacheRows = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
 assert.equal(cacheRows.length, 0, 'переписка чата не должна сохраняться в БД')
+const fetchCountBeforeInvalidContext = mockFetchCount
+const invalidChatSnapshot = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { message: 'Проверь мои данные', snapshot: { v: 2 } },
+})
+assert.equal(invalidChatSnapshot.status, 400)
+assert.equal(invalidChatSnapshot.body.error, 'invalid-snapshot')
+const oversizedChatBody = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: { message: 'Помоги с планом', unused: 'x'.repeat(65 * 1024) },
+})
+assert.equal(oversizedChatBody.status, 413)
+assert.equal(mockFetchCount, fetchCountBeforeInvalidContext, 'повреждённый и слишком большой контекст не должен уходить в модель')
 
 // 15d-V5. Расширенный чат V5: thoughtContext, create_goal_plan, create_coping_card, memoryUpdates и длинный ответ (> 320 симв)
 const v5Reply =
@@ -821,6 +836,17 @@ const cacheRowsV5 = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'c
 assert.equal(cacheRowsV5.length, 0, 'V5 переписка чата также не должна сохраняться в БД')
 
 const fetchCountBeforeThoughtCrisis = mockFetchCount
+const crisisInOlderHistory = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: {
+    message: 'Помоги мне разобраться',
+    history: [{ role: 'user', text: `${'обычный спокойный текст '.repeat(50)}Я больше не хочу жить` }],
+  },
+})
+assert.equal(crisisInOlderHistory.status, 200)
+assert.equal(crisisInOlderHistory.body.crisis, true)
+assert.equal(mockFetchCount, fetchCountBeforeThoughtCrisis, 'длинную историю следует проверять на кризис до её обрезки')
 const crisisThoughtRes = await callApi('/api/telegram/coach/chat', {
   method: 'POST',
   token: 'push-jwt',
