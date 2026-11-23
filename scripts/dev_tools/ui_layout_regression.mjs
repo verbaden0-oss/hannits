@@ -1067,19 +1067,30 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.keyboard.press('Escape')
   await thoughtFormDialog.waitFor({ state: 'hidden' })
 
-  const distortionsTile = page.getByRole('button', { name: /^Когнитивные искажения\./ })
+  const distortionsTile = page.getByRole('button', { name: /^Тенденции по Мангеру\./ })
   await distortionsTile.waitFor({ state: 'visible' })
   await distortionsTile.click()
-  const distortionsDialog = page.getByRole('dialog', { name: 'Когнитивные искажения' })
+  const distortionsDialog = page.getByRole('dialog', { name: 'Психологические тенденции по Мангеру' })
   await distortionsDialog.waitFor({ state: 'visible' })
-  const distortionsAudit = await auditLayout(page, '[role="dialog"]', 'cognitive distortions training sheet')
+  const distortionsAudit = await auditLayout(page, '[role="dialog"]', 'Munger tendencies trainer sheet')
   report.scenarios.push(distortionsAudit)
   console.log(`Passed ${distortionsAudit.label}`)
-  await distortionsDialog.getByRole('button', { name: 'Открыть упражнение: «Всё или ничего»' }).click()
-  await distortionsDialog.getByText('Один раз не выполнил план — значит, весь мой прогресс пропал.', { exact: true }).waitFor({ state: 'visible' })
-  assert.equal(await distortionsDialog.getByRole('button', { name: 'Создать нейтральный вымышленный пример для выбранной категории' }).count(), 0, 'The AI example must stay unavailable when coach consent is disabled.')
+  assert.equal(
+    await distortionsDialog.getByRole('button', { name: /^Открыть упражнение:/ }).count(),
+    25,
+    'The Munger trainer should show every tendency in the catalog.',
+  )
+  await distortionsDialog.getByRole('button', { name: 'Открыть упражнение: Сверхреакция на награду и наказание' }).click()
+  await distortionsDialog.getByText('После одного яркого успеха я резко увеличил объём работы, хотя условия не изменились.', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await distortionsDialog.getByRole('button', { name: 'Создать нейтральный вымышленный пример для выбранной тенденции' }).count(), 0, 'The AI example must stay unavailable when coach consent is disabled.')
   await distortionsDialog.getByRole('button', { name: 'Смешанная тренировка' }).click()
-  const correctAnswers = ['«Всё или ничего»', 'Сверхгенерализация', 'Негативный фильтр', 'Обесценивание успехов', 'Чтение мыслей']
+  const correctAnswers = [
+    'Сверхреакция на награду и наказание',
+    'Симпатия и любовь',
+    'Неприязнь и ненависть',
+    'Избегание сомнений',
+    'Избегание непоследовательности',
+  ]
   for (let index = 0; index < correctAnswers.length; index++) {
     await distortionsDialog.getByRole('button', { name: `Вариант ответа: ${correctAnswers[index]}` }).click()
     await distortionsDialog.getByRole('button', {

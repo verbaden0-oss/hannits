@@ -9,8 +9,8 @@ import type { CoachBriefV1 } from '../engine/coach/brief'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../engine/coach/chatContext'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
-import type { DistortionId } from '../engine/coach/distortions'
-import { parseGeneratedDistortionExercise, type GeneratedDistortionExercise } from '../engine/cognitiveDistortions'
+import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
+import { parseGeneratedMungerExample, type GeneratedMungerExample } from '../engine/mungerTraining'
 
 export interface CoachSettings {
   enabled: boolean
@@ -299,19 +299,19 @@ export async function fetchCoachMonthly(
   return coachRequest<CoachMonthlyResult>(token, 'monthly', 'POST', { month, brief }, 25_000, signal)
 }
 
-/** Requests a fictional example using only the chosen category ID, never personal diary text. */
+/** Requests a fictional example using only the chosen Munger tendency ID, never personal diary text. */
 export async function fetchCoachDistortionExercise(
-  distortionId: DistortionId,
+  tendencyId: MungerTendencyId,
   token: string,
   signal?: AbortSignal,
-): Promise<GeneratedDistortionExercise | null> {
+): Promise<GeneratedMungerExample | null> {
   const result = await coachRequest<{ exercise?: unknown }>(
     token,
     'distortion-exercise',
     'POST',
-    { distortionId },
+    { tendencyId },
     18_000,
     signal,
   )
-  return parseGeneratedDistortionExercise(result?.exercise)
+  return parseGeneratedMungerExample(result?.exercise)
 }

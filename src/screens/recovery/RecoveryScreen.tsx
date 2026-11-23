@@ -5,12 +5,12 @@ import type { CopingCard, PracticeKey, ThoughtRecord } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Icon, Screen } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
-import { DISTORTIONS, type DistortionId } from '../../engine/coach/distortions'
+import { MUNGER_TENDENCIES, type MungerTendencyId } from '../../engine/coach/munger-tendencies'
 import {
-  distortionQuizRound,
-  isDistortionQuizQuestion,
-  type DistortionQuizQuestion as EngineDistortionQuizQuestion,
-} from '../../engine/cognitiveDistortions'
+  isMungerQuizQuestion,
+  mungerQuizRound,
+  type MungerQuizQuestion,
+} from '../../engine/mungerTraining'
 import { today } from '../../engine/dates'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useRecoveryView } from '../../state/planView'
@@ -27,18 +27,25 @@ import { RecoveryHistorySection } from './RecoveryHistorySection'
 import { RecoveryScreenSheets, type RecoveryScreenSheetActions } from './RecoveryScreenSheets'
 import { RecoverySetupView } from './RecoverySetupView'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
-import type { DistortionTrainingItem } from './CognitiveDistortionsSheet'
+import type { MungerTrainingItem } from './CognitiveDistortionsSheet'
 
-const DISTORTION_CATALOG: DistortionTrainingItem[] = DISTORTIONS.map((id) => ({
+const MUNGER_TRAINING_CATALOG: MungerTrainingItem[] = MUNGER_TENDENCIES.map((id) => ({
   id,
-  name: ru.coachAi.distortions[id].name,
-  hint: ru.coachAi.distortions[id].hint,
-  example: ru.coachAi.distortionsSheet.items[id].example,
+  name: ru.munger.tendencies[id].name,
+  hint: ru.munger.tendencies[id].hint,
+  example: ru.munger.tendencies[id].example,
 }))
 
-const DISTORTION_QUIZ: EngineDistortionQuizQuestion[] = ru.coachAi.distortionsSheet.quiz
-  .filter(isDistortionQuizQuestion)
-  .map((question) => ({ ...question, options: [...question.options] }))
+const MUNGER_QUIZ: MungerQuizQuestion[] = MUNGER_TENDENCIES.map((id) => {
+  const item = ru.munger.tendencies[id]
+  return {
+    id,
+    prompt: item.example,
+    correctId: id,
+    options: [...item.options],
+    explanation: item.hint,
+  }
+}).filter(isMungerQuizQuestion)
 
 /**
  * «Восстановление» (вкладка «Опора» в таб-баре):
@@ -168,12 +175,12 @@ export function RecoveryScreen() {
   }
   const completeDistortionPractice = async () => {
     await completePractice('cognitiveDistortions')
-    if (DISTORTION_QUIZ.length > 0) {
-      setDistortionQuizOffset((offset) => (offset + 5) % DISTORTION_QUIZ.length)
+    if (MUNGER_QUIZ.length > 0) {
+      setDistortionQuizOffset((offset) => (offset + 5) % MUNGER_QUIZ.length)
     }
     toast(ru.plan.recovery.practiceCompletedToast)
   }
-  const generateDistortionExample = async (id: DistortionId) => {
+  const generateDistortionExample = async (id: MungerTendencyId) => {
     if (!coachEnabled || !sessionToken) return null
     return requestDistortionExercise(id, sessionToken)
   }
@@ -411,8 +418,8 @@ export function RecoveryScreen() {
           },
           closeSettings: () => setSettingsOpen(false),
         } satisfies RecoveryScreenSheetActions}
-        distortionCatalog={DISTORTION_CATALOG}
-        distortionQuestions={distortionQuizRound(DISTORTION_QUIZ, distortionQuizOffset, 5).map((question) => ({
+        distortionCatalog={MUNGER_TRAINING_CATALOG}
+        distortionQuestions={mungerQuizRound(MUNGER_QUIZ, distortionQuizOffset, 5).map((question) => ({
           ...question,
           options: [...question.options],
         }))}

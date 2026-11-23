@@ -6,8 +6,8 @@
 
 import { create } from 'zustand'
 import type { Lever, ServerRiskWindow } from '../engine/coach'
-import type { DistortionId } from '../engine/coach/distortions'
-import type { GeneratedDistortionExercise } from '../engine/cognitiveDistortions'
+import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
+import type { GeneratedMungerExample } from '../engine/mungerTraining'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
 import { detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
@@ -150,10 +150,10 @@ interface CoachAiState {
   analyzeLapse(input: CoachLapseInput, token: string | null, signal?: AbortSignal): Promise<CoachLapseResult | null>
   suggestHabits(goalTitle: string, token: string | null, signal?: AbortSignal): Promise<CoachSuggestHabitsResult | null>
   generateDistortionExercise(
-    distortionId: DistortionId,
+    tendencyId: MungerTendencyId,
     token: string | null,
     signal?: AbortSignal,
-  ): Promise<GeneratedDistortionExercise | null>
+  ): Promise<GeneratedMungerExample | null>
   sendChatTurn(
     params: {
       message: string
@@ -603,14 +603,14 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     },
 
     async generateDistortionExercise(
-      distortionId: DistortionId,
+      tendencyId: MungerTendencyId,
       token: string | null,
       signal?: AbortSignal,
-    ): Promise<GeneratedDistortionExercise | null> {
+    ): Promise<GeneratedMungerExample | null> {
       if (!get().settings?.enabled || !token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
         return null
       }
-      return fetchCoachDistortionExercise(distortionId, token, signal)
+      return fetchCoachDistortionExercise(tendencyId, token, signal)
     },
 
     async sendChatTurn(

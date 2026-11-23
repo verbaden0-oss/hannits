@@ -15,10 +15,10 @@ import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
 import {
   CognitiveDistortionsSheet,
-  type DistortionId,
-  type DistortionQuizQuestion,
-  type DistortionTrainingItem,
-  type GeneratedDistortionExercise,
+  type MungerTendencyId,
+  type MungerQuizQuestion,
+  type MungerTrainingItem,
+  type GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
 
 export interface CopingCardDraft {
@@ -72,7 +72,7 @@ export interface RecoveryScreenSheetActions {
   closeThought: () => void
   closeDistortions: () => void
   completeDistortionPractice: () => Promise<void>
-  generateDistortionExample: (id: DistortionId) => Promise<GeneratedDistortionExercise | null>
+  generateDistortionExample: (id: MungerTendencyId) => Promise<GeneratedMungerExample | null>
   closeCopingHub: () => void
   createCopingCard: () => void
   openCopingCard: (card: CopingCard) => void
@@ -93,8 +93,8 @@ export interface RecoveryScreenSheetActions {
 interface RecoveryScreenSheetsProps {
   state: RecoveryScreenSheetState
   actions: RecoveryScreenSheetActions
-  distortionCatalog: readonly DistortionTrainingItem[]
-  distortionQuestions: readonly DistortionQuizQuestion[]
+  distortionCatalog: readonly MungerTrainingItem[]
+  distortionQuestions: readonly MungerQuizQuestion[]
   distortionAiAvailable: boolean
 }
 

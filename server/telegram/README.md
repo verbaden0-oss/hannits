@@ -22,7 +22,7 @@ JWT через `users/auth-refresh`. Из `stride_records` читаются то
 - Отключение отдельных типов, тестовое сообщение и полное отключение чата.
 - Состояние привязки и журнал отправок в отдельной SQLite-базе.
 - Поддержка `EnvironmentFile=-/srv/stride/telegram/coach.env` для ИИ-слоя Наставника.
-- Эндпоинты ИИ-Наставника: `/api/telegram/coach/settings` (GET/PUT/DELETE), `/api/telegram/coach/line` (POST), `/api/telegram/coach/thought` (POST), `/api/telegram/coach/distortion-exercise` (POST; только ID категории, без текста дневника).
+- Эндпоинты ИИ-Наставника: `/api/telegram/coach/settings` (GET/PUT/DELETE), `/api/telegram/coach/line` (POST), `/api/telegram/coach/thought` (POST), `/api/telegram/coach/distortion-exercise` (POST; для тренажёра — только ID тенденции Мангера, без текста дневника; временно принимает старый CBT-запрос для кэшированных клиентов).
 - Предохранитель DeepSeek (1 час паузы при 402), SQLite-кэш слотов и учёт токенов/USD в `coach_usage`.
 - Эндпоинт `GET /api/telegram/health` сообщает возможности сервиса и `webpushConfigured` (только факт наличия VAPID-ключей, без их значений).
 

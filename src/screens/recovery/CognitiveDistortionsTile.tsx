@@ -10,7 +10,7 @@ export function CognitiveDistortionsTile({
   onOpen: () => void
   completedRounds: number
 }) {
-  const copy = ru.coachAi.distortionsSheet
+  const copy = ru.munger.trainer
   const meta = copy.tileMeta(completedRounds)
   return (
     <EntityTile

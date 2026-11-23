@@ -1,50 +1,45 @@
 /*
- * Required ru.coachAi.distortionsSheet dictionary keys:
- * title, tileTitle, tileMeta, browseIntro, classicTitle, gamblingTitle, emptyCatalog, detailTitle,
+ * Copy is kept in ru.munger.trainer; tendency names and examples live in ru.munger.tendencies.
+ * Required copy keys: title, tileTitle, tileMeta, browseIntro, groupTitles, emptyCatalog, detailTitle,
  * curatedExampleTitle, fictionalExampleButton, fictionalExampleLoading,
  * fictionalExampleTitle, fictionalExampleOffline, fictionalExampleError,
  * quizTitle, quizIntro, quizEmpty, questionProgress (current: number, total: number),
  * answerPrompt, correctFeedback, incorrectFeedback, explanationTitle, nextQuestion,
  * finishQuiz, finishTitle, finishDescription, finishButton, completionError,
  * retryCompletion, savingPractice, completionSaved, completionSavedButton, learningNote, backToCatalog, scenarioTitle, reflectionTitle,
- * selectDistortionAria (name: string), answerAria (name: string),
+ * selectTendencyAria (name: string), answerAria (name: string),
  * generateExampleAria, quizOptionAria (name: string), answerStatusAria.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Brain, Check, CircleHelp, Lightbulb, RotateCcw, Sparkles } from 'lucide-react'
-import type { DistortionId } from '../../engine/coach/distortions'
+import {
+  MUNGER_TENDENCY_GROUPS,
+  type MungerTendencyGroup,
+  type MungerTendencyId,
+} from '../../engine/coach/munger-tendencies'
+import { MUNGER_TENDENCY_ICONS } from './mungerTendencyIcons'
+import type { GeneratedMungerExample, MungerQuizQuestion } from '../../engine/mungerTraining'
 import { ru } from '../../content/ru'
 import { Button, Card, Chip, Icon, Sheet } from '../../design/components'
 
-export type { DistortionId } from '../../engine/coach/distortions'
+export type { MungerTendencyId } from '../../engine/coach/munger-tendencies'
 
-export interface DistortionTrainingItem {
-  id: DistortionId
+export interface MungerTrainingItem {
+  id: MungerTendencyId
   name: string
   hint: string
   example: string
 }
 
-export interface DistortionQuizQuestion {
-  id: string
-  prompt: string
-  correctId: DistortionId
-  options: DistortionId[]
-  explanation: string
-}
-
-export interface GeneratedDistortionExercise {
-  scenario: string
-  reflectionPrompt: string
-}
+export type { GeneratedMungerExample, MungerQuizQuestion } from '../../engine/mungerTraining'
 
 export interface CognitiveDistortionsSheetProps {
   open: boolean
   onClose: () => void
-  catalog: readonly DistortionTrainingItem[]
-  questions: readonly DistortionQuizQuestion[]
+  catalog: readonly MungerTrainingItem[]
+  questions: readonly MungerQuizQuestion[]
   onComplete: () => Promise<void>
-  onGenerateExample: (id: DistortionId) => Promise<GeneratedDistortionExercise | null>
+  onGenerateExample: (id: MungerTendencyId) => Promise<GeneratedMungerExample | null>
   aiAvailable: boolean
 }
 
@@ -53,8 +48,7 @@ type SheetCopy = {
   tileTitle: string
   tileMeta: (rounds: number) => string
   browseIntro: string
-  classicTitle: string
-  gamblingTitle: string
+  groupTitles: Record<MungerTendencyGroup, string>
   emptyCatalog: string
   detailTitle: string
   curatedExampleTitle: string
@@ -85,7 +79,7 @@ type SheetCopy = {
   backToCatalog: string
   scenarioTitle: string
   reflectionTitle: string
-  selectDistortionAria: (name: string) => string
+  selectTendencyAria: (name: string) => string
   answerAria: (name: string) => string
   generateExampleAria: string
   quizOptionAria: (name: string) => string
@@ -95,28 +89,23 @@ type SheetCopy = {
 type View = 'browse' | 'detail' | 'quiz' | 'complete'
 type GeneratedState = 'idle' | 'loading' | 'error' | 'offline'
 
-const CLASSIC_IDS: readonly DistortionId[] = [
-  'allOrNothing',
-  'overgeneralization',
-  'mentalFilter',
-  'discountingPositive',
-  'mindReading',
-  'fortuneTelling',
-  'catastrophizing',
-  'emotionalReasoning',
-  'shouldStatements',
-  'labeling',
-  'personalization',
+const TENDENCY_GROUP_ORDER: readonly MungerTendencyGroup[] = [
+  'motivation',
+  'beliefs',
+  'social',
+  'perception',
+  'learning',
 ]
 
-const GAMBLING_IDS: readonly DistortionId[] = [
-  'illusionOfControl',
-  'gamblersFallacy',
-  'chasingLosses',
-  'nearMiss',
-]
+const GROUP_STYLES: Record<MungerTendencyGroup, { tile: string; icon: string }> = {
+  motivation: { tile: 'bg-accent/5', icon: 'bg-accent/15 text-accent' },
+  beliefs: { tile: 'bg-ring-blue/5', icon: 'bg-ring-blue/15 text-ring-blue-label' },
+  social: { tile: 'bg-ring-green/5', icon: 'bg-ring-green/15 text-ring-green-label' },
+  perception: { tile: 'bg-warning/5', icon: 'bg-warning/15 text-warning' },
+  learning: { tile: 'bg-fill/40', icon: 'bg-fill text-label-secondary' },
+}
 
-const copy = (ru.coachAi as typeof ru.coachAi & { distortionsSheet: SheetCopy }).distortionsSheet
+const copy = ru.munger.trainer satisfies SheetCopy
 
 /** Самостоятельная шторка обучения: просмотр примеров и короткая проверка понимания. */
 export function CognitiveDistortionsSheet({
@@ -129,10 +118,10 @@ export function CognitiveDistortionsSheet({
   aiAvailable,
 }: CognitiveDistortionsSheetProps) {
   const [view, setView] = useState<View>('browse')
-  const [selectedId, setSelectedId] = useState<DistortionId | null>(null)
+  const [selectedId, setSelectedId] = useState<MungerTendencyId | null>(null)
   const [questionIndex, setQuestionIndex] = useState(0)
-  const [answerId, setAnswerId] = useState<DistortionId | null>(null)
-  const [generated, setGenerated] = useState<GeneratedDistortionExercise | null>(null)
+  const [answerId, setAnswerId] = useState<MungerTendencyId | null>(null)
+  const [generated, setGenerated] = useState<GeneratedMungerExample | null>(null)
   const [generatedState, setGeneratedState] = useState<GeneratedState>('idle')
   const [finishing, setFinishing] = useState(false)
   const [completionFailed, setCompletionFailed] = useState(false)
@@ -187,7 +176,7 @@ export function CognitiveDistortionsSheet({
     }
   }
 
-  const openDetail = (id: DistortionId) => {
+  const openDetail = (id: MungerTendencyId) => {
     setSelectedId(id)
     setGenerated(null)
     setGeneratedState('idle')
@@ -247,11 +236,14 @@ export function CognitiveDistortionsSheet({
     }
   }
 
-  const renderTileGroup = (ids: readonly DistortionId[], title: string, gambling = false) => {
-    const items = ids.map((id) => itemById.get(id)).filter((item): item is DistortionTrainingItem => Boolean(item))
+  const renderTileGroup = (group: MungerTendencyGroup) => {
+    const ids = MUNGER_TENDENCY_GROUPS[group]
+    const title = copy.groupTitles[group]
+    const style = GROUP_STYLES[group]
+    const items = ids.map((id) => itemById.get(id)).filter((item): item is MungerTrainingItem => Boolean(item))
     if (!items.length) return null
     return (
-      <section className="flex flex-col gap-1.5" aria-label={title}>
+      <section key={group} className="flex flex-col gap-1.5" aria-label={title}>
         <h3 className="px-0.5 text-caption font-semibold uppercase tracking-wide text-label-secondary">
           {title}
         </h3>
@@ -261,19 +253,19 @@ export function CognitiveDistortionsSheet({
               key={item.id}
               type="button"
               onClick={() => openDetail(item.id)}
-              aria-label={copy.selectDistortionAria(item.name)}
+              aria-label={copy.selectTendencyAria(item.name)}
               className={[
                 'surface flex min-h-[var(--stride-tile-compact)] flex-col items-start justify-between rounded-tile p-1.5 text-left',
                 'transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
                 'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-                gambling ? 'bg-warning/5' : 'bg-accent/5',
+                style.tile,
               ].join(' ')}
             >
               <span className={[
                 'flex size-[var(--stride-list-icon)] items-center justify-center rounded-full',
-                gambling ? 'bg-warning/15 text-warning' : 'bg-accent/15 text-accent',
+                style.icon,
               ].join(' ')}>
-                <Icon icon={gambling ? Sparkles : Brain} size={19} />
+                <Icon icon={MUNGER_TENDENCY_ICONS[item.id]} size={19} />
               </span>
               <span className="mt-1 line-clamp-2 text-body font-semibold">{item.name}</span>
               <span className="mt-0.5 line-clamp-2 text-caption text-label-secondary">{item.hint}</span>
@@ -284,8 +276,8 @@ export function CognitiveDistortionsSheet({
     )
   }
 
-  const answerLabel = (id: DistortionId) =>
-    itemById.get(id)?.name ?? ru.coachAi.distortions[id]?.name ?? id
+  const answerLabel = (id: MungerTendencyId) =>
+    itemById.get(id)?.name ?? ru.munger.tendencies[id]?.name ?? id
 
   const isCorrect = currentQuestion && answerId === currentQuestion.correctId
 
@@ -321,8 +313,7 @@ export function CognitiveDistortionsSheet({
               </Card>
             ) : (
               <>
-                {renderTileGroup(CLASSIC_IDS, copy.classicTitle)}
-                {renderTileGroup(GAMBLING_IDS, copy.gamblingTitle, true)}
+                {TENDENCY_GROUP_ORDER.map(renderTileGroup)}
               </>
             )}
             <Card className="flex items-start gap-1.5 bg-fill/40">

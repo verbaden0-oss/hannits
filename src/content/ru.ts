@@ -7,6 +7,7 @@ import { ruExtras } from './ru/extras'
 import { ruCoach } from './ru/coach'
 import { ruRecovery } from './ru/recovery'
 import { ruCoachAi } from './ru/coach-ai'
+import { ruMunger } from './ru/munger'
 
 export { formatDate, formatDecimal } from './ru/shared'
 
@@ -51,4 +52,5 @@ export const ru = {
   tips: ruExtras.tips,
   update: ruExtras.update,
   coachAi: ruCoachAi.coachAi,
+  munger: ruMunger.munger,
 } as const
