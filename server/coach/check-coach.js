@@ -54,9 +54,15 @@ let mockFetchStatus = 200
 let mockFetchPayload = null
 let mockFetchCount = 0
 let mockFetchDelay = 0
+let lastModelRequest = null
 
 const mockFetcher = async (url, options) => {
   mockFetchCount++
+  try {
+    lastModelRequest = JSON.parse(options.body)
+  } catch {
+    lastModelRequest = null
+  }
   if (mockFetchDelay > 0) {
     await new Promise((r) => setTimeout(r, mockFetchDelay))
   }
@@ -374,8 +380,52 @@ const gamblingThought = await callApi('/api/telegram/coach/thought', {
 })
 assert.equal(gamblingThought.status, 204, 'при наличии азартных действий в action должен быть 204')
 
-// 11. Проверка очистки данных пользователя при DELETE /coach/settings
-console.log('10. Проверка DELETE /coach/settings (очистка настроек, кэша и usage)...')
+// 11. Тренажёр искажения принимает только ID категории, не передаёт личные записи.
+console.log('10. Проверка POST /coach/distortion-exercise...')
+mockFetchCount = 0
+const invalidDistortion = await callApi('/api/telegram/coach/distortion-exercise', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { distortionId: 'unknown', personalThought: 'private diary text' },
+})
+assert.equal(invalidDistortion.status, 400)
+assert.equal(mockFetchCount, 0, 'невалидная категория не должна вызывать модель')
+
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        scenario: 'Один перенос задачи кажется концом всего плана.',
+        reflectionPrompt: 'Какие факты подтверждают эту мысль?',
+      }),
+    },
+  }],
+  usage: { prompt_cache_hit_tokens: 10, prompt_cache_miss_tokens: 30, completion_tokens: 25 },
+}
+const generatedDistortion = await callApi('/api/telegram/coach/distortion-exercise', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { distortionId: 'allOrNothing', personalThought: 'private diary text' },
+})
+assert.equal(generatedDistortion.status, 200)
+assert.equal(generatedDistortion.body.exercise.scenario, 'Один перенос задачи кажется концом всего плана.')
+assert.equal(mockFetchCount, 1)
+assert.ok(!JSON.stringify(lastModelRequest.messages).includes('private diary text'), 'личный текст не должен передаваться модели')
+assert.ok(JSON.stringify(lastModelRequest.messages).includes('allOrNothing'), 'модели передаётся только выбранная категория')
+
+mockFetchPayload = {
+  choices: [{ message: { content: JSON.stringify({ scenario: 'x', reflectionPrompt: 'x' }) } }],
+  usage: { prompt_tokens: 10, completion_tokens: 5 },
+}
+const invalidGeneratedDistortion = await callApi('/api/telegram/coach/distortion-exercise', {
+  method: 'POST',
+  token: 'bob-jwt',
+  body: { distortionId: 'allOrNothing' },
+})
+assert.equal(invalidGeneratedDistortion.status, 204, 'ошибка формата должна включать локальный запасной пример')
+
+// 12. Проверка очистки данных пользователя при DELETE /coach/settings
+console.log('11. Проверка DELETE /coach/settings (очистка настроек, кэша и usage)...')
 const deleteRes = await callApi('/api/telegram/coach/settings', {
   method: 'DELETE',
   token: 'bob-jwt',
@@ -394,7 +444,7 @@ for (const logLine of logs) {
   assert.ok(!logLine.includes('тренировку'), 'в логах не должно быть текста мысли')
   assert.ok(!logLine.includes('покончить с собой'), 'в логах не должно быть текста мысли')
   assert.ok(!logLine.includes('lossAversion'), 'в логах не должно быть тела ответа модели')
-  assert.match(logLine, /^\[coach\] (?:line|thought|push), [^,]+, \d+ms, hit=\d+, miss=\d+, out=\d+, outcome=/, 'формат лога должен быть строгим')
+  assert.match(logLine, /^\[coach\] (?:line|thought|push|distortionExercise), [^,]+, \d+ms, hit=\d+, miss=\d+, out=\d+, outcome=/, 'формат лога должен быть строгим')
 }
 console.log('   OK: в логах нет тел запросов, ответов или персональных данных')
 

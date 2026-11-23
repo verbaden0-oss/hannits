@@ -6,6 +6,8 @@
 
 import { create } from 'zustand'
 import type { Lever, ServerRiskWindow } from '../engine/coach'
+import type { DistortionId } from '../engine/coach/distortions'
+import type { GeneratedDistortionExercise } from '../engine/cognitiveDistortions'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
 import { detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
@@ -15,6 +17,7 @@ import {
   fetchCoachLapseAnalysis,
   fetchCoachMonthly,
   fetchCoachThought,
+  fetchCoachDistortionExercise,
   fetchCoachInsights,
   fetchHabitSuggestions,
   getCoachSettings,
@@ -146,6 +149,11 @@ interface CoachAiState {
   analyzeThought(thought: string, token: string | null, signal?: AbortSignal): Promise<CoachThoughtResult | null>
   analyzeLapse(input: CoachLapseInput, token: string | null, signal?: AbortSignal): Promise<CoachLapseResult | null>
   suggestHabits(goalTitle: string, token: string | null, signal?: AbortSignal): Promise<CoachSuggestHabitsResult | null>
+  generateDistortionExercise(
+    distortionId: DistortionId,
+    token: string | null,
+    signal?: AbortSignal,
+  ): Promise<GeneratedDistortionExercise | null>
   sendChatTurn(
     params: {
       message: string
@@ -592,6 +600,17 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         return null
       }
       return fetchHabitSuggestions(goalTitle, token, signal)
+    },
+
+    async generateDistortionExercise(
+      distortionId: DistortionId,
+      token: string | null,
+      signal?: AbortSignal,
+    ): Promise<GeneratedDistortionExercise | null> {
+      if (!get().settings?.enabled || !token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+      return fetchCoachDistortionExercise(distortionId, token, signal)
     },
 
     async sendChatTurn(

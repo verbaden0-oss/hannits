@@ -8,6 +8,7 @@ import {
   PracticeTile,
   SosTile,
 } from './RecoveryTiles'
+import { CognitiveDistortionsTile } from './CognitiveDistortionsTile'
 
 export interface RecoveryToolsSectionProps {
   practicesRef: Ref<HTMLElement>
@@ -23,6 +24,8 @@ export interface RecoveryToolsSectionProps {
   onAddPractice: (key: PracticeKey) => void
   onOpenCopingHub: () => void
   onCreateCopingCard: () => void
+  onOpenCognitiveDistortions: () => void
+  cognitiveDistortionRounds: number
 }
 
 /** Primary recovery actions and practices; the screen retains state ownership. */
@@ -40,6 +43,8 @@ export function RecoveryToolsSection({
   onAddPractice,
   onOpenCopingHub,
   onCreateCopingCard,
+  onOpenCognitiveDistortions,
+  cognitiveDistortionRounds,
 }: RecoveryToolsSectionProps) {
   return (
     <section
@@ -67,6 +72,10 @@ export function RecoveryToolsSection({
             onAddTask={() => onAddPractice(thoughtPractice.key)}
           />
         )}
+        <CognitiveDistortionsTile
+          onOpen={onOpenCognitiveDistortions}
+          completedRounds={cognitiveDistortionRounds}
+        />
         <CopingHubTile
           count={copingCardCount}
           onOpenHub={onOpenCopingHub}

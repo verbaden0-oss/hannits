@@ -1012,7 +1012,7 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await safetyDialog.getByRole('button', { name: 'Голод' }).click()
   await safetyDialog.getByText('Если подходит, поешь и выпей воды; потом проверь, что изменилось.').waitFor({ state: 'visible' })
   await safetyDialog.getByRole('button', { name: 'План просмотрен' }).click()
-  await page.getByRole('status').getByText('Отметка сохранена').waitFor({ state: 'visible' })
+  await safetyDialog.waitFor({ state: 'hidden' })
   await safetyDialog.waitFor({ state: 'hidden' })
   const completedPractices = await page.evaluate(async () => {
     const { db } = await import('/src/db/schema.ts')
@@ -1066,6 +1066,41 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await thoughtFormDialog.getByRole('heading', { name: 'Дневник мысли' }).waitFor({ state: 'visible' })
   await page.keyboard.press('Escape')
   await thoughtFormDialog.waitFor({ state: 'hidden' })
+
+  const distortionsTile = page.getByRole('button', { name: /^Когнитивные искажения\./ })
+  await distortionsTile.waitFor({ state: 'visible' })
+  await distortionsTile.click()
+  const distortionsDialog = page.getByRole('dialog', { name: 'Когнитивные искажения' })
+  await distortionsDialog.waitFor({ state: 'visible' })
+  const distortionsAudit = await auditLayout(page, '[role="dialog"]', 'cognitive distortions training sheet')
+  report.scenarios.push(distortionsAudit)
+  console.log(`Passed ${distortionsAudit.label}`)
+  await distortionsDialog.getByRole('button', { name: 'Открыть упражнение: «Всё или ничего»' }).click()
+  await distortionsDialog.getByText('Один раз не выполнил план — значит, весь мой прогресс пропал.', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await distortionsDialog.getByRole('button', { name: 'Создать нейтральный вымышленный пример для выбранной категории' }).count(), 0, 'The AI example must stay unavailable when coach consent is disabled.')
+  await distortionsDialog.getByRole('button', { name: 'Смешанная тренировка' }).click()
+  const correctAnswers = ['«Всё или ничего»', 'Сверхгенерализация', 'Негативный фильтр', 'Обесценивание успехов', 'Чтение мыслей']
+  for (let index = 0; index < correctAnswers.length; index++) {
+    await distortionsDialog.getByRole('button', { name: `Вариант ответа: ${correctAnswers[index]}` }).click()
+    await distortionsDialog.getByRole('button', {
+      name: index === correctAnswers.length - 1 ? 'Завершить раунд' : 'Следующий пример',
+      exact: true,
+    }).click()
+  }
+  await distortionsDialog.getByRole('heading', { name: 'Раунд завершён', level: 2 }).waitFor({ state: 'visible' })
+  await distortionsDialog.getByRole('button', { name: 'Сохранить практику' }).click()
+  await distortionsDialog.getByText('Практика сохранена в истории Опоры.', { exact: true }).waitFor({ state: 'visible' })
+  const distortionPracticeRecords = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.recoveryPlan.get('me'))?.practiceHistory ?? []
+  })
+  assert.equal(
+    distortionPracticeRecords.filter((entry) => entry.practiceKey === 'cognitiveDistortions').length,
+    1,
+    'Completing a cognitive-distortion round should save one correctly categorized local practice.',
+  )
+  await page.keyboard.press('Escape')
+  await distortionsDialog.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: /^Coping-карты\./ }).first().click()
   const copingHub = page.getByRole('dialog', { name: 'Coping-карты' })

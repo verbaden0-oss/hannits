@@ -7,6 +7,7 @@ import { ServiceError } from '../telegram/transport.js'
 export const USER_DAILY_LIMITS = {
   line: 100,
   thought: 200,
+  distortionExercise: 20,
   push: 100,
   insights: 40,
   lapse: 50,

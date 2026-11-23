@@ -1,5 +1,6 @@
 import {
   HeartHandshake,
+  Brain,
   ListChecks,
   NotebookPen,
   Plus,
@@ -28,6 +29,7 @@ const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; ba
   urge: { icon: Waves, color: 'var(--color-ring-blue)', badgeClass: 'bg-ring-blue/15 text-ring-blue-label' },
   thought: { icon: NotebookPen, color: 'var(--color-accent)', badgeClass: 'bg-accent/15 text-accent' },
   lapse: { icon: ListChecks, color: 'var(--color-warning)', badgeClass: 'bg-warning/15 text-warning' },
+  cognitiveDistortions: { icon: Brain, color: 'var(--color-accent)', badgeClass: 'bg-accent/15 text-accent' },
 }
 
 export interface RhythmTileProps {

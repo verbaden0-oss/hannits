@@ -13,6 +13,13 @@ import { SafetyPlanSheet } from './SafetyPlanSheet'
 import { ThoughtHubSheet } from './ThoughtHubSheet'
 import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
+import {
+  CognitiveDistortionsSheet,
+  type DistortionId,
+  type DistortionQuizQuestion,
+  type DistortionTrainingItem,
+  type GeneratedDistortionExercise,
+} from './CognitiveDistortionsSheet'
 
 export interface CopingCardDraft {
   title: string
@@ -34,6 +41,7 @@ export interface RecoveryScreenSheetState {
   lapseOpen: boolean
   thoughtHubOpen: boolean
   thoughtOpen: boolean
+  distortionsOpen: boolean
   copingHubOpen: boolean
   returnToCopingHub: boolean
   viewingCard: CopingCard | null
@@ -62,6 +70,9 @@ export interface RecoveryScreenSheetActions {
   deleteThought: (id: string) => void
   discussThought: (thought: ThoughtRecord) => void
   closeThought: () => void
+  closeDistortions: () => void
+  completeDistortionPractice: () => Promise<void>
+  generateDistortionExample: (id: DistortionId) => Promise<GeneratedDistortionExercise | null>
   closeCopingHub: () => void
   createCopingCard: () => void
   openCopingCard: (card: CopingCard) => void
@@ -82,10 +93,19 @@ export interface RecoveryScreenSheetActions {
 interface RecoveryScreenSheetsProps {
   state: RecoveryScreenSheetState
   actions: RecoveryScreenSheetActions
+  distortionCatalog: readonly DistortionTrainingItem[]
+  distortionQuestions: readonly DistortionQuizQuestion[]
+  distortionAiAvailable: boolean
 }
 
 /** Modal views for «Опора». State and all data mutations remain in RecoveryScreen. */
-export function RecoveryScreenSheets({ state, actions }: RecoveryScreenSheetsProps) {
+export function RecoveryScreenSheets({
+  state,
+  actions,
+  distortionCatalog,
+  distortionQuestions,
+  distortionAiAvailable,
+}: RecoveryScreenSheetsProps) {
   const { view } = state
 
   return (
@@ -123,6 +143,15 @@ export function RecoveryScreenSheets({ state, actions }: RecoveryScreenSheetsPro
         onDiscussWithCoach={actions.discussThought}
       />
       <ThoughtRecordSheet open={state.thoughtOpen} onClose={actions.closeThought} />
+      <CognitiveDistortionsSheet
+        open={state.distortionsOpen}
+        onClose={actions.closeDistortions}
+        catalog={distortionCatalog}
+        questions={distortionQuestions}
+        aiAvailable={distortionAiAvailable}
+        onGenerateExample={actions.generateDistortionExample}
+        onComplete={actions.completeDistortionPractice}
+      />
       <CopingHubSheet
         open={state.copingHubOpen}
         onClose={actions.closeCopingHub}

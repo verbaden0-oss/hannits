@@ -9,6 +9,8 @@ import type { CoachBriefV1 } from '../engine/coach/brief'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../engine/coach/chatContext'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
+import type { DistortionId } from '../engine/coach/distortions'
+import { parseGeneratedDistortionExercise, type GeneratedDistortionExercise } from '../engine/cognitiveDistortions'
 
 export interface CoachSettings {
   enabled: boolean
@@ -295,4 +297,21 @@ export async function fetchCoachMonthly(
   signal?: AbortSignal,
 ): Promise<CoachMonthlyResult | null> {
   return coachRequest<CoachMonthlyResult>(token, 'monthly', 'POST', { month, brief }, 25_000, signal)
+}
+
+/** Requests a fictional example using only the chosen category ID, never personal diary text. */
+export async function fetchCoachDistortionExercise(
+  distortionId: DistortionId,
+  token: string,
+  signal?: AbortSignal,
+): Promise<GeneratedDistortionExercise | null> {
+  const result = await coachRequest<{ exercise?: unknown }>(
+    token,
+    'distortion-exercise',
+    'POST',
+    { distortionId },
+    18_000,
+    signal,
+  )
+  return parseGeneratedDistortionExercise(result?.exercise)
 }

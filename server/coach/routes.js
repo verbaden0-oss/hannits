@@ -145,6 +145,9 @@ export function createCoachRoutes({
       if (action === 'coach/thought') {
         return conversation.handleThought(request, session)
       }
+      if (action === 'coach/distortion-exercise') {
+        return conversation.handleDistortionExercise(request, session)
+      }
       if (action === 'coach/insights') {
         return insights.handleInsights(request, session)
       }

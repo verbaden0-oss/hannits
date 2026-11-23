@@ -5,9 +5,17 @@ import type { CopingCard, PracticeKey, ThoughtRecord } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Icon, Screen } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
+import { DISTORTIONS, type DistortionId } from '../../engine/coach/distortions'
+import {
+  distortionQuizRound,
+  isDistortionQuizQuestion,
+  type DistortionQuizQuestion as EngineDistortionQuizQuestion,
+} from '../../engine/cognitiveDistortions'
 import { today } from '../../engine/dates'
+import { useCoachAiStore } from '../../state/coachAi'
 import { useRecoveryView } from '../../state/planView'
 import { useRecoveryStore } from '../../state/recovery'
+import { useSyncStore } from '../../state/sync'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { ChatButton } from '../shell/ChatButton'
@@ -19,6 +27,18 @@ import { RecoveryHistorySection } from './RecoveryHistorySection'
 import { RecoveryScreenSheets, type RecoveryScreenSheetActions } from './RecoveryScreenSheets'
 import { RecoverySetupView } from './RecoverySetupView'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
+import type { DistortionTrainingItem } from './CognitiveDistortionsSheet'
+
+const DISTORTION_CATALOG: DistortionTrainingItem[] = DISTORTIONS.map((id) => ({
+  id,
+  name: ru.coachAi.distortions[id].name,
+  hint: ru.coachAi.distortions[id].hint,
+  example: ru.coachAi.distortionsSheet.items[id].example,
+}))
+
+const DISTORTION_QUIZ: EngineDistortionQuizQuestion[] = ru.coachAi.distortionsSheet.quiz
+  .filter(isDistortionQuizQuestion)
+  .map((question) => ({ ...question, options: [...question.options] }))
 
 /**
  * «Восстановление» (вкладка «Опора» в таб-баре):
@@ -30,12 +50,16 @@ export function RecoveryScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
+  const completePractice = useRecoveryStore((s) => s.completePractice)
   const removeThought = useRecoveryStore((s) => s.removeThought)
   const addCopingCard = useRecoveryStore((s) => s.addCopingCard)
   const updateCopingCard = useRecoveryStore((s) => s.updateCopingCard)
   const removeCopingCard = useRecoveryStore((s) => s.removeCopingCard)
   const addTask = useTaskStore((s) => s.add)
   const toast = useUiStore((s) => s.toast)
+  const coachEnabled = useCoachAiStore((s) => s.settings?.enabled === true)
+  const requestDistortionExercise = useCoachAiStore((s) => s.generateDistortionExercise)
+  const sessionToken = useSyncStore((s) => s.session?.token ?? null)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [safetyOpen, setSafetyOpen] = useState(false)
@@ -43,6 +67,8 @@ export function RecoveryScreen() {
   const [lapseOpen, setLapseOpen] = useState(false)
   const [thoughtHubOpen, setThoughtHubOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
+  const [distortionsOpen, setDistortionsOpen] = useState(false)
+  const [distortionQuizOffset, setDistortionQuizOffset] = useState(0)
   const [copingHubOpen, setCopingHubOpen] = useState(false)
   const [returnToCopingHub, setReturnToCopingHub] = useState(false)
   const [viewingCard, setViewingCard] = useState<CopingCard | null>(null)
@@ -111,6 +137,7 @@ export function RecoveryScreen() {
       setSafetyOpen(true)
     } else if (key === 'urge') setUrgeOpen(true)
     else if (key === 'lapse') setLapseOpen(true)
+    else if (key === 'cognitiveDistortions') setDistortionsOpen(true)
     else setThoughtHubOpen(true)
   }
 
@@ -138,6 +165,17 @@ export function RecoveryScreen() {
     void addTask({ title, date: today(), practiceKey: key })
       .then(() => toast(ru.plan.recovery.practiceAdded))
       .catch(() => toast(ru.common.saveError))
+  }
+  const completeDistortionPractice = async () => {
+    await completePractice('cognitiveDistortions')
+    if (DISTORTION_QUIZ.length > 0) {
+      setDistortionQuizOffset((offset) => (offset + 5) % DISTORTION_QUIZ.length)
+    }
+    toast(ru.plan.recovery.practiceCompletedToast)
+  }
+  const generateDistortionExample = async (id: DistortionId) => {
+    if (!coachEnabled || !sessionToken) return null
+    return requestDistortionExercise(id, sessionToken)
   }
   const openSettings = (focus: 'barriers' | null = null) => {
     setSettingsFocus(focus)
@@ -209,6 +247,10 @@ export function RecoveryScreen() {
           setEditingCard(null)
           setCardEditorOpen(true)
         }}
+        onOpenCognitiveDistortions={() => setDistortionsOpen(true)}
+        cognitiveDistortionRounds={
+          view.plan.practiceHistory?.filter((event) => event.practiceKey === 'cognitiveDistortions').length ?? 0
+        }
       />
 
       <MoodTracker />
@@ -259,6 +301,7 @@ export function RecoveryScreen() {
           lapseOpen,
           thoughtHubOpen,
           thoughtOpen,
+          distortionsOpen,
           copingHubOpen,
           returnToCopingHub,
           viewingCard,
@@ -299,6 +342,9 @@ export function RecoveryScreen() {
           },
           discussThought,
           closeThought: () => setThoughtOpen(false),
+          closeDistortions: () => setDistortionsOpen(false),
+          completeDistortionPractice,
+          generateDistortionExample,
           closeCopingHub: () => setCopingHubOpen(false),
           createCopingCard: () => {
             setCopingHubOpen(false)
@@ -365,6 +411,12 @@ export function RecoveryScreen() {
           },
           closeSettings: () => setSettingsOpen(false),
         } satisfies RecoveryScreenSheetActions}
+        distortionCatalog={DISTORTION_CATALOG}
+        distortionQuestions={distortionQuizRound(DISTORTION_QUIZ, distortionQuizOffset, 5).map((question) => ({
+          ...question,
+          options: [...question.options],
+        }))}
+        distortionAiAvailable={coachEnabled && Boolean(sessionToken)}
       />
     </Screen>
   )
