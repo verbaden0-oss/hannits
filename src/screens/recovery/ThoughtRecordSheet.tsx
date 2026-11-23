@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, ScanSearch, X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Chip, Icon, Sheet } from '../../design/components'
+import { Sheet } from '../../design/components'
 import { today } from '../../engine/dates'
-import { DISTORTIONS, toggleDistortion } from '../../engine/coach/distortions'
+import { toggleDistortion } from '../../engine/coach/distortions'
 import { detectCrisis } from '../../engine/coach/crisis'
 import { useRecoveryStore } from '../../state/recovery'
 import { useCoachAiStore } from '../../state/coachAi'
@@ -11,16 +10,15 @@ import { useSyncStore } from '../../state/sync'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { RecoveryStepNav } from './RecoveryStepNav'
-import { CrisisCard } from './CrisisCard'
 import { ThoughtConsentSheet } from './ThoughtConsentSheet'
-import { ThoughtInsight } from './ThoughtInsight'
+import { ThoughtRecordSteps, type ThoughtRecordFields } from './ThoughtRecordSteps'
 
 export interface ThoughtRecordSheetProps {
   open: boolean
   onClose: () => void
 }
 
-const EMPTY = {
+const EMPTY: ThoughtRecordFields = {
   situation: '',
   automaticThought: '',
   emotions: '',
@@ -88,7 +86,9 @@ export function ThoughtRecordSheet({ open, onClose }: ThoughtRecordSheetProps) {
     if (open) stepTopRef.current?.scrollIntoView({ block: 'start' })
   }, [open, step])
 
-  const set = (key: keyof typeof EMPTY) => (value: string) => setFields((prev) => ({ ...prev, [key]: value }))
+  const setField = (key: keyof ThoughtRecordFields, value: string) => {
+    setFields((prev) => ({ ...prev, [key]: value }))
+  }
   const hasSituation = Boolean(fields.situation.trim() || fields.automaticThought.trim())
 
   const executeAnalysis = async (text: string, token: string) => {
@@ -248,19 +248,6 @@ export function ThoughtRecordSheet({ open, onClose }: ThoughtRecordSheetProps) {
     }
   }
 
-  const field = (key: keyof typeof EMPTY, label: string, rows = 2) => (
-    <label className="flex flex-col gap-0.5">
-      <span className="text-caption font-semibold text-label-secondary">{label}</span>
-      <textarea
-        className="field resize-none bg-background"
-        rows={rows}
-        value={fields[key]}
-        onChange={(e) => set(key)(e.target.value)}
-        aria-label={label}
-      />
-    </label>
-  )
-
   const isCrackActive = fields.automaticThought.trim().length >= 10 && !analyzing
 
   return (
@@ -273,127 +260,30 @@ export function ThoughtRecordSheet({ open, onClose }: ThoughtRecordSheetProps) {
           </div>
           <p className="text-body text-label-secondary">{ru.plan.recovery.thought.steps[step - 1]}</p>
 
-          {step === 1 && (
-            <>
-              {field('situation', ru.plan.recovery.thought.situation)}
-              {field('automaticThought', ru.plan.recovery.thought.automatic)}
-
-              {/* Кризисная карточка (если в тексте обнаружены суицидальные маркеры) */}
-              {crisisActive && (
-                <CrisisCard
-                  supportContact={recoveryPlan.supportContact}
-                  onClose={() => setCrisisActive(false)}
-                />
-              )}
-
-              {/* Кнопка «Вскрыть мысль» */}
-              {!crisisActive && (
-                <div className="flex flex-col gap-1">
-                  {!analyzing && (
-                    <Button
-                      variant="secondary"
-                      className="bg-background text-accent"
-                      disabled={!isCrackActive}
-                      onClick={() => void handleCrackThought()}
-                    >
-                      <Icon icon={ScanSearch} size={18} />
-                      {ru.coachAi.thought.action}
-                    </Button>
-                  )}
-
-                  {/* Скелетон загрузки с кнопкой «Отмена» */}
-                  {analyzing && (
-                    <Card padding={2} className="flex flex-col gap-1.5 border-accent/20 bg-accent/5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1 text-accent">
-                          <Icon icon={Loader2} size={18} className="animate-spin" />
-                          <span className="text-body font-semibold">{ru.coachAi.thought.analyzing}</span>
-                        </div>
-                        <Button variant="ghost" className="text-caption" onClick={handleCancelAnalysis}>
-                          <Icon icon={X} size={16} />
-                          {ru.coachAi.thought.cancel}
-                        </Button>
-                      </div>
-                      <div className="flex flex-col gap-1 animate-pulse">
-                        <div className="h-4 w-3/4 rounded-full bg-accent/15" />
-                        <div className="h-3 w-1/2 rounded-full bg-accent/10" />
-                        <div className="h-10 w-full rounded-field bg-card/60" />
-                      </div>
-                    </Card>
-                  )}
-
-                  {/* Инсайт ИИ */}
-                  {(distortions.length > 0 || payoff || counter || insightAction) && !analyzing && (
-                    <ThoughtInsight
-                      distortions={distortions}
-                      payoff={payoff}
-                      counter={counter}
-                      action={insightAction ?? undefined}
-                      onDistortionsChange={setDistortions}
-                      onTakeCounter={handleTakeCounter}
-                      onTakeAction={handleTakeAction}
-                      isCounterTaken={isCounterTaken}
-                      isActionAdded={isActionAdded}
-                    />
-                  )}
-
-                  {/* Ручной выбор когнитивных искажений (офлайн или по желанию пользователя) */}
-                  {showManualChips && !analyzing && (
-                    <Card padding={2} className="flex flex-col gap-1 bg-card/60">
-                      <div className="flex items-center justify-between">
-                        <span className="text-body font-semibold">
-                          {ru.coachAi.thought.manualDistortionsTitle}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowManualChips(false)}
-                          aria-label={ru.common.cancel}
-                          className="touch flex items-center justify-center text-label-secondary"
-                        >
-                          <Icon icon={X} size={16} />
-                        </button>
-                      </div>
-                      <p className="text-caption text-label-secondary">
-                        {ru.coachAi.thought.manualDistortionsHint}
-                      </p>
-                      <div className="flex flex-wrap gap-0.5 pt-0.5">
-                        {DISTORTIONS.map((id) => {
-                          const isSelected = distortions.includes(id)
-                          const label = ru.coachAi.distortions[id]?.name ?? id
-                          const hint = ru.coachAi.distortions[id]?.hint
-                          return (
-                            <Chip
-                              key={id}
-                              selected={isSelected}
-                              onClick={() => toggleManualDistortion(id)}
-                              title={hint}
-                            >
-                              {label}
-                            </Chip>
-                          )
-                        })}
-                      </div>
-                    </Card>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              {field('emotions', ru.plan.recovery.thought.emotions)}
-              {field('evidenceFor', ru.plan.recovery.thought.evidenceFor, 3)}
-              {field('evidenceAgainst', ru.plan.recovery.thought.evidenceAgainst, 3)}
-            </>
-          )}
-
-          {step === 3 && (
-            <>
-              {field('balancedThought', ru.plan.recovery.thought.balanced, 3)}
-              {field('action', ru.plan.recovery.thought.action)}
-            </>
-          )}
+          <ThoughtRecordSteps
+            step={step}
+            fields={fields}
+            onChangeField={setField}
+            supportContact={recoveryPlan.supportContact}
+            crisisActive={crisisActive}
+            onCloseCrisis={() => setCrisisActive(false)}
+            analyzing={analyzing}
+            isCrackActive={isCrackActive}
+            onCrackThought={() => void handleCrackThought()}
+            onCancelAnalysis={handleCancelAnalysis}
+            distortions={distortions}
+            payoff={payoff}
+            counter={counter}
+            insightAction={insightAction}
+            onDistortionsChange={setDistortions}
+            onTakeCounter={handleTakeCounter}
+            onTakeAction={handleTakeAction}
+            isCounterTaken={isCounterTaken}
+            isActionAdded={isActionAdded}
+            showManualChips={showManualChips}
+            onHideManualChips={() => setShowManualChips(false)}
+            onToggleManualDistortion={toggleManualDistortion}
+          />
 
           <RecoveryStepNav
             step={step}

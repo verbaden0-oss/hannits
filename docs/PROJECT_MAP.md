@@ -103,8 +103,15 @@ flowchart TD
 - `screens/path/` — цели, привычки и навыки как направления развития.
 - `screens/progress/` — показатели, наблюдения и история прогресса.
 - `screens/recovery/` — вкладка «Опора» (`/recovery`), кризисная карточка,
-  практики, история и связанные шторки. Состояние и приватные данные остаются
-  в прежних модулях `state/` и `db/`.
+  практики, история и связанные шторки. `RecoveryScreen.tsx` остаётся владельцем
+  состояния и действий; `RecoverySetupView.tsx` и секции `Recovery*Section.tsx`
+  отвечают только за представление.
+- `RecoveryScreenSheets.tsx` собирает модальные окна; `RecoveryTiles.tsx` —
+  совместимый публичный вход для плиток, реализации разбиты на Core, Practice,
+  History и Coping. `ThoughtRecordSheet.tsx` владеет шагами и действиями дневника,
+  а `ThoughtRecordSteps.tsx` отображает содержимое шагов.
+- Состояние и приватные данные «Опоры» остаются в прежних модулях `state/` и
+  `db/`; перенос не меняет синхронизацию, схему данных и пользовательские потоки.
 - `screens/chat/`, `screens/today/CoachChatSheet.tsx` — вход в чат и оболочка
   диалога с Наставником.
 - `screens/profile/`, `screens/builder-habit/`, `screens/builder-skill/`,

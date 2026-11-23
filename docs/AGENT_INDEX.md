@@ -14,7 +14,7 @@
 | `src/db` | 13 | 1955 |
 | `src/design` | 29 | 2737 |
 | `src/engine` | 39 | 5761 |
-| `src/screens` | 67 | 13402 |
+| `src/screens` | 77 | 13840 |
 | `src/state` | 32 | 6089 |
 
 ## Крупные модули
@@ -39,9 +39,8 @@
 | `src/screens/plan/TaskSheet.tsx` | 410 | 15.9 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
 | `src/screens/plan/index.tsx` | 587 | 25.8 KB | PlanScreen |
 | `src/screens/progress/index.tsx` | 378 | 17.6 KB | ProgressScreen |
-| `src/screens/recovery/RecoveryScreen.tsx` | 458 | 17.1 KB | RecoveryScreen |
-| `src/screens/recovery/RecoveryTiles.tsx` | 586 | 19.9 KB | AddCopingTile, AddCopingTileProps, CopingCardTile, CopingCardTileProps, CopingHubTile, CopingHubTileProps, EnableRecoveryTile, EnableRecoveryTileProps, HistoryTileGrid, HistoryTileGridProps, NextStepTile, NextStepTileProps, PracticeTile, PracticeTileProps, RecoveryHistoryTab, RhythmTile, RhythmTileProps, SosTile, SosTileProps, SupportPlanTile, SupportPlanTileProps |
-| `src/screens/recovery/ThoughtRecordSheet.tsx` | 418 | 15.3 KB | ThoughtRecordSheet, ThoughtRecordSheetProps |
+| `src/screens/recovery/RecoveryScreen.tsx` | 371 | 13.9 KB | RecoveryScreen |
+| `src/screens/recovery/ThoughtRecordSheet.tsx` | 308 | 10.2 KB | ThoughtRecordSheet, ThoughtRecordSheetProps |
 | `src/screens/session/index.tsx` | 306 | 11.1 KB | SessionScreen |
 | `src/screens/skills/SkillScreen.tsx` | 375 | 16.0 KB | SkillScreen |
 | `src/screens/today/CoachChatSheet.tsx` | 466 | 16.2 KB | CoachChatPanel, CoachChatPanelProps, CoachChatSheet, CoachChatSheetProps |

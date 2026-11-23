@@ -1,0 +1,87 @@
+import type { Ref } from 'react'
+import type { PracticeKey } from '../../db/types'
+import { ru } from '../../content/ru'
+import { SectionTitle } from '../../design/components'
+import type { PracticeTileSummary } from '../../engine/recovery'
+import {
+  CopingHubTile,
+  PracticeTile,
+  SosTile,
+} from './RecoveryTiles'
+
+export interface RecoveryToolsSectionProps {
+  practicesRef: Ref<HTMLElement>
+  supportName?: string | null
+  supportPhone?: string | null
+  thoughtPractice?: PracticeTileSummary
+  otherPractices: PracticeTileSummary[]
+  copingCardCount: number
+  onOpenSos: () => void
+  onRecordUrge: () => void
+  onOpenSettings: () => void
+  onOpenPractice: (key: PracticeKey) => void
+  onAddPractice: (key: PracticeKey) => void
+  onOpenCopingHub: () => void
+  onCreateCopingCard: () => void
+}
+
+/** Primary recovery actions and practices; the screen retains state ownership. */
+export function RecoveryToolsSection({
+  practicesRef,
+  supportName,
+  supportPhone,
+  thoughtPractice,
+  otherPractices,
+  copingCardCount,
+  onOpenSos,
+  onRecordUrge,
+  onOpenSettings,
+  onOpenPractice,
+  onAddPractice,
+  onOpenCopingHub,
+  onCreateCopingCard,
+}: RecoveryToolsSectionProps) {
+  return (
+    <section
+      ref={practicesRef}
+      className="flex flex-col gap-1 scroll-mt-2"
+      aria-labelledby="recovery-tools-heading"
+    >
+      <SectionTitle>
+        <span id="recovery-tools-heading">{ru.plan.recovery.tile.toolsTitle}</span>
+      </SectionTitle>
+      <div className="grid grid-cols-2 gap-1">
+        <SosTile
+          size="mini"
+          supportName={supportName}
+          supportPhone={supportPhone}
+          onOpenSos={onOpenSos}
+          onRecordUrge={onRecordUrge}
+          onOpenSettings={onOpenSettings}
+        />
+        {thoughtPractice && (
+          <PracticeTile
+            size="compact"
+            summary={thoughtPractice}
+            onOpen={() => onOpenPractice(thoughtPractice.key)}
+            onAddTask={() => onAddPractice(thoughtPractice.key)}
+          />
+        )}
+        <CopingHubTile
+          count={copingCardCount}
+          onOpenHub={onOpenCopingHub}
+          onCreateNew={onCreateCopingCard}
+        />
+        {otherPractices.map((summary) => (
+          <PracticeTile
+            key={summary.key}
+            size="compact"
+            summary={summary}
+            onOpen={() => onOpenPractice(summary.key)}
+            onAddTask={() => onAddPractice(summary.key)}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
