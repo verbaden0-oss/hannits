@@ -22,9 +22,9 @@
 | Цвета, анимации, общие компоненты | `src/design/tokens.css`, `src/design/motion.ts`, `src/design/components/` |
 | Русские подписи и тексты | Фасад `src/content/ru.ts`, словари разделов `src/content/ru/` |
 | PWA и service worker | `src/pwa.ts`, `vite.config.ts`, `public/` |
-| Telegram и серверный вход API | `server/telegram/index.js`, `server/telegram/service.js` |
-| Текстовый Наставник в Telegram и безопасные команды | `server/telegram/assistant.js`, `assistant-actions.js`, `callbacks.js` |
-| ИИ-Наставник на сервере | `server/coach/`; провайдер — `deepseek.js`, промпты — `prompts.js` |
+| Telegram и серверный вход API | `server/telegram/index.js`, HTTP-фасад `server/telegram/service.js`, обработчики `polling.js` и `reminders.js` |
+| Текстовый Наставник в Telegram и безопасные команды | `server/telegram/linked-message.js`, `assistant-actions.js`, `callback-handler.js` |
+| ИИ-Наставник на сервере | Фасад `server/coach/routes.js`; сценарии в `routes-line.js`, `routes-thought.js`, `routes-insights.js`, `routesP4-*.js`; провайдер и промпты — `deepseek.js`, `prompts.js` |
 | Тесты и проверки | тесты рядом с модулями; браузерные/проектные проверки — `scripts/dev_tools/` |
 | Canvas-макеты и прототипы | `artifacts/mockup-sandbox/` — не production-экраны приложения |
 
@@ -137,9 +137,18 @@ flowchart TD
   `coachTileAdvice.ts`, `bridgeExecutor.ts` — состояние, настройки, память,
   запрос совета для плитки и безопасное применение предложений.
 - `src/db/coach.ts` — сетевой клиент.
+- `server/telegram/service.js` — HTTP-фасад Telegram API и сборка сервиса.
+  `linked-message.js` обрабатывает текстовые команды и обращения к Наставнику,
+  `callback-handler.js` — кнопки и Undo, `polling.js` — получение обновлений,
+  `reminders.js` — доставку Telegram/Web Push, `errors.js` — публичный список
+  кодов ошибок. Фабрика по-прежнему возвращает `handle`, `pollUpdates` и
+  `runNotifications`.
 - `server/telegram/service.js` проверяет вход и передаёт `/coach/*` в
-  `server/coach/routes.js`; дополнительные обработчики находятся в
-  `routesP4.js`. Промпт и провайдер — `prompts.js` и `deepseek.js`.
+  `server/coach/routes.js`. Этот фасад сохраняет dispatch и старые URL;
+  `routes-conversation.js` собирает `routes-line.js` и `routes-thought.js`,
+  `routes-insights.js` — аналитику/события, а `routesP4.js` агрегирует
+  `routesP4-chat.js`, `routesP4-support.js` и `routesP4-monthly.js`.
+  Промпты и провайдер — `prompts.js` и `deepseek.js`.
 - `server/telegram/assistant.js` собирает ограниченный контекст без личных
   записей восстановления и обслуживает `/today`, `/help` и команды действий.
   `assistant-actions.js` применяет только явные разрешённые команды задач/привычек
@@ -151,8 +160,9 @@ flowchart TD
 
 ## Структура и следующие кандидаты на разделение
 
-Уже разделены движок мостов Наставника, русские словари и экранная область
-«Опора». `src/content/ru.ts` остаётся публичным фасадом: прежние импорты
+Уже разделены движок мостов Наставника, русские словари, экранная область
+«Опора», а также серверные семейства маршрутов Наставника и Telegram.
+`src/content/ru.ts` остаётся публичным фасадом: прежние импорты
 `ru`, `formatDate` и `formatDecimal` продолжают работать; новые тексты лежат
 в `src/content/ru/`. Проверка размера помогает найти кандидатов, но сама по
 себе не является причиной переписывать модуль.
@@ -161,10 +171,8 @@ flowchart TD
 | --- | --- | --- | --- |
 | 1 | `src/screens/today/index.tsx`, `plan/index.tsx`, `path/index.tsx` | Выделить крупные видимые секции в локальные компоненты | Родитель экрана оставляет выбор даты/состояния и команды; извлекать только при ясной границе ответственности |
 | 2 | `src/state/coach.ts`, `coachAi.ts` | Выделять чистые сборщики и отдельные сценарии, если появится ясная граница | Не разрывать подписки Zustand, кэш и жизненный цикл запроса; сохранять единый контракт Наставника |
-| 3 | `server/coach/routes.js`, `routesP4.js` | Группировать обработчики чата, советов и аналитики | Не менять URL, формат тела, проверки и версию промпта; запускать `bun server/coach/check-coach.js` |
-
-Следующие безопасные кандидаты — секции основных экранов. Состояние Zustand и
-серверные маршруты лучше трогать отдельными задачами: там цена ошибки выше.
+Следующие кандидаты — крупные секции основных экранов. Состояние Zustand
+лучше менять отдельными задачами: там важно не нарушить подписки и кэш.
 Не создавать `utils/` или `helpers/` как свалку; размещать код рядом с его
 областью и владельцем состояния.
 

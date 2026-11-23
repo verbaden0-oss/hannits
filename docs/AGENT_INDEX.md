@@ -7,8 +7,8 @@
 
 | Область | Файлов | Строк кода |
 | --- | ---: | ---: |
-| `server/coach` | 13 | 2816 |
-| `server/telegram` | 10 | 2154 |
+| `server/coach` | 20 | 2815 |
+| `server/telegram` | 15 | 2302 |
 | `src/` | 4 | 338 |
 | `src/content` | 11 | 2255 |
 | `src/db` | 13 | 1955 |
@@ -23,10 +23,7 @@
 
 | Файл | Строк | Размер | Экспорты |
 | --- | ---: | ---: | --- |
-| `server/coach/routes.js` | 750 | 23.2 KB | createCoachRoutes |
-| `server/coach/routesP4.js` | 680 | 24.8 KB | createCoachP4Handlers |
 | `server/telegram/assistant-actions.js` | 333 | 12.1 KB | applyTelegramCoachAction, undoTelegramCoachAction |
-| `server/telegram/service.js` | 648 | 28.9 KB | createService |
 | `src/content/ru/coach-ai.ts` | 485 | 33.5 KB | ruCoachAi |
 | `src/content/ru/recovery.ts` | 400 | 28.0 KB | recoveryStrings, ruRecovery |
 | `src/db/backup.ts` | 355 | 17.2 KB | Backup, BackupError, BackupErrorCode, exportBackup, importBackup, isValidRecord, persistStorage, validateBackup |
