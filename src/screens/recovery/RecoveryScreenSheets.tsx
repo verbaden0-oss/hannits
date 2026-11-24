@@ -20,6 +20,7 @@ import {
   type MungerTrainingItem,
   type GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
+import { CasinoDeconstructorSheet } from './CasinoDeconstructorSheet'
 
 export interface CopingCardDraft {
   title: string
@@ -42,6 +43,7 @@ export interface RecoveryScreenSheetState {
   thoughtHubOpen: boolean
   thoughtOpen: boolean
   distortionsOpen: boolean
+  casinoOpen: boolean
   copingHubOpen: boolean
   returnToCopingHub: boolean
   viewingCard: CopingCard | null
@@ -73,6 +75,8 @@ export interface RecoveryScreenSheetActions {
   closeDistortions: () => void
   completeDistortionPractice: () => Promise<void>
   generateDistortionExample: (id: MungerTendencyId) => Promise<GeneratedMungerExample | null>
+  closeCasino: () => void
+  completeCasinoPractice: () => Promise<void>
   closeCopingHub: () => void
   createCopingCard: () => void
   openCopingCard: (card: CopingCard) => void
@@ -151,6 +155,13 @@ export function RecoveryScreenSheets({
         aiAvailable={distortionAiAvailable}
         onGenerateExample={actions.generateDistortionExample}
         onComplete={actions.completeDistortionPractice}
+      />
+      <CasinoDeconstructorSheet
+        open={state.casinoOpen}
+        onClose={actions.closeCasino}
+        dailySpend={view.plan.dailySpend}
+        currency={view.plan.currency}
+        onComplete={actions.completeCasinoPractice}
       />
       <CopingHubSheet
         open={state.copingHubOpen}

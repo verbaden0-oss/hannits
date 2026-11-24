@@ -75,6 +75,7 @@ export function RecoveryScreen() {
   const [thoughtHubOpen, setThoughtHubOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
   const [distortionsOpen, setDistortionsOpen] = useState(false)
+  const [casinoOpen, setCasinoOpen] = useState(false)
   const [distortionQuizOffset, setDistortionQuizOffset] = useState(0)
   const [copingHubOpen, setCopingHubOpen] = useState(false)
   const [returnToCopingHub, setReturnToCopingHub] = useState(false)
@@ -103,6 +104,7 @@ export function RecoveryScreen() {
     else if (target === 'thought-new') setThoughtOpen(true)
     else if (target === 'lapse') setLapseOpen(true)
     else if (target === 'urge') setUrgeOpen(true)
+    else if (target === 'casino') setCasinoOpen(true)
     else if (target === 'safety') {
       setSafetyPracticeKey('safety')
       setSafetyOpen(true)
@@ -145,6 +147,7 @@ export function RecoveryScreen() {
     } else if (key === 'urge') setUrgeOpen(true)
     else if (key === 'lapse') setLapseOpen(true)
     else if (key === 'cognitiveDistortions') setDistortionsOpen(true)
+    else if (key === 'casinoDeconstructor') setCasinoOpen(true)
     else setThoughtHubOpen(true)
   }
 
@@ -179,6 +182,10 @@ export function RecoveryScreen() {
       setDistortionQuizOffset((offset) => (offset + 5) % MUNGER_QUIZ.length)
     }
     toast(ru.plan.recovery.practiceCompletedToast)
+  }
+  const completeCasinoPractice = async () => {
+    await completePractice('casinoDeconstructor')
+    toast(ru.casino.footer.savedToast)
   }
   const generateDistortionExample = async (id: MungerTendencyId) => {
     if (!coachEnabled || !sessionToken) return null
@@ -258,6 +265,10 @@ export function RecoveryScreen() {
         cognitiveDistortionRounds={
           view.plan.practiceHistory?.filter((event) => event.practiceKey === 'cognitiveDistortions').length ?? 0
         }
+        onOpenCasinoDeconstructor={() => setCasinoOpen(true)}
+        casinoDeconstructorRounds={
+          view.plan.practiceHistory?.filter((event) => event.practiceKey === 'casinoDeconstructor').length ?? 0
+        }
       />
 
       <MoodTracker />
@@ -309,6 +320,7 @@ export function RecoveryScreen() {
           thoughtHubOpen,
           thoughtOpen,
           distortionsOpen,
+          casinoOpen,
           copingHubOpen,
           returnToCopingHub,
           viewingCard,
@@ -352,6 +364,8 @@ export function RecoveryScreen() {
           closeDistortions: () => setDistortionsOpen(false),
           completeDistortionPractice,
           generateDistortionExample,
+          closeCasino: () => setCasinoOpen(false),
+          completeCasinoPractice,
           closeCopingHub: () => setCopingHubOpen(false),
           createCopingCard: () => {
             setCopingHubOpen(false)

@@ -203,7 +203,14 @@ export type TaskStatus = 'open' | 'done' | 'cancelled'
 export type TaskRepeat = 'none' | 'daily' | 'weekdays' | 'weekly'
 
 /** Практика восстановления, которую можно добавить задачей. */
-export type PracticeKey = 'halt' | 'urge' | 'thought' | 'lapse' | 'safety' | 'cognitiveDistortions'
+export type PracticeKey =
+  | 'halt'
+  | 'urge'
+  | 'thought'
+  | 'lapse'
+  | 'safety'
+  | 'cognitiveDistortions'
+  | 'casinoDeconstructor'
 
 /** Задача на день или «когда-нибудь». Дата — локальная строка YYYY-MM-DD. */
 export interface Task {

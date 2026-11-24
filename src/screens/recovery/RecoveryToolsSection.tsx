@@ -9,6 +9,7 @@ import {
   SosTile,
 } from './RecoveryTiles'
 import { CognitiveDistortionsTile } from './CognitiveDistortionsTile'
+import { CasinoDeconstructorTile } from './CasinoDeconstructorTile'
 
 export interface RecoveryToolsSectionProps {
   practicesRef: Ref<HTMLElement>
@@ -26,6 +27,8 @@ export interface RecoveryToolsSectionProps {
   onCreateCopingCard: () => void
   onOpenCognitiveDistortions: () => void
   cognitiveDistortionRounds: number
+  onOpenCasinoDeconstructor: () => void
+  casinoDeconstructorRounds: number
 }
 
 /** Primary recovery actions and practices; the screen retains state ownership. */
@@ -45,6 +48,8 @@ export function RecoveryToolsSection({
   onCreateCopingCard,
   onOpenCognitiveDistortions,
   cognitiveDistortionRounds,
+  onOpenCasinoDeconstructor,
+  casinoDeconstructorRounds,
 }: RecoveryToolsSectionProps) {
   return (
     <section
@@ -72,6 +77,10 @@ export function RecoveryToolsSection({
             onAddTask={() => onAddPractice(thoughtPractice.key)}
           />
         )}
+        <CasinoDeconstructorTile
+          onOpen={onOpenCasinoDeconstructor}
+          completedRounds={casinoDeconstructorRounds}
+        />
         <CognitiveDistortionsTile
           onOpen={onOpenCognitiveDistortions}
           completedRounds={cognitiveDistortionRounds}

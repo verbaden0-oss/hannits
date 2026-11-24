@@ -7,15 +7,15 @@
 
 | Область | Файлов | Строк кода |
 | --- | ---: | ---: |
-| `server/coach` | 20 | 2815 |
+| `server/coach` | 21 | 2946 |
 | `server/telegram` | 15 | 2302 |
 | `src/` | 4 | 338 |
-| `src/content` | 11 | 2255 |
-| `src/db` | 13 | 1955 |
+| `src/content` | 13 | 2752 |
+| `src/db` | 13 | 1981 |
 | `src/design` | 29 | 2737 |
-| `src/engine` | 39 | 5761 |
-| `src/screens` | 77 | 13840 |
-| `src/state` | 32 | 6089 |
+| `src/engine` | 42 | 6022 |
+| `src/screens` | 82 | 15305 |
+| `src/state` | 32 | 6108 |
 
 ## Крупные модули
 
@@ -25,9 +25,10 @@
 | --- | ---: | ---: | --- |
 | `server/telegram/assistant-actions.js` | 333 | 12.1 KB | applyTelegramCoachAction, undoTelegramCoachAction |
 | `src/content/ru/coach-ai.ts` | 485 | 33.5 KB | ruCoachAi |
-| `src/content/ru/recovery.ts` | 400 | 28.0 KB | recoveryStrings, ruRecovery |
+| `src/content/ru/recovery.ts` | 402 | 28.4 KB | recoveryStrings, ruRecovery |
 | `src/db/backup.ts` | 355 | 17.2 KB | Backup, BackupError, BackupErrorCode, exportBackup, importBackup, isValidRecord, persistStorage, validateBackup |
-| `src/db/types.ts` | 377 | 15.3 KB | CatalogItem, Category, Checkin, CheckinStatus, CoachMemoryRecord, CopingCard, Goal, GoalMilestone, Habit, HaltKey, LapseReview, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, Session, Skill, SkillKind, StageKey, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, ThoughtRecord, UrgeEntry, Weekday |
+| `src/db/coach.ts` | 317 | 8.5 KB | CoachChatMessage, CoachChatResult, CoachClientEvent, CoachError, CoachInsightsResult, CoachLapseInput, CoachLapseResult, CoachLineResult, CoachMonthlyResult, CoachSettings, CoachSuggestHabitsResult, CoachThoughtPayload, CoachThoughtResult, SuggestedHabitDraft, coachRequest, deleteCoachSettings, fetchCoachDistortionExercise, fetchCoachInsights, fetchCoachLapseAnalysis, fetchCoachLine, fetchCoachMonthly, fetchCoachThought, fetchHabitSuggestions, getCoachSettings, saveCoachSettings, sendCoachChatTurn, sendCoachEvent, updateCoachState |
+| `src/db/types.ts` | 384 | 15.3 KB | CatalogItem, Category, Checkin, CheckinStatus, CoachMemoryRecord, CopingCard, Goal, GoalMilestone, Habit, HaltKey, LapseReview, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, Session, Skill, SkillKind, StageKey, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, ThoughtRecord, UrgeEntry, Weekday |
 | `src/engine/coach/bridges/select.ts` | 329 | 10.3 KB | selectChatChips, selectDailyBridges |
 | `src/engine/coach/bridges/validate.ts` | 536 | 22.2 KB | validateAiProposals, validateMemoryNote, validateMemoryUpdates |
 | `src/engine/coach/chatContext.ts` | 579 | 17.6 KB | AutoMemoryFact, ChatSnapshotInput, ChatSnapshotV2, CoachMemoryAction, CoachMemoryCategory, CoachMemoryItem, CoachMemoryUpdate, SnapshotGoal, SnapshotHabit, SnapshotSkill, SnapshotTask, buildChatSnapshot, deriveAutoMemoryFacts |
@@ -39,7 +40,9 @@
 | `src/screens/plan/TaskSheet.tsx` | 410 | 15.9 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
 | `src/screens/plan/index.tsx` | 587 | 25.8 KB | PlanScreen |
 | `src/screens/progress/index.tsx` | 378 | 17.6 KB | ProgressScreen |
-| `src/screens/recovery/RecoveryScreen.tsx` | 371 | 13.9 KB | RecoveryScreen |
+| `src/screens/recovery/CasinoDeconstructorSheet.tsx` | 694 | 28.6 KB | CasinoDeconstructorSheet, CasinoDeconstructorSheetProps |
+| `src/screens/recovery/CognitiveDistortionsSheet.tsx` | 512 | 20.5 KB | CognitiveDistortionsSheet, CognitiveDistortionsSheetProps, GeneratedMungerExample, MungerQuizQuestion, MungerTendencyId, MungerTrainingItem |
+| `src/screens/recovery/RecoveryScreen.tsx` | 444 | 17.0 KB | RecoveryScreen |
 | `src/screens/recovery/ThoughtRecordSheet.tsx` | 308 | 10.2 KB | ThoughtRecordSheet, ThoughtRecordSheetProps |
 | `src/screens/session/index.tsx` | 306 | 11.1 KB | SessionScreen |
 | `src/screens/skills/SkillScreen.tsx` | 375 | 16.0 KB | SkillScreen |
@@ -47,7 +50,7 @@
 | `src/screens/today/index.tsx` | 621 | 23.5 KB | TodayScreen |
 | `src/state/bridgeExecutor.ts` | 412 | 14.6 KB | BridgeCreatedTarget, BridgeExecutionResult, executeBridgeAction |
 | `src/state/coach.ts` | 722 | 26.6 KB | BridgeViewItem, CoachText, CoachView, SmartBridgeView, useCoach |
-| `src/state/coachAi.ts` | 662 | 22.3 KB | CachedCoachLine, CachedMonthlySummary, CachedWeeklyInsights, CoachSlot, LastCoachImpression, LeverOutcomeMap, LeverOutcomeStat, THOUGHT_CONSENT_KEY, acceptThoughtConsent, formatAiName, getSlot, hasThoughtConsent, useCoachAiStore |
+| `src/state/coachAi.ts` | 681 | 23.0 KB | CachedCoachLine, CachedMonthlySummary, CachedWeeklyInsights, CoachSlot, LastCoachImpression, LeverOutcomeMap, LeverOutcomeStat, THOUGHT_CONSENT_KEY, acceptThoughtConsent, formatAiName, getSlot, hasThoughtConsent, useCoachAiStore |
 | `src/state/coachMemory.ts` | 522 | 18.2 KB | MAX_COACH_MEMORY, StoredChatTurn, useCoachMemoryStore |
 | `src/state/habits.ts` | 443 | 19.4 KB | NewCustomHabit, afterCheckin, checkinId, useHabitStore |
 | `src/state/skills.ts` | 352 | 13.8 KB | NewSessionInput, NewSkillInput, SkillEdit, previewPlan, useSkillStore |
@@ -59,6 +62,7 @@
 | Маршрут | Файл |
 | --- | --- |
 | `COACH /api/telegram/coach/chat` | `server/coach/routes.js` |
+| `COACH /api/telegram/coach/distortion-exercise` | `server/coach/routes.js` |
 | `COACH /api/telegram/coach/events` | `server/coach/routes.js` |
 | `COACH /api/telegram/coach/insights` | `server/coach/routes.js` |
 | `COACH /api/telegram/coach/lapse` | `server/coach/routes.js` |

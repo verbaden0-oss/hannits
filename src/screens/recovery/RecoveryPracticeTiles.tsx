@@ -30,6 +30,7 @@ const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; ba
   thought: { icon: NotebookPen, color: 'var(--color-accent)', badgeClass: 'bg-accent/15 text-accent' },
   lapse: { icon: ListChecks, color: 'var(--color-warning)', badgeClass: 'bg-warning/15 text-warning' },
   cognitiveDistortions: { icon: Brain, color: 'var(--color-accent)', badgeClass: 'bg-accent/15 text-accent' },
+  casinoDeconstructor: { icon: Sparkles, color: 'var(--color-ring-red)', badgeClass: 'bg-ring-red/15 text-ring-red-label' },
 }
 
 export interface RhythmTileProps {
