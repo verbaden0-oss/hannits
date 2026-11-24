@@ -220,12 +220,27 @@ function parseSnapshot(snapshot) {
   if (snapshot.psychology !== undefined) {
     const p = snapshot.psychology
     if (!isRecord(p)) return fail()
+    const nullableDays = (v) => (v === null || v === undefined ? null : integer(v, 0, 10000))
+    let practiceCadence
+    if (p.practiceCadence !== undefined) {
+      if (!isRecord(p.practiceCadence)) return fail()
+      practiceCadence = {
+        casinoDaysAgo: nullableDays(p.practiceCadence.casinoDaysAgo),
+        distortionsDaysAgo: nullableDays(p.practiceCadence.distortionsDaysAgo),
+        thoughtDaysAgo: nullableDays(p.practiceCadence.thoughtDaysAgo),
+        haltDaysAgo: nullableDays(p.practiceCadence.haltDaysAgo),
+        safetyDaysAgo: nullableDays(p.practiceCadence.safetyDaysAgo),
+        urges7d: integer(p.practiceCadence.urges7d ?? 0, 0, 10000),
+      }
+    }
     cleaned.psychology = {
       topDistortions: stringList(p.topDistortions, 8, 40),
       contradictions: stringList(p.contradictions, 8, 40),
       recommendedTactic: boundedText(p.recommendedTactic, 50),
       copingCardsCount: integer(p.copingCardsCount, 0, 10000),
       recentThoughtsCount: integer(p.recentThoughtsCount, 0, 10000),
+      ...(p.duePractices !== undefined ? { duePractices: stringList(p.duePractices, 6, 40) } : {}),
+      ...(practiceCadence ? { practiceCadence } : {}),
     }
   }
   return cleaned

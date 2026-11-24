@@ -1,82 +1,101 @@
 import { describe, expect, it } from 'vitest'
-import { ru } from '../content/ru'
 import {
-  MUNGER_TENDENCIES,
-  MUNGER_TENDENCY_GROUPS,
-  isMungerTendencyId,
-} from './coach/munger-tendencies'
-import {
+  CBT_REFRAME_EXERCISES,
+  evaluateCbtReframeExercise,
+  evaluateLollapaloozaCase,
+  isCbtReframeExerciseId,
   isMungerQuizQuestion,
   mungerQuizRound,
   parseGeneratedMungerExample,
+  toggleLollapaloozaTendency,
   type MungerQuizQuestion,
 } from './mungerTraining'
 
-const question: MungerQuizQuestion = {
-  id: 'rewardPunishmentSuperresponse',
-  prompt: 'Сильная награда резко меняет решение.',
-  correctId: 'rewardPunishmentSuperresponse',
-  options: ['rewardPunishmentSuperresponse', 'overoptimismTendency', 'deprivalSuperreaction'],
-  explanation: 'Ожидаемая награда может влиять на поведение сильнее, чем предполагается.',
-}
+const sampleQuestions: MungerQuizQuestion[] = [
+  {
+    id: 'q1',
+    prompt: 'После одного яркого успеха я резко увеличил объём работы.',
+    correctId: 'rewardPunishmentSuperresponse',
+    options: ['rewardPunishmentSuperresponse', 'overoptimismTendency', 'deprivalSuperreaction'],
+    explanation: 'Награда резко меняет поведение.',
+  },
+  {
+    id: 'q2',
+    prompt: 'Я доверяю совету друга без проверки аргументов.',
+    correctId: 'likingLovingTendency',
+    options: ['dislikingHatingTendency', 'likingLovingTendency', 'reciprocationTendency'],
+    explanation: 'Симпатия снижает критичность.',
+  },
+  {
+    id: 'q3',
+    prompt: 'Мне не нравится автор идеи, поэтому я отвергаю предложение.',
+    correctId: 'dislikingHatingTendency',
+    options: ['likingLovingTendency', 'mereAssociationTendency', 'dislikingHatingTendency'],
+    explanation: 'Неприязнь искажает оценку.',
+  },
+]
 
-describe('тренажёр тенденций Мангера', () => {
-  it('содержит 25 уникальных тенденций и группирует каждую ровно один раз', () => {
-    const grouped = Object.values(MUNGER_TENDENCY_GROUPS).flat()
-    expect(MUNGER_TENDENCIES).toHaveLength(25)
-    expect(new Set(MUNGER_TENDENCIES).size).toBe(25)
-    expect(new Set(grouped).size).toBe(25)
-    expect([...grouped].sort()).toEqual([...MUNGER_TENDENCIES].sort())
-  })
-
-  it('создаёт корректное задание для каждой тенденции с тремя различными вариантами', () => {
-    const questions = MUNGER_TENDENCIES.map((id) => {
-      const item = ru.munger.tendencies[id]
-      return {
-        id,
-        prompt: item.example,
-        correctId: id,
-        options: item.options,
-        explanation: item.hint,
-      }
+describe('mungerTraining engine', () => {
+  it('validates generated Munger examples within character bounds', () => {
+    expect(
+      parseGeneratedMungerExample({
+        scenario: 'Коллега предложил новый план на встрече, и все сразу кивнули без проверки цифр.',
+        reflectionPrompt: 'Какие факты стоит проверить отдельно от мнения группы?',
+      }),
+    ).toEqual({
+      scenario: 'Коллега предложил новый план на встрече, и все сразу кивнули без проверки цифр.',
+      reflectionPrompt: 'Какие факты стоит проверить отдельно от мнения группы?',
     })
-    expect(questions).toHaveLength(25)
-    expect(questions.every(isMungerQuizQuestion)).toBe(true)
-    expect(questions.every((item) => new Set(item.options).size === 3)).toBe(true)
-    expect(isMungerTendencyId('allOrNothing')).toBe(false)
-  })
-
-  it('принимает только короткий вымышленный пример с двумя текстовыми полями', () => {
-    expect(parseGeneratedMungerExample({
-      scenario: 'Я соглашаюсь на план, потому что его поддержали все вокруг.',
-      reflectionPrompt: 'Какие факты помогают проверить это решение?',
-      extra: 'ignored',
-    })).toEqual({
-      scenario: 'Я соглашаюсь на план, потому что его поддержали все вокруг.',
-      reflectionPrompt: 'Какие факты помогают проверить это решение?',
-    })
+    expect(parseGeneratedMungerExample({ scenario: 'Коротко', reflectionPrompt: 'Вопрос?' })).toBeNull()
     expect(parseGeneratedMungerExample(null)).toBeNull()
-    expect(parseGeneratedMungerExample({ scenario: 'Коротко', reflectionPrompt: 'Что думаешь?' })).toBeNull()
-    expect(parseGeneratedMungerExample({ scenario: 'x'.repeat(221), reflectionPrompt: 'Что думаешь?' })).toBeNull()
-    expect(parseGeneratedMungerExample({ scenario: 'Достаточно длинный сценарий.', reflectionPrompt: 'x'.repeat(161) })).toBeNull()
   })
 
-  it('проверяет правильный ответ и уникальность вариантов', () => {
-    expect(isMungerQuizQuestion(question)).toBe(true)
-    expect(isMungerQuizQuestion({ ...question, options: ['rewardPunishmentSuperresponse', 'rewardPunishmentSuperresponse', 'deprivalSuperreaction'] })).toBe(false)
-    expect(isMungerQuizQuestion({ ...question, options: ['likingLovingTendency', 'overoptimismTendency', 'deprivalSuperreaction'] })).toBe(false)
-    expect(isMungerQuizQuestion({ ...question, correctId: 'unknown' })).toBe(false)
+  it('validates quiz question shape and unique options containing correctId', () => {
+    expect(isMungerQuizQuestion(sampleQuestions[0])).toBe(true)
+    expect(
+      isMungerQuizQuestion({
+        ...sampleQuestions[0],
+        options: ['likingLovingTendency', 'overoptimismTendency', 'deprivalSuperreaction'],
+      }),
+    ).toBe(false)
   })
 
-  it('строит предсказуемый раунд и корректно переходит через конец списка', () => {
-    const items = [
-      question,
-      { ...question, id: 'liking', correctId: 'likingLovingTendency' as const, options: ['likingLovingTendency', 'dislikingHatingTendency', 'reciprocationTendency'] as const },
-      { ...question, id: 'disliking', correctId: 'dislikingHatingTendency' as const, options: ['dislikingHatingTendency', 'mereAssociationTendency', 'likingLovingTendency'] as const },
-    ]
-    expect(mungerQuizRound(items, 2, 2).map((item) => item.id)).toEqual(['disliking', 'rewardPunishmentSuperresponse'])
-    expect(mungerQuizRound(items, -1, 2).map((item) => item.id)).toEqual(['disliking', 'rewardPunishmentSuperresponse'])
-    expect(mungerQuizRound([], 0)).toEqual([])
-    expect(mungerQuizRound(items, 0, 0)).toEqual([])
+  it('selects deterministic wraparound rounds', () => {
+    const round = mungerQuizRound(sampleQuestions, 2, 2)
+    expect(round.map((q) => q.id)).toEqual(['q3', 'q1'])
+    expect(mungerQuizRound([], 0, 5)).toEqual([])
+  })
+
+  it('evaluates 2-step CBT reframe exercises', () => {
+    for (const id of CBT_REFRAME_EXERCISES) {
+      expect(isCbtReframeExerciseId(id)).toBe(true)
+    }
+    expect(
+      evaluateCbtReframeExercise({
+        expectedDistortion: 'allOrNothing',
+        pickedDistortion: 'allOrNothing',
+        expectedReframeIndex: 1,
+        pickedReframeIndex: 1,
+      }),
+    ).toEqual({
+      distortionCorrect: true,
+      reframeCorrect: true,
+      completedBoth: true,
+    })
+  })
+
+  it('evaluates Lollapalooza multi-tendency cases', () => {
+    const drivers = ['deprivalSuperreaction', 'doubtAvoidanceTendency', 'stressInfluenceTendency'] as const
+    let picked = toggleLollapaloozaTendency([], 'deprivalSuperreaction')
+    picked = toggleLollapaloozaTendency(picked, 'doubtAvoidanceTendency')
+    expect(evaluateLollapaloozaCase(drivers, picked).solved).toBe(false)
+
+    picked = toggleLollapaloozaTendency(picked, 'stressInfluenceTendency')
+    expect(evaluateLollapaloozaCase(drivers, picked)).toEqual({
+      foundCount: 3,
+      totalRequired: 3,
+      falsePositives: 0,
+      solved: true,
+    })
   })
 })

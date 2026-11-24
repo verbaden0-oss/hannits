@@ -1,9 +1,11 @@
 /**
  * Чистый движок «Деконструктор казино» (Анти-иллюзия):
  * 1. Рентген уловок (сдирание маркетинговой витрины казино до голого кода и вероятностей).
- * 2. Перемотка плёнки (+5 минут, +45 минут, +2 часа / завтра утром).
+ * 2. Перемотка плёнки (+5 минут, +15 минут, +2 часа, завтра утром).
  * 3. Калькулятор реальной цены депозита (часы жизни, дни свободы, математическая комиссия).
  * 4. Перепрошивка убеждений (метод Аллена Карра / КПТ — разоблачение мифов без самообмана).
+ * 5. Боевой симулятор «Перехват наживки» (2-шаговые упражнения: распознать уловку + выбрать антидот).
+ * 6. Протокол «Стоп-кран на 15 минут» (4 физических барьера сжигания моста к депозиту).
  *
  * Никаких импортов из React, DOM, Dexie или state; без Date.now() и Math.random().
  */
@@ -125,4 +127,75 @@ export function reframeProgress(
   if (total <= 0) return 0
   const unique = new Set(completed.filter(isReframeBeliefId)).size
   return Math.min(1, Math.max(0, unique / total))
+}
+
+export const CASINO_DRILLS = [
+  'paydayChase',
+  'vipFreebetPush',
+  'twoScattersBait',
+  'coldSlotMyth',
+  'rememberBigWin',
+  'streamerClip',
+] as const
+
+export type CasinoDrillId = (typeof CASINO_DRILLS)[number]
+
+export function isCasinoDrillId(value: unknown): value is CasinoDrillId {
+  return typeof value === 'string' && (CASINO_DRILLS as readonly string[]).includes(value)
+}
+
+export interface CasinoDrillResult {
+  trapCorrect: boolean
+  actionCorrect: boolean
+  fullyDefused: boolean
+}
+
+/** Проверяет 2-шаговый ответ в симуляторе перехвата наживки. */
+export function evaluateCasinoDrill(params: {
+  expectedTrap: CasinoTrapId
+  pickedTrap: CasinoTrapId | null
+  expectedActionIndex: number
+  pickedActionIndex: number | null
+}): CasinoDrillResult {
+  const trapCorrect = params.pickedTrap !== null && params.pickedTrap === params.expectedTrap
+  const actionCorrect =
+    params.pickedActionIndex !== null && params.pickedActionIndex === params.expectedActionIndex
+  return {
+    trapCorrect,
+    actionCorrect,
+    fullyDefused: trapCorrect && actionCorrect,
+  }
+}
+
+export const CASINO_BRIDGE_STEPS = [
+  'freezeMoney',
+  'killAccess',
+  'bodyShock',
+  'morningAnchor',
+] as const
+
+export type CasinoBridgeStepId = (typeof CASINO_BRIDGE_STEPS)[number]
+
+export function isCasinoBridgeStepId(value: unknown): value is CasinoBridgeStepId {
+  return typeof value === 'string' && (CASINO_BRIDGE_STEPS as readonly string[]).includes(value)
+}
+
+/** Переключает шаг в 15-минутном протоколе сжигания моста к депозиту. */
+export function toggleCasinoBridgeStep(
+  completed: readonly CasinoBridgeStepId[],
+  id: CasinoBridgeStepId,
+): CasinoBridgeStepId[] {
+  return completed.includes(id)
+    ? completed.filter((item) => item !== id)
+    : [...completed, id]
+}
+
+/** Процент готовности щита анти-тяги (0..100). */
+export function casinoBridgeShieldPct(
+  completed: readonly CasinoBridgeStepId[],
+  total: number = CASINO_BRIDGE_STEPS.length,
+): number {
+  if (total <= 0) return 0
+  const unique = new Set(completed.filter(isCasinoBridgeStepId)).size
+  return Math.min(100, Math.max(0, Math.round((unique / total) * 100)))
 }

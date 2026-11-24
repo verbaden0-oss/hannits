@@ -6,13 +6,24 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const CJK_OR_MD_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]|[*#_`]/
 const PII_OR_LINK_RE = /(?:https?:\/\/|www\.|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\+?\d[\d\s\-()]{8,}\d|\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b)/i
-const VALID_PRACTICES = new Set<PracticeKey>(['halt', 'urge', 'thought', 'lapse', 'safety'])
+const VALID_PRACTICES = new Set<PracticeKey>([
+  'halt',
+  'urge',
+  'thought',
+  'lapse',
+  'safety',
+  'cognitiveDistortions',
+  'casinoDeconstructor',
+])
 const VALID_NAV = new Set<BridgeNavigateTarget>([
   '/sos',
   '/recovery?open=thought',
   '/recovery?open=lapse',
   '/recovery?open=halt',
   '/recovery?open=coping',
+  '/recovery?open=distortions',
+  '/recovery?open=casino',
+  '/recovery?open=safety',
   '/plan',
   '/path',
 ])

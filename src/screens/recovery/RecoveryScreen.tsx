@@ -105,7 +105,11 @@ export function RecoveryScreen() {
     else if (target === 'lapse') setLapseOpen(true)
     else if (target === 'urge') setUrgeOpen(true)
     else if (target === 'casino') setCasinoOpen(true)
-    else if (target === 'safety') {
+    else if (target === 'distortions') setDistortionsOpen(true)
+    else if (target === 'halt') {
+      setSafetyPracticeKey('halt')
+      setSafetyOpen(true)
+    } else if (target === 'safety') {
       setSafetyPracticeKey('safety')
       setSafetyOpen(true)
     } else if (target === 'coping') {

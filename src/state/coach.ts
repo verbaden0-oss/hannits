@@ -245,6 +245,43 @@ function renderBridgeCandidate(c: BridgeCandidate): BridgeViewItem {
         action: c.action,
         chatSeedPrompt: b.suggestCopingPrompt,
       }
+    case 'therapyCasino':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.therapyCasinoTitle(c.daysAgo, c.hasUrgeSignal),
+        ctaLabel: b.therapyCasinoCta,
+        action: c.action,
+      }
+    case 'therapyDistortions': {
+      const distName =
+        c.topDistortionId && c.topDistortionId in ru.coachAi.distortions
+          ? ru.coachAi.distortions[c.topDistortionId as keyof typeof ru.coachAi.distortions].name
+          : null
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.therapyDistortionsTitle(c.daysAgo, distName),
+        ctaLabel: b.therapyDistortionsCta,
+        action: c.action,
+      }
+    }
+    case 'therapyThought':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.therapyThoughtTitle(c.daysAgo),
+        ctaLabel: b.therapyThoughtCta,
+        action: c.action,
+      }
+    case 'therapyHalt':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.therapyHaltTitle(c.daysAgo),
+        ctaLabel: b.therapyHaltCta,
+        action: c.action,
+      }
   }
 }
 
@@ -483,6 +520,9 @@ export function useCoach(): CoachView {
         riskWindows: detectedRiskWindows,
         memory: memoryNotes,
         eveningKeywords: ru.coachAi.chat.eveningKeywords,
+        ...(recoveryPlan?.enabled
+          ? { practiceHistory: recoveryPlan.practiceHistory ?? [] }
+          : {}),
       }),
     [
       date,
@@ -496,6 +536,8 @@ export function useCoach(): CoachView {
       copingCardsCount,
       detectedRiskWindows,
       memoryNotes,
+      recoveryPlan?.enabled,
+      recoveryPlan?.practiceHistory,
     ],
   )
 

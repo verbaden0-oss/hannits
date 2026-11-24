@@ -13,21 +13,29 @@ import {
   LockOpen,
   RotateCcw,
   ScanEye,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Target,
   TrendingDown,
   Tv,
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import {
+  CASINO_BRIDGE_STEPS,
+  CASINO_DRILLS,
   CASINO_TRAPS,
   CASINO_TRAP_CATEGORIES,
   REFRAME_BELIEFS,
   TAPE_STAGES,
   calculateDepositReality,
+  casinoBridgeShieldPct,
+  evaluateCasinoDrill,
   reframeProgress,
+  toggleCasinoBridgeStep,
   toggleReframeBelief,
+  type CasinoBridgeStepId,
   type CasinoTrapCategory,
   type CasinoTrapId,
   type ReframeBeliefId,
@@ -54,13 +62,20 @@ export interface CasinoDeconstructorSheetProps {
   onComplete: () => Promise<void>
 }
 
-type MethodTab = 'xray' | 'tape' | 'price' | 'reframe'
+type MethodTab = 'xray' | 'tape' | 'price' | 'practice'
+type PracticeMode = 'simulator' | 'bridge' | 'reframe'
 
 const METHOD_TABS: readonly SegmentedOption<MethodTab>[] = [
   { value: 'xray', label: ru.casino.tabs.xray },
   { value: 'tape', label: ru.casino.tabs.tape },
   { value: 'price', label: ru.casino.tabs.price },
-  { value: 'reframe', label: ru.casino.tabs.reframe },
+  { value: 'practice', label: ru.casino.tabs.practice },
+]
+
+const PRACTICE_MODES: readonly SegmentedOption<PracticeMode>[] = [
+  { value: 'simulator', label: ru.casino.practice.modes.simulator },
+  { value: 'bridge', label: ru.casino.practice.modes.bridge },
+  { value: 'reframe', label: ru.casino.practice.modes.reframe },
 ]
 
 const CATEGORY_ORDER: readonly CasinoTrapCategory[] = ['algorithm', 'psychology', 'marketing']
@@ -78,7 +93,7 @@ const DEPOSIT_PRESETS = [1000, 3000, 5000, 15000, 30000] as const
 
 /**
  * Полноэкранный интерактивный «Деконструктор казино»:
- * 4 метода снятия гипноза азарта в единой навигации с визуализацией кода, плёнки времени и цены депозита.
+ * 4 вкладки (Рентген уловок, Плёнка времени, Цена депозита и Практика с 3 интерактивными упражнениями).
  */
 export function CasinoDeconstructorSheet({
   open,
@@ -89,6 +104,7 @@ export function CasinoDeconstructorSheet({
 }: CasinoDeconstructorSheetProps) {
   const copy = ru.casino
   const [tab, setTab] = useState<MethodTab>('xray')
+  const [practiceMode, setPracticeMode] = useState<PracticeMode>('simulator')
   const [selectedTrap, setSelectedTrap] = useState<CasinoTrapId | null>(null)
   const [xrayMode, setXrayMode] = useState<'facade' | 'code'>('code')
   const [exposedTraps, setExposedTraps] = useState<CasinoTrapId[]>([])
@@ -97,15 +113,29 @@ export function CasinoDeconstructorSheet({
     dailySpend && dailySpend > 0 ? Math.min(50000, Math.max(500, Math.round(dailySpend * 2))) : 5000,
   )
   const [installedBeliefs, setInstalledBeliefs] = useState<ReframeBeliefId[]>([])
+
+  // Состояние боевого симулятора (Упражнение 1)
+  const [drillIndex, setDrillIndex] = useState(0)
+  const [pickedTrap, setPickedTrap] = useState<CasinoTrapId | null>(null)
+  const [pickedAction, setPickedAction] = useState<number | null>(null)
+  const [defusedIds, setDefusedIds] = useState<string[]>([])
+
+  // Состояние протокола «Стоп-кран 15 минут» (Упражнение 2)
+  const [completedBridgeSteps, setCompletedBridgeSteps] = useState<CasinoBridgeStepId[]>([])
+
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
     if (open) return
     setTab('xray')
+    setPracticeMode('simulator')
     setSelectedTrap(null)
     setXrayMode('code')
     setTapeStage('bait')
+    setDrillIndex(0)
+    setPickedTrap(null)
+    setPickedAction(null)
     setSaving(false)
     setSaved(false)
   }, [open])
@@ -133,6 +163,42 @@ export function CasinoDeconstructorSheet({
   const currentStageCopy = copy.tapeStages[tapeStage]
   const depositBreakdown = calculateDepositReality(depositAmount, dailySpend)
   const beliefRatio = reframeProgress(installedBeliefs, REFRAME_BELIEFS.length)
+
+  const currentDrillId = CASINO_DRILLS[drillIndex] ?? CASINO_DRILLS[0]
+  const currentDrill = copy.drills[currentDrillId]
+  const drillResult = evaluateCasinoDrill({
+    expectedTrap: currentDrill.expectedTrap,
+    pickedTrap,
+    expectedActionIndex: currentDrill.correctActionIndex,
+    pickedActionIndex: pickedAction,
+  })
+  const isDrillComplete = pickedTrap !== null && pickedAction !== null
+
+  const selectDrillAction = (index: number) => {
+    if (pickedAction !== null) return
+    haptic()
+    setPickedAction(index)
+    if (
+      pickedTrap === currentDrill.expectedTrap &&
+      index === currentDrill.correctActionIndex &&
+      !defusedIds.includes(currentDrillId)
+    ) {
+      setDefusedIds((prev) => [...prev, currentDrillId])
+    }
+  }
+
+  const nextDrillScenario = () => {
+    haptic()
+    if (drillIndex < CASINO_DRILLS.length - 1) {
+      setDrillIndex((i) => i + 1)
+    } else {
+      setDrillIndex(0)
+    }
+    setPickedTrap(null)
+    setPickedAction(null)
+  }
+
+  const shieldPct = casinoBridgeShieldPct(completedBridgeSteps, CASINO_BRIDGE_STEPS.length)
 
   return (
     <Sheet
@@ -239,6 +305,19 @@ export function CasinoDeconstructorSheet({
                 </section>
               )
             })}
+
+            <Button
+              variant="secondary"
+              onClick={() => {
+                haptic()
+                setPracticeMode('simulator')
+                setTab('practice')
+              }}
+            >
+              <Icon icon={Target} size={18} />
+              {copy.xray.goToPracticeButton}
+              <Icon icon={ArrowRight} size={17} />
+            </Button>
           </div>
         )}
 
@@ -442,16 +521,29 @@ export function CasinoDeconstructorSheet({
                   <Icon icon={ArrowRight} size={17} />
                 </Button>
               ) : (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    haptic()
-                    setTapeStage('bait')
-                  }}
-                >
-                  <Icon icon={RotateCcw} size={17} />
-                  {copy.tape.resetTapeButton}
-                </Button>
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      haptic()
+                      setPracticeMode('bridge')
+                      setTab('practice')
+                    }}
+                  >
+                    <Icon icon={ShieldAlert} size={17} />
+                    {copy.tape.burnBridgeCta}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      haptic()
+                      setTapeStage('bait')
+                    }}
+                  >
+                    <Icon icon={RotateCcw} size={17} />
+                    {copy.tape.resetTapeButton}
+                  </Button>
+                </div>
               )}
             </Card>
           </div>
@@ -591,83 +683,344 @@ export function CasinoDeconstructorSheet({
           </div>
         )}
 
-        {/* ВКЛАДКА 4: ПЕРЕПРОШИВКА УБЕЖДЕНИЙ (МЕТОД АЛЛЕНА КАРРА / КПТ) */}
-        {tab === 'reframe' && !selectedTrap && (
+        {/* ВКЛАДКА 4: ПРАКТИКА И УПРАЖНЕНИЯ (3 РЕЖИМА) */}
+        {tab === 'practice' && !selectedTrap && (
           <div className="flex flex-col gap-1.5">
-            <Card className="flex flex-col gap-1 border border-ring-green/25 bg-ring-green/5">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-caption font-semibold uppercase tracking-wide text-ring-green-label">
-                  {copy.reframe.progressLabel(installedBeliefs.length, REFRAME_BELIEFS.length)}
-                </span>
-                <span className="text-caption font-semibold tabular-nums text-label-secondary">
-                  {Math.round(beliefRatio * 100)}%
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
-                <span
-                  className="block h-full rounded-full bg-ring-green transition-all duration-300"
-                  style={{ width: `${beliefRatio * 100}%` }}
-                />
-              </div>
-              <p className="mt-0.5 text-caption leading-relaxed text-label-secondary">{copy.reframe.intro}</p>
-            </Card>
+            <Segmented
+              label={copy.practice.modesLabel}
+              options={PRACTICE_MODES}
+              value={practiceMode}
+              onChange={setPracticeMode}
+            />
 
-            {REFRAME_BELIEFS.map((id) => {
-              const item = copy.beliefs[id]
-              const installed = installedBeliefs.includes(id)
-              return (
-                <Card
-                  key={id}
-                  className={[
-                    'flex flex-col gap-1.5 border transition-colors',
-                    installed
-                      ? 'border-ring-green/35 bg-ring-green/5'
-                      : 'border-separator/40 bg-card',
-                  ].join(' ')}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-caption font-semibold uppercase tracking-wide text-warning">
-                      {copy.reframe.mythBadge}
-                    </span>
-                    {installed && (
-                      <span className="flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-caption font-semibold text-ring-green-label">
-                        <Icon icon={Check} size={14} />
-                        {copy.reframe.installedBadge}
-                      </span>
+            {/* УПРАЖНЕНИЕ 1: БОЕВОЙ СИМУЛЯТОР ПЕРЕХВАТА НАЖИВКИ */}
+            {practiceMode === 'simulator' && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-caption leading-relaxed text-label-secondary">
+                  {copy.practice.simulator.intro}
+                </p>
+
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-caption font-semibold text-label-secondary">
+                    {copy.practice.simulator.progress(
+                      drillIndex + 1,
+                      CASINO_DRILLS.length,
+                      defusedIds.length,
                     )}
+                  </span>
+                  <div className="flex gap-0.5" aria-hidden="true">
+                    {CASINO_DRILLS.map((id, idx) => (
+                      <span
+                        key={id}
+                        className={[
+                          'h-1.5 w-4 rounded-full',
+                          defusedIds.includes(id)
+                            ? 'bg-ring-green'
+                            : idx === drillIndex
+                              ? 'bg-accent'
+                              : 'bg-fill',
+                        ].join(' ')}
+                      />
+                    ))}
                   </div>
-                  <p className="text-caption italic text-label-secondary line-through">{item.oldMyth}</p>
+                </div>
 
-                  <div className="rounded-button bg-card/80 p-1.5">
-                    <span className="text-caption font-semibold uppercase tracking-wide text-ring-green-label">
-                      {copy.reframe.truthBadge}
+                <Card className="flex flex-col gap-1 border border-ring-red/25 bg-ring-red/5">
+                  <span className="text-caption font-semibold uppercase tracking-wide text-ring-red-label">
+                    {currentDrill.title}
+                  </span>
+                  <p className="text-body leading-snug">{currentDrill.situation}</p>
+                  <div className="mt-0.5 rounded-button bg-card/85 p-1.5">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-warning">
+                      {copy.practice.simulator.voiceLabel}
                     </span>
-                    <p className="mt-0.5 text-body font-bold leading-snug">{item.realityInstall}</p>
-                    <p className="mt-1 text-caption leading-relaxed text-label-secondary">
-                      {item.explanation}
+                    <p className="mt-0.5 text-body font-semibold italic leading-snug">
+                      {currentDrill.innerVoice}
                     </p>
                   </div>
+                </Card>
 
-                  <button
-                    type="button"
-                    aria-pressed={installed}
-                    onClick={() => {
-                      haptic()
-                      setInstalledBeliefs((prev) => toggleReframeBelief(prev, id))
-                    }}
+                {/* Шаг 1: Распознать уловку */}
+                <Card className="flex flex-col gap-1">
+                  <span className="text-caption font-semibold uppercase tracking-wide text-label-secondary">
+                    {copy.practice.simulator.step1Title}
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    {currentDrill.trapOptions.map((trapId) => {
+                      const picked = pickedTrap === trapId
+                      const isCorrectOption = pickedTrap !== null && trapId === currentDrill.expectedTrap
+                      const isWrongPicked = picked && trapId !== currentDrill.expectedTrap
+                      return (
+                        <button
+                          key={trapId}
+                          type="button"
+                          disabled={pickedTrap !== null}
+                          aria-pressed={picked}
+                          onClick={() => {
+                            if (pickedTrap !== null) return
+                            haptic()
+                            setPickedTrap(trapId)
+                          }}
+                          className={[
+                            'touch flex min-h-[var(--stride-touch)] items-center justify-between gap-1 rounded-button border px-1.5 py-1 text-left text-body font-medium transition-colors',
+                            isCorrectOption
+                              ? 'border-ring-green bg-ring-green/10 text-ring-green-label'
+                              : isWrongPicked
+                                ? 'border-warning bg-warning/10 text-warning'
+                                : 'border-separator/40 bg-background',
+                          ].join(' ')}
+                        >
+                          <span>{copy.traps[trapId].title}</span>
+                          {isCorrectOption && <Icon icon={Check} size={18} />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Card>
+
+                {/* Шаг 2: Выбрать антидот-действие */}
+                {pickedTrap !== null && (
+                  <Card className="flex flex-col gap-1">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-label-secondary">
+                      {copy.practice.simulator.step2Title}
+                    </span>
+                    <div className="flex flex-col gap-1">
+                      {currentDrill.actions.map((actionText, idx) => {
+                        const picked = pickedAction === idx
+                        const isCorrectOption =
+                          pickedAction !== null && idx === currentDrill.correctActionIndex
+                        const isWrongPicked = picked && idx !== currentDrill.correctActionIndex
+                        return (
+                          <button
+                            key={actionText}
+                            type="button"
+                            disabled={pickedAction !== null}
+                            aria-pressed={picked}
+                            onClick={() => selectDrillAction(idx)}
+                            className={[
+                              'touch flex min-h-[var(--stride-touch)] items-center justify-between gap-1 rounded-button border px-1.5 py-1 text-left text-caption font-medium leading-snug transition-colors',
+                              isCorrectOption
+                                ? 'border-ring-green bg-ring-green/10 text-ring-green-label font-semibold'
+                                : isWrongPicked
+                                  ? 'border-warning bg-warning/10 text-warning'
+                                  : 'border-separator/40 bg-background',
+                            ].join(' ')}
+                          >
+                            <span>{actionText}</span>
+                            {isCorrectOption && <Icon icon={Check} size={18} className="shrink-0" />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Card>
+                )}
+
+                {/* Разбор после обоих ответов */}
+                {isDrillComplete && (
+                  <Card
+                    role="status"
+                    aria-live="polite"
                     className={[
-                      'touch flex min-h-[var(--stride-touch)] items-center justify-center gap-1 rounded-button border px-2 py-1 text-body font-semibold transition-colors',
-                      installed
-                        ? 'border-ring-green bg-ring-green text-on-accent'
-                        : 'border-accent/30 bg-accent/10 text-accent',
+                      'flex flex-col gap-1 border',
+                      drillResult.fullyDefused
+                        ? 'border-ring-green/35 bg-ring-green/5'
+                        : 'border-warning/35 bg-warning/5',
                     ].join(' ')}
                   >
-                    <Icon icon={installed ? Check : LockOpen} size={18} />
-                    <span>{installed ? copy.reframe.installedBadge : item.affirmButton}</span>
-                  </button>
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={[
+                          'text-caption font-semibold uppercase tracking-wide',
+                          drillResult.fullyDefused ? 'text-ring-green-label' : 'text-warning',
+                        ].join(' ')}
+                      >
+                        {drillResult.fullyDefused
+                          ? copy.practice.simulator.fullyDefusedBadge
+                          : copy.practice.simulator.partialBadge}
+                      </span>
+                    </div>
+                    <span className="text-caption font-semibold text-label-secondary">
+                      {copy.practice.simulator.debriefTitle}
+                    </span>
+                    <p className="text-body leading-relaxed">{currentDrill.debrief}</p>
+
+                    <Button variant="secondary" onClick={nextDrillScenario}>
+                      {drillIndex < CASINO_DRILLS.length - 1
+                        ? copy.practice.simulator.nextScenario
+                        : copy.practice.simulator.restartSimulator}
+                      <Icon icon={ArrowRight} size={17} />
+                    </Button>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {/* УПРАЖНЕНИЕ 2: ПРОТОКОЛ «СТОП-КРАН НА 15 МИНУТ» */}
+            {practiceMode === 'bridge' && (
+              <div className="flex flex-col gap-1.5">
+                <Card className="flex flex-col gap-1 border border-accent/25 bg-accent/5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-accent">
+                      {copy.practice.bridge.shieldLabel(shieldPct)}
+                    </span>
+                    <span className="text-caption font-bold tabular-nums text-accent">{shieldPct}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
+                    <span
+                      className="block h-full rounded-full bg-ring-green transition-all duration-300"
+                      style={{ width: `${shieldPct}%` }}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-caption leading-relaxed text-label-secondary">
+                    {copy.practice.bridge.intro}
+                  </p>
                 </Card>
-              )
-            })}
+
+                {CASINO_BRIDGE_STEPS.map((stepId, index) => {
+                  const item = copy.bridgeSteps[stepId]
+                  const done = completedBridgeSteps.includes(stepId)
+                  return (
+                    <button
+                      key={stepId}
+                      type="button"
+                      aria-pressed={done}
+                      onClick={() => {
+                        haptic()
+                        setCompletedBridgeSteps((prev) => toggleCasinoBridgeStep(prev, stepId))
+                      }}
+                      className={[
+                        'surface flex flex-col gap-1 rounded-card border p-1.5 text-left transition-colors',
+                        done
+                          ? 'border-ring-green/40 bg-ring-green/5'
+                          : 'border-separator/40 bg-card',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1">
+                          <span
+                            className={[
+                              'flex size-6 items-center justify-center rounded-full text-caption font-bold',
+                              done
+                                ? 'bg-ring-green text-on-accent'
+                                : 'bg-fill text-label-secondary',
+                            ].join(' ')}
+                          >
+                            {done ? <Icon icon={Check} size={15} /> : index + 1}
+                          </span>
+                          <span className="text-body font-semibold">{item.title}</span>
+                        </div>
+                        {done && (
+                          <span className="rounded-full bg-ring-green/15 px-1.5 py-0.5 text-caption font-semibold text-ring-green-label">
+                            {item.actionBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-caption leading-relaxed text-label-secondary">
+                        {item.subtitle}
+                      </p>
+                    </button>
+                  )
+                })}
+
+                {shieldPct === 100 && (
+                  <Card
+                    role="status"
+                    aria-live="polite"
+                    className="flex flex-col gap-1 border border-ring-green/40 bg-ring-green/10"
+                  >
+                    <div className="flex items-center gap-1 text-ring-green-label">
+                      <Icon icon={ShieldCheck} size={18} />
+                      <span className="text-body font-bold">
+                        {copy.practice.bridge.shieldCompleteTitle}
+                      </span>
+                    </div>
+                    <p className="text-caption leading-relaxed">
+                      {copy.practice.bridge.shieldCompleteBody}
+                    </p>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {/* УПРАЖНЕНИЕ 3: ПЕРЕПРОШИВКА УБЕЖДЕНИЙ (МЕТОД АЛЛЕНА КАРРА / КПТ) */}
+            {practiceMode === 'reframe' && (
+              <div className="flex flex-col gap-1.5">
+                <Card className="flex flex-col gap-1 border border-ring-green/25 bg-ring-green/5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-ring-green-label">
+                      {copy.reframe.progressLabel(installedBeliefs.length, REFRAME_BELIEFS.length)}
+                    </span>
+                    <span className="text-caption font-semibold tabular-nums text-label-secondary">
+                      {Math.round(beliefRatio * 100)}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
+                    <span
+                      className="block h-full rounded-full bg-ring-green transition-all duration-300"
+                      style={{ width: `${beliefRatio * 100}%` }}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-caption leading-relaxed text-label-secondary">{copy.reframe.intro}</p>
+                </Card>
+
+                {REFRAME_BELIEFS.map((id) => {
+                  const item = copy.beliefs[id]
+                  const installed = installedBeliefs.includes(id)
+                  return (
+                    <Card
+                      key={id}
+                      className={[
+                        'flex flex-col gap-1.5 border transition-colors',
+                        installed
+                          ? 'border-ring-green/35 bg-ring-green/5'
+                          : 'border-separator/40 bg-card',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-caption font-semibold uppercase tracking-wide text-warning">
+                          {copy.reframe.mythBadge}
+                        </span>
+                        {installed && (
+                          <span className="flex items-center gap-0.5 rounded-full bg-ring-green/15 px-1.5 py-0.5 text-caption font-semibold text-ring-green-label">
+                            <Icon icon={Check} size={14} />
+                            {copy.reframe.installedBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-caption italic text-label-secondary line-through">{item.oldMyth}</p>
+
+                      <div className="rounded-button bg-card/80 p-1.5">
+                        <span className="text-caption font-semibold uppercase tracking-wide text-ring-green-label">
+                          {copy.reframe.truthBadge}
+                        </span>
+                        <p className="mt-0.5 text-body font-bold leading-snug">{item.realityInstall}</p>
+                        <p className="mt-1 text-caption leading-relaxed text-label-secondary">
+                          {item.explanation}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-pressed={installed}
+                        onClick={() => {
+                          haptic()
+                          setInstalledBeliefs((prev) => toggleReframeBelief(prev, id))
+                        }}
+                        className={[
+                          'touch flex min-h-[var(--stride-touch)] items-center justify-center gap-1 rounded-button border px-2 py-1 text-body font-semibold transition-colors',
+                          installed
+                            ? 'border-ring-green bg-ring-green text-on-accent'
+                            : 'border-accent/30 bg-accent/10 text-accent',
+                        ].join(' ')}
+                      >
+                        <Icon icon={installed ? Check : LockOpen} size={18} />
+                        <span>{installed ? copy.reframe.installedBadge : item.affirmButton}</span>
+                      </button>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 

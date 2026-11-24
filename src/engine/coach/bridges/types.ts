@@ -8,6 +8,9 @@ export type BridgeNavigateTarget =
   | '/recovery?open=lapse'
   | '/recovery?open=halt'
   | '/recovery?open=coping'
+  | '/recovery?open=distortions'
+  | '/recovery?open=casino'
+  | '/recovery?open=safety'
   | '/plan'
   | '/path'
 
@@ -238,6 +241,40 @@ export type BridgeCandidate =
       chatPromptKind: 'makeCopingCard'
       action: BridgeAction
     }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'therapyCasino'
+      daysAgo: number | null
+      hasUrgeSignal: boolean
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'therapyDistortions'
+      daysAgo: number | null
+      topDistortionId: string | null
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'therapyThought'
+      daysAgo: number | null
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'therapyHalt'
+      daysAgo: number | null
+      action: BridgeAction
+    }
 
 export interface AiBridgeProposal {
   id: string
@@ -258,6 +295,9 @@ export type ChatChipKind =
   | 'planGoal'
   | 'makeCopingCard'
   | 'analyzeThought'
+  | 'cbtTherapyPlan'
+  | 'antiCasinoDrill'
+  | 'trainDistortions'
 
 export interface DailyBridgesResult {
   primary: BridgeCandidate | null

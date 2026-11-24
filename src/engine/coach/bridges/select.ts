@@ -123,6 +123,71 @@ export function selectDailyBridges(params: {
     })
   }
 
+  // Tier 1c (CBT Therapy Cadence: overdue Anti-Casino, Cognitive Distortions, Thought Record, HALT)
+  if (snapshot.recoveryMeta.enabled && snapshot.psychology?.practiceCadence) {
+    const cadence = snapshot.psychology.practiceCadence
+    const due = snapshot.psychology.duePractices ?? []
+    const hasUrgeSignal = highUrgeToday || cadence.urges7d > 0
+
+    if (due.includes('casinoDeconstructor') && (!isSafetyMode || hasUrgeSignal)) {
+      candidates.push({
+        id: `therapy_casino:${todayStr}`,
+        domain: 'recovery',
+        priority: hasUrgeSignal ? 85 : 75,
+        reasonKind: 'therapyCasino',
+        daysAgo: cadence.casinoDaysAgo,
+        hasUrgeSignal,
+        action: {
+          kind: 'navigate',
+          to: '/recovery?open=casino',
+        },
+      })
+    }
+
+    if (!isSafetyMode && due.includes('cognitiveDistortions')) {
+      candidates.push({
+        id: `therapy_distortions:${todayStr}`,
+        domain: 'recovery',
+        priority: snapshot.psychology.topDistortions.length > 0 ? 73 : 66,
+        reasonKind: 'therapyDistortions',
+        daysAgo: cadence.distortionsDaysAgo,
+        topDistortionId: snapshot.psychology.topDistortions[0] ?? null,
+        action: {
+          kind: 'navigate',
+          to: '/recovery?open=distortions',
+        },
+      })
+    }
+
+    if (!isSafetyMode && due.includes('thought')) {
+      candidates.push({
+        id: `therapy_thought:${todayStr}`,
+        domain: 'recovery',
+        priority: hasUrgeSignal || recentLowMood ? 71 : 63,
+        reasonKind: 'therapyThought',
+        daysAgo: cadence.thoughtDaysAgo,
+        action: {
+          kind: 'navigate',
+          to: '/recovery?open=thought',
+        },
+      })
+    }
+
+    if (!isSafetyMode && due.includes('halt')) {
+      candidates.push({
+        id: `therapy_halt:${todayStr}`,
+        domain: 'recovery',
+        priority: 61,
+        reasonKind: 'therapyHalt',
+        daysAgo: cadence.haltDaysAgo,
+        action: {
+          kind: 'navigate',
+          to: '/recovery?open=halt',
+        },
+      })
+    }
+  }
+
   // Productivity & Synergy tiers strictly gated off during safety mode
   if (!isSafetyMode) {
     // Tier 2a: Stuck task (postponedCount >= 3)
@@ -304,6 +369,16 @@ export function selectChatChips(
   }
   if (snapshot.recoveryMeta.enabled && snapshot.recoveryMeta.hasRiskWindowGap) {
     push('protectEvening')
+  }
+  const duePractices = snapshot.psychology?.duePractices ?? []
+  if (snapshot.recoveryMeta.enabled && duePractices.length > 0) {
+    push('cbtTherapyPlan')
+    if (duePractices.includes('casinoDeconstructor')) {
+      push('antiCasinoDrill')
+    }
+    if (duePractices.includes('cognitiveDistortions')) {
+      push('trainDistortions')
+    }
   }
   if (snapshot.completedTasks7d.count > 0 || snapshot.now.hour >= 12) {
     push('reviewDay')

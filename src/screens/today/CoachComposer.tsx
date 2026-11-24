@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { BookOpen, Compass, HeartHandshake, ListChecks, NotebookPen, Send, Shield, ShieldCheck, Sparkles, Target } from 'lucide-react'
+import { BookOpen, Brain, Compass, HeartHandshake, ListChecks, NotebookPen, ScanEye, Send, Shield, ShieldCheck, Sparkles, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { RefObject } from 'react'
 import type { ChatChipKind } from '../../engine/coach'
@@ -19,6 +19,9 @@ const CHIP_ICON: Record<ChatChipKind, LucideIcon> = {
   planGoal: Target,
   makeCopingCard: Shield,
   analyzeThought: NotebookPen,
+  cbtTherapyPlan: ShieldCheck,
+  antiCasinoDrill: ScanEye,
+  trainDistortions: Brain,
 }
 
 export interface CoachComposerProps {

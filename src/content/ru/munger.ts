@@ -1,11 +1,38 @@
 import { plural } from './shared'
-import type { MungerTendencyId } from '../../engine/coach/munger-tendencies'
+import type { DistortionId } from '../../engine/coach/distortions'
+import type { MungerTendencyGroup, MungerTendencyId } from '../../engine/coach/munger-tendencies'
+import type { CbtReframeExerciseId, LollapaloozaCaseId } from '../../engine/mungerTraining'
 
 interface MungerTendencyCopy {
   name: string
   hint: string
   example: string
   options: readonly [MungerTendencyId, MungerTendencyId, MungerTendencyId]
+}
+
+export interface CbtReframeExerciseCopy {
+  title: string
+  situation: string
+  automaticThought: string
+  expectedDistortion: DistortionId
+  distortionOptions: readonly [DistortionId, DistortionId, DistortionId]
+  reframes: readonly [string, string, string]
+  correctReframeIndex: 0 | 1 | 2
+  explanation: string
+}
+
+export interface LollapaloozaCaseCopy {
+  title: string
+  scenario: string
+  candidates: readonly [
+    MungerTendencyId,
+    MungerTendencyId,
+    MungerTendencyId,
+    MungerTendencyId,
+    MungerTendencyId,
+  ]
+  activeDrivers: readonly [MungerTendencyId, MungerTendencyId, MungerTendencyId]
+  breakFormula: string
 }
 
 const tendencies = {
@@ -161,14 +188,202 @@ const tendencies = {
   },
 } satisfies Record<MungerTendencyId, MungerTendencyCopy>
 
+const groupAntidotes: Record<MungerTendencyGroup, string> = {
+  motivation:
+    'Стоп-вопрос КПТ: «Чью выгоду сейчас обслуживает этот импульс — мою долгосрочную цель или чужой стимул?»',
+  beliefs:
+    'Стоп-вопрос КПТ: «Какой один проверяемый факт мог бы опровергнуть мою текущую уверенность?»',
+  social:
+    'Стоп-вопрос КПТ: «Если бы никто вокруг этого не делал и не видел, выбрал бы я это решение сам?»',
+  perception:
+    'Стоп-вопрос КПТ: «Как эта же цифра или ситуация выглядит без яркой упаковки и в масштабе целого месяца?»',
+  learning:
+    'Стоп-вопрос КПТ: «В каком состоянии сейчас моё тело (HALT) — не путаю ли я усталость или стресс с реальностью?»',
+}
+
+const cbtReframeExercises: Record<CbtReframeExerciseId, CbtReframeExerciseCopy> = {
+  missedHabitDay: {
+    title: 'КПТ-кейс 1 · Пропуск одного дня в серии',
+    situation: 'Ты держал режим всю неделю, но вчера поздно вернулся и не выполнил привычку.',
+    automaticThought: '«Серия сорвана, весь недельный прогресс насмарку — смысла продолжать сегодня уже нет».',
+    expectedDistortion: 'allOrNothing',
+    distortionOptions: ['allOrNothing', 'mindReading', 'personalization'],
+    reframes: [
+      'Я обязан сегодня сделать тройную норму, чтобы наказать себя за вчерашнюю слабость',
+      '6 выполненных дней из 7 — это 85% успеха. Один пропуск не стирает навык; сегодня достаточно сделать мини-версию на 2 минуты',
+      'Ничего страшного, можно забросить до следующего понедельника и начать с чистого листа',
+    ],
+    correctReframeIndex: 1,
+    explanation:
+      '«Всё или ничего» заставляет бросать путь из-за одной царапины. В КПТ работает правило «Не пропускать дважды» и опора на реальный процент выполнения (85%), а не на миф об идеальности.',
+  },
+  eveningUrgeChase: {
+    title: 'КПТ-кейс 2 · Вечерний импульс «вернуть своё»',
+    situation: 'Вечером после неожиданного расхода всплывает досада о потерянных ранее деньгах.',
+    automaticThought: '«Если я сейчас быстро отыграю хотя бы часть прошлого минуса, тревога сразу отпустит и я успокоюсь».',
+    expectedDistortion: 'chasingLosses',
+    distortionOptions: ['chasingLosses', 'shouldStatements', 'labeling'],
+    reframes: [
+      'Попробую отыграть только половину и сразу поставлю жесткий стоп',
+      'Тревогу вызывает дофаминовая тяга, а не отсутствие денег. Попытка отыграться — это покупка нового стресса и удвоение убытка',
+      'Мне просто не везло в прошлый раз, сегодня расклад другой',
+    ],
+    correctReframeIndex: 1,
+    explanation:
+      'Погоня за отыгрышем маскируется под «решение финансовой проблемы», но на деле кормит зависимость. Принятие прошлого убытка как закрытого счёта мгновенно обезоруживает тягу.',
+  },
+  workMistakeCatastrophe: {
+    title: 'КПТ-кейс 3 · Ошибка в рабочем проекте',
+    situation: 'В отправленном отчёте нашлась неточность, руководитель попросил прислать исправленную версию.',
+    automaticThought: '«Теперь все решат, что я некомпетентен, меня лишат премии и скоро уволят».',
+    expectedDistortion: 'catastrophizing',
+    distortionOptions: ['catastrophizing', 'gamblersFallacy', 'discountingPositive'],
+    reframes: [
+      'Это рабочая правка, на которую уйдёт 15 минут. Меня попросили уточнить цифру, а не объявили выговор',
+      'Руководитель точно затаил злобу, надо срочно искать новую работу',
+      'Я никогда не ошибаюсь, это они сами виноваты, что плохо проверили',
+    ],
+    correctReframeIndex: 0,
+    explanation:
+      'Катастрофизация прыгает от мелкого факта («нужна правка») к худшему финалу («увольнение»). Возврат к конкретному действию на 15 минут гасит панику.',
+  },
+  anxietyAsProof: {
+    title: 'КПТ-кейс 4 · Тревога перед важным разговором',
+    situation: 'Завтра предстоит обсудить условия проекта, внутри поднимается волнение и сжатие в груди.',
+    automaticThought: '«Мне так тревожно и тяжело на душе — значит, разговор точно пройдёт ужасно и ничего не выйдет».',
+    expectedDistortion: 'emotionalReasoning',
+    distortionOptions: ['emotionalReasoning', 'illusionOfControl', 'nearMiss'],
+    reframes: [
+      'Раз душа не на месте, лучше отменить встречу под любым предлогом',
+      'Моё волнение — это просто реакция нервной системы на значимое событие, а не прогноз будущего. Я подготовлю 3 тезиса на листке',
+      'Я должен полностью подавить все эмоции и ничего не чувствовать',
+    ],
+    correctReframeIndex: 1,
+    explanation:
+      'Эмоциональное обоснование путает чувство со свидетельством факта («мне страшно = всё плохо»). Отделение эмоции от реальности возвращает способность подготовиться.',
+  },
+  nearMissIllusion: {
+    title: 'КПТ-кейс 5 · Иллюзия «Был в шаге от победы»',
+    situation: 'В рискованной затее или игре исход сорвался на последнем шаге («не хватило одной секунды / одного символа»).',
+    automaticThought: '«Я был совсем рядом! Значит, я уже нащупал правильную волну и следующая попытка точно выстрелит».',
+    expectedDistortion: 'nearMiss',
+    distortionOptions: ['nearMiss', 'personalization', 'mentalFilter'],
+    reframes: [
+      'Надо сразу повторить с удвоенной силой, пока удача рядом',
+      'В независимых случайных событиях «почти попал» — это 100% промах. Он не приближает следующий успех, а лишь дразнит дофамин',
+      'Мне кто-то специально помешал в последний момент',
+    ],
+    correctReframeIndex: 1,
+    explanation:
+      'Мозг считывает «почти успех» как сигнал продолжать охоту. В случайной среде это главная наживка, вытягивающая ресурсы.',
+  },
+  harshShouldRigid: {
+    title: 'КПТ-кейс 6 · Жёсткое давление «Я обязан»',
+    situation: 'К вечеру накопилась усталость, но в списке висит ещё три второстепенные задачи.',
+    automaticThought: '«Я обязан закрывать 100% списка в любой день, иначе я безвольный человек».',
+    expectedDistortion: 'shouldStatements',
+    distortionOptions: ['shouldStatements', 'fortuneTelling', 'gamblersFallacy'],
+    reframes: [
+      'Я действительно слабый, раз устал к вечеру',
+      'Мне хотелось бы закрыть всё, но при усталости разумнее сделать один главный шаг на 10 минут, а несрочное перенести без вины',
+      'Вообще перестану вести списки задач, от них один стресс',
+    ],
+    correctReframeIndex: 1,
+    explanation:
+      'Замена тиранического «я обязан» на гибкое «мне важно, и я выберу посильный шаг с учётом ресурсов» убирает паралич вины.',
+  },
+}
+
+const lollapaloozaCases: Record<LollapaloozaCaseId, LollapaloozaCaseCopy> = {
+  impulseRecoverySlip: {
+    title: 'Связка 1 · Вечерний шторм после трудного дня',
+    scenario:
+      'Ты сильно устал к 22:00 (стресс), вспомнил о вчерашней денежной потере (боль лишения) и хочешь «прямо сейчас за 5 минут всё решить одним действием», чтобы не ложиться спать в неопределённости.',
+    candidates: [
+      'stressInfluenceTendency',
+      'deprivalSuperreaction',
+      'doubtAvoidanceTendency',
+      'curiosityTendency',
+      'senescenceMisinfluenceTendency',
+    ],
+    activeDrivers: [
+      'stressInfluenceTendency',
+      'deprivalSuperreaction',
+      'doubtAvoidanceTendency',
+    ],
+    breakFormula:
+      'Формула разрыва: 1) Стресс сузил обзор — сначала вода и пауза 15 минут (HALT). 2) Боль лишения толкает на догон — признай прошлую потерю закрытой. 3) Не гаси сомнения импульсивным кликом на ночь.',
+  },
+  perfectionistFreeze: {
+    title: 'Связка 2 · Паралич перфекциониста',
+    scenario:
+      'Ты видишь в ленте чужие быстрые успехи (сравнение), боишься отступить от своего старого жёсткого плана, который уже не работает, и вообще перестаёшь открывать трекер, чтобы не видеть пропуски.',
+    candidates: [
+      'envyJealousyTendency',
+      'inconsistencyAvoidanceTendency',
+      'psychologicalDenial',
+      'reciprocationTendency',
+      'twaddleTendency',
+    ],
+    activeDrivers: [
+      'envyJealousyTendency',
+      'inconsistencyAvoidanceTendency',
+      'psychologicalDenial',
+    ],
+    breakFormula:
+      'Формула разрыва: перестань сравнивать свой черновик с чужой витриной, разреши себе снизить планку привычки до мини-версии (2 минуты) и честно посмотри на факты без самокритики.',
+  },
+  crowdFomoTrap: {
+    title: 'Связка 3 · Ажиотаж и страх упустить выгоду (FOMO)',
+    scenario:
+      'В чате все обсуждают «верняковую тему» (толпа), таймер акции отсчитывает последние 10 минут (угроза упустить), а в памяти всплывает один яркий скриншот чужого выигрыша.',
+    candidates: [
+      'socialProofTendency',
+      'deprivalSuperreaction',
+      'availabilityMisweighing',
+      'kantianFairnessTendency',
+      'useItOrLoseItTendency',
+    ],
+    activeDrivers: [
+      'socialProofTendency',
+      'deprivalSuperreaction',
+      'availabilityMisweighing',
+    ],
+    breakFormula:
+      'Формула разрыва: искусственный таймер + шум толпы + яркая картинка — классический капкан маркетинга и казино. Любое решение, требующее спешки «здесь и сейчас», по умолчанию отвергается на 24 часа.',
+  },
+  authorityFatigue: {
+    title: 'Связка 4 · Слепое согласие под давлением',
+    scenario:
+      'Уверенный эксперт или знакомый оказывает тебе мелкую услугу, сыплет сложными терминами и просит तुरंत вписаться в сомнительное обязательство.',
+    candidates: [
+      'authorityMisinfluenceTendency',
+      'reciprocationTendency',
+      'twaddleTendency',
+      'envyJealousyTendency',
+      'drugMisinfluenceTendency',
+    ],
+    activeDrivers: [
+      'authorityMisinfluenceTendency',
+      'reciprocationTendency',
+      'twaddleTendency',
+    ],
+    breakFormula:
+      'Формула разрыва: отдели вежливость за мелкую услугу от крупного решения, попроси сформулировать суть простыми словами на бумаге и возьми паузу до завтра.',
+  },
+}
+
 export const ruMunger = {
   munger: {
     tendencies,
+    groupAntidotes,
+    cbtReframeExercises,
+    lollapaloozaCases,
     trainer: {
       title: 'Психологические тенденции по Мангеру',
       tileTitle: 'Тенденции по Мангеру',
       tileMeta: (rounds: number) => `${rounds} ${plural(rounds, 'раунд', 'раунда', 'раундов')} · 25 тенденций`,
-      browseIntro: 'Изучи 25 склонностей мышления из модели Чарльза Мангера. Это учебная карта, а не диагноз.',
+      browseIntro: 'Изучи 25 склонностей мышления из модели Чарльза Мангера и 15 ловушек КПТ. Это учебная карта и практикум, а не диагноз.',
       groupTitles: {
         motivation: 'Мотивы и реакции',
         beliefs: 'Убеждения и решения',
@@ -179,6 +394,7 @@ export const ruMunger = {
       emptyCatalog: 'Список пока не загрузился. Попробуй закрыть и открыть раздел ещё раз.',
       detailTitle: 'Как это может проявляться',
       curatedExampleTitle: 'Учебный пример',
+      antidoteTitle: 'Стоп-вопрос КПТ (Антидот)',
       fictionalExampleButton: 'Попросить ИИ придумать пример',
       fictionalExampleLoading: 'Готовлю вымышленный пример…',
       fictionalExampleTitle: 'Дополнительный пример от ИИ',
@@ -202,7 +418,7 @@ export const ruMunger = {
       savingPractice: 'Сохраняю отметку…',
       completionSaved: 'Практика сохранена в истории Опоры.',
       completionSavedButton: 'Сохранено',
-      learningNote: 'Это модель психологических тенденций Чарльза Мангера, а не клинический диагноз и не классификация КПТ. Используй её как повод проверить свои доводы.',
+      learningNote: 'Это модель психологических тенденций Чарльза Мангера и практикум КПТ-рефрейминга, а не клинический диагноз. Используй их как повод проверить свои доводы.',
       backToCatalog: 'К списку тенденций',
       scenarioTitle: 'Ситуация',
       reflectionTitle: 'Вопрос для размышления',
@@ -211,6 +427,30 @@ export const ruMunger = {
       generateExampleAria: 'Создать нейтральный вымышленный пример для выбранной тенденции',
       quizOptionAria: (name: string) => `Вариант ответа: ${name}`,
       answerStatusAria: 'Пояснение к выбранному ответу',
+      exercisesHubTitle: 'Интерактивные упражнения и КПТ-практикумы',
+      cbtDrillButton: 'КПТ-практикум: Ловушка и Антидот',
+      cbtDrillSubtitle: '6 ситуаций · Найди искажение и выбери взвешенный КПТ-ответ',
+      cbtDrillHeader: 'КПТ-практикум: Ловушка и Антидот',
+      cbtDrillIntro: 'Двухшаговая тренировка: сначала назови когнитивное искажение в автоматической мысли, затем подбери реалистичный КПТ-ответ без самобичевания.',
+      cbtDrillProgress: (current: number, total: number) => `Кейс ${current} из ${total}`,
+      cbtThoughtLabel: 'Автоматическая мысль',
+      cbtStep1Prompt: 'Шаг 1. Какое когнитивное искажение КПТ здесь звучит?',
+      cbtStep2Prompt: 'Шаг 2. Выбери взвешенный КПТ-ответ (Рефрейминг):',
+      cbtSuccessBadge: 'Точный КПТ-рефрейминг!',
+      cbtReviewBadge: 'Разбор КПТ-ответа',
+      cbtNextCase: 'Следующий КПТ-кейс',
+      cbtFinishDrill: 'Завершить КПТ-практикум',
+      lollaButton: 'Сложные связки · Эффект Лоллапалузы',
+      lollaSubtitle: '4 шторм-сценария · Найди 3 сработавшие одновременно тенденции',
+      lollaHeader: 'Разбор связки · Эффект Лоллапалузы',
+      lollaIntro: 'Самые сильные импульсы возникают, когда 3 тенденции бьют в одну точку одновременно. Отметь ровно 3 действующие силы в ситуации, чтобы открыть формулу разрыва.',
+      lollaProgress: (current: number, total: number) => `Связка ${current} из ${total}`,
+      lollaPickPrompt: (found: number, required: number) =>
+        `Отметь 3 действующие тенденции (найдено: ${found} из ${required}):`,
+      lollaSolvedTitle: 'Связка вскрыта! Формула разрыва:',
+      lollaFalsePositiveHint: 'Одна из выбранных тенденций здесь лишняя — сними её и найди точные 3 двигателя ситуации.',
+      lollaNextCase: 'Следующая связка',
+      lollaFinish: 'Завершить разбор связок',
     },
   },
 } as const

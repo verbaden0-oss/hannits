@@ -16,6 +16,23 @@ export type PsychTacticKind =
   | 'contrast_reflection'
   | 'momentum_celebration'
 
+export type TherapyPracticeKey =
+  | 'casinoDeconstructor'
+  | 'cognitiveDistortions'
+  | 'thought'
+  | 'halt'
+  | 'safety'
+
+export interface PracticeCadence {
+  casinoDaysAgo: number | null
+  distortionsDaysAgo: number | null
+  thoughtDaysAgo: number | null
+  haltDaysAgo: number | null
+  safetyDaysAgo: number | null
+  urges7d: number
+  duePractices: TherapyPracticeKey[]
+}
+
 export interface PsychologyFactSeed {
   id: string
   category: 'distortion' | 'pattern' | 'contradiction' | 'tactic'
@@ -35,6 +52,7 @@ export interface PsychologyDigest {
   recentThoughtsCount: number
   reframedThoughtsCount: number
   factSeeds: PsychologyFactSeed[]
+  practiceCadence?: PracticeCadence
 }
 
 export interface PsychologyInput {
@@ -80,11 +98,15 @@ export interface PsychologyInput {
     source: string
   }>
   eveningKeywords?: readonly string[]
+  practiceHistory?: ReadonlyArray<{
+    date: DateString
+    practiceKey: string
+  }>
 }
 
 /**
  * Computes top cognitive distortions, behavioral/memory contradictions,
- * and an actionable coaching tactic from local device history.
+ * CBT therapy practice cadence, and an actionable coaching tactic from local device history.
  */
 export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
   const cutoff14d = addDays(input.today, -13)
@@ -127,6 +149,9 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
   const hasHighUrgeRecent = input.urges.some(
     (u) => diffDays(cutoff14d, u.date) >= 0 && u.intensity >= 7,
   )
+  const urges7d = input.urges.filter(
+    (u) => diffDays(cutoff7d, u.date) >= 0 && diffDays(u.date, input.today) >= 0,
+  ).length
   const hasEveningRisk = input.riskWindows.some((rw) => rw.startHour >= 18)
   const hasEveningActivity =
     input.habits.some((h) => !h.archived && typeof h.time === 'string' && h.time >= '18:00') ||
@@ -236,6 +261,94 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
     })
   }
 
+  let practiceCadence: PracticeCadence | undefined
+  if (input.practiceHistory !== undefined) {
+    const history = input.practiceHistory
+    const lastDateFor = (key: string, extraDates: readonly DateString[] = []): DateString | null => {
+      let latest: DateString | null = null
+      for (const e of history) {
+        if (e.practiceKey === key && (latest === null || e.date > latest)) {
+          latest = e.date
+        }
+      }
+      for (const d of extraDates) {
+        if (latest === null || d > latest) latest = d
+      }
+      return latest
+    }
+    const daysAgoFor = (d: DateString | null): number | null =>
+      d === null ? null : Math.max(0, diffDays(d, input.today))
+
+    const casinoDaysAgo = daysAgoFor(lastDateFor('casinoDeconstructor'))
+    const distortionsDaysAgo = daysAgoFor(lastDateFor('cognitiveDistortions'))
+    const thoughtDaysAgo = daysAgoFor(
+      lastDateFor(
+        'thought',
+        input.thoughts.map((t) => t.date),
+      ),
+    )
+    const haltDaysAgo = daysAgoFor(lastDateFor('halt'))
+    const safetyDaysAgo = daysAgoFor(lastDateFor('safety'))
+
+    const hasGamblingDistortion = topDistortions.some(
+      (d) =>
+        d.id === 'illusionOfControl' ||
+        d.id === 'gamblersFallacy' ||
+        d.id === 'chasingLosses' ||
+        d.id === 'nearMiss',
+    )
+
+    const duePractices: TherapyPracticeKey[] = []
+
+    // 1. Анти-казино (Деконструктор): приоритет при тяге, игровых искажениях или паузе >= 4 дней
+    if (
+      ((urges7d > 0 || hasGamblingDistortion || input.riskWindows.length > 0) &&
+        (casinoDaysAgo === null || casinoDaysAgo >= 2)) ||
+      casinoDaysAgo === null ||
+      casinoDaysAgo >= 4
+    ) {
+      duePractices.push('casinoDeconstructor')
+    }
+
+    // 2. Когнитивные искажения и тенденции: тренировка распознавания ловушек (пауза >= 3-4 дней)
+    if (
+      (topDistortions.length > 0 && (distortionsDaysAgo === null || distortionsDaysAgo >= 3)) ||
+      distortionsDaysAgo === null ||
+      distortionsDaysAgo >= 4
+    ) {
+      duePractices.push('cognitiveDistortions')
+    }
+
+    // 3. Дневник мыслей (7 колонок КПТ): если пауза >= 4 дней
+    if (thoughtDaysAgo === null || thoughtDaysAgo >= 4) {
+      duePractices.push('thought')
+    }
+
+    // 4. Самопроверка HALT: если пауза >= 5 дней или есть тяга при паузе >= 2 дней
+    if (
+      (urges7d > 0 && (haltDaysAgo === null || haltDaysAgo >= 2)) ||
+      haltDaysAgo === null ||
+      haltDaysAgo >= 5
+    ) {
+      duePractices.push('halt')
+    }
+
+    // 5. План безопасности: при сильной тяге и паузе >= 3 дней
+    if (hasHighUrgeRecent && (safetyDaysAgo === null || safetyDaysAgo >= 3)) {
+      duePractices.push('safety')
+    }
+
+    practiceCadence = {
+      casinoDaysAgo,
+      distortionsDaysAgo,
+      thoughtDaysAgo,
+      haltDaysAgo,
+      safetyDaysAgo,
+      urges7d,
+      duePractices,
+    }
+  }
+
   return {
     topDistortions,
     contradictions,
@@ -244,5 +357,6 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
     recentThoughtsCount: recentThoughts.length,
     reframedThoughtsCount,
     factSeeds: factSeeds.slice(0, 4),
+    ...(practiceCadence ? { practiceCadence } : {}),
   }
 }

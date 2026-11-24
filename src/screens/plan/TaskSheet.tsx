@@ -10,7 +10,15 @@ import { useSkillStore } from '../../state/skills'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 
-const PRACTICES: PracticeKey[] = ['halt', 'urge', 'thought', 'lapse', 'safety']
+const PRACTICES: PracticeKey[] = [
+  'halt',
+  'urge',
+  'thought',
+  'lapse',
+  'safety',
+  'cognitiveDistortions',
+  'casinoDeconstructor',
+]
 const REPEATS: TaskRepeat[] = ['none', 'daily', 'weekdays', 'weekly']
 
 export interface TaskFormProps {

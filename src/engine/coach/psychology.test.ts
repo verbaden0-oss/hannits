@@ -83,4 +83,25 @@ describe('analyzePsychology', () => {
     expect(res.contradictions).toContain('declared_evening_vs_risk')
     expect(res.recommendedTactic).toBe('contrast_reflection')
   })
+
+  it('computes CBT therapy practiceCadence and identifies overdue recovery practices', () => {
+    const res = analyzePsychology({
+      ...BASE_INPUT,
+      thoughts: [{ date: '2026-11-14', distortions: ['chasingLosses'] }],
+      urges: [{ date: '2026-11-20', intensity: 6 }],
+      practiceHistory: [
+        { date: '2026-11-16', practiceKey: 'casinoDeconstructor' },
+        { date: '2026-11-20', practiceKey: 'halt' },
+      ],
+    })
+    expect(res.practiceCadence).toBeDefined()
+    expect(res.practiceCadence?.casinoDaysAgo).toBe(5)
+    expect(res.practiceCadence?.distortionsDaysAgo).toBeNull()
+    expect(res.practiceCadence?.thoughtDaysAgo).toBe(7)
+    expect(res.practiceCadence?.haltDaysAgo).toBe(1)
+    expect(res.practiceCadence?.duePractices).toContain('casinoDeconstructor')
+    expect(res.practiceCadence?.duePractices).toContain('cognitiveDistortions')
+    expect(res.practiceCadence?.duePractices).toContain('thought')
+    expect(res.practiceCadence?.duePractices).not.toContain('halt')
+  })
 })

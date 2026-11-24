@@ -486,4 +486,66 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     })
     expect(res.inbox.some((c) => c.reasonKind === 'suggestCopingCard')).toBe(true)
   })
+
+  it('proactively suggests overdue CBT recovery tabs (Anti-Casino, Cognitive Distortions, Thought Record) based on activity', () => {
+    const input = makeInput({
+      recoveryEnabled: true,
+      riskWindows: [],
+      tasks: [],
+      goals: [],
+    })
+    const psychology = analyzePsychology({
+      today: '2026-11-21',
+      pacing: 'steady',
+      habits: [],
+      checkins: [],
+      tasks: [],
+      goals: [],
+      thoughts: [{ date: '2026-11-15', distortions: ['nearMiss'] }],
+      urges: [{ date: '2026-11-20', intensity: 6 }],
+      copingCardsCount: 2,
+      riskWindows: [],
+      memory: [],
+      practiceHistory: [],
+    })
+    const snap = buildChatSnapshot({ ...input, psychology })
+    const res = selectDailyBridges({
+      snapshot: snap,
+      pairs: [],
+      shieldDefaultTitle: 'Пауза',
+      pairAnchorText: (t) => `после «${t}»`,
+    })
+    expect(res.primary?.reasonKind).toBe('therapyCasino')
+    expect(res.inbox.some((c) => c.reasonKind === 'therapyDistortions')).toBe(true)
+    expect(res.inbox.some((c) => c.reasonKind === 'therapyThought')).toBe(true)
+    expect(res.chips).toContain('cbtTherapyPlan')
+
+    const validProposals = validateAiProposals(
+      [
+        {
+          title: 'Пройти практикум Анти-казино',
+          ctaLabel: 'Открыть Рентген',
+          action: { kind: 'navigate', to: '/recovery?open=casino' },
+        },
+        {
+          title: 'Потренировать распознавание ловушек КПТ',
+          ctaLabel: 'К тренажёру',
+          action: { kind: 'navigate', to: '/recovery?open=distortions' },
+        },
+        {
+          title: 'Поставить практику Анти-казино в план',
+          ctaLabel: 'В задачи',
+          action: {
+            kind: 'create_task',
+            title: 'Пройти Анти-казино · Рентген',
+            date: '2026-11-21',
+            practiceKey: 'casinoDeconstructor',
+          },
+        },
+      ],
+      snap,
+      [],
+    )
+    expect(validProposals).toHaveLength(3)
+  })
 })
