@@ -7,13 +7,13 @@ import { useSwipeBack } from '../navigation'
 import { Button } from './Button'
 import { Icon } from './Icon'
 
-/** Смена шага — короткая (≈0,2 с на уход и появление), чтобы мастер не казался вязким. */
-const STEP_TRANSITION: Transition = { duration: 0.18, ease: [0.32, 0.72, 0, 1] }
+/** Смена шага — упругая короткая пружина с микро-масштабом. */
+const STEP_TRANSITION: Transition = { type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }
 
 const stepVariants: Variants = {
-  initial: (dir: number) => ({ opacity: 0, x: dir * 28 }),
-  animate: { opacity: 1, x: 0 },
-  exit: (dir: number) => ({ opacity: 0, x: dir * -28 }),
+  initial: (dir: number) => ({ opacity: 0, x: dir * 28, scale: 0.985 }),
+  animate: { opacity: 1, x: 0, scale: 1 },
+  exit: (dir: number) => ({ opacity: 0, x: dir * -28, scale: 0.985 }),
 }
 
 export interface WizardProps {

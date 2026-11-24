@@ -50,9 +50,9 @@ export function TabBar({ tabs }: TabBarProps) {
             {({ isActive }) => (
               <>
                 {isActive && (
-                  <motion.span layoutId="tabbar-capsule" transition={m.spring} className="absolute inset-0 rounded-full bg-accent/15" aria-hidden="true" />
+                  <motion.span layoutId="tabbar-capsule" transition={m.springSnappy} className="absolute inset-0 rounded-full bg-accent/15" aria-hidden="true" />
                 )}
-                <motion.span className="relative flex" animate={{ scale: isActive ? 1.1 : 1, y: isActive ? -1 : 0 }} transition={m.spring}>
+                <motion.span className="relative flex" animate={{ scale: isActive ? 1.14 : 1, y: isActive ? -1.5 : 0 }} transition={m.springBounce}>
                   <Icon icon={tab.icon} size={22} strokeWidth={isActive ? 2.4 : 1.8} />
                 </motion.span>
                 <span className={['relative text-tab-label', isActive ? 'font-semibold' : 'font-medium'].join(' ')}>{tab.label}</span>

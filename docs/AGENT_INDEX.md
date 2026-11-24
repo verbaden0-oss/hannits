@@ -12,9 +12,9 @@
 | `src/` | 4 | 338 |
 | `src/content` | 13 | 3197 |
 | `src/db` | 13 | 1981 |
-| `src/design` | 29 | 2737 |
+| `src/design` | 29 | 2807 |
 | `src/engine` | 42 | 6452 |
-| `src/screens` | 82 | 16011 |
+| `src/screens` | 82 | 16095 |
 | `src/state` | 32 | 6150 |
 
 ## Крупные модули
@@ -31,6 +31,7 @@
 | `src/db/backup.ts` | 355 | 17.2 KB | Backup, BackupError, BackupErrorCode, exportBackup, importBackup, isValidRecord, persistStorage, validateBackup |
 | `src/db/coach.ts` | 317 | 8.5 KB | CoachChatMessage, CoachChatResult, CoachClientEvent, CoachError, CoachInsightsResult, CoachLapseInput, CoachLapseResult, CoachLineResult, CoachMonthlyResult, CoachSettings, CoachSuggestHabitsResult, CoachThoughtPayload, CoachThoughtResult, SuggestedHabitDraft, coachRequest, deleteCoachSettings, fetchCoachDistortionExercise, fetchCoachInsights, fetchCoachLapseAnalysis, fetchCoachLine, fetchCoachMonthly, fetchCoachThought, fetchHabitSuggestions, getCoachSettings, saveCoachSettings, sendCoachChatTurn, sendCoachEvent, updateCoachState |
 | `src/db/types.ts` | 384 | 15.3 KB | CatalogItem, Category, Checkin, CheckinStatus, CoachMemoryRecord, CopingCard, Goal, GoalMilestone, Habit, HaltKey, LapseReview, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, Session, Skill, SkillKind, StageKey, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, ThoughtRecord, UrgeEntry, Weekday |
+| `src/design/components/EntityTile.tsx` | 310 | 12.8 KB | EntityAdvice, EntityAdviceRequestResult, EntityTile, EntityTileProps |
 | `src/engine/coach/bridges/select.ts` | 404 | 12.6 KB | selectChatChips, selectDailyBridges |
 | `src/engine/coach/bridges/types.ts` | 306 | 6.5 KB | AiBridgeProposal, BridgeAction, BridgeCandidate, BridgeDomain, BridgeNavigateTarget, ChatChipKind, DailyBridgesResult |
 | `src/engine/coach/bridges/validate.ts` | 547 | 22.3 KB | validateAiProposals, validateMemoryNote, validateMemoryUpdates |
@@ -44,8 +45,8 @@
 | `src/screens/plan/TaskSheet.tsx` | 418 | 15.9 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
 | `src/screens/plan/index.tsx` | 587 | 25.8 KB | PlanScreen |
 | `src/screens/progress/index.tsx` | 378 | 17.6 KB | ProgressScreen |
-| `src/screens/recovery/CasinoDeconstructorSheet.tsx` | 1047 | 44.6 KB | CasinoDeconstructorSheet, CasinoDeconstructorSheetProps |
-| `src/screens/recovery/CognitiveDistortionsSheet.tsx` | 850 | 35.9 KB | CognitiveDistortionsSheet, CognitiveDistortionsSheetProps, GeneratedMungerExample, MungerQuizQuestion, MungerTendencyId, MungerTrainingItem |
+| `src/screens/recovery/CasinoDeconstructorSheet.tsx` | 1089 | 45.9 KB | CasinoDeconstructorSheet, CasinoDeconstructorSheetProps |
+| `src/screens/recovery/CognitiveDistortionsSheet.tsx` | 866 | 36.4 KB | CognitiveDistortionsSheet, CognitiveDistortionsSheetProps, GeneratedMungerExample, MungerQuizQuestion, MungerTendencyId, MungerTrainingItem |
 | `src/screens/recovery/RecoveryScreen.tsx` | 448 | 17.1 KB | RecoveryScreen |
 | `src/screens/recovery/ThoughtRecordSheet.tsx` | 308 | 10.2 KB | ThoughtRecordSheet, ThoughtRecordSheetProps |
 | `src/screens/session/index.tsx` | 306 | 11.1 KB | SessionScreen |

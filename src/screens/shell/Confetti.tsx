@@ -45,10 +45,16 @@ export function Confetti() {
             key={`${burst.id}-${i}`}
             className="absolute h-[var(--stride-confetti-h)] w-[var(--stride-confetti-w)] rounded-[var(--stride-confetti-radius)]"
             style={{ backgroundColor: p.color }}
-            initial={{ x: 0, y: 0, opacity: 1, rotate: 0 }}
-            animate={{ x: p.x, y: [0, p.y, p.y + 420], opacity: [1, 1, 0], rotate: p.rotate }}
+            initial={{ x: 0, y: 0, opacity: 1, rotate: 0, scale: 0.5 }}
+            animate={{
+              x: p.x,
+              y: [0, p.y, p.y + 420],
+              opacity: [1, 1, 0],
+              rotate: p.rotate,
+              scale: [0.5, 1.15, 0.85],
+            }}
             exit={{ opacity: 0 }}
-            transition={{ duration: DURATION_MS / 1000, delay: p.delay, ease: 'easeOut' }}
+            transition={{ duration: DURATION_MS / 1000, delay: p.delay, ease: [0.22, 1, 0.36, 1] }}
           />
         ))}
       </AnimatePresence>

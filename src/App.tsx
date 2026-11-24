@@ -206,10 +206,10 @@ function AnimatedRoutes() {
   }, [location.pathname, sheetOpen])
 
   return (
-    // Под любой открытой шторкой экран чуть уменьшается и скругляется, как в iOS (SPEC).
+    // Под любой открытой шторкой экран чуть уменьшается, сдвигается вглубь и скругляется, как в iOS 26 (SPEC).
     <motion.div
       className={['relative h-full overflow-hidden bg-background transition-[border-radius] duration-300', sheetOpen ? 'rounded-card' : ''].join(' ')}
-      animate={{ scale: sheetOpen ? backdropScale : 1 }}
+      animate={{ scale: sheetOpen ? backdropScale : 1, y: sheetOpen && !m.reduced ? 6 : 0 }}
       transition={m.spring}
     >
       <AnimatePresence initial={false} custom={direction}>

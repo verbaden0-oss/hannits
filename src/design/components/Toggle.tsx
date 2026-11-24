@@ -35,7 +35,7 @@ export function Toggle({ checked, onChange, label, children }: ToggleProps) {
           checked ? 'justify-end bg-ring-green' : 'justify-start bg-fill',
         ].join(' ')}
       >
-        <motion.span layout transition={m.spring} className="size-[var(--stride-toggle-knob)] rounded-full bg-knob shadow-md" />
+        <motion.span layout transition={m.springSnappy} className="size-[var(--stride-toggle-knob)] rounded-full bg-knob shadow-md" />
       </span>
     </motion.button>
   )

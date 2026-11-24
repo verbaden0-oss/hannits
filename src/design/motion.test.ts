@@ -27,5 +27,8 @@ describe('пресеты анимаций', () => {
     expect(m.screen).toEqual({ initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } })
     expect(m.sheet).toEqual(m.fade)
     expect(m.backdrop).toEqual(m.fade)
+    expect(m.stageSlide).toEqual(m.fade)
+    expect(m.cardReveal).toEqual(m.fade)
+    expect(m.checkPop).toEqual(m.fade)
   })
 })

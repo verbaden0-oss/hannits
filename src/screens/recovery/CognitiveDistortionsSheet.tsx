@@ -11,6 +11,7 @@
  * generateExampleAria, quizOptionAria (name: string), answerStatusAria.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import {
   ArrowRight,
   Brain,
@@ -41,6 +42,7 @@ import {
 import { ru } from '../../content/ru'
 import { Button, Card, Chip, Icon, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 
 export type { MungerTendencyId } from '../../engine/coach/munger-tendencies'
 
@@ -103,6 +105,7 @@ export function CognitiveDistortionsSheet({
   onGenerateExample,
   aiAvailable,
 }: CognitiveDistortionsSheetProps) {
+  const m = useMotion()
   const [view, setView] = useState<View>('browse')
   const [selectedId, setSelectedId] = useState<MungerTendencyId | null>(null)
   const [questionIndex, setQuestionIndex] = useState(0)
@@ -812,11 +815,24 @@ export function CognitiveDistortionsSheet({
         )}
 
         {view === 'complete' && (
-          <div className="flex flex-col gap-1.5">
+          <motion.div
+            key="view-complete"
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-1.5"
+          >
             <Card className="flex flex-col items-center gap-1.5 bg-accent/5 py-3 text-center">
-              <span className="flex size-12 items-center justify-center rounded-full bg-accent/15 text-accent">
+              <motion.span
+                variants={m.checkPop}
+                initial="initial"
+                animate="animate"
+                transition={m.springBounce}
+                className="flex size-12 items-center justify-center rounded-full bg-accent/15 text-accent"
+              >
                 <Icon icon={Check} size={24} />
-              </span>
+              </motion.span>
               <h3 className="text-title font-bold">{copy.finishTitle}</h3>
               <p className="text-body leading-relaxed text-label-secondary">{copy.finishDescription}</p>
             </Card>
@@ -842,7 +858,7 @@ export function CognitiveDistortionsSheet({
             <Chip className="self-center" onClick={() => setView('browse')}>
               {copy.backToCatalog}
             </Chip>
-          </div>
+          </motion.div>
         )}
       </div>
     </Sheet>

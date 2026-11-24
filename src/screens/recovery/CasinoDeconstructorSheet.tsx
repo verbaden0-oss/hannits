@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import {
   AlertTriangle,
   ArrowRight,
@@ -53,6 +54,7 @@ import {
   type SegmentedOption,
 } from '../../design/components'
 import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 
 export interface CasinoDeconstructorSheetProps {
   open: boolean
@@ -103,6 +105,7 @@ export function CasinoDeconstructorSheet({
   onComplete,
 }: CasinoDeconstructorSheetProps) {
   const copy = ru.casino
+  const m = useMotion()
   const [tab, setTab] = useState<MethodTab>('xray')
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('simulator')
   const [selectedTrap, setSelectedTrap] = useState<CasinoTrapId | null>(null)
@@ -235,7 +238,14 @@ export function CasinoDeconstructorSheet({
 
         {/* ВКЛАДКА 1: РЕНТГЕН УЛОВОК */}
         {tab === 'xray' && !selectedTrap && (
-          <div className="flex flex-col gap-2">
+          <motion.div
+            key="tab-xray"
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-2"
+          >
             <Card className="flex flex-col gap-1 border border-ring-red/20 bg-ring-red/5">
               <div className="flex items-center justify-between gap-1">
                 <span className="text-caption font-semibold uppercase tracking-wide text-ring-red-label">
@@ -246,9 +256,11 @@ export function CasinoDeconstructorSheet({
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
-                <span
-                  className="block h-full rounded-full bg-ring-red transition-all duration-300"
-                  style={{ width: `${(exposedTraps.length / CASINO_TRAPS.length) * 100}%` }}
+                <motion.span
+                  className="block h-full rounded-full bg-ring-red"
+                  initial={false}
+                  animate={{ width: `${(exposedTraps.length / CASINO_TRAPS.length) * 100}%` }}
+                  transition={m.springGentle}
                 />
               </div>
               <p className="mt-0.5 text-caption leading-relaxed text-label-secondary">{copy.xray.intro}</p>
@@ -318,12 +330,19 @@ export function CasinoDeconstructorSheet({
               {copy.xray.goToPracticeButton}
               <Icon icon={ArrowRight} size={17} />
             </Button>
-          </div>
+          </motion.div>
         )}
 
         {/* ДЕТАЛЬНЫЙ РЕНТГЕН ВЫБРАННОЙ УЛОВКИ */}
         {selectedTrap && (
-          <div className="flex flex-col gap-1.5">
+          <motion.div
+            key={`trap-${selectedTrap}`}
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-1.5"
+          >
             <Card className="flex flex-col gap-1 border border-warning/30 bg-warning/5">
               <span className="text-caption font-semibold uppercase tracking-wide text-warning">
                 {copy.xray.baitLabel}
@@ -397,12 +416,19 @@ export function CasinoDeconstructorSheet({
             >
               {ru.common.back}
             </Button>
-          </div>
+          </motion.div>
         )}
 
         {/* ВКЛАДКА 2: ПЕРЕМОТКА ПЛЁНКИ ДО КОНЦА */}
         {tab === 'tape' && !selectedTrap && (
-          <div className="flex flex-col gap-1.5">
+          <motion.div
+            key={`tape-${tapeStage}`}
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-1.5"
+          >
             <p className="text-caption leading-relaxed text-label-secondary">{copy.tape.intro}</p>
 
             {/* Таймлайн из 4 точек */}
@@ -546,12 +572,19 @@ export function CasinoDeconstructorSheet({
                 </div>
               )}
             </Card>
-          </div>
+          </motion.div>
         )}
 
         {/* ВКЛАДКА 3: КАЛЬКУЛЯТОР ЦЕНЫ ДЕПОЗИТА */}
         {tab === 'price' && !selectedTrap && (
-          <div className="flex flex-col gap-1.5">
+          <motion.div
+            key="tab-price"
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-1.5"
+          >
             <p className="text-caption leading-relaxed text-label-secondary">{copy.price.intro}</p>
 
             <Card className="flex flex-col gap-1.5">
@@ -657,9 +690,11 @@ export function CasinoDeconstructorSheet({
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
-                      <span
-                        className={`block h-full rounded-full ${row.color} transition-all duration-300`}
-                        style={{ width: `${pct}%` }}
+                      <motion.span
+                        className={`block h-full rounded-full ${row.color}`}
+                        initial={false}
+                        animate={{ width: `${pct}%` }}
+                        transition={m.springGentle}
                       />
                     </div>
                   </div>
@@ -680,12 +715,19 @@ export function CasinoDeconstructorSheet({
                 ))}
               </ul>
             </Card>
-          </div>
+          </motion.div>
         )}
 
         {/* ВКЛАДКА 4: ПРАКТИКА И УПРАЖНЕНИЯ (3 РЕЖИМА) */}
         {tab === 'practice' && !selectedTrap && (
-          <div className="flex flex-col gap-1.5">
+          <motion.div
+            key={`tab-practice-${practiceMode}`}
+            variants={m.stageSlide}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex flex-col gap-1.5"
+          >
             <Segmented
               label={copy.practice.modesLabel}
               options={PRACTICE_MODES}
@@ -1021,7 +1063,7 @@ export function CasinoDeconstructorSheet({
                 })}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         {/* ОБЩИЙ ФУТЕР ФИКСАЦИИ СЕССИИ В ИСТОРИИ ОПОРЫ */}

@@ -34,10 +34,10 @@ export function ToastHost() {
             key={t.id}
             role="status"
             layout
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            initial={{ opacity: 0, y: -28, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -24 }}
-            transition={m.spring}
+            exit={{ opacity: 0, y: -20, scale: 0.94 }}
+            transition={m.springSnappy}
             onClick={() => dismiss(t.id)}
             className="glass pointer-events-auto flex max-w-full items-center gap-1.5 rounded-card border border-separator py-1 pl-2.5 pr-2.5 text-sm font-medium shadow-lg"
           >

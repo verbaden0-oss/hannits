@@ -57,7 +57,7 @@ export function RingStack({ rings, size, stroke = 13, gap = 3, label }: RingStac
               style={{ stroke: color }}
               initial={{ pathLength: 0, opacity: 0 }}
               animate={{ pathLength: ratio, opacity: ratio > 0 ? 1 : 0 }}
-              transition={m.spring}
+              transition={m.reduced ? m.springGentle : { ...m.springGentle, delay: i * 0.05 }}
             />
           </g>
         )

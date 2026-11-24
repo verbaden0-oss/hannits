@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import { Check, LoaderCircle, MessageCircle, Sparkles } from 'lucide-react'
 import { ActionMenu, type ActionMenuProps } from './ActionMenu'
 import { Button } from './Button'
@@ -7,6 +8,7 @@ import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 import { ru } from '../../content/ru'
 import { haptic } from '../haptics'
+import { useMotion } from '../motion'
 import { openChatSheet } from '../navigation'
 
 export interface EntityAdvice {
@@ -92,6 +94,7 @@ export function EntityTile({
   requestAdvice,
   requestAdviceKey,
 }: EntityTileProps) {
+  const m = useMotion()
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [generatedAdvice, setGeneratedAdvice] = useState<string | null>(null)
   const [adviceRequestState, setAdviceRequestState] = useState<EntityAdviceRequestResult['status'] | 'idle' | 'loading'>('idle')
@@ -159,9 +162,12 @@ export function EntityTile({
       <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
       {progress !== null && (
         <span className="mt-1 h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
-          <span
+          <motion.span
             className="block h-full rounded-full"
-            style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%`, backgroundColor: color ?? 'var(--color-accent)' }}
+            initial={false}
+            animate={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            transition={m.springGentle}
+            style={{ backgroundColor: color ?? 'var(--color-accent)' }}
           />
         </span>
       )}
@@ -170,12 +176,15 @@ export function EntityTile({
 
   const defaultBack = isMini ? (
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
-      <span
+      <motion.span
+        initial={false}
+        animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
+        transition={m.springBounce}
         className="flex size-8 shrink-0 items-center justify-center rounded-full text-on-accent"
         style={{ backgroundColor: color ?? 'var(--color-accent)' }}
       >
         <Icon icon={Check} size={20} strokeWidth={3} />
-      </span>
+      </motion.span>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body font-semibold">{title}</span>
         {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
@@ -183,7 +192,10 @@ export function EntityTile({
     </div>
   ) : (
     <>
-      <span
+      <motion.span
+        initial={false}
+        animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
+        transition={m.springBounce}
         className={[
           'flex items-center justify-center rounded-full text-on-accent',
           isCompact ? 'size-8' : 'size-[var(--stride-tile-check)]',
@@ -191,7 +203,7 @@ export function EntityTile({
         style={{ backgroundColor: color ?? 'var(--color-accent)' }}
       >
         <Icon icon={Check} size={isCompact ? 20 : 26} strokeWidth={3} />
-      </span>
+      </motion.span>
       <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
       {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
     </>

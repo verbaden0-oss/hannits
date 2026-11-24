@@ -32,7 +32,9 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
   const scrollY = useMotionValue(0)
   const largeOpacity = useTransform(scrollY, [0, COLLAPSE_AT], [1, 0])
   const largeScale = useTransform(scrollY, [-80, 0, COLLAPSE_AT], [1.06, 1, 0.96])
+  const largeY = useTransform(scrollY, [0, COLLAPSE_AT], [0, -6])
   const smallOpacity = useTransform(scrollY, [COLLAPSE_AT * 0.6, COLLAPSE_AT], [0, 1])
+  const smallY = useTransform(scrollY, [COLLAPSE_AT * 0.6, COLLAPSE_AT], [5, 0])
   const scroller = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
   const routeBack = useGoBack(typeof back === 'string' ? back : '/today')
@@ -79,7 +81,7 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
               leading
             )}
           </div>
-          <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity }} aria-hidden={!collapsed}>
+          <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity, y: smallY }} aria-hidden={!collapsed}>
             {title}
           </motion.span>
           <div className="flex min-w-[var(--stride-touch)] flex-1 justify-end">{trailing}</div>
@@ -95,7 +97,7 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
           if (next !== collapsed) setCollapsed(next)
         }}
       >
-        <motion.div className="origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]" style={{ opacity: largeOpacity, scale: largeScale }}>
+        <motion.div className="origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]" style={{ opacity: largeOpacity, scale: largeScale, y: largeY }}>
           <h1 className="max-w-full break-words text-large-title font-bold">{title}</h1>
           {subtitle && <p className="text-body text-label-secondary">{subtitle}</p>}
         </motion.div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Waves } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Icon, Screen, Slider } from '../../design/components'
@@ -43,7 +43,7 @@ function useWakeLock(active: boolean): void {
   }, [active])
 }
 
-/** Дышащий круг: 4 с вдох / 4 с задержка / 6 с выдох, с подписью фазы. */
+/** Дышащий круг в духе Apple Mindfulness: 4 с вдох / 4 с задержка / 6 с выдох, с мягкими концентрическими ореолами. */
 function BreathingCircle() {
   const m = useMotion()
   const [phase, setPhase] = useState(0)
@@ -59,14 +59,24 @@ function BreathingCircle() {
   const label = ru.sos.breathePhases[phase]
   return (
     <div className="flex flex-col items-center gap-2 py-3">
-      <motion.span
-        className="flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-blue/15 text-title font-semibold text-ring-blue-label"
-        animate={{ scale: m.reduced ? 1 : [0.7, 1, 1, 0.7] }}
-        transition={m.reduced ? { duration: 0 } : { duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
-        aria-live="off"
-      >
-        {label}
-      </motion.span>
+      <div className="relative flex size-[var(--stride-timer-size)] items-center justify-center">
+        {!m.reduced && (
+          <motion.span
+            className="pointer-events-none absolute inset-0 rounded-full border border-ring-blue/30 bg-ring-blue/5"
+            animate={{ scale: [0.76, 1.08, 1.08, 0.76], opacity: [0.25, 0.65, 0.65, 0.25] }}
+            transition={{ duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
+            aria-hidden="true"
+          />
+        )}
+        <motion.span
+          className="relative flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-blue/15 text-title font-semibold text-ring-blue-label shadow-inner"
+          animate={{ scale: m.reduced ? 1 : [0.7, 1, 1, 0.7] }}
+          transition={m.reduced ? { duration: 0 } : { duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
+          aria-live="off"
+        >
+          {label}
+        </motion.span>
+      </div>
     </div>
   )
 }
@@ -123,7 +133,16 @@ export function SosScreen() {
 
   return (
     <Screen title={ru.sos.title} back="/recovery">
-      <motion.div key={phase} variants={m.fade} initial="initial" animate="animate" className="flex flex-col gap-2">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={phase}
+          variants={m.stageSlide}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          transition={m.spring}
+          className="flex flex-col gap-2"
+        >
         {phase === 'name' && (
           <>
             <div className="flex items-start gap-2 rounded-card surface p-2">
@@ -182,7 +201,8 @@ export function SosScreen() {
             </Button>
           </div>
         )}
-      </motion.div>
+        </motion.div>
+      </AnimatePresence>
     </Screen>
   )
 }

@@ -56,7 +56,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
             {active && (
               <motion.span
                 layoutId={`seg-${id}`}
-                transition={m.spring}
+                transition={m.springSnappy}
                 className="absolute inset-0 rounded-[var(--stride-radius-segment)] bg-card shadow-sm"
               />
             )}

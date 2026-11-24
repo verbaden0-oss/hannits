@@ -126,10 +126,10 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
                   elements[next]?.focus()
                 }}
                 style={posStyle}
-                initial={{ opacity: 0, scale: m.reduced ? 1 : 0.94, y: m.reduced ? 0 : coords.up ? 6 : -6 }}
+                initial={{ opacity: 0, scale: m.reduced ? 1 : 0.9, y: m.reduced ? 0 : coords.up ? 8 : -8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: m.reduced ? 1 : 0.96 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, scale: m.reduced ? 1 : 0.94, y: m.reduced ? 0 : coords.up ? 4 : -4 }}
+                transition={m.springSnappy}
                 className={[
                   'surface glass fixed left-[var(--menu-x)] top-[var(--menu-y)] z-50 w-[var(--stride-menu-width)] max-w-[calc(100vw-var(--stride-space-2))] max-h-[var(--menu-max-height)] overflow-y-auto overscroll-contain rounded-card p-1 shadow-2xl',
                   coords.up ? '-translate-y-full origin-bottom-right' : 'origin-top-right',
