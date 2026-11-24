@@ -283,7 +283,11 @@ export function CognitiveDistortionsSheet({
     const ids = MUNGER_TENDENCY_GROUPS[group]
     const title = copy.groupTitles[group]
     const style = GROUP_STYLES[group]
-    const items = ids.map((id) => itemById.get(id)).filter((item): item is MungerTrainingItem => Boolean(item))
+    const items: MungerTrainingItem[] = []
+    for (const id of ids) {
+      const item = itemById.get(id)
+      if (item) items.push(item)
+    }
     if (!items.length) return null
     return (
       <section key={group} className="flex flex-col gap-1.5" aria-label={title}>

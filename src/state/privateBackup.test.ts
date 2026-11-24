@@ -250,4 +250,40 @@ describe('полный экспорт и импорт локальных зап�
     expect(useRecoveryStore.getState().plan.copingCards).toHaveLength(1)
     expect(useRecoveryStore.getState().plan.copingCards?.[0].title).toBe('Вечерняя пауза')
   })
+
+  it('принимает в бэкапе новые практики Опоры (casinoDeconstructor и cognitiveDistortions) и задачи с ними', async () => {
+    await useRecoveryStore.getState().completePractice('casinoDeconstructor')
+    await useRecoveryStore.getState().completePractice('cognitiveDistortions')
+    await db.tasks.add({
+      id: 't-casino',
+      title: 'Анти-казино · Рентген',
+      note: null,
+      date: '2026-11-24',
+      time: null,
+      durationMin: 10,
+      priority: 2,
+      status: 'open',
+      goalId: null,
+      habitId: null,
+      skillId: null,
+      practiceKey: 'casinoDeconstructor',
+      repeat: 'none',
+      seriesId: null,
+      remind: false,
+      sortOrder: 0,
+      createdAt: '2026-11-24',
+      completedAt: null,
+    })
+
+    const backup = await createBackup()
+    await importData(jsonFile(backup), 'replace')
+
+    const restoredPlan = await db.recoveryPlan.get('me')
+    expect(restoredPlan?.practiceHistory?.map((e) => e.practiceKey)).toEqual([
+      'casinoDeconstructor',
+      'cognitiveDistortions',
+    ])
+    const restoredTask = await db.tasks.get('t-casino')
+    expect(restoredTask?.practiceKey).toBe('casinoDeconstructor')
+  })
 })

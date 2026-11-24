@@ -5,6 +5,7 @@ import { db } from '../db/schema'
 import type { PracticeKey, Task, TaskRepeat } from '../db/types'
 import { today } from '../engine/dates'
 import { completeTask, nextOccurrence, rescheduleTask } from '../engine/tasks'
+import { useRecoveryStore } from './recovery'
 
 export interface TaskInput {
   title: string
@@ -138,6 +139,16 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
           createdAt: today(),
         }
         await db.tasks.add(next)
+      }
+    }
+    if (task.practiceKey) {
+      const recovery = useRecoveryStore.getState()
+      const todayDate = today()
+      const alreadyDoneToday = (recovery.plan.practiceHistory ?? []).some(
+        (entry) => entry.practiceKey === task.practiceKey && entry.date === todayDate,
+      )
+      if (!alreadyDoneToday) {
+        await recovery.completePractice(task.practiceKey)
       }
     }
     set({ tasks: await refresh() })

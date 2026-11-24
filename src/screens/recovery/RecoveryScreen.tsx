@@ -7,7 +7,7 @@ import { Icon, Screen } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
 import { MUNGER_TENDENCIES, type MungerTendencyId } from '../../engine/coach/munger-tendencies'
 import {
-  isMungerQuizQuestion,
+  filterMungerQuizQuestions,
   mungerQuizRound,
   type MungerQuizQuestion,
 } from '../../engine/mungerTraining'
@@ -36,16 +36,18 @@ const MUNGER_TRAINING_CATALOG: MungerTrainingItem[] = MUNGER_TENDENCIES.map((id)
   example: ru.munger.tendencies[id].example,
 }))
 
-const MUNGER_QUIZ: MungerQuizQuestion[] = MUNGER_TENDENCIES.map((id) => {
-  const item = ru.munger.tendencies[id]
-  return {
-    id,
-    prompt: item.example,
-    correctId: id,
-    options: [...item.options],
-    explanation: item.hint,
-  }
-}).filter(isMungerQuizQuestion)
+const MUNGER_QUIZ: MungerQuizQuestion[] = filterMungerQuizQuestions(
+  MUNGER_TENDENCIES.map((id) => {
+    const item = ru.munger.tendencies[id]
+    return {
+      id,
+      prompt: item.example,
+      correctId: id,
+      options: [...item.options],
+      explanation: item.hint,
+    }
+  }),
+)
 
 /**
  * «Восстановление» (вкладка «Опора» в таб-баре):
@@ -200,116 +202,103 @@ export function RecoveryScreen() {
     setSettingsOpen(true)
   }
 
-  if (!plan.enabled) {
-    return (
-      <RecoverySetupView
-        plan={plan}
-        safetyOpen={safetyOpen}
-        urgeOpen={urgeOpen}
-        lapseOpen={lapseOpen}
-        thoughtOpen={thoughtOpen}
-        safetyPracticeKey={safetyPracticeKey}
-        onOpenSos={() => navigate('/sos')}
-        onEnable={() => {
-          void setEnabled(true)
-            .then(() => toast(ru.plan.recovery.enabledToast))
-            .catch(() => toast(ru.common.saveError))
-        }}
-        onOpenUrge={() => setUrgeOpen(true)}
-        onCloseSafety={() => setSafetyOpen(false)}
-        onCloseUrge={() => setUrgeOpen(false)}
-        onCloseLapse={() => setLapseOpen(false)}
-        onCloseThought={() => setThoughtOpen(false)}
-      />
-    )
-  }
-
   const thoughtPractice = view.practices[0]
   const otherPractices = view.practices.slice(1)
 
   return (
-    <Screen
-      title={ru.plan.recovery.title}
-      subtitle={ru.plan.recovery.subtitle}
-      leading={<ProfileButton />}
-      tabbed
-      trailing={
-        <div className="flex items-center">
-          <ChatButton />
-          <button
-            type="button"
-              onClick={() => openSettings()}
-            aria-label={ru.plan.recovery.settingsTitle}
-            className="touch flex items-center justify-center text-accent"
-          >
-            <Icon icon={Settings} size={22} />
-          </button>
-        </div>
-      }
-    >
-      <RecoveryToolsSection
-        practicesRef={practicesRef}
-        supportName={plan.supportContact?.name}
-        supportPhone={plan.supportContact?.phone}
-        thoughtPractice={thoughtPractice}
-        otherPractices={otherPractices}
-        copingCardCount={view.copingCards.length}
-        onOpenSos={() => navigate('/sos')}
-        onRecordUrge={() => setUrgeOpen(true)}
-        onOpenSettings={() => openSettings()}
-        onOpenPractice={openPractice}
-        onAddPractice={addPractice}
-        onOpenCopingHub={() => setCopingHubOpen(true)}
-        onCreateCopingCard={() => {
-          setReturnToCopingHub(true)
-          setEditingCard(null)
-          setCardEditorOpen(true)
-        }}
-        onOpenCognitiveDistortions={() => setDistortionsOpen(true)}
-        cognitiveDistortionRounds={
-          view.plan.practiceHistory?.filter((event) => event.practiceKey === 'cognitiveDistortions').length ?? 0
-        }
-        onOpenCasinoDeconstructor={() => setCasinoOpen(true)}
-        casinoDeconstructorRounds={
-          view.plan.practiceHistory?.filter((event) => event.practiceKey === 'casinoDeconstructor').length ?? 0
-        }
-      />
+    <>
+      {!plan.enabled ? (
+        <RecoverySetupView
+          plan={plan}
+          onOpenSos={() => navigate('/sos')}
+          onEnable={() => {
+            void setEnabled(true)
+              .then(() => toast(ru.plan.recovery.enabledToast))
+              .catch(() => toast(ru.common.saveError))
+          }}
+          onOpenUrge={() => setUrgeOpen(true)}
+        />
+      ) : (
+        <Screen
+          title={ru.plan.recovery.title}
+          subtitle={ru.plan.recovery.subtitle}
+          leading={<ProfileButton />}
+          tabbed
+          trailing={
+            <div className="flex items-center">
+              <ChatButton />
+              <button
+                type="button"
+                onClick={() => openSettings()}
+                aria-label={ru.plan.recovery.settingsTitle}
+                className="touch flex items-center justify-center text-accent"
+              >
+                <Icon icon={Settings} size={22} />
+              </button>
+            </div>
+          }
+        >
+          <RecoveryToolsSection
+            practicesRef={practicesRef}
+            supportName={plan.supportContact?.name}
+            supportPhone={plan.supportContact?.phone}
+            thoughtPractice={thoughtPractice}
+            otherPractices={otherPractices}
+            copingCardCount={view.copingCards.length}
+            onOpenSos={() => navigate('/sos')}
+            onRecordUrge={() => setUrgeOpen(true)}
+            onOpenSettings={() => openSettings()}
+            onOpenPractice={openPractice}
+            onAddPractice={addPractice}
+            onOpenCopingHub={() => setCopingHubOpen(true)}
+            onCreateCopingCard={() => {
+              setReturnToCopingHub(true)
+              setEditingCard(null)
+              setCardEditorOpen(true)
+            }}
+            onOpenCognitiveDistortions={() => setDistortionsOpen(true)}
+            cognitiveDistortionRounds={view.cognitiveDistortionRounds}
+            onOpenCasinoDeconstructor={() => setCasinoOpen(true)}
+            casinoDeconstructorRounds={view.casinoDeconstructorRounds}
+          />
 
-      <MoodTracker />
+          <MoodTracker />
 
-      <RecoveryPlanSection
-        view={view}
-        rhythmFlipped={rhythmFlipped}
-        pillarsFlipped={pillarsFlipped}
-        onToggleRhythm={() => setRhythmFlipped((value) => !value)}
-        onOpenMilestones={() => setMilestonesOpen(true)}
-        onOpenSettings={() => openSettings()}
-        onRecommendationAction={recommendationAction}
-        onExplainRecommendation={() => setWhyStepOpen(true)}
-        onAddRecommendationTask={
-          view.recommendation.nextStep
-            ? () => {
-                const step = view.recommendation.nextStep
-                if (!step) return
-                void addTask({ title: step, date: today() })
-                  .then(() => toast(ru.plan.recovery.recommendation.taskAdded))
-                  .catch(() => toast(ru.common.saveError))
-              }
-            : undefined
-        }
-        onTogglePillars={() => setPillarsFlipped((value) => !value)}
-        onOpenSupportPlan={() => setSupportPlanOpen(true)}
-      />
+          <RecoveryPlanSection
+            view={view}
+            rhythmFlipped={rhythmFlipped}
+            pillarsFlipped={pillarsFlipped}
+            onToggleRhythm={() => setRhythmFlipped((value) => !value)}
+            onOpenMilestones={() => setMilestonesOpen(true)}
+            onOpenSettings={() => openSettings()}
+            onRecommendationAction={recommendationAction}
+            onExplainRecommendation={() => setWhyStepOpen(true)}
+            onAddRecommendationTask={
+              view.recommendation.nextStep
+                ? () => {
+                    const step = view.recommendation.nextStep
+                    if (!step) return
+                    void addTask({ title: step, date: today() })
+                      .then(() => toast(ru.plan.recovery.recommendation.taskAdded))
+                      .catch(() => toast(ru.common.saveError))
+                  }
+                : undefined
+            }
+            onTogglePillars={() => setPillarsFlipped((value) => !value)}
+            onOpenSupportPlan={() => setSupportPlanOpen(true)}
+          />
 
-      <RecoveryHistorySection
-        view={view}
-        onOpenTab={(tab) => {
-          if (tab === 'thoughts') setThoughtHubOpen(true)
-          else setHistoryTab(tab)
-        }}
-      />
+          <RecoveryHistorySection
+            view={view}
+            onOpenTab={(tab) => {
+              if (tab === 'thoughts') setThoughtHubOpen(true)
+              else setHistoryTab(tab)
+            }}
+          />
 
-      <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
+          <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
+        </Screen>
+      )}
 
       <RecoveryScreenSheets
         state={{
@@ -443,6 +432,6 @@ export function RecoveryScreen() {
         }))}
         distortionAiAvailable={coachEnabled && Boolean(sessionToken)}
       />
-    </Screen>
+    </>
   )
 }

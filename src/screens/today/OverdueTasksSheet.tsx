@@ -5,7 +5,7 @@ import type { Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, Icon, Sheet, type ActionMenuItem } from '../../design/components'
 import { addDays, today, weekday } from '../../engine/dates'
-import { sortTasks } from '../../engine/tasks'
+import { groupOverdueTasksByDate } from '../../engine/tasks'
 import { usePlanLabels } from '../../state/planView'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
@@ -34,18 +34,7 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
   const todayDate = today()
   const tomorrowDate = addDays(todayDate, 1)
 
-  const groups = useMemo(() => {
-    const byDate = new Map<string, Task[]>()
-    for (const task of tasks) {
-      if (task.date === null) continue
-      const group = byDate.get(task.date) ?? []
-      group.push(task)
-      byDate.set(task.date, group)
-    }
-    return [...byDate.entries()]
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([date, items]) => ({ date, tasks: sortTasks(items) }))
-  }, [tasks])
+  const groups = useMemo(() => groupOverdueTasksByDate(tasks), [tasks])
 
   useEffect(() => {
     if (open && tasks.length === 0) onClose()

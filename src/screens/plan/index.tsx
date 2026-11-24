@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import type { Goal, Task } from '../../db/types'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import type { Goal, PracticeKey, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
 import { openAddSheet } from '../../design/navigation'
@@ -55,7 +55,14 @@ function goalNextText(view: NonNullable<ReturnType<typeof useGoalView>>): string
   return ru.plan.goal.noPlan
 }
 
+function practiceRoute(key: PracticeKey): string {
+  if (key === 'cognitiveDistortions') return '/recovery?open=distortions'
+  if (key === 'casinoDeconstructor') return '/recovery?open=casino'
+  return `/recovery?open=${key}`
+}
+
 export function PlanScreen() {
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedDate, setSelectedDate] = useState(() => {
     const routeDate = searchParams.get('date')
@@ -221,6 +228,14 @@ export function PlanScreen() {
       onOpen={() => openTask(task)}
       onGoalClick={setContextGoalId}
       menuItems={[
+        ...(task.practiceKey && ru.plan.recovery.practice[task.practiceKey]
+          ? [{
+              id: 'practice',
+              icon: ShieldCheck,
+              label: ru.plan.practiceTask(ru.plan.recovery.practice[task.practiceKey].title),
+              onSelect: () => navigate(practiceRoute(task.practiceKey!)),
+            }]
+          : []),
         ...(task.status === 'done'
           ? [{ id: 'reopen', icon: RotateCcw, label: ru.agenda.doneView.reopenAction, onSelect: () => onToggle(task) }]
           : []),

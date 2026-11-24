@@ -133,7 +133,7 @@ export function buildTelegramSnapshot(records, settings, nowMs) {
     now: { date: clock.date, weekday: clock.weekday, hour: Number(clock.time.slice(0, 2)), pacing: 'steady', tone: 'soft' },
     habits,
     tasks,
-    completedTasks7d: { count: completedTasks.length, recentTitles: completedTasks.slice(-5).map((task) => String(task.title ?? '').slice(0, 45)) },
+    completedTasks7d: { count: completedTasks.length, recentTitles: completedTasks.slice(-3).map((task) => String(task.title ?? '').slice(0, 45)) },
     goals,
     skills,
     mood7d: [],

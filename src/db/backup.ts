@@ -96,7 +96,15 @@ const STATUSES: readonly unknown[] = ['done', 'mini', 'miss', 'freeze', 'progres
 const TASK_STATUSES: readonly unknown[] = ['open', 'done', 'cancelled']
 const TASK_REPEATS: readonly unknown[] = ['none', 'daily', 'weekdays', 'weekly']
 const GOAL_STATUSES: readonly unknown[] = ['active', 'done', 'paused']
-const PRACTICES: readonly unknown[] = ['halt', 'urge', 'thought', 'lapse', 'safety']
+const PRACTICES: readonly unknown[] = [
+  'halt',
+  'urge',
+  'thought',
+  'lapse',
+  'safety',
+  'cognitiveDistortions',
+  'casinoDeconstructor',
+]
 const stringList = (value: unknown) => Array.isArray(value) && value.every(str)
 const uniqueIds = (rows: unknown[]) => {
   const ids = rows.map((row) => isRecord(row) && str(row.id) ? row.id : null)

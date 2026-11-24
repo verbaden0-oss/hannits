@@ -116,3 +116,17 @@ export function somedayTasks(tasks: readonly Task[]): Task[] {
 export function openTaskCount(tasks: readonly Task[]): number {
   return tasks.filter((t) => t.status === 'open').length
 }
+
+/** Группировка просроченных задач по дате от более ранних к более поздним. */
+export function groupOverdueTasksByDate(tasks: readonly Task[]): Array<{ date: DateString; tasks: Task[] }> {
+  const byDate = new Map<DateString, Task[]>()
+  for (const task of tasks) {
+    if (task.date === null) continue
+    const group = byDate.get(task.date) ?? []
+    group.push(task)
+    byDate.set(task.date, group)
+  }
+  return [...byDate.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([date, items]) => ({ date, tasks: sortTasks(items) }))
+}
