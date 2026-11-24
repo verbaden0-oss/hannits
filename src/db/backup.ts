@@ -96,11 +96,53 @@ const STATUSES: readonly unknown[] = ['done', 'mini', 'miss', 'freeze', 'progres
 const TASK_STATUSES: readonly unknown[] = ['open', 'done', 'cancelled']
 const TASK_REPEATS: readonly unknown[] = ['none', 'daily', 'weekdays', 'weekly']
 const GOAL_STATUSES: readonly unknown[] = ['active', 'done', 'paused']
-const PRACTICES: readonly unknown[] = ['halt', 'urge', 'thought', 'lapse', 'safety']
+const PRACTICES: readonly unknown[] = [
+  'halt',
+  'urge',
+  'thought',
+  'lapse',
+  'safety',
+  'cognitiveDistortions',
+  'casinoDeconstructor',
+]
+const MOTIVATION_NEXT_STEPS: readonly unknown[] = [
+  'casinoDeconstructor',
+  'cognitiveDistortions',
+  'thought',
+  'halt',
+  'task',
+  'none',
+]
+const MOTIVATION_FOLLOW_UPS: readonly unknown[] = ['done', 'partial', 'notNow']
 const stringList = (value: unknown) => Array.isArray(value) && value.every(str)
 const uniqueIds = (rows: unknown[]) => {
   const ids = rows.map((row) => isRecord(row) && str(row.id) ? row.id : null)
   return ids.every((id): id is string => id !== null) && new Set(ids).size === ids.length
+}
+
+function validMotivationSessions(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > 100) return false
+  const boundedText = (text: unknown, max: number) =>
+    typeof text === 'string' && text.length <= max
+  return value.every((entry) =>
+    isRecord(entry) &&
+    str(entry.id) &&
+    date(entry.date) &&
+    typeof entry.createdAt === 'string' &&
+    Number.isFinite(Date.parse(entry.createdAt)) &&
+    boundedText(entry.focus, 160) &&
+    boundedText(entry.whatItGives, 240) &&
+    boundedText(entry.whatItCosts, 240) &&
+    (entry.importance === null || (Number.isInteger(entry.importance) && (entry.importance as number) >= 0 && (entry.importance as number) <= 10)) &&
+    boundedText(entry.importanceReason, 200) &&
+    (entry.confidence === null || (Number.isInteger(entry.confidence) && (entry.confidence as number) >= 0 && (entry.confidence as number) <= 10)) &&
+    boundedText(entry.confidenceSupport, 200) &&
+    (entry.value === null || boundedText(entry.value, 120)) &&
+    MOTIVATION_NEXT_STEPS.includes(entry.nextStep) &&
+    boundedText(entry.nextStepText, 160) &&
+    (entry.nextStep !== 'task' || (typeof entry.nextStepText === 'string' && entry.nextStepText.trim().length > 0)) &&
+    (entry.followUp === null || MOTIVATION_FOLLOW_UPS.includes(entry.followUp)),
+  ) && uniqueIds(value)
 }
 
 function validPrivateData(value: unknown): value is NonNullable<Backup['privateData']> {
@@ -137,6 +179,7 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
             date(card.createdAt) && date(card.updatedAt)) &&
           uniqueIds(row.copingCards)
         )) &&
+        (row.motivationSessions === undefined || validMotivationSessions(row.motivationSessions)) &&
         (row.updatedAt === undefined || num(row.updatedAt)))) return false
   if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.whatHappened) &&

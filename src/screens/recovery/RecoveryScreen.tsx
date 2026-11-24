@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Settings } from 'lucide-react'
-import type { CopingCard, PracticeKey, ThoughtRecord } from '../../db/types'
+import type {
+  CopingCard,
+  MotivationInterviewSession,
+  PracticeKey,
+  ThoughtRecord,
+} from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Icon, Screen } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
@@ -28,6 +33,7 @@ import { RecoveryScreenSheets, type RecoveryScreenSheetActions } from './Recover
 import { RecoverySetupView } from './RecoverySetupView'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
 import type { MungerTrainingItem } from './CognitiveDistortionsSheet'
+import type { MotivationDraft } from './MotivationInterviewQuestion'
 
 const MUNGER_TRAINING_CATALOG: MungerTrainingItem[] = MUNGER_TENDENCIES.map((id) => ({
   id,
@@ -58,6 +64,8 @@ export function RecoveryScreen() {
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
   const completePractice = useRecoveryStore((s) => s.completePractice)
+  const saveMotivationSession = useRecoveryStore((s) => s.saveMotivationSession)
+  const recordMotivationFollowUp = useRecoveryStore((s) => s.recordMotivationFollowUp)
   const removeThought = useRecoveryStore((s) => s.removeThought)
   const addCopingCard = useRecoveryStore((s) => s.addCopingCard)
   const updateCopingCard = useRecoveryStore((s) => s.updateCopingCard)
@@ -76,6 +84,7 @@ export function RecoveryScreen() {
   const [thoughtOpen, setThoughtOpen] = useState(false)
   const [distortionsOpen, setDistortionsOpen] = useState(false)
   const [casinoOpen, setCasinoOpen] = useState(false)
+  const [motivationOpen, setMotivationOpen] = useState(false)
   const [distortionQuizOffset, setDistortionQuizOffset] = useState(0)
   const [copingHubOpen, setCopingHubOpen] = useState(false)
   const [returnToCopingHub, setReturnToCopingHub] = useState(false)
@@ -105,6 +114,7 @@ export function RecoveryScreen() {
     else if (target === 'lapse') setLapseOpen(true)
     else if (target === 'urge') setUrgeOpen(true)
     else if (target === 'casino') setCasinoOpen(true)
+    else if (target === 'motivation') setMotivationOpen(true)
     else if (target === 'distortions') setDistortionsOpen(true)
     else if (target === 'halt') {
       setSafetyPracticeKey('halt')
@@ -191,6 +201,29 @@ export function RecoveryScreen() {
     await completePractice('casinoDeconstructor')
     toast(ru.casino.footer.savedToast)
   }
+  const discussMotivationWithCoach = (prompt: string) => {
+    window.setTimeout(() => openChatSheet({ prompt }), 240)
+  }
+  const startMotivationNextStep = (session: MotivationInterviewSession) => {
+    if (session.nextStep === 'none') return
+    if (session.nextStep === 'task') {
+      const title = session.nextStepText.trim()
+      if (!title) return
+      void addTask({ title, date: today() })
+        .then(() => toast(ru.plan.recovery.recommendation.taskAdded))
+        .catch(() => toast(ru.common.saveError))
+      return
+    }
+    window.setTimeout(() => {
+      if (session.nextStep === 'casinoDeconstructor') setCasinoOpen(true)
+      else if (session.nextStep === 'cognitiveDistortions') setDistortionsOpen(true)
+      else if (session.nextStep === 'thought') setThoughtHubOpen(true)
+      else if (session.nextStep === 'halt') {
+        setSafetyPracticeKey('halt')
+        setSafetyOpen(true)
+      }
+    }, 240)
+  }
   const generateDistortionExample = async (id: MungerTendencyId) => {
     if (!coachEnabled || !sessionToken) return null
     return requestDistortionExercise(id, sessionToken)
@@ -273,6 +306,8 @@ export function RecoveryScreen() {
         casinoDeconstructorRounds={
           view.plan.practiceHistory?.filter((event) => event.practiceKey === 'casinoDeconstructor').length ?? 0
         }
+        motivationProgress={view.motivationProgress}
+        onOpenMotivationInterview={() => setMotivationOpen(true)}
       />
 
       <MoodTracker />
@@ -325,6 +360,7 @@ export function RecoveryScreen() {
           thoughtOpen,
           distortionsOpen,
           casinoOpen,
+          motivationOpen,
           copingHubOpen,
           returnToCopingHub,
           viewingCard,
@@ -370,6 +406,11 @@ export function RecoveryScreen() {
           generateDistortionExample,
           closeCasino: () => setCasinoOpen(false),
           completeCasinoPractice,
+          closeMotivation: () => setMotivationOpen(false),
+          saveMotivationSession: (draft: MotivationDraft) => saveMotivationSession(draft),
+          recordMotivationFollowUp,
+          discussMotivationWithCoach,
+          startMotivationNextStep,
           closeCopingHub: () => setCopingHubOpen(false),
           createCopingCard: () => {
             setCopingHubOpen(false)
@@ -442,6 +483,7 @@ export function RecoveryScreen() {
           options: [...question.options],
         }))}
         distortionAiAvailable={coachEnabled && Boolean(sessionToken)}
+        coachAiAvailable={coachEnabled && Boolean(sessionToken)}
       />
     </Screen>
   )

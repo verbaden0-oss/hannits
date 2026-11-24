@@ -1113,6 +1113,70 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.keyboard.press('Escape')
   await distortionsDialog.waitFor({ state: 'hidden' })
 
+  const motivationTile = page.getByRole('button', { name: /^Мотивация к изменениям\./ })
+  await motivationTile.waitFor({ state: 'visible' })
+  await motivationTile.click()
+  const motivationDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
+  await motivationDialog.waitFor({ state: 'visible' })
+  await motivationDialog.getByText('Записи остаются на этом устройстве', { exact: false }).waitFor({ state: 'visible' })
+  const motivationAudit = await auditLayout(page, '[role="dialog"]', 'motivation interview intro sheet')
+  report.scenarios.push(motivationAudit)
+  console.log(`Passed ${motivationAudit.label}`)
+  await motivationDialog.getByRole('button', { name: 'Начать разбор' }).click()
+  const motivationQuestionAudit = await auditLayout(page, '[role="dialog"]', 'motivation interview question sheet')
+  report.scenarios.push(motivationQuestionAudit)
+  console.log(`Passed ${motivationQuestionAudit.label}`)
+  await motivationDialog.getByLabel('Что ты хотел бы изменить сейчас?').fill('Не играть вечером')
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByLabel('Что ситуация даёт тебе в моменте?').fill('Отвлечение')
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByLabel('Что в этой ситуации тебя уже не устраивает?').fill('Тревога после игры')
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByRole('button', { name: 'Не хочу оценивать важность' }).click()
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByRole('button', { name: 'Не хочу оценивать уверенность' }).click()
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByLabel('С чем важным для тебя связан этот выбор?').fill('Спокойствие')
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByRole('button', { name: /^HALT/ }).click()
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  await motivationDialog.getByText('Твои ответы и выбор', { exact: true }).waitFor({ state: 'visible' })
+  await motivationDialog.getByRole('button', { name: 'Сохранить разбор' }).click()
+  await motivationDialog.getByText('Разбор сохранён на устройстве', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(
+    await motivationDialog.getByRole('button', { name: 'Отправить эту сессию Наставнику' }).count(),
+    0,
+    'The AI handoff must stay unavailable when coach consent is disabled.',
+  )
+  const savedMotivation = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.recoveryPlan.get('me'))?.motivationSessions ?? []
+  })
+  assert.equal(savedMotivation.length, 1, 'Saving an MI session should persist one local record.')
+  assert.equal(savedMotivation[0].confidence, null, 'Skipped ratings must not be stored as a neutral score.')
+  await motivationDialog.getByRole('button', { name: 'Открыть выбранный шаг' }).click()
+  await page.getByRole('button', { name: 'Отметить проверку HALT' }).waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  const haltSheet = page.getByRole('dialog')
+  await haltSheet.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: /^Мотивация к изменениям\./ }).click()
+  const followUpDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
+  await followUpDialog.getByText('Удалось попробовать прошлый шаг?', { exact: true }).waitFor({ state: 'visible' })
+  await followUpDialog.getByRole('button', { name: 'Попробовал частично' }).click()
+  await followUpDialog.getByText('Отметку сохранил', { exact: true }).waitFor({ state: 'visible' })
+  const followedUpMotivation = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return (await db.recoveryPlan.get('me'))?.motivationSessions ?? []
+  })
+  assert.equal(followedUpMotivation[0].followUp, 'partial', 'A follow-up should update the local session without deleting it.')
+  await page.keyboard.press('Escape')
+  await followUpDialog.waitFor({ state: 'hidden' })
+  await page.goto(`${baseUrl}/recovery?open=motivation`, { waitUntil: 'domcontentloaded' })
+  const directMotivationDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
+  await directMotivationDialog.waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await directMotivationDialog.waitFor({ state: 'hidden' })
+
   await page.getByRole('button', { name: /^Coping-карты\./ }).first().click()
   const copingHub = page.getByRole('dialog', { name: 'Coping-карты' })
   await copingHub.getByRole('heading', { name: 'Coping-карты' }).waitFor({ state: 'visible' })
@@ -1338,6 +1402,36 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
     checkedControls: 1,
   })
   console.log('Passed plan-day quick action with structured context')
+
+  await page.goto(`${baseUrl}/recovery`, { waitUntil: 'domcontentloaded' })
+  await waitForScreen(page, baseUrl, '/recovery')
+  const motivationTile = page.getByRole('button', { name: /^Мотивация к изменениям\./ })
+  await motivationTile.click()
+  const motivationDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
+  await motivationDialog.getByRole('button', { name: 'Начать разбор' }).click()
+  await motivationDialog.getByLabel('Что ты хотел бы изменить сейчас?').fill('Не запускать игру ночью')
+  await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
+  for (let skipped = 0; skipped < 6; skipped++) {
+    await motivationDialog.getByRole('button', { name: 'Пропустить', exact: true }).click()
+  }
+  await motivationDialog.getByRole('button', { name: 'Сохранить разбор' }).click()
+  await motivationDialog.getByText('Разбор сохранён на устройстве', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(adviceRequests.length, 2, 'Saving an MI session must not contact the AI before the explicit handoff.')
+  await motivationDialog.getByRole('button', { name: 'Отправить эту сессию Наставнику' }).click()
+  const motivationChat = page.getByRole('dialog', { name: 'Наставник' })
+  await motivationChat.getByText('Сделай выбранную прогулку самым коротким первым шагом после обеда.', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal(adviceRequests.length, 3, 'The explicit MI handoff should make exactly one Coach chat request.')
+  assert.match(adviceRequests[2].message, /^\[МИ-сессия/)
+  assert.match(adviceRequests[2].message, /Не запускать игру ночью/)
+  assert.equal(adviceRequests[2].thoughtContext, undefined, 'The MI handoff must not attach raw diary entries.')
+  assert.equal('thoughts' in adviceRequests[2].snapshot, false, 'The Coach snapshot must not contain raw recovery diary records.')
+  report.scenarios.push({
+    label: 'Motivational interview sends only after explicit Coach handoff',
+    errors: [],
+    checkedTextFragments: 1,
+    checkedControls: 1,
+  })
+  console.log('Passed explicit motivational interview handoff to Coach')
 }
 
 async function run() {
@@ -1395,6 +1489,11 @@ async function run() {
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 
+    if (process.env.STRIDE_UI_RECOVERY_ONLY === '1') {
+      await verifyRecoveryFlows(page, baseUrl, report)
+    } else if (process.env.STRIDE_UI_MOTIVATION_AI_ONLY === '1') {
+      await verifyDeepSeekTileAdvice(page, baseUrl, report)
+    } else {
     for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme })
       for (const textScale of ['standard', 'large']) {
@@ -1503,6 +1602,7 @@ async function run() {
     await verifyDeepSeekTileAdvice(page, baseUrl, report)
     await verifyOverdueTaskFlow(page, baseUrl, report)
     await verifyDetector(page, report)
+    }
     assert.deepEqual(pageErrors, [], `Browser runtime errors:\n${pageErrors.join('\n')}`)
     report.result = 'passed'
   } catch (error) {

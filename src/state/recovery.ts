@@ -5,7 +5,17 @@
 
 import { create } from 'zustand'
 import { db } from '../db/schema'
-import type { CopingCard, LapseReview, PracticeKey, RecoveryPlan, RecoveryPracticeEvent, ThoughtRecord, UrgeEntry } from '../db/types'
+import type {
+  CopingCard,
+  LapseReview,
+  MotivationFollowUp,
+  MotivationInterviewSession,
+  PracticeKey,
+  RecoveryPlan,
+  RecoveryPracticeEvent,
+  ThoughtRecord,
+  UrgeEntry,
+} from '../db/types'
 import { today } from '../engine/dates'
 import { clearUrges, urgeLog } from './urges'
 
@@ -21,10 +31,12 @@ export const defaultRecoveryPlan: RecoveryPlan = {
   triggers: [],
   barriers: [],
   practiceHistory: [],
+  motivationSessions: [],
   copingCards: [],
 }
 
 const MAX_RECOVERY_PRACTICE_HISTORY = 200
+const MAX_MOTIVATION_SESSIONS = 100
 const MAX_COPING_CARDS = 100
 
 export type CopingCardInput = Omit<CopingCard, 'id' | 'createdAt' | 'updatedAt'>
@@ -41,6 +53,10 @@ interface RecoveryState {
   update(patch: Partial<Omit<RecoveryPlan, 'id'>>): Promise<void>
   /** Записать завершение практики, которое не создаёт отдельную запись (например, HALT). */
   completePractice(practiceKey: PracticeKey): Promise<void>
+  saveMotivationSession(
+    input: Omit<MotivationInterviewSession, 'id' | 'date' | 'createdAt' | 'followUp'>,
+  ): Promise<MotivationInterviewSession>
+  recordMotivationFollowUp(id: string, followUp: MotivationFollowUp): Promise<void>
   setEnabled(enabled: boolean): Promise<void>
   addRelapse(date: string): Promise<void>
   saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<void>
@@ -58,6 +74,7 @@ async function loadPlan(): Promise<RecoveryPlan> {
     return {
       ...saved,
       practiceHistory: saved.practiceHistory ?? [],
+      motivationSessions: saved.motivationSessions ?? [],
       copingCards: saved.copingCards ?? [],
     }
   }
@@ -109,6 +126,65 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
       await db.recoveryPlan.put(next)
     })
     if (!next) throw new Error('Recovery practice was not saved')
+    set({ plan: next })
+  },
+
+  async saveMotivationSession(input) {
+    const clean = (value: string, max: number) => value.trim().slice(0, max)
+    const scale = (value: number | null) =>
+      value === null ? null : Math.max(0, Math.min(10, Number.isFinite(value) ? Math.round(value) : 0))
+    const session: MotivationInterviewSession = {
+      id: crypto.randomUUID(),
+      date: today(),
+      createdAt: new Date().toISOString(),
+      focus: clean(input.focus, 160),
+      whatItGives: clean(input.whatItGives, 240),
+      whatItCosts: clean(input.whatItCosts, 240),
+      importance: scale(input.importance),
+      importanceReason: clean(input.importanceReason, 200),
+      confidence: scale(input.confidence),
+      confidenceSupport: clean(input.confidenceSupport, 200),
+      value: input.value ? clean(input.value, 120) || null : null,
+      nextStep: input.nextStep,
+      nextStepText: clean(input.nextStepText, 160),
+      followUp: null,
+    }
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      next = {
+        ...current,
+        motivationSessions: [
+          ...(current.motivationSessions ?? []),
+          session,
+        ].slice(-MAX_MOTIVATION_SESSIONS),
+        id: 'me',
+      }
+      await db.recoveryPlan.put(next)
+    })
+    if (!next) throw new Error('Motivation interview was not saved')
+    set({ plan: next })
+    return session
+  },
+
+  async recordMotivationFollowUp(id, followUp) {
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      const sessions = current.motivationSessions ?? []
+      if (!sessions.some((session) => session.id === id)) {
+        throw new Error('Motivation interview was not found')
+      }
+      next = {
+        ...current,
+        motivationSessions: sessions.map((session) =>
+          session.id === id ? { ...session, followUp } : session,
+        ),
+        id: 'me',
+      }
+      await db.recoveryPlan.put(next)
+    })
+    if (!next) throw new Error('Motivation follow-up was not saved')
     set({ plan: next })
   },
 

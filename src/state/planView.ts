@@ -26,6 +26,7 @@ import {
   type UrgePatterns,
 } from '../engine/recovery'
 import { detectRiskWindows, type RiskWindow } from '../engine/coach/riskWindows'
+import { analyzeMotivationProgress, type MotivationProgress } from '../engine/motivationInterview'
 import type { CopingCard, LapseReview, RecoveryPlan, ThoughtRecord, UrgeEntry } from '../db/types'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
@@ -166,6 +167,7 @@ export interface RecoveryView {
   pillars: SupportPlanPillars
   topDistortion: string | null
   riskWindows: RiskWindow[]
+  motivationProgress: MotivationProgress
 }
 
 export function useRecoveryView(): RecoveryView {
@@ -194,6 +196,7 @@ export function useRecoveryView(): RecoveryView {
       practices: practiceTileSummaries(plan, urges, reviews, thoughts, date),
       pillars: supportPlanPillarsCount(plan),
       topDistortion: topThoughtDistortion(thoughts),
+      motivationProgress: analyzeMotivationProgress(plan.motivationSessions ?? []),
       riskWindows: detectRiskWindows(
         {
           urges: urges.map((u) => ({ date: u.date, hour: u.hour ?? null, intensity: u.intensity })),

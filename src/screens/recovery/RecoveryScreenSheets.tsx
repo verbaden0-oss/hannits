@@ -1,4 +1,9 @@
-import type { CopingCard, ThoughtRecord } from '../../db/types'
+import type {
+  CopingCard,
+  MotivationFollowUp,
+  MotivationInterviewSession,
+  ThoughtRecord,
+} from '../../db/types'
 import { ru } from '../../content/ru'
 import { ConfirmSheet } from '../../design/components'
 import type { RecoveryView } from '../../state/planView'
@@ -21,6 +26,8 @@ import {
   type GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
 import { CasinoDeconstructorSheet } from './CasinoDeconstructorSheet'
+import { MotivationInterviewSheet } from './MotivationInterviewSheet'
+import type { MotivationDraft } from './MotivationInterviewQuestion'
 
 export interface CopingCardDraft {
   title: string
@@ -44,6 +51,7 @@ export interface RecoveryScreenSheetState {
   thoughtOpen: boolean
   distortionsOpen: boolean
   casinoOpen: boolean
+  motivationOpen: boolean
   copingHubOpen: boolean
   returnToCopingHub: boolean
   viewingCard: CopingCard | null
@@ -77,6 +85,11 @@ export interface RecoveryScreenSheetActions {
   generateDistortionExample: (id: MungerTendencyId) => Promise<GeneratedMungerExample | null>
   closeCasino: () => void
   completeCasinoPractice: () => Promise<void>
+  closeMotivation: () => void
+  saveMotivationSession: (draft: MotivationDraft) => Promise<MotivationInterviewSession>
+  recordMotivationFollowUp: (id: string, outcome: MotivationFollowUp) => Promise<void>
+  discussMotivationWithCoach: (prompt: string) => void
+  startMotivationNextStep: (session: MotivationInterviewSession) => void
   closeCopingHub: () => void
   createCopingCard: () => void
   openCopingCard: (card: CopingCard) => void
@@ -100,6 +113,7 @@ interface RecoveryScreenSheetsProps {
   distortionCatalog: readonly MungerTrainingItem[]
   distortionQuestions: readonly MungerQuizQuestion[]
   distortionAiAvailable: boolean
+  coachAiAvailable: boolean
 }
 
 /** Modal views for «Опора». State and all data mutations remain in RecoveryScreen. */
@@ -109,6 +123,7 @@ export function RecoveryScreenSheets({
   distortionCatalog,
   distortionQuestions,
   distortionAiAvailable,
+  coachAiAvailable,
 }: RecoveryScreenSheetsProps) {
   const { view } = state
 
@@ -162,6 +177,17 @@ export function RecoveryScreenSheets({
         dailySpend={view.plan.dailySpend}
         currency={view.plan.currency}
         onComplete={actions.completeCasinoPractice}
+      />
+      <MotivationInterviewSheet
+        open={state.motivationOpen}
+        onClose={actions.closeMotivation}
+        progress={view.motivationProgress}
+        values={view.plan.values}
+        canDiscussWithCoach={coachAiAvailable}
+        onSave={actions.saveMotivationSession}
+        onRecordFollowUp={actions.recordMotivationFollowUp}
+        onDiscussWithCoach={actions.discussMotivationWithCoach}
+        onStartNextStep={actions.startMotivationNextStep}
       />
       <CopingHubSheet
         open={state.copingHubOpen}

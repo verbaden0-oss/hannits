@@ -283,6 +283,34 @@ export interface RecoveryPracticeEvent {
   completedAt: string
 }
 
+export type MotivationNextStep =
+  | 'casinoDeconstructor'
+  | 'cognitiveDistortions'
+  | 'thought'
+  | 'halt'
+  | 'task'
+  | 'none'
+
+export type MotivationFollowUp = 'done' | 'partial' | 'notNow'
+
+/** Локальная запись добровольного мотивационного интервью; не синхронизируется с сервером. */
+export interface MotivationInterviewSession {
+  id: string
+  date: string
+  createdAt: string
+  focus: string
+  whatItGives: string
+  whatItCosts: string
+  importance: number | null
+  importanceReason: string
+  confidence: number | null
+  confidenceSupport: string
+  value: string | null
+  nextStep: MotivationNextStep
+  nextStepText: string
+  followUp: MotivationFollowUp | null
+}
+
 export interface SupportContact {
   name: string
   phone: string
@@ -325,6 +353,8 @@ export interface RecoveryPlan {
   barriers: string[]
   /** История завершённых практик без отдельной формы; отсутствует в старых записях. */
   practiceHistory?: RecoveryPracticeEvent[]
+  /** Добровольные мотивационные разборы; локально, с включением только в личную копию. */
+  motivationSessions?: MotivationInterviewSession[]
   /** Контакт экстренной поддержки («Кому позвонить, когда тяжело»). */
   supportContact?: SupportContact | null
   /** Личные Coping-карты (только на устройстве). */

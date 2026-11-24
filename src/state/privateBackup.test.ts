@@ -66,6 +66,23 @@ const practiceEvent = {
   completedAt: '2026-11-25T10:00:00.000Z',
 }
 
+const motivationSession = {
+  id: 'motivation-1',
+  date: '2026-11-24',
+  createdAt: '2026-11-24T10:00:00.000Z',
+  focus: 'Не играть вечером',
+  whatItGives: 'Короткое отвлечение',
+  whatItCosts: 'Сон и спокойствие',
+  importance: 8,
+  importanceReason: 'Хочу вернуть контроль',
+  confidence: 5,
+  confidenceSupport: 'Поможет позвонить другу',
+  value: 'Семья',
+  nextStep: 'halt' as const,
+  nextStepText: '',
+  followUp: null,
+}
+
 const urge: UrgeEntry = {
   date: '2026-11-12',
   urge: 'Открыть приложение',
@@ -120,7 +137,12 @@ describe('полный экспорт и импорт локальных зап�
     expect(await db.lapseReviews.toArray()).toEqual([review])
     expect(await db.thoughtRecords.toArray()).toEqual([thought])
     expect(urgeLog()).toEqual([urge])
-    expect(useRecoveryStore.getState().plan).toEqual({ ...plan, practiceHistory: [], copingCards: [] })
+    expect(useRecoveryStore.getState().plan).toEqual({
+      ...plan,
+      practiceHistory: [],
+      motivationSessions: [],
+      copingCards: [],
+    })
     expect(useRecoveryStore.getState().reviews).toEqual([review])
     expect(useRecoveryStore.getState().thoughts).toEqual([thought])
     const synchronizedTables = (await db._outbox.toArray()).map((entry) => entry.table)
@@ -183,6 +205,48 @@ describe('полный экспорт и импорт локальных зап�
 
     expect(await db.recoveryPlan.get('me')).toEqual(planWithPractice)
     expect((await db._outbox.toArray()).map((entry) => entry.table)).not.toContain('recoveryPlan')
+  })
+
+  it('сохраняет мотивационные записи локально, переносит в личной копии и проверяет границы', async () => {
+    const saved = await useRecoveryStore.getState().saveMotivationSession(motivationSession)
+    expect(saved).toMatchObject({
+      focus: motivationSession.focus,
+      importance: 8,
+      confidence: 5,
+      followUp: null,
+    })
+    await useRecoveryStore.getState().recordMotivationFollowUp(saved.id, 'partial')
+    const skippedRatings = await useRecoveryStore.getState().saveMotivationSession({
+      ...motivationSession,
+      importance: null,
+      confidence: null,
+    })
+
+    const backup = await createBackup()
+    expect(backup.privateData?.recoveryPlan[0].motivationSessions?.[0]).toMatchObject({
+      id: saved.id,
+      followUp: 'partial',
+    })
+    expect(backup.privateData?.recoveryPlan[0].motivationSessions?.find((item) => item.id === skippedRatings.id))
+      .toMatchObject({ importance: null, confidence: null })
+    expect((await db._outbox.toArray()).map((entry) => entry.table)).not.toContain('recoveryPlan')
+
+    await importData(jsonFile(backup), 'replace')
+    expect((await db.recoveryPlan.get('me'))?.motivationSessions).toEqual(
+      backup.privateData?.recoveryPlan[0].motivationSessions,
+    )
+
+    const corrupt = await exportBackup()
+    corrupt.privateData = {
+      ...privateData(),
+      recoveryPlan: [{
+        ...plan,
+        motivationSessions: [{ ...motivationSession, confidence: 11 }],
+      }],
+    }
+    await expect(importData(jsonFile(corrupt), 'replace')).rejects.toMatchObject({
+      code: 'corrupt-private-data',
+    })
   })
 
   it('не принимает некорректную историю практик из файла копии', async () => {
