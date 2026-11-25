@@ -4,6 +4,7 @@ import type { Reflection } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Chip, Icon, SectionTitle, Sheet } from '../../design/components'
 import { addDays, today, weekday } from '../../engine/dates'
+import { reflectionsHistory } from '../../state/planView'
 import { useProfileStore } from '../../state/profile'
 import { useUiStore } from '../../state/ui'
 
@@ -78,9 +79,7 @@ export function MoodTracker() {
   const stress = todayDraft?.stress ?? reflection?.stress
   const byDate = new Map(reflections.map((entry) => [entry.date, entry]))
   const weekDates = Array.from({ length: 7 }, (_, index) => addDays(date, index - 6))
-  const history = reflections
-    .filter((entry) => entry.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date))
+  const history = reflectionsHistory(reflections, date)
 
   const openEntry = () => {
     if (!todayDraft) {

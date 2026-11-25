@@ -373,9 +373,11 @@ export const ruCasino = {
       amountLabel: 'Сумма, которую тянет залить',
       presetsLabel: 'Быстрый выбор суммы',
       hoursCardTitle: 'Часов твоей жизни',
+      hoursValue: (hours: number) => `${hours.toLocaleString('ru-RU')} ч`,
       hoursCardSub: (shifts: number, rate: number, currency: string) =>
         `${shifts} раб. смен по 8 ч (при ставке ~${rate.toLocaleString('ru-RU')} ${currency}/ч)`,
       cleanDaysCardTitle: 'Дней свободы под угрозой',
+      daysValue: (days: number) => `${days.toLocaleString('ru-RU')} дн.`,
       cleanDaysCardSub: (days: number) =>
         days > 0
           ? `Эквивалент ${days} дн. твоего среднего расхода`

@@ -15,7 +15,10 @@ function metaOf(task: Task, labels: PlanLabels, overdue: boolean): string {
   if (task.goalId && labels.goalTitles[task.goalId]) parts.push(labels.goalTitles[task.goalId])
   if (task.habitId && labels.habitTitles[task.habitId]) parts.push(ru.plan.linkedHabit(labels.habitTitles[task.habitId]))
   if (task.skillId && labels.skillTitles[task.skillId]) parts.push(ru.plan.linkedSkill(labels.skillTitles[task.skillId]))
-  if (task.practiceKey) parts.push(ru.plan.practiceTask(ru.plan.recovery.practice[task.practiceKey].title))
+  if (task.practiceKey) {
+    const practiceCopy = ru.plan.recovery.practice[task.practiceKey]
+    if (practiceCopy) parts.push(ru.plan.practiceTask(practiceCopy.title))
+  }
   if (parts.length > 0) return parts.join(' · ')
   return task.date === null ? ru.plan.task.somedayShort : ru.plan.anytime
 }

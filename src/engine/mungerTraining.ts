@@ -43,6 +43,10 @@ export function isMungerQuizQuestion(value: unknown): value is MungerQuizQuestio
     && value.options.includes(value.correctId)
 }
 
+export function filterMungerQuizQuestions(candidates: readonly unknown[]): MungerQuizQuestion[] {
+  return candidates.filter(isMungerQuizQuestion)
+}
+
 /** Select a stable, wraparound round without random ordering or hidden time dependencies. */
 export function mungerQuizRound(
   questions: readonly MungerQuizQuestion[],

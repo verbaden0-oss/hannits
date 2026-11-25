@@ -168,6 +168,8 @@ export interface RecoveryView {
   topDistortion: string | null
   riskWindows: RiskWindow[]
   motivationProgress: MotivationProgress
+  cognitiveDistortionRounds: number
+  casinoDeconstructorRounds: number
 }
 
 export function useRecoveryView(): RecoveryView {
@@ -178,6 +180,7 @@ export function useRecoveryView(): RecoveryView {
   return useMemo(() => {
     const date = today()
     const days = sobrietyDays(plan, date)
+    const history = plan.practiceHistory ?? []
     return {
       plan,
       days,
@@ -204,6 +207,15 @@ export function useRecoveryView(): RecoveryView {
         },
         date,
       ),
+      cognitiveDistortionRounds: history.filter((event) => event.practiceKey === 'cognitiveDistortions').length,
+      casinoDeconstructorRounds: history.filter((event) => event.practiceKey === 'casinoDeconstructor').length,
     }
   }, [plan, reviews, thoughts, urges])
+}
+
+/** История отметок состояния до указанной даты, от новых к старым. */
+export function reflectionsHistory<T extends { date: string }>(reflections: readonly T[], maxDate: string): T[] {
+  return reflections
+    .filter((entry) => entry.date <= maxDate)
+    .sort((a, b) => b.date.localeCompare(a.date))
 }

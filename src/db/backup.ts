@@ -221,7 +221,13 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
     date(r.date) && num(r.mood) &&
     (r.energy === undefined || scale1to5(r.energy)) &&
     (r.stress === undefined || scale1to5(r.stress)),
-  profile: (r) => r.id === 'me' && isRecord(r.settings) && isRecord(r.achievements),
+  profile: (r) =>
+    r.id === 'me' &&
+    isRecord(r.settings) &&
+    isRecord(r.achievements) &&
+    (r.avatar === undefined ||
+      r.avatar === null ||
+      (str(r.avatar) && (r.avatar as string).startsWith('data:image/') && (r.avatar as string).length <= 120_000)),
   tasks: (r) =>
     str(r.id) && str(r.title) && TASK_STATUSES.includes(r.status) && num(r.priority) && TASK_REPEATS.includes(r.repeat) &&
     dateOrNull(r.date) && strOrNull(r.time) && numOrNull(r.durationMin) && strOrNull(r.goalId) && strOrNull(r.habitId) &&

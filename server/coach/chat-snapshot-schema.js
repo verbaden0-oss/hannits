@@ -157,6 +157,9 @@ function parseSnapshot(snapshot) {
         priority: integer(item.priority, 1, 3),
         postponedCount: integer(item.postponedCount, 0, 10000),
         goalId: item.goalId === null ? null : boundedId(item.goalId),
+        ...(item.practiceKey !== undefined
+          ? { practiceKey: item.practiceKey === null ? null : boundedText(item.practiceKey, 40) }
+          : {}),
       }
     }),
     completedTasks7d: {

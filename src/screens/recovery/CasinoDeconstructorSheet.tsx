@@ -112,9 +112,10 @@ export function CasinoDeconstructorSheet({
   const [xrayMode, setXrayMode] = useState<'facade' | 'code'>('code')
   const [exposedTraps, setExposedTraps] = useState<CasinoTrapId[]>([])
   const [tapeStage, setTapeStage] = useState<TapeStageId>('bait')
-  const [depositAmount, setDepositAmount] = useState<number>(() =>
-    dailySpend && dailySpend > 0 ? Math.min(50000, Math.max(500, Math.round(dailySpend * 2))) : 5000,
-  )
+  const defaultDeposit = dailySpend && dailySpend > 0
+    ? Math.min(50000, Math.max(500, Math.round(dailySpend * 2)))
+    : 5000
+  const [depositAmount, setDepositAmount] = useState<number>(defaultDeposit)
   const [installedBeliefs, setInstalledBeliefs] = useState<ReframeBeliefId[]>([])
 
   // Состояние боевого симулятора (Упражнение 1)
@@ -135,13 +136,18 @@ export function CasinoDeconstructorSheet({
     setPracticeMode('simulator')
     setSelectedTrap(null)
     setXrayMode('code')
+    setExposedTraps([])
     setTapeStage('bait')
+    setDepositAmount(defaultDeposit)
+    setInstalledBeliefs([])
     setDrillIndex(0)
     setPickedTrap(null)
     setPickedAction(null)
+    setDefusedIds([])
+    setCompletedBridgeSteps([])
     setSaving(false)
     setSaved(false)
-  }, [open])
+  }, [open, defaultDeposit])
 
   const openTrap = (id: CasinoTrapId) => {
     haptic()
@@ -623,7 +629,7 @@ export function CasinoDeconstructorSheet({
                   </span>
                 </div>
                 <span className="text-title font-bold tabular-nums">
-                  {depositBreakdown.workHours.toLocaleString('ru-RU')} ч
+                  {copy.price.hoursValue(depositBreakdown.workHours)}
                 </span>
                 <span className="text-caption leading-snug text-label-secondary">
                   {copy.price.hoursCardSub(
@@ -642,7 +648,7 @@ export function CasinoDeconstructorSheet({
                   </span>
                 </div>
                 <span className="text-title font-bold tabular-nums">
-                  {depositBreakdown.equivalentCleanDays.toLocaleString('ru-RU')} дн.
+                  {copy.price.daysValue(depositBreakdown.equivalentCleanDays)}
                 </span>
                 <span className="text-caption leading-snug text-label-secondary">
                   {copy.price.cleanDaysCardSub(depositBreakdown.equivalentCleanDays)}

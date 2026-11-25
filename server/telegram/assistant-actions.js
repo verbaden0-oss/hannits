@@ -5,6 +5,15 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const TASK_PATCH_KEYS = new Set(['title', 'date', 'time', 'durationMin', 'priority', 'goalId'])
 const HABIT_PATCH_KEYS = new Set(['title', 'anchor', 'time', 'level', 'fallback', 'obstacle', 'days'])
+const VALID_PRACTICE_KEYS = new Set([
+  'halt',
+  'urge',
+  'thought',
+  'lapse',
+  'safety',
+  'cognitiveDistortions',
+  'casinoDeconstructor',
+])
 
 function safeClone(value) {
   return value === null || value === undefined ? value : JSON.parse(JSON.stringify(value))
@@ -49,7 +58,9 @@ function normalizeAction(action) {
       priority: [1, 2, 3].includes(action.priority) ? action.priority : 2,
       goalId: typeof action.goalId === 'string' ? action.goalId : null,
       skillId: typeof action.skillId === 'string' ? action.skillId : null,
-      practiceKey: typeof action.practiceKey === 'string' ? action.practiceKey : null,
+      practiceKey: typeof action.practiceKey === 'string' && VALID_PRACTICE_KEYS.has(action.practiceKey)
+        ? action.practiceKey
+        : null,
       remind: action.remind !== false && Boolean(action.time),
     }
   }

@@ -65,7 +65,10 @@ export function agendaTaskDetails(task: Task, labels: PlanLabels): AgendaTaskDet
   const parts = [task.time ?? ru.agenda.noTime, task.durationMin ? ru.plan.minutes(task.durationMin) : ru.agenda.noDuration]
   if (task.habitId && labels.habitTitles[task.habitId]) parts.push(ru.plan.linkedHabit(labels.habitTitles[task.habitId]))
   if (task.skillId && labels.skillTitles[task.skillId]) parts.push(ru.plan.linkedSkill(labels.skillTitles[task.skillId]))
-  if (task.practiceKey) parts.push(ru.plan.practiceTask(ru.plan.recovery.practice[task.practiceKey].title))
+  if (task.practiceKey) {
+    const practiceCopy = ru.plan.recovery.practice[task.practiceKey]
+    if (practiceCopy) parts.push(ru.plan.practiceTask(practiceCopy.title))
+  }
   return { hasTime: task.time !== null, text: parts.join(' · ') }
 }
 

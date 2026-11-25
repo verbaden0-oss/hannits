@@ -239,7 +239,7 @@ export function CoachChatPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, initialPrompt, canUseAi])
 
-  const runProposal = async (key: string, action: BridgeAction, bridgeId?: string) => {
+  const runProposal = async (key: string, action: BridgeAction, bridgeId?: string): Promise<boolean> => {
     setProposalStates((prev) => ({ ...prev, [key]: { status: 'busy' } }))
     try {
       const res = await executeBridgeAction(action, {
@@ -256,13 +256,16 @@ export function CoachChatPanel({
           [key]: { status: 'done', undo: res.undo, target: res.target },
         }))
         toast(res.label)
+        return true
       } else {
         setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
         toast(res.label)
+        return false
       }
     } catch {
       setProposalStates((prev) => ({ ...prev, [key]: { status: 'idle' } }))
       toast(ru.common.saveError)
+      return false
     }
   }
 
@@ -290,13 +293,19 @@ export function CoachChatPanel({
 
   const runAllInTurn = async (turn: StoredChatTurn) => {
     if (!turn.proposals) return
-    let appliedCount = 0
+    const mutations: typeof turn.proposals = []
+    const navigations: typeof turn.proposals = []
     for (const p of turn.proposals) {
       const st = proposalStates[p.id]
-      if (!st || st.status === 'idle') {
-        await runProposal(p.id, p.action)
-        appliedCount += 1
-      }
+      if (st && st.status !== 'idle') continue
+      if (p.action.kind === 'navigate') navigations.push(p)
+      else mutations.push(p)
+    }
+
+    let appliedCount = 0
+    for (const p of mutations) {
+      const ok = await runProposal(p.id, p.action)
+      if (ok) appliedCount += 1
     }
     if (appliedCount > 0) {
       setTurns((prev) => [
@@ -307,6 +316,9 @@ export function CoachChatPanel({
           text: ru.coachAi.chat.batchDone(appliedCount),
         },
       ])
+    }
+    if (navigations.length > 0) {
+      await runProposal(navigations[0].id, navigations[0].action)
     }
   }
 

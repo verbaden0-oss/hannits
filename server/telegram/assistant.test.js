@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseChatSnapshot } from '../coach/chat-snapshot-schema.js'
 import {
   buildTelegramSnapshot,
   formatTelegramToday,
@@ -60,5 +61,23 @@ describe('Telegram assistant context and commands', () => {
     expect(supportsTelegramAction({ kind: 'create_habit', title: 'Ходить', goalId: 'goal-1' })).toBe(false)
     expect(supportsTelegramAction({ kind: 'update_goal', goalId: 'goal-1' })).toBe(false)
     expect(supportsTelegramAction({ kind: 'split_task', taskId: 't1' })).toBe(false)
+  })
+
+  it('produces a snapshot accepted by parseChatSnapshot even with 5+ completed tasks in 7d', () => {
+    const records = Array.from({ length: 6 }, (_, i) => ({
+      tbl: 'tasks',
+      rid: `done-${i}`,
+      deleted: false,
+      data: {
+        id: `done-${i}`,
+        title: `Готовая задача ${i + 1}`,
+        status: 'done',
+        completedAt: '2026-11-23T09:00:00.000Z',
+      },
+    }))
+    const snapshot = buildTelegramSnapshot(records, { timezone: 'Europe/Kyiv' }, Date.parse('2026-11-23T10:00:00Z'))
+    expect(snapshot.completedTasks7d.count).toBe(6)
+    expect(snapshot.completedTasks7d.recentTitles).toHaveLength(3)
+    expect(parseChatSnapshot(snapshot)).not.toBeNull()
   })
 })

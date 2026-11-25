@@ -187,6 +187,8 @@ export interface Profile {
   name: string
   /** Идентичность: «Я человек, который…». */
   identity: string | null
+  /** Сжатый data URL аватарки (WebP/JPEG 256×256). Поле без индекса — миграция не нужна. */
+  avatar?: string | null
   /** id достижения → дата выдачи. */
   achievements: Record<string, string>
   /** Сколько раз принято повышение уровня привычки (для достижения «Рост»). */
