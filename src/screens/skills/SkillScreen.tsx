@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Check, Gamepad2, MessageCircle, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Gamepad2, Layers, MessageCircle, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { haptic } from '../../design/haptics'
 import { openChatSheet, useGoBack } from '../../design/navigation'
 import { useMotion } from '../../design/motion'
 import { useUiStore } from '../../state/ui'
 import { today } from '../../engine/dates'
 import { useSkillStore } from '../../state/skills'
 import { useSkillView } from '../../state/skillViews'
+import { ChatButton } from '../shell/ChatButton'
 import { SkillEditSheet } from './SkillEditSheet'
 
 export function SkillScreen() {
@@ -32,6 +34,7 @@ export function SkillScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [showAllCards, setShowAllCards] = useState(false)
+  const [returnToAllCards, setReturnToAllCards] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const [adding, setAdding] = useState(false)
   const [front, setFront] = useState('')
@@ -63,6 +66,10 @@ export function SkillScreen() {
     setFront('')
     setBack('')
     setAdding(false)
+    if (returnToAllCards) {
+      setReturnToAllCards(false)
+      setShowAllCards(true)
+    }
   }
 
   return (
@@ -71,9 +78,22 @@ export function SkillScreen() {
       subtitle={`${ru.skills.kind[skill.kind]} · ${ru.skill.xp(xp)}`}
       back="/path"
       trailing={
-        <button type="button" onClick={() => setEditing(true)} className="touch flex items-center justify-center text-accent" aria-label={ru.skill.edit}>
-          <Icon icon={Pencil} size={22} />
-        </button>
+        <div className="flex items-center">
+          <ChatButton />
+          <motion.button
+            type="button"
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              setEditing(true)
+            }}
+            className="touch flex items-center justify-center text-accent"
+            aria-label={ru.skill.edit}
+          >
+            <Icon icon={Pencil} size={22} />
+          </motion.button>
+        </div>
       }
     >
       {(stage || skill.goal) && (
@@ -152,10 +172,13 @@ export function SkillScreen() {
             type="button"
             whileTap={m.press.whileTap}
             transition={m.spring}
-            onClick={() => openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })}
-            className="inline-flex h-6 items-center gap-1 rounded-full bg-ring-green/15 px-2 text-tab-label font-semibold text-ring-green-label"
+            onClick={() => {
+              haptic()
+              openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })
+            }}
+            className="touch inline-flex items-center gap-1 rounded-full bg-ring-green/15 px-2 text-tab-label font-semibold text-ring-green-label"
           >
-            <Icon icon={MessageCircle} size={11} />
+            <Icon icon={MessageCircle} size={13} />
             <span>{ru.skills.coachGuide.askCoach}</span>
           </motion.button>
         </div>
@@ -221,9 +244,20 @@ export function SkillScreen() {
 
       <SectionTitle
         trailing={
-          <button type="button" onClick={() => setAdding(true)} className="touch flex items-center justify-center text-accent" aria-label={ru.skill.cardAdd}>
+          <motion.button
+            type="button"
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              setReturnToAllCards(false)
+              setAdding(true)
+            }}
+            className="touch flex items-center justify-center text-accent"
+            aria-label={ru.skill.cardAdd}
+          >
             <Icon icon={Plus} />
-          </button>
+          </motion.button>
         }
       >
         {ru.skill.cardsTitle}
@@ -236,7 +270,10 @@ export function SkillScreen() {
               flipped={revealed}
               color="var(--color-accent)"
               label={`${card.front}. ${revealed ? card.back : ru.skill.cardShow}`}
-              onPress={() => setRevealed((v) => !v)}
+              onPress={() => {
+                haptic()
+                setRevealed((v) => !v)
+              }}
               front={
                 <>
                   <span className="text-caption font-semibold text-label-secondary">{ru.common.cards(due.length)}</span>
@@ -264,10 +301,25 @@ export function SkillScreen() {
           )}
         </div>
       ) : (
-        <Card>
+        <Card padding={2} className="flex flex-col items-start gap-1.5">
+          <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+            <Icon icon={Layers} size={20} />
+          </span>
           <p className="text-body text-label-secondary">
             {skillCards.length > 0 ? ru.skill.cardsDone : ru.skill.cardsEmpty}
           </p>
+          {skillCards.length === 0 && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setReturnToAllCards(false)
+                setAdding(true)
+              }}
+            >
+              <Icon icon={Plus} size={18} />
+              {ru.skill.cardAdd}
+            </Button>
+          )}
         </Card>
       )}
       {skillCards.length > 0 && (
@@ -278,8 +330,17 @@ export function SkillScreen() {
 
       <SectionTitle>{ru.skill.history}</SectionTitle>
       {history.length === 0 ? (
-        <Card padding={2}>
+        <Card padding={2} className="flex flex-col items-start gap-1.5">
+          <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+            <Icon icon={Play} size={20} />
+          </span>
           <p className="text-body text-label-secondary">{ru.skill.historyEmpty}</p>
+          {stage && (
+            <Button variant="secondary" onClick={() => navigate(`/skill/${skill.id}/session`)}>
+              <Icon icon={Play} size={18} />
+              {ru.skills.startSession}
+            </Button>
+          )}
         </Card>
       ) : (
         <div className="grid grid-cols-2 gap-1">
@@ -323,7 +384,23 @@ export function SkillScreen() {
 
       <SkillEditSheet skill={editing ? skill : null} onClose={() => setEditing(false)} />
 
-      <Sheet open={adding} onClose={() => setAdding(false)} label={ru.skill.cardAdd}>
+      <Sheet
+        open={adding}
+        onClose={() => {
+          setAdding(false)
+          setReturnToAllCards(false)
+        }}
+        onBack={
+          returnToAllCards
+            ? () => {
+                setAdding(false)
+                setReturnToAllCards(false)
+                setShowAllCards(true)
+              }
+            : undefined
+        }
+        label={ru.skill.cardAdd}
+      >
         <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
           <h2 className="text-title font-bold">{ru.skill.cardAdd}</h2>
           <label className="flex flex-col gap-0.5">
@@ -368,6 +445,17 @@ export function SkillScreen() {
               ))}
             </ul>
           )}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShowAllCards(false)
+              setReturnToAllCards(true)
+              setAdding(true)
+            }}
+          >
+            <Icon icon={Plus} size={18} />
+            {ru.skill.cardAdd}
+          </Button>
         </div>
       </Sheet>
     </Screen>

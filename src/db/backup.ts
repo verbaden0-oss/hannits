@@ -104,6 +104,7 @@ const PRACTICES: readonly unknown[] = [
   'safety',
   'cognitiveDistortions',
   'casinoDeconstructor',
+  'logicTrainer',
 ]
 const MOTIVATION_NEXT_STEPS: readonly unknown[] = [
   'casinoDeconstructor',

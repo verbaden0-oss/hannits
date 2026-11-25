@@ -19,13 +19,11 @@ import {
   Snowflake,
   Sparkles,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import {
   Button,
   Card,
   EntityTile,
-  FlipTile,
   Icon,
   RingStack,
   Screen,
@@ -36,6 +34,7 @@ import {
   type ActionMenuProps,
   type ActionMenuQuickItem,
 } from '../../design/components'
+import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { openAddSheet, openChatSheet } from '../../design/navigation'
 import { currentHour, weekday } from '../../engine/dates'
@@ -72,25 +71,6 @@ function greeting(): string {
   return ru.today.greetingEvening
 }
 
-/** Содержимое стороны плитки для повторения. */
-function TileFace({ icon, emoji, tone, title, meta }: { icon?: LucideIcon; emoji?: string; tone?: string; title: string; meta: string }) {
-  return (
-    <>
-      {emoji ? (
-        <span className="text-[length:var(--stride-text-emoji)] leading-none">{emoji}</span>
-      ) : (
-        icon && (
-          <span className={['flex size-[var(--stride-list-icon)] items-center justify-center rounded-full', tone ?? ''].join(' ')}>
-            <Icon icon={icon} size={20} />
-          </span>
-        )
-      )}
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
-      <span className="truncate text-caption text-label-secondary">{meta}</span>
-    </>
-  )
-}
-
 function RingLegend({ className, label, value }: { className: string; label: string; value: string }) {
   return (
     <div className="flex flex-col">
@@ -119,6 +99,7 @@ export function TodayScreen() {
   const celebrate = useUiStore((s) => s.celebrate)
 
   const [detailsId, setDetailsId] = useState<string | null>(null)
+  const [returnToDetailsId, setReturnToDetailsId] = useState<string | null>(null)
   const [skipHabitId, setSkipHabitId] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [woopId, setWoopId] = useState<string | null>(null)
@@ -310,22 +291,32 @@ export function TodayScreen() {
       trailing={
         <div className="flex items-center">
           <ChatButton />
-          <button
+          <motion.button
             type="button"
-            onClick={() => openAddSheet()}
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              openAddSheet()
+            }}
             aria-label={ru.add.button}
             className="touch flex items-center justify-center text-accent"
           >
             <Icon icon={Plus} size={22} />
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
-            onClick={() => navigate('/sos')}
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              navigate('/sos')
+            }}
             aria-label={ru.today.sosOpen}
             className="touch flex items-center justify-center text-ring-blue-label"
           >
             <Icon icon={LifeBuoy} size={22} />
-          </button>
+          </motion.button>
         </div>
       }
     >
@@ -400,7 +391,14 @@ export function TodayScreen() {
               ))}
           </div>
           {view.others.length > 0 && (
-            <button type="button" onClick={() => setShowOthers((v) => !v)} className="touch self-start px-1 text-caption font-semibold text-accent">
+            <button
+              type="button"
+              onClick={() => {
+                haptic()
+                setShowOthers((v) => !v)
+              }}
+              className="touch self-start px-1 text-caption font-semibold text-accent"
+            >
               {showOthers ? ru.today.notTodayHide : ru.today.notTodayShow(view.others.length)}
             </button>
           )}
@@ -416,6 +414,7 @@ export function TodayScreen() {
               return (
                 <EntityTile
                   key={skill.id}
+                  wide={view.practice.length === 1 && view.dueCards === 0}
                   flipped={done}
                   color="var(--color-ring-green)"
                   label={`${skill.title}: ${done ? ru.today.practiceDone : ru.today.practiceStart}`}
@@ -439,12 +438,19 @@ export function TodayScreen() {
               )
             })}
             {view.dueCards > 0 && (
-              <FlipTile
+              <EntityTile
+                wide={view.practice.length === 0}
                 flipped={false}
+                color="var(--color-accent)"
                 label={`${ru.today.reviewTile}: ${ru.common.cards(view.dueCards)}`}
                 onPress={() => setReviewOpen(true)}
-                front={<TileFace icon={Layers} tone="bg-accent/15 text-accent" title={ru.today.reviewTile} meta={ru.common.cards(view.dueCards)} />}
-                back={null}
+                leading={
+                  <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                    <Icon icon={Layers} size={20} />
+                  </span>
+                }
+                title={ru.today.reviewTile}
+                meta={<span className="truncate">{ru.common.cards(view.dueCards)}</span>}
               />
             )}
           </div>
@@ -481,7 +487,10 @@ export function TodayScreen() {
             type="button"
             aria-expanded={showSecondary}
             aria-controls="today-secondary"
-            onClick={() => setShowSecondary((open) => !open)}
+            onClick={() => {
+              haptic()
+              setShowSecondary((open) => !open)
+            }}
             className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
           >
             <span>{ru.today.secondaryTitle}</span>
@@ -568,6 +577,7 @@ export function TodayScreen() {
               variant="secondary"
               className="bg-background"
               onClick={() => {
+                setReturnToDetailsId(detailsRow.habit.id)
                 setWoopId(detailsRow.habit.id)
                 setDetailsId(null)
               }}
@@ -615,7 +625,23 @@ export function TodayScreen() {
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
       <OverdueTasksSheet open={overdueOpen} tasks={planDay.overdue} onClose={() => setOverdueOpen(false)} />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
-      <WoopSheet habit={habits.find((h) => h.id === woopId) ?? null} onClose={() => setWoopId(null)} />
+      <WoopSheet
+        habit={habits.find((h) => h.id === woopId) ?? null}
+        onClose={() => {
+          setWoopId(null)
+          setReturnToDetailsId(null)
+        }}
+        onBack={
+          returnToDetailsId
+            ? () => {
+                const backId = returnToDetailsId
+                setWoopId(null)
+                setReturnToDetailsId(null)
+                setDetailsId(backId)
+              }
+            : undefined
+        }
+      />
     </Screen>
   )
 }

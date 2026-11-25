@@ -282,6 +282,14 @@ function renderBridgeCandidate(c: BridgeCandidate): BridgeViewItem {
         ctaLabel: b.therapyHaltCta,
         action: c.action,
       }
+    case 'therapyLogic':
+      return {
+        id: c.id,
+        domain: c.domain,
+        title: b.therapyLogicTitle(c.daysAgo),
+        ctaLabel: b.therapyLogicCta,
+        action: c.action,
+      }
   }
 }
 

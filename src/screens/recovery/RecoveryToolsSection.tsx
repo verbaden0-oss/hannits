@@ -12,6 +12,7 @@ import { CognitiveDistortionsTile } from './CognitiveDistortionsTile'
 import { CasinoDeconstructorTile } from './CasinoDeconstructorTile'
 import { MotivationInterviewTile } from './MotivationInterviewTile'
 import type { MotivationProgress } from '../../engine/motivationInterview'
+import { LogicTrainerTile } from './LogicTrainerTile'
 
 export interface RecoveryToolsSectionProps {
   practicesRef: Ref<HTMLElement>
@@ -33,6 +34,8 @@ export interface RecoveryToolsSectionProps {
   casinoDeconstructorRounds: number
   motivationProgress: MotivationProgress
   onOpenMotivationInterview: () => void
+  onOpenLogicTrainer: () => void
+  logicTrainerRounds: number
 }
 
 /** Primary recovery actions and practices; the screen retains state ownership. */
@@ -56,6 +59,8 @@ export function RecoveryToolsSection({
   casinoDeconstructorRounds,
   motivationProgress,
   onOpenMotivationInterview,
+  onOpenLogicTrainer,
+  logicTrainerRounds,
 }: RecoveryToolsSectionProps) {
   return (
     <section
@@ -95,7 +100,13 @@ export function RecoveryToolsSection({
           onOpen={onOpenCognitiveDistortions}
           completedRounds={cognitiveDistortionRounds}
         />
+        <LogicTrainerTile
+          onOpen={onOpenLogicTrainer}
+          completedRounds={logicTrainerRounds}
+        />
         <CopingHubTile
+          wide
+          size="mini"
           count={copingCardCount}
           onOpenHub={onOpenCopingHub}
           onCreateNew={onCreateCopingCard}

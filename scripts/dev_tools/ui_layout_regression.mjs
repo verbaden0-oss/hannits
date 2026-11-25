@@ -1113,6 +1113,17 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.keyboard.press('Escape')
   await distortionsDialog.waitFor({ state: 'hidden' })
 
+  const logicTile = page.getByRole('button', { name: /^Логика · Основы и практика\./ })
+  await logicTile.waitFor({ state: 'visible' })
+  await logicTile.click()
+  const logicDialog = page.getByRole('dialog', { name: 'Логика: теория и тренажёр' })
+  await logicDialog.waitFor({ state: 'visible' })
+  const logicAudit = await auditLayout(page, '[role="dialog"]', 'logic trainer sheet')
+  report.scenarios.push(logicAudit)
+  console.log(`Passed ${logicAudit.label}`)
+  await page.keyboard.press('Escape')
+  await logicDialog.waitFor({ state: 'hidden' })
+
   const motivationTile = page.getByRole('button', { name: /^Мотивация к изменениям\./ })
   await motivationTile.waitFor({ state: 'visible' })
   await motivationTile.click()

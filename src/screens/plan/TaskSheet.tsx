@@ -18,6 +18,7 @@ const PRACTICES: PracticeKey[] = [
   'safety',
   'cognitiveDistortions',
   'casinoDeconstructor',
+  'logicTrainer',
 ]
 const REPEATS: TaskRepeat[] = ['none', 'daily', 'weekdays', 'weekly']
 
@@ -376,6 +377,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
 export interface TaskSheetProps {
   open: boolean
   onClose: () => void
+  onBack?: () => void
   /** null — новая задача. */
   task: Task | null
   /** Дата по умолчанию для новой задачи; null — «когда-нибудь». */
@@ -387,7 +389,7 @@ export interface TaskSheetProps {
  * Создание и правка задачи. Первый экран — только название, дата и время;
  * заметка, повтор, важность и связи раскрываются в «Дополнительно».
  */
-export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: TaskSheetProps) {
+export function TaskSheet({ open, onClose, onBack, task, defaultDate, defaultGoalId }: TaskSheetProps) {
   const [canSave, setCanSave] = useState(false)
   const formId = 'stride-task-sheet-form'
 
@@ -395,6 +397,7 @@ export function TaskSheet({ open, onClose, task, defaultDate, defaultGoalId }: T
     <Sheet
       open={open}
       onClose={onClose}
+      onBack={onBack}
       label={task ? ru.plan.task.editTitle : ru.plan.task.newTitle}
       footer={
         <Button type="submit" form={formId} disabled={!canSave}>

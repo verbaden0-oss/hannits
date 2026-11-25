@@ -397,6 +397,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
 export interface GoalSheetProps {
   open: boolean
   onClose: () => void
+  onBack?: () => void
   /** null — новая цель. */
   goal: Goal | null
   /** Создать задачу, связанную с целью. */
@@ -404,7 +405,7 @@ export interface GoalSheetProps {
 }
 
 /** Цель: название и срок на первом уровне; «ради чего», связи и этапы — в «Дополнительно». */
-export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
+export function GoalSheet({ open, onClose, onBack, goal, onAddTask }: GoalSheetProps) {
   const [canSave, setCanSave] = useState(false)
   const formId = 'stride-goal-sheet-form'
 
@@ -412,6 +413,7 @@ export function GoalSheet({ open, onClose, goal, onAddTask }: GoalSheetProps) {
     <Sheet
       open={open}
       onClose={onClose}
+      onBack={onBack}
       label={goal ? ru.plan.goal.editTitle : ru.plan.goal.newTitle}
       footer={
         <Button type="submit" form={formId} disabled={!canSave}>

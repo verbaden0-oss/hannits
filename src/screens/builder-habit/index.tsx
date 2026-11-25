@@ -226,7 +226,7 @@ export function HabitBuilderScreen() {
         total={TOTAL}
         title={ru.habitBuilder.whatTitle}
         hint={ru.habitBuilder.whatHint}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={fromStep1}
         nextDisabled={title.trim().length === 0}
       >
@@ -296,7 +296,7 @@ export function HabitBuilderScreen() {
         title={ru.habitBuilder.miniTitle}
         hint={ru.habitBuilder.miniHint}
         info={ru.habitBuilder.miniInfo}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(3)}
         nextDisabled={mini.trim().length === 0 || full.trim().length === 0}
       >
@@ -355,7 +355,7 @@ export function HabitBuilderScreen() {
         title={ru.habitBuilder.anchorTitle}
         hint={ru.habitBuilder.anchorHint}
         info={ru.habitBuilder.anchorInfo}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(4)}
       >
         <div className="flex flex-wrap gap-1">
@@ -404,7 +404,7 @@ export function HabitBuilderScreen() {
         title={ru.habitBuilder.whenTitle}
         hint={ru.habitBuilder.whenHint}
         info={ru.habitBuilder.whenInfo}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(5)}
         nextDisabled={!scheduleWeekly && days.length === 0}
       >
@@ -521,7 +521,7 @@ export function HabitBuilderScreen() {
       total={TOTAL}
       title={ru.habitBuilder.lookTitle}
       hint={ru.habitBuilder.lookHint}
-      onBack={back}
+      onBack={back} onCancel={goBack}
       onNext={() => void create()}
       nextLabel={ru.habitBuilder.create}
       nextDisabled={!signature || saving}

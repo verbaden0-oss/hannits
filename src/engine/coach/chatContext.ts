@@ -151,10 +151,11 @@ export interface ChatSnapshotV2 {
     recommendedTactic: PsychTacticKind
     copingCardsCount: number
     recentThoughtsCount: number
-    duePractices?: Array<'casinoDeconstructor' | 'cognitiveDistortions' | 'thought' | 'halt' | 'safety'>
+    duePractices?: Array<'casinoDeconstructor' | 'cognitiveDistortions' | 'logicTrainer' | 'thought' | 'halt' | 'safety'>
     practiceCadence?: {
       casinoDaysAgo: number | null
       distortionsDaysAgo: number | null
+      logicDaysAgo?: number | null
       thoughtDaysAgo: number | null
       haltDaysAgo: number | null
       safetyDaysAgo: number | null
@@ -465,6 +466,9 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
                   practiceCadence: {
                     casinoDaysAgo: input.psychology.practiceCadence.casinoDaysAgo,
                     distortionsDaysAgo: input.psychology.practiceCadence.distortionsDaysAgo,
+                    ...(input.psychology.practiceCadence.logicDaysAgo !== undefined
+                      ? { logicDaysAgo: input.psychology.practiceCadence.logicDaysAgo }
+                      : {}),
                     thoughtDaysAgo: input.psychology.practiceCadence.thoughtDaysAgo,
                     haltDaysAgo: input.psychology.practiceCadence.haltDaysAgo,
                     safetyDaysAgo: input.psychology.practiceCadence.safetyDaysAgo,

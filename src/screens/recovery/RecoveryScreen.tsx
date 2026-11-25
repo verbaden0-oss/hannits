@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import type {
   CopingCard,
@@ -9,6 +10,8 @@ import type {
 } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Icon, Screen } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { openChatSheet } from '../../design/navigation'
 import { MUNGER_TENDENCIES, type MungerTendencyId } from '../../engine/coach/munger-tendencies'
 import {
@@ -63,6 +66,7 @@ const MUNGER_QUIZ: MungerQuizQuestion[] = filterMungerQuizQuestions(
 export function RecoveryScreen() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const m = useMotion()
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
   const completePractice = useRecoveryStore((s) => s.completePractice)
@@ -84,9 +88,11 @@ export function RecoveryScreen() {
   const [lapseOpen, setLapseOpen] = useState(false)
   const [thoughtHubOpen, setThoughtHubOpen] = useState(false)
   const [thoughtOpen, setThoughtOpen] = useState(false)
+  const [returnToThoughtHub, setReturnToThoughtHub] = useState(false)
   const [distortionsOpen, setDistortionsOpen] = useState(false)
   const [casinoOpen, setCasinoOpen] = useState(false)
   const [motivationOpen, setMotivationOpen] = useState(false)
+  const [logicOpen, setLogicOpen] = useState(false)
   const [distortionQuizOffset, setDistortionQuizOffset] = useState(0)
   const [copingHubOpen, setCopingHubOpen] = useState(false)
   const [returnToCopingHub, setReturnToCopingHub] = useState(false)
@@ -106,7 +112,7 @@ export function RecoveryScreen() {
 
   const plan = view.plan
 
-  // Поддержка прямых ссылок ?open=thought|lapse|urge|safety|coping (из плашек и глазика Чата).
+  // Поддержка прямых ссылок ?open=thought|lapse|urge|safety|coping|casino|distortions|logic (из плашек и глазика Чата).
   useEffect(() => {
     const target = searchParams.get('open')
     if (!target) return
@@ -118,6 +124,7 @@ export function RecoveryScreen() {
     else if (target === 'casino') setCasinoOpen(true)
     else if (target === 'motivation') setMotivationOpen(true)
     else if (target === 'distortions') setDistortionsOpen(true)
+    else if (target === 'logic') setLogicOpen(true)
     else if (target === 'halt') {
       setSafetyPracticeKey('halt')
       setSafetyOpen(true)
@@ -164,6 +171,7 @@ export function RecoveryScreen() {
     else if (key === 'lapse') setLapseOpen(true)
     else if (key === 'cognitiveDistortions') setDistortionsOpen(true)
     else if (key === 'casinoDeconstructor') setCasinoOpen(true)
+    else if (key === 'logicTrainer') setLogicOpen(true)
     else setThoughtHubOpen(true)
   }
 
@@ -226,6 +234,10 @@ export function RecoveryScreen() {
       }
     }, 240)
   }
+  const completeLogicPractice = async () => {
+    await completePractice('logicTrainer')
+    toast(ru.logic.footer.savedToast)
+  }
   const generateDistortionExample = async (id: MungerTendencyId) => {
     if (!coachEnabled || !sessionToken) return null
     return requestDistortionExercise(id, sessionToken)
@@ -260,14 +272,19 @@ export function RecoveryScreen() {
           trailing={
             <div className="flex items-center">
               <ChatButton />
-              <button
+              <motion.button
                 type="button"
-                onClick={() => openSettings()}
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  openSettings()
+                }}
                 aria-label={ru.plan.recovery.settingsTitle}
                 className="touch flex items-center justify-center text-accent"
               >
                 <Icon icon={Settings} size={22} />
-              </button>
+              </motion.button>
             </div>
           }
         >
@@ -295,6 +312,8 @@ export function RecoveryScreen() {
             casinoDeconstructorRounds={view.casinoDeconstructorRounds}
             motivationProgress={view.motivationProgress}
             onOpenMotivationInterview={() => setMotivationOpen(true)}
+            onOpenLogicTrainer={() => setLogicOpen(true)}
+            logicTrainerRounds={view.logicTrainerRounds}
           />
 
           <MoodTracker />
@@ -347,9 +366,11 @@ export function RecoveryScreen() {
           lapseOpen,
           thoughtHubOpen,
           thoughtOpen,
+          returnToThoughtHub,
           distortionsOpen,
           casinoOpen,
           motivationOpen,
+          logicOpen,
           copingHubOpen,
           returnToCopingHub,
           viewingCard,
@@ -381,6 +402,7 @@ export function RecoveryScreen() {
           closeThoughtHub: () => setThoughtHubOpen(false),
           newThought: () => {
             setThoughtHubOpen(false)
+            setReturnToThoughtHub(true)
             setThoughtOpen(true)
           },
           deleteThought: (id) => {
@@ -389,7 +411,15 @@ export function RecoveryScreen() {
               .catch(() => toast(ru.common.saveError))
           },
           discussThought,
-          closeThought: () => setThoughtOpen(false),
+          closeThought: () => {
+            setThoughtOpen(false)
+            setReturnToThoughtHub(false)
+          },
+          backFromThought: () => {
+            setThoughtOpen(false)
+            setReturnToThoughtHub(false)
+            setThoughtHubOpen(true)
+          },
           closeDistortions: () => setDistortionsOpen(false),
           completeDistortionPractice,
           generateDistortionExample,
@@ -400,6 +430,8 @@ export function RecoveryScreen() {
           recordMotivationFollowUp,
           discussMotivationWithCoach,
           startMotivationNextStep,
+          closeLogic: () => setLogicOpen(false),
+          completeLogicPractice,
           closeCopingHub: () => setCopingHubOpen(false),
           createCopingCard: () => {
             setCopingHubOpen(false)

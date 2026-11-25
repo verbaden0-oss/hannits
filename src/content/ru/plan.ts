@@ -31,11 +31,13 @@ export const ruPlan = {
     doneView: {
       tasksTab: 'Задачи',
       doneTab: 'Выполнено',
+      scopeLabel: 'Период выполненных задач',
       selectedDay: 'За этот день',
       allDays: 'Все по дням',
       yesterday: 'Вчера',
       emptyDay: 'За этот день выполненных задач пока нет.',
       emptyAll: 'Выполненных задач пока нет.',
+      backToTasks: 'К открытым задачам',
       reopenAction: 'Вернуть в работу',
     },
     goalTasks: 'Связанные задачи',

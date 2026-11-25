@@ -14,6 +14,7 @@ const VALID_PRACTICES = new Set<PracticeKey>([
   'safety',
   'cognitiveDistortions',
   'casinoDeconstructor',
+  'logicTrainer',
 ])
 const VALID_NAV = new Set<BridgeNavigateTarget>([
   '/sos',
@@ -23,6 +24,7 @@ const VALID_NAV = new Set<BridgeNavigateTarget>([
   '/recovery?open=coping',
   '/recovery?open=distortions',
   '/recovery?open=casino',
+  '/recovery?open=logic',
   '/recovery?open=safety',
   '/plan',
   '/path',

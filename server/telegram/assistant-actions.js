@@ -13,6 +13,7 @@ const VALID_PRACTICE_KEYS = new Set([
   'safety',
   'cognitiveDistortions',
   'casinoDeconstructor',
+  'logicTrainer',
 ])
 
 function safeClone(value) {

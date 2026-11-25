@@ -19,6 +19,7 @@ export type PsychTacticKind =
 export type TherapyPracticeKey =
   | 'casinoDeconstructor'
   | 'cognitiveDistortions'
+  | 'logicTrainer'
   | 'thought'
   | 'halt'
   | 'safety'
@@ -26,6 +27,7 @@ export type TherapyPracticeKey =
 export interface PracticeCadence {
   casinoDaysAgo: number | null
   distortionsDaysAgo: number | null
+  logicDaysAgo?: number | null
   thoughtDaysAgo: number | null
   haltDaysAgo: number | null
   safetyDaysAgo: number | null
@@ -281,6 +283,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
 
     const casinoDaysAgo = daysAgoFor(lastDateFor('casinoDeconstructor'))
     const distortionsDaysAgo = daysAgoFor(lastDateFor('cognitiveDistortions'))
+    const logicDaysAgo = daysAgoFor(lastDateFor('logicTrainer'))
     const thoughtDaysAgo = daysAgoFor(
       lastDateFor(
         'thought',
@@ -319,12 +322,17 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
       duePractices.push('cognitiveDistortions')
     }
 
-    // 3. Дневник мыслей (7 колонок КПТ): если пауза >= 4 дней
+    // 3. Логика (основы и практика вывода): если пауза >= 5 дней
+    if (logicDaysAgo === null || logicDaysAgo >= 5) {
+      duePractices.push('logicTrainer')
+    }
+
+    // 4. Дневник мыслей (7 колонок КПТ): если пауза >= 4 дней
     if (thoughtDaysAgo === null || thoughtDaysAgo >= 4) {
       duePractices.push('thought')
     }
 
-    // 4. Самопроверка HALT: если пауза >= 5 дней или есть тяга при паузе >= 2 дней
+    // 5. Самопроверка HALT: если пауза >= 5 дней или есть тяга при паузе >= 2 дней
     if (
       (urges7d > 0 && (haltDaysAgo === null || haltDaysAgo >= 2)) ||
       haltDaysAgo === null ||
@@ -333,7 +341,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
       duePractices.push('halt')
     }
 
-    // 5. План безопасности: при сильной тяге и паузе >= 3 дней
+    // 6. План безопасности: при сильной тяге и паузе >= 3 дней
     if (hasHighUrgeRecent && (safetyDaysAgo === null || safetyDaysAgo >= 3)) {
       duePractices.push('safety')
     }
@@ -341,6 +349,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
     practiceCadence = {
       casinoDaysAgo,
       distortionsDaysAgo,
+      logicDaysAgo,
       thoughtDaysAgo,
       haltDaysAgo,
       safetyDaysAgo,

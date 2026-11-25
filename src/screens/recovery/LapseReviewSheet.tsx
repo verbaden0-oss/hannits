@@ -181,7 +181,12 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
   )
 
   return (
-    <Sheet open={open} onClose={onClose} label={ru.plan.recovery.lapse.title}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      onBack={step > 1 ? () => setStep((current) => Math.max(1, current - 1)) : undefined}
+      label={ru.plan.recovery.lapse.title}
+    >
       <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
         <div ref={stepTopRef}>
           <h2 className="text-title font-bold">{ru.plan.recovery.lapse.title}</h2>

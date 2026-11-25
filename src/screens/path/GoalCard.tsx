@@ -1,7 +1,9 @@
+import { motion } from 'framer-motion'
 import {
   ArrowDownRight,
   ArrowRight,
   BookOpen,
+  ChevronRight,
   Pencil,
   RotateCcw,
   Snowflake,
@@ -10,6 +12,8 @@ import {
 import { formatDate, ru } from '../../content/ru'
 import type { Goal, Habit } from '../../db/types'
 import { EntityTile, Icon, type ActionMenuItem, type ActionMenuQuickItem } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import type { GoalView } from '../../state/planView'
 import type { SkillListRow } from '../../state/skillViews'
 
@@ -74,6 +78,7 @@ export function GoalCard({
   onOpenSkill,
   onOpenNext,
 }: GoalCardProps) {
+  const m = useMotion()
   const goal = view.goal
   const palette = TONE[tone]
   const pct = Math.round(view.progress.ratio * 100)
@@ -172,8 +177,25 @@ export function GoalCard({
               {ru.pathLayout.nextStep}
             </span>
           </div>
-          <span className="mt-auto line-clamp-2 text-body font-semibold">{nextStepLabel(view)}</span>
-          <span className="truncate text-caption text-label-secondary">{linkLabel}</span>
+          <span className="mt-auto line-clamp-1 text-body font-semibold">{nextStepLabel(view)}</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="min-w-0 flex-1 truncate text-caption text-label-secondary">{linkLabel}</span>
+            <motion.button
+              type="button"
+              whileTap={m.pressIcon.whileTap}
+              transition={m.spring}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                haptic()
+                onOpenNext()
+              }}
+              className="inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-accent shadow-xs"
+            >
+              <span>{view.next ? ru.path.openGoalStep : ru.path.actionEdit}</span>
+              <Icon icon={ChevronRight} size={14} />
+            </motion.button>
+          </div>
         </>
       }
       menu={{
