@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from 'framer-motion'
-import { ChevronLeft, Info } from 'lucide-react'
+import { ChevronLeft, Info, X } from 'lucide-react'
 import { ru } from '../../content/ru'
+import { haptic } from '../haptics'
 import { useMotion } from '../motion'
 import { useSwipeBack } from '../navigation'
 import { Button } from './Button'
@@ -25,6 +26,8 @@ export interface WizardProps {
   info?: string
   /** Без него кнопки «Назад» нет (первый шаг онбординга). */
   onBack?: () => void
+  /** Быстрый выход из мастера с любого шага без прокликивания «Назад». */
+  onCancel?: () => void
   onNext: () => void
   nextLabel?: string
   nextDisabled?: boolean
@@ -35,7 +38,7 @@ export interface WizardProps {
  * Мастер «один вопрос на экран» (SPEC): тонкая полоска прогресса вверху,
  * подсказка одной строкой, «Далее» внизу под большим пальцем.
  */
-export function Wizard({ step, total, title, hint, info, onBack, onNext, nextLabel, nextDisabled, children }: WizardProps) {
+export function Wizard({ step, total, title, hint, info, onBack, onCancel, onNext, nextLabel, nextDisabled, children }: WizardProps) {
   const m = useMotion()
   const reduced = useReducedMotion() ?? false
   const [infoOpen, setInfoOpen] = useState(false)
@@ -56,9 +59,19 @@ export function Wizard({ step, total, title, hint, info, onBack, onNext, nextLab
       <div className="px-1 pt-[env(safe-area-inset-top)]">
         <div className="flex h-[var(--stride-touch)] items-center gap-1">
           {onBack ? (
-            <button type="button" onClick={onBack} className="touch flex items-center text-accent" aria-label={ru.screens.back}>
-              <Icon icon={ChevronLeft} size={28} />
-            </button>
+            <motion.button
+              type="button"
+              whileTap={m.pressIcon.whileTap}
+              transition={m.spring}
+              onClick={() => {
+                haptic()
+                onBack()
+              }}
+              className="touch flex items-center justify-center text-accent"
+              aria-label={ru.screens.back}
+            >
+              <Icon icon={ChevronLeft} size={26} />
+            </motion.button>
           ) : (
             <span className="w-[var(--stride-touch)]" />
           )}
@@ -77,9 +90,26 @@ export function Wizard({ step, total, title, hint, info, onBack, onNext, nextLab
               transition={m.spring}
             />
           </div>
-          <span className="w-[var(--stride-touch)] text-center text-caption text-label-secondary">
-            {step}/{total}
-          </span>
+          <div className="flex items-center gap-0.5">
+            <span className="px-0.5 text-caption tabular-nums text-label-secondary">
+              {step}/{total}
+            </span>
+            {onCancel && step > 1 ? (
+              <motion.button
+                type="button"
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  onCancel()
+                }}
+                aria-label={ru.common.close}
+                className="touch flex items-center justify-center rounded-full text-label-secondary"
+              >
+                <Icon icon={X} size={20} />
+              </motion.button>
+            ) : null}
+          </div>
         </div>
       </div>
 

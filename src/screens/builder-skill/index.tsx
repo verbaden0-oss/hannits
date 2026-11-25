@@ -83,7 +83,7 @@ export function SkillBuilderScreen() {
         title={ru.skillBuilder.kindTitle}
         hint={ru.skillBuilder.kindHint}
         info={ru.skillBuilder.kindInfo}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(2)}
         nextDisabled={kind === 'habit' || title.trim().length === 0}
       >
@@ -161,7 +161,7 @@ export function SkillBuilderScreen() {
         total={TOTAL}
         title={ru.skillBuilder.levelTitle}
         hint={ru.skillBuilder.levelHint}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(3)}
       >
         <Card padding={3} className="flex flex-col gap-2">
@@ -191,7 +191,7 @@ export function SkillBuilderScreen() {
         total={TOTAL}
         title={ru.skillBuilder.timeTitle}
         hint={ru.skillBuilder.timeHint}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(4)}
         nextDisabled={days.length === 0}
       >
@@ -239,7 +239,7 @@ export function SkillBuilderScreen() {
         total={TOTAL}
         title={ru.skillBuilder.goalTitle}
         hint={ru.skillBuilder.goalHint}
-        onBack={back}
+        onBack={back} onCancel={goBack}
         onNext={() => setStep(5)}
         nextDisabled={goal.trim().length === 0 || (strict && !checks.action)}
       >
@@ -268,7 +268,7 @@ export function SkillBuilderScreen() {
       total={TOTAL}
       title={ru.skillBuilder.planTitle}
       hint={ru.skillBuilder.planHint}
-      onBack={back}
+      onBack={back} onCancel={goBack}
       onNext={() => void submit()}
       nextLabel={ru.skillBuilder.create}
       nextDisabled={saving}

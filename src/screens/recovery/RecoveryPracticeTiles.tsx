@@ -4,6 +4,7 @@ import {
   ListChecks,
   NotebookPen,
   Plus,
+  Scale,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -31,6 +32,7 @@ const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; ba
   lapse: { icon: ListChecks, color: 'var(--color-warning)', badgeClass: 'bg-warning/15 text-warning' },
   cognitiveDistortions: { icon: Brain, color: 'var(--color-accent)', badgeClass: 'bg-accent/15 text-accent' },
   casinoDeconstructor: { icon: Sparkles, color: 'var(--color-ring-red)', badgeClass: 'bg-ring-red/15 text-ring-red-label' },
+  logicTrainer: { icon: Scale, color: 'var(--color-ring-green)', badgeClass: 'bg-ring-green/15 text-ring-green-label' },
 }
 
 export interface RhythmTileProps {

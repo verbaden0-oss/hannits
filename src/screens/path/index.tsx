@@ -6,7 +6,9 @@ import {
   ArchiveRestore,
   BarChart3,
   BookOpen,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Flame,
   Gamepad2,
   Pencil,
@@ -31,6 +33,7 @@ import {
   Segmented,
   habitColor,
 } from '../../design/components'
+import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { today } from '../../engine/dates'
 import { useDevelopmentLinks } from '../../state/development'
@@ -60,10 +63,21 @@ const FILTERS = [
 ] as const
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const m = useMotion()
   return (
-    <button type="button" onClick={onClick} aria-label={label} className="touch flex items-center justify-center text-accent">
+    <motion.button
+      type="button"
+      whileTap={m.pressIcon.whileTap}
+      transition={m.spring}
+      onClick={() => {
+        haptic()
+        onClick()
+      }}
+      aria-label={label}
+      className="touch flex items-center justify-center text-accent"
+    >
       <Icon icon={Plus} size={24} />
-    </button>
+    </motion.button>
   )
 }
 
@@ -237,7 +251,10 @@ export function PathScreen() {
             <SectionTitle>{ru.pathLayout.goalsTitle}</SectionTitle>
 
             {links.active.length === 0 && otherGoalsCount === 0 && (
-              <Card padding={2} className="flex flex-col items-start gap-1">
+              <Card padding={2} className="flex flex-col items-start gap-1.5">
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                  <Icon icon={Target} size={20} />
+                </span>
                 <p className="text-title font-semibold">{ru.pathLayout.noGoalTitle}</p>
                 <p className="text-body text-label-secondary">{ru.pathLayout.noGoalHint}</p>
                 <Button onClick={() => openGoal(null)}>{ru.plan.emptyGoalAction}</Button>
@@ -254,18 +271,31 @@ export function PathScreen() {
               <div className="flex flex-col gap-1">
                 <button
                   type="button"
-                  onClick={() => setShowOtherGoals((show) => !show)}
-                  className="touch flex items-center gap-1 self-start px-1 text-body font-medium text-accent"
+                  aria-expanded={showOtherGoals}
+                  onClick={() => {
+                    haptic()
+                    setShowOtherGoals((show) => !show)
+                  }}
+                  className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
                 >
-                  <Icon icon={ChevronRight} size={18} className={['transition-transform', showOtherGoals ? 'rotate-90' : ''].join(' ')} />
-                  {showOtherGoals ? ru.path.otherGoalsHide : ru.path.otherGoalsShow(otherGoalsCount)}
+                  <span>{showOtherGoals ? ru.path.otherGoalsHide : ru.path.otherGoalsShow(otherGoalsCount)}</span>
+                  <Icon icon={showOtherGoals ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-label-secondary" />
                 </button>
-                {showOtherGoals && (
-                  <div className="grid grid-cols-2 gap-1">
-                    {links.paused.map((view, index) => renderGoalTile(view, index, otherGoalsCount))}
-                    {links.completed.map((view, index) => renderGoalTile(view, links.paused.length + index, otherGoalsCount))}
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {showOtherGoals && (
+                    <motion.div
+                      variants={motionConfig.fade}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      transition={motionConfig.spring}
+                      className="grid grid-cols-2 gap-1"
+                    >
+                      {links.paused.map((view, index) => renderGoalTile(view, index, otherGoalsCount))}
+                      {links.completed.map((view, index) => renderGoalTile(view, links.paused.length + index, otherGoalsCount))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             )}
           </section>
@@ -276,7 +306,11 @@ export function PathScreen() {
             <SectionTitle>{ru.path.habits}</SectionTitle>
 
             {habits.length === 0 ? (
-              <Card padding={2} className="flex flex-col items-start gap-1">
+              <Card padding={2} className="flex flex-col items-start gap-1.5">
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label">
+                  <Icon icon={Flame} size={20} />
+                </span>
+                <p className="text-title font-semibold">{ru.path.habitsEmptyTitle}</p>
                 <p className="text-body text-label-secondary">{ru.path.habitsEmptyHint}</p>
                 <Button onClick={() => navigate('/habit/new', { state: { source: 'catalog' } })}>
                   {ru.path.habitsEmptyAction}
@@ -344,12 +378,29 @@ export function PathScreen() {
                               {ru.path.levelShort(habit.level + 1, habit.progression.length)}
                             </span>
                           </div>
-                          <span className="mt-auto line-clamp-2 text-body font-semibold">
+                          <span className="mt-auto line-clamp-1 text-body font-semibold">
                             {ru.path.streak(current, best)}
                           </span>
-                          <span className="truncate text-caption text-label-secondary">
-                            {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownHabit}
-                          </span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="min-w-0 flex-1 truncate text-caption text-label-secondary">
+                              {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownHabit}
+                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={motionConfig.pressIcon.whileTap}
+                              transition={motionConfig.spring}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                haptic()
+                                setEditingHabitId(habit.id)
+                              }}
+                              className="inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-accent shadow-xs"
+                            >
+                              <span>{ru.path.actionEdit}</span>
+                              <Icon icon={ChevronRight} size={14} />
+                            </motion.button>
+                          </div>
                         </>
                       }
                       menu={{
@@ -381,11 +432,15 @@ export function PathScreen() {
               <section className="flex flex-col gap-1">
                 <button
                   type="button"
-                  onClick={() => setShowArchive((show) => !show)}
-                  className="touch flex items-center gap-1 self-start px-1 text-body font-medium text-accent"
+                  aria-expanded={showArchive}
+                  onClick={() => {
+                    haptic()
+                    setShowArchive((show) => !show)
+                  }}
+                  className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
                 >
-                  <Icon icon={ChevronRight} size={18} className={['transition-transform', showArchive ? 'rotate-90' : ''].join(' ')} />
-                  {showArchive ? ru.path.archiveHide : ru.path.archiveShow(archived.length)}
+                  <span>{showArchive ? ru.path.archiveHide : ru.path.archiveShow(archived.length)}</span>
+                  <Icon icon={showArchive ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-label-secondary" />
                 </button>
                 <AnimatePresence initial={false}>
                   {showArchive && (
@@ -433,7 +488,10 @@ export function PathScreen() {
             <SectionTitle>{ru.path.skills}</SectionTitle>
 
             {skills.length === 0 ? (
-              <Card padding={2} className="flex flex-col items-start gap-1">
+              <Card padding={2} className="flex flex-col items-start gap-1.5">
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+                  <Icon icon={BookOpen} size={20} />
+                </span>
                 <p className="text-title font-semibold">{ru.skills.emptyTitle}</p>
                 <p className="text-body text-label-secondary">{ru.skills.emptyHint}</p>
                 <Button onClick={() => navigate('/skill/new')}>{ru.skills.emptyAction}</Button>
@@ -484,8 +542,10 @@ export function PathScreen() {
                               type="button"
                               whileTap={motionConfig.pressIcon.whileTap}
                               transition={motionConfig.spring}
+                              onPointerDown={(e) => e.stopPropagation()}
                               onClick={(e) => {
                                 e.stopPropagation()
+                                haptic()
                                 navigate(`/skill/${row.skill.id}/session`)
                               }}
                               aria-label={ru.skills.coachGuide.gameplayIconAria(row.skill.title)}
@@ -515,12 +575,29 @@ export function PathScreen() {
                               </span>
                             )}
                           </div>
-                          <span className="mt-auto line-clamp-2 text-body font-semibold">
+                          <span className="mt-auto line-clamp-1 text-body font-semibold">
                             {row.due > 0 ? ru.skills.dueCards(row.due) : ru.path.skillMinutes(row.xp)}
                           </span>
-                          <span className="truncate text-caption text-label-secondary">
-                            {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownSkill}
-                          </span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="min-w-0 flex-1 truncate text-caption text-label-secondary">
+                              {goalRef ? ru.pathLayout.contribution(goalRef.title) : ru.pathLayout.ownSkill}
+                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={motionConfig.pressIcon.whileTap}
+                              transition={motionConfig.spring}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                haptic()
+                                navigate(`/skill/${row.skill.id}`)
+                              }}
+                              className="inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-ring-green-label shadow-xs"
+                            >
+                              <span>{ru.path.openSkillShort}</span>
+                              <Icon icon={ChevronRight} size={14} />
+                            </motion.button>
+                          </div>
                         </>
                       }
                       menu={{

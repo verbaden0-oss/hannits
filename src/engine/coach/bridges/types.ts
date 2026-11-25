@@ -10,6 +10,7 @@ export type BridgeNavigateTarget =
   | '/recovery?open=coping'
   | '/recovery?open=distortions'
   | '/recovery?open=casino'
+  | '/recovery?open=logic'
   | '/recovery?open=safety'
   | '/plan'
   | '/path'
@@ -272,6 +273,14 @@ export type BridgeCandidate =
       domain: 'recovery'
       priority: number
       reasonKind: 'therapyHalt'
+      daysAgo: number | null
+      action: BridgeAction
+    }
+  | {
+      id: string
+      domain: 'recovery'
+      priority: number
+      reasonKind: 'therapyLogic'
       daysAgo: number | null
       action: BridgeAction
     }

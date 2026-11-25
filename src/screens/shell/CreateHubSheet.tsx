@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, ChevronLeft, GraduationCap, ListTodo, PenLine, Target } from 'lucide-react'
+import { BookOpen, GraduationCap, ListTodo, PenLine, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, EntityTile, Icon, Segmented, Sheet } from '../../design/components'
@@ -89,7 +89,21 @@ export function CreateHubSheet() {
     )
 
   return (
-    <Sheet open={open} onClose={close} onExitComplete={handleExitComplete} label={label} footer={footer}>
+    <Sheet
+      open={open}
+      onClose={close}
+      onBack={
+        step !== 'menu'
+          ? () => {
+              setCanSave(false)
+              setStep('menu')
+            }
+          : undefined
+      }
+      onExitComplete={handleExitComplete}
+      label={label}
+      footer={footer}
+    >
       {step === 'menu' && (
         <div className="px-2 pb-3 pt-1">
           <h2 className="text-title font-bold">{ru.add.sheetTitle}</h2>
@@ -146,22 +160,8 @@ export function CreateHubSheet() {
       )}
 
       {step !== 'menu' && (
-        <div className="flex flex-col gap-1.5 px-2 pb-2 pt-1">
-          <div className="flex items-center justify-between gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                setCanSave(false)
-                setStep('menu')
-              }}
-              className="touch -ml-1 flex items-center gap-0.5 pr-1 text-body font-medium text-accent"
-            >
-              <Icon icon={ChevronLeft} size={20} />
-              <span>{ru.screens.back}</span>
-            </button>
-            <h2 className="truncate text-title font-bold">{label}</h2>
-            <span className="w-6 shrink-0" aria-hidden="true" />
-          </div>
+        <div className="flex flex-col gap-1.5 px-2 pb-2 pt-0.5">
+          <h2 className="truncate text-title font-bold">{label}</h2>
 
           <Segmented<'task' | 'goal'>
             label={ru.add.switchLabel}

@@ -230,6 +230,9 @@ function parseSnapshot(snapshot) {
       practiceCadence = {
         casinoDaysAgo: nullableDays(p.practiceCadence.casinoDaysAgo),
         distortionsDaysAgo: nullableDays(p.practiceCadence.distortionsDaysAgo),
+        ...(p.practiceCadence.logicDaysAgo !== undefined
+          ? { logicDaysAgo: nullableDays(p.practiceCadence.logicDaysAgo) }
+          : {}),
         thoughtDaysAgo: nullableDays(p.practiceCadence.thoughtDaysAgo),
         haltDaysAgo: nullableDays(p.practiceCadence.haltDaysAgo),
         safetyDaysAgo: nullableDays(p.practiceCadence.safetyDaysAgo),
@@ -242,7 +245,7 @@ function parseSnapshot(snapshot) {
       recommendedTactic: boundedText(p.recommendedTactic, 50),
       copingCardsCount: integer(p.copingCardsCount, 0, 10000),
       recentThoughtsCount: integer(p.recentThoughtsCount, 0, 10000),
-      ...(p.duePractices !== undefined ? { duePractices: stringList(p.duePractices, 6, 40) } : {}),
+      ...(p.duePractices !== undefined ? { duePractices: stringList(p.duePractices, 7, 40) } : {}),
       ...(practiceCadence ? { practiceCadence } : {}),
     }
   }

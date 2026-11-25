@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import { motion } from 'framer-motion'
+import {
+  CalendarCheck,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Target,
+  Trash2,
+} from 'lucide-react'
 import type { Goal, PracticeKey, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
+import { Button, Card, Chip, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { openAddSheet } from '../../design/navigation'
 import { addDays, isValidDate, today, weekday } from '../../engine/dates'
 import type { AgendaGoalFilter } from '../../engine/agenda'
@@ -29,10 +44,21 @@ import { TaskRow } from './TaskRow'
 import './plan.css'
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const m = useMotion()
   return (
-    <button type="button" onClick={onClick} aria-label={label} className="touch flex items-center justify-center text-accent">
+    <motion.button
+      type="button"
+      whileTap={m.pressIcon.whileTap}
+      transition={m.spring}
+      onClick={() => {
+        haptic()
+        onClick()
+      }}
+      aria-label={label}
+      className="touch flex items-center justify-center text-accent"
+    >
       <Icon icon={Plus} size={24} />
-    </button>
+    </motion.button>
   )
 }
 
@@ -58,10 +84,12 @@ function goalNextText(view: NonNullable<ReturnType<typeof useGoalView>>): string
 function practiceRoute(key: PracticeKey): string {
   if (key === 'cognitiveDistortions') return '/recovery?open=distortions'
   if (key === 'casinoDeconstructor') return '/recovery?open=casino'
+  if (key === 'logicTrainer') return '/recovery?open=logic'
   return `/recovery?open=${key}`
 }
 
 export function PlanScreen() {
+  const m = useMotion()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -82,6 +110,7 @@ export function PlanScreen() {
   const [goalOpen, setGoalOpen] = useState(false)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
   const [contextGoalId, setContextGoalId] = useState<string | null>(null)
+  const [returnToGoalId, setReturnToGoalId] = useState<string | null>(null)
   const [deleteTask, setDeleteTask] = useState<Task | null>(null)
 
   const goals = useAgendaGoals()
@@ -157,19 +186,23 @@ export function PlanScreen() {
     setSearchParams(params)
   }
 
-  const openNewTask = (date: string | null = selectedDate, goalId: string | null = null) => {
+  const openNewTask = (date: string | null = selectedDate, goalId: string | null = null, fromGoalContext: string | null = null) => {
+    setReturnToGoalId(fromGoalContext)
     setEditingTask(null)
     setTaskDate(date)
     setTaskGoalId(goalId)
     setTaskOpen(true)
   }
   const openTask = (task: Task) => {
+    setReturnToGoalId(contextGoalId)
+    if (contextGoalId) setContextGoalId(null)
     setEditingTask(task)
     setTaskDate(task.date)
     setTaskGoalId(task.goalId)
     setTaskOpen(true)
   }
   const openGoalEditor = (goal: Goal) => {
+    setReturnToGoalId(goal.id)
     setContextGoalId(null)
     setEditingGoalId(goal.id)
     setGoalOpen(true)
@@ -281,14 +314,19 @@ export function PlanScreen() {
     >
       <Card padding={1} className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-1">
-          <button
+          <motion.button
             type="button"
-            onClick={() => updateRoute(addDays(selectedDate, -7), goalFilter)}
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              updateRoute(addDays(selectedDate, -7), goalFilter)
+            }}
             aria-label={ru.agenda.previousWeek}
             className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
           >
             <Icon icon={ChevronLeft} size={20} />
-          </button>
+          </motion.button>
           <div className="flex min-w-0 items-center gap-1">
             <label className="touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-label">
               <Icon icon={CalendarDays} size={14} className="shrink-0 text-accent" />
@@ -304,23 +342,33 @@ export function PlanScreen() {
               />
             </label>
             {selectedDate !== date && (
-              <button
+              <motion.button
                 type="button"
-                onClick={() => updateRoute(date, goalFilter)}
+                whileTap={m.press.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  updateRoute(date, goalFilter)
+                }}
                 className="touch shrink-0 rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
               >
                 {ru.plan.today}
-              </button>
+              </motion.button>
             )}
           </div>
-          <button
+          <motion.button
             type="button"
-            onClick={() => updateRoute(addDays(selectedDate, 7), goalFilter)}
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => {
+              haptic()
+              updateRoute(addDays(selectedDate, 7), goalFilter)
+            }}
             aria-label={ru.agenda.nextWeek}
             className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
           >
             <Icon icon={ChevronRight} size={20} />
-          </button>
+          </motion.button>
         </div>
 
         <div className="grid grid-cols-7 gap-0.5 px-0.5">
@@ -328,13 +376,18 @@ export function PlanScreen() {
             const current = addDays(week.start, index)
             const active = current === selectedDate
             return (
-              <button
+              <motion.button
                 key={current}
                 type="button"
-                onClick={() => updateRoute(current, goalFilter)}
+                whileTap={m.press.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  updateRoute(current, goalFilter)
+                }}
                 aria-pressed={active}
                 className={[
-                  'touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-0.5',
+                  'touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-0.5 transition-colors',
                   active ? 'bg-accent text-on-accent' : 'text-label',
                 ].join(' ')}
               >
@@ -345,7 +398,7 @@ export function PlanScreen() {
                 <span className={['text-tab-label leading-none tabular-nums', active ? 'opacity-90' : 'text-label-secondary'].join(' ')}>
                   {dayLoad.openCount || '·'}
                 </span>
-              </button>
+              </motion.button>
             )
           })}
         </div>
@@ -369,7 +422,7 @@ export function PlanScreen() {
             className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
           >
             <span
-              className="block h-full rounded-full bg-success"
+              className="block h-full rounded-full bg-success transition-[width] duration-300"
               style={{ width: `${dayView.progressRatio * 100}%` }}
             />
           </div>
@@ -378,42 +431,39 @@ export function PlanScreen() {
 
       <div className="flex flex-col gap-0.5">
         <div role="group" aria-label={ru.agenda.filter} className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2">
-          <button
-            type="button"
-            className={[
-              'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-              goalFilter === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-            ].join(' ')}
-            onClick={() => updateRoute(selectedDate, 'all')}
-            aria-pressed={goalFilter === 'all'}
+          <Chip
+            selected={goalFilter === 'all'}
+            onClick={() => {
+              haptic()
+              updateRoute(selectedDate, 'all')
+            }}
+            className="shrink-0 text-caption font-semibold"
           >
             {ru.agenda.all}
-          </button>
+          </Chip>
           {filterGoals.map((goal) => (
-            <button
+            <Chip
               key={goal.id}
-              type="button"
-              className={[
-                'touch min-w-0 max-w-full shrink-0 truncate rounded-full border px-1.5 text-left text-caption font-semibold',
-                goalFilter === goal.id ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-              ].join(' ')}
-              onClick={() => updateRoute(selectedDate, goal.id)}
-              aria-pressed={goalFilter === goal.id}
+              selected={goalFilter === goal.id}
+              onClick={() => {
+                haptic()
+                updateRoute(selectedDate, goal.id)
+              }}
+              className="max-w-24 shrink-0 truncate text-caption font-semibold"
             >
               {goal.title}
-            </button>
+            </Chip>
           ))}
-          <button
-            type="button"
-            className={[
-              'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-              goalFilter === 'unlinked' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-            ].join(' ')}
-            onClick={() => updateRoute(selectedDate, 'unlinked')}
-            aria-pressed={goalFilter === 'unlinked'}
+          <Chip
+            selected={goalFilter === 'unlinked'}
+            onClick={() => {
+              haptic()
+              updateRoute(selectedDate, 'unlinked')
+            }}
+            className="shrink-0 text-caption font-semibold"
           >
             {ru.agenda.unlinked}
-          </button>
+          </Chip>
         </div>
         {routeHint && <p className="px-1 text-caption text-warning">{ru.agenda.missingGoal}</p>}
       </div>
@@ -439,10 +489,19 @@ export function PlanScreen() {
                 <div className="flex items-center justify-between gap-1">
                   <GroupLabel>{ru.plan.overdue}</GroupLabel>
                   {dayView.overdue.length > 1 && (
-                    <button type="button" onClick={onRescheduleAllOverdue} className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent">
+                    <motion.button
+                      type="button"
+                      whileTap={m.press.whileTap}
+                      transition={m.spring}
+                      onClick={() => {
+                        haptic()
+                        onRescheduleAllOverdue()
+                      }}
+                      className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
+                    >
                       <Icon icon={CalendarCheck} size={16} />
                       {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
-                    </button>
+                    </motion.button>
                   )}
                 </div>
                 <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
@@ -461,9 +520,13 @@ export function PlanScreen() {
             ))}
             {!hasVisibleTasks && (
               <Card padding={2} className="flex flex-col items-center gap-1 text-center">
-                <span className="flex size-9 items-center justify-center rounded-full bg-success/15 text-success"><Icon icon={Check} size={20} /></span>
+                <span className="flex size-6 items-center justify-center rounded-full bg-success/15 text-success">
+                  <Icon icon={Check} size={20} />
+                </span>
                 <strong className="text-body">{dayView.done.length > 0 ? ru.agenda.allDone : ru.agenda.emptyTitle}</strong>
-                <span className="w-full text-caption text-label-secondary">{dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}</span>
+                <span className="w-full text-caption text-label-secondary">
+                  {dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}
+                </span>
                 <Button variant="secondary" onClick={() => openNewTask(selectedDate, goalFilter === 'all' || goalFilter === 'unlinked' ? null : goalFilter)}>
                   {ru.plan.emptyAction}
                 </Button>
@@ -482,30 +545,15 @@ export function PlanScreen() {
         </>
       ) : (
         <section className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setDoneScope('day')}
-              aria-pressed={doneScope === 'day'}
-              className={[
-                'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-                doneScope === 'day' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-              ].join(' ')}
-            >
-              {ru.agenda.doneView.selectedDay}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDoneScope('all')}
-              aria-pressed={doneScope === 'all'}
-              className={[
-                'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-                doneScope === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-              ].join(' ')}
-            >
-              {ru.agenda.doneView.allDays}
-            </button>
-          </div>
+          <Segmented<'day' | 'all'>
+            label={ru.agenda.doneView.scopeLabel}
+            value={doneScope}
+            onChange={setDoneScope}
+            options={[
+              { value: 'day', label: ru.agenda.doneView.selectedDay },
+              { value: 'all', label: ru.agenda.doneView.allDays },
+            ]}
+          />
 
           {doneScope === 'day' ? (
             doneForSelectedDay.length > 0 ? (
@@ -513,8 +561,20 @@ export function PlanScreen() {
                 {doneForSelectedDay.map((task) => row(task, { wide: doneForSelectedDay.length === 1, history: true }))}
               </div>
             ) : (
-              <Card padding={2}>
+              <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                  <Icon icon={CalendarCheck} size={20} />
+                </span>
                 <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyDay}</p>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    haptic()
+                    setPlanTab('tasks')
+                  }}
+                >
+                  {ru.agenda.doneView.backToTasks}
+                </Button>
               </Card>
             )
           ) : completedView.groups.length > 0 ? (
@@ -532,15 +592,67 @@ export function PlanScreen() {
               </section>
             ))
           ) : (
-            <Card padding={2}>
+            <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+              <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                <Icon icon={CalendarCheck} size={20} />
+              </span>
               <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyAll}</p>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  haptic()
+                  setPlanTab('tasks')
+                }}
+              >
+                {ru.agenda.doneView.backToTasks}
+              </Button>
             </Card>
           )}
         </section>
       )}
 
-      <TaskSheet open={taskOpen} onClose={() => setTaskOpen(false)} task={editingTask} defaultDate={taskDate} defaultGoalId={taskGoalId} />
-      <GoalSheet open={goalOpen} onClose={() => setGoalOpen(false)} goal={goals.find((goal) => goal.id === editingGoalId) ?? null} onAddTask={(goal) => openNewTask(selectedDate, goal.id)} />
+      <TaskSheet
+        open={taskOpen}
+        onClose={() => {
+          setTaskOpen(false)
+          setReturnToGoalId(null)
+        }}
+        onBack={
+          returnToGoalId
+            ? () => {
+                const gid = returnToGoalId
+                setTaskOpen(false)
+                setReturnToGoalId(null)
+                setContextGoalId(gid)
+              }
+            : undefined
+        }
+        task={editingTask}
+        defaultDate={taskDate}
+        defaultGoalId={taskGoalId}
+      />
+      <GoalSheet
+        open={goalOpen}
+        onClose={() => {
+          setGoalOpen(false)
+          setReturnToGoalId(null)
+        }}
+        onBack={
+          returnToGoalId
+            ? () => {
+                const gid = returnToGoalId
+                setGoalOpen(false)
+                setReturnToGoalId(null)
+                setContextGoalId(gid)
+              }
+            : undefined
+        }
+        goal={goals.find((goal) => goal.id === editingGoalId) ?? null}
+        onAddTask={(goal) => {
+          setGoalOpen(false)
+          openNewTask(selectedDate, goal.id, goal.id)
+        }}
+      />
       <Sheet
         open={contextGoalId !== null && goalView !== null}
         onClose={() => setContextGoalId(null)}
@@ -548,36 +660,63 @@ export function PlanScreen() {
         footer={
           goalView ? (
             <div className="flex gap-1">
-              <Button variant="secondary" className="min-w-0 flex-1 px-1.5 text-caption" onClick={() => openGoalEditor(goalView.goal)}>{ru.plan.goal.editAction}</Button>
-              <Button className="min-w-0 flex-1 px-1.5 text-caption" onClick={() => { setContextGoalId(null); openNewTask(selectedDate, goalView.goal.id) }}>
-                <Icon icon={Plus} size={18} />{ru.plan.emptyAction}
+              <Button variant="secondary" className="min-w-0 flex-1 px-1.5 text-caption" onClick={() => openGoalEditor(goalView.goal)}>
+                {ru.plan.goal.editAction}
+              </Button>
+              <Button
+                className="min-w-0 flex-1 px-1.5 text-caption"
+                onClick={() => {
+                  const gid = goalView.goal.id
+                  setContextGoalId(null)
+                  openNewTask(selectedDate, gid, gid)
+                }}
+              >
+                <Icon icon={Plus} size={18} />
+                {ru.plan.emptyAction}
               </Button>
             </div>
           ) : undefined
         }
       >
         {goalView && (
-          <div className="flex flex-col gap-1.5 px-2 pb-2 pt-1">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.status[goalView.goal.status]}</span>
-              <span className="text-caption text-label-secondary">{goalDeadlineText(goalView)}</span>
+          <div className="flex flex-col gap-2 px-2 pb-2 pt-1">
+            <div className="flex items-start gap-1.5">
+              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <Icon icon={Target} size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-caption font-semibold uppercase text-accent">
+                    {ru.plan.goal.status[goalView.goal.status]}
+                  </span>
+                  <span className="text-caption text-label-secondary">{goalDeadlineText(goalView)}</span>
+                </div>
+                <h2 className="text-title font-bold">{goalView.goal.title}</h2>
+                {goalView.goal.why && (
+                  <p className="text-caption text-label-secondary">{goalView.goal.why}</p>
+                )}
+              </div>
             </div>
-            <h2 className="text-title font-bold">{goalView.goal.title}</h2>
-            <p className="text-body text-label-secondary">{goalView.goal.why || ru.plan.goal.whyLabel}</p>
-            <div className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill">
-              <span className="block h-full rounded-full bg-accent" style={{ width: `${goalView.progress.ratio * 100}%` }} />
-            </div>
-            <div className="flex justify-between gap-1 text-caption text-label-secondary">
-              <span>{goalView.progress.hasPlan ? ru.plan.goal.progress(goalView.progress.done, goalView.progress.total) : ru.plan.goal.noPlan}</span>
-              <span className="text-right">{goalNextText(goalView)}</span>
-            </div>
-            <h3 className="text-title font-bold">{ru.agenda.goalTasks}</h3>
+
+            <Card padding={1} className="flex flex-col gap-1 bg-background p-1.5">
+              <div className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill">
+                <span className="block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${goalView.progress.ratio * 100}%` }} />
+              </div>
+              <div className="flex justify-between gap-1 text-caption text-label-secondary">
+                <span>{goalView.progress.hasPlan ? ru.plan.goal.progress(goalView.progress.done, goalView.progress.total) : ru.plan.goal.noPlan}</span>
+                <span className="truncate text-right">{goalNextText(goalView)}</span>
+              </div>
+            </Card>
+
+            <h3 className="px-0.5 text-caption font-semibold uppercase text-label-secondary">{ru.agenda.goalTasks}</h3>
             {goalContextTasks.length > 0 ? (
               <div className="grid grid-cols-2 gap-1">
                 {goalContextTasks.map((task) => row(task, { wide: goalContextTasks.length === 1 }))}
               </div>
             ) : (
-              <p className="rounded-card bg-fill p-2 text-caption text-label-secondary">{ru.plan.goal.noPlan}</p>
+              <Card padding={2} className="bg-background text-center">
+                <p className="text-caption text-label-secondary">{ru.plan.goal.noPlan}</p>
+              </Card>
             )}
           </div>
         )}

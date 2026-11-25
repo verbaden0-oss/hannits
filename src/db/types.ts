@@ -213,6 +213,7 @@ export type PracticeKey =
   | 'safety'
   | 'cognitiveDistortions'
   | 'casinoDeconstructor'
+  | 'logicTrainer'
 
 /** Задача на день или «когда-нибудь». Дата — локальная строка YYYY-MM-DD. */
 export interface Task {

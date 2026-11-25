@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Pause, Play, Square } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { GraduationCap, Pause, Play, Square, Target, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Chip, ConfirmSheet, Icon, Ring, Screen, Slider } from '../../design/components'
+import { useMotion } from '../../design/motion'
 import { useSkillStore } from '../../state/skills'
 import { useUiStore } from '../../state/ui'
 import { haptic, playCompletionChime } from '../../design/haptics'
@@ -86,9 +88,10 @@ function useWakeLock(active: boolean): void {
   }, [active])
 }
 
-/** Сессия: цель → таймер → самооценка (осознанная практика, SPEC). */
+/** Сессия: цель → таймер → самооценка (осознанная практика в едином стиле Stride). */
 export function SessionScreen() {
   const { id = '' } = useParams<{ id: string }>()
+  const m = useMotion()
   const goBack = useGoBack(`/skill/${id}`)
   const skill = useSkillStore((s) => s.skills.find((k) => k.id === id))
   const addSession = useSkillStore((s) => s.addSession)
@@ -141,12 +144,17 @@ export function SessionScreen() {
   useWakeLock(running && state.phase === 'timer')
 
   const start = () => {
+    haptic()
     setNow(Date.now())
     setState((s) => ({ ...s, phase: 'timer', startedAt: s.startedAt ?? Date.now() }))
   }
-  const pause = () => setState((s) => ({ ...s, base: elapsedOf(s, Date.now()), startedAt: null }))
+  const pause = () => {
+    haptic()
+    setState((s) => ({ ...s, base: elapsedOf(s, Date.now()), startedAt: null }))
+  }
   const toggle = () => (running ? pause() : start())
   const finish = () => {
+    haptic()
     const t = Date.now()
     setNow(t)
     setState((s) => ({ ...s, phase: 'rate', base: elapsedOf(s, t), startedAt: null }))
@@ -183,6 +191,29 @@ export function SessionScreen() {
     goBack()
   }
 
+  const requestCloseSession = () => {
+    haptic()
+    if (elapsed >= MIN_SECONDS) {
+      pause()
+      setConfirmDiscard(true)
+    } else {
+      discard()
+    }
+  }
+
+  const closeButton = (
+    <motion.button
+      type="button"
+      whileTap={m.pressIcon.whileTap}
+      transition={m.spring}
+      onClick={requestCloseSession}
+      aria-label={ru.common.close}
+      className="touch flex items-center justify-center rounded-full text-label-secondary"
+    >
+      <Icon icon={X} size={22} />
+    </motion.button>
+  )
+
   const discardSheet = (
     <ConfirmSheet
       open={confirmDiscard}
@@ -198,27 +229,44 @@ export function SessionScreen() {
   if (state.phase === 'focus') {
     return (
       <Screen title={ru.session.focusTitle} subtitle={skill.title} back={`/skill/${skill.id}`}>
-        <p className="text-body text-label-secondary">{ru.session.focusHint}</p>
-        <input
-          className="field"
-          value={state.focus}
-          onChange={(e) => setState((s) => ({ ...s, focus: e.target.value }))}
-          placeholder={ru.session.focusPlaceholder}
-          enterKeyHint="go"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') start()
-          }}
-        />
-        <div className="flex flex-wrap gap-1">
-          {ru.session.focusSuggestions.map((s) => (
-            <Chip key={s} selected={state.focus === s} onClick={() => setState((p) => ({ ...p, focus: s }))} className="text-caption">
-              {s}
-            </Chip>
-          ))}
-        </div>
+        <Card padding={2} className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
+              <Icon icon={Target} size={20} />
+            </span>
+            <p className="text-body text-label-secondary">{ru.session.focusHint}</p>
+          </div>
+          <input
+            className="field bg-background"
+            value={state.focus}
+            onChange={(e) => setState((s) => ({ ...s, focus: e.target.value }))}
+            placeholder={ru.session.focusPlaceholder}
+            enterKeyHint="go"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') start()
+            }}
+          />
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {ru.session.focusSuggestions.map((s) => (
+              <Chip
+                key={s}
+                selected={state.focus === s}
+                onClick={() => {
+                  haptic()
+                  setState((p) => ({ ...p, focus: s }))
+                }}
+                className="text-caption"
+              >
+                {s}
+              </Chip>
+            ))}
+          </div>
+        </Card>
         <Button className="w-full" onClick={start}>
+          <Icon icon={Play} size={18} />
           {state.base > 0 ? ru.session.resume : ru.session.start} · {ru.common.minutes(Math.round(target / 60))}
         </Button>
+        {discardSheet}
       </Screen>
     )
   }
@@ -233,19 +281,32 @@ export function SessionScreen() {
           // Назад из таймера — пауза и шаг «цель»: прошедшее время не теряется.
           setState((s) => ({ ...s, phase: 'focus', base: elapsedOf(s, Date.now()), startedAt: null }))
         }}
+        trailing={closeButton}
       >
-        <div className="relative mx-auto flex items-center justify-center" role="timer" aria-live="off">
-          <Ring
-            value={{ ratio: Math.min(1, elapsed / target), hasPlan: true, color: overtime ? 'var(--color-ring-green)' : 'var(--color-accent)' }}
-            size="var(--stride-timer-size)"
-            stroke={10}
-            label={format(left)}
-          />
-          <span className={['absolute text-[length:var(--stride-text-timer)] font-semibold tabular-nums', running ? '' : 'opacity-50'].join(' ')}>
-            {overtime ? `+${format(-left)}` : format(left)}
-          </span>
-        </div>
-        {overtime && <p className="text-center text-body font-semibold text-success">{ru.session.timeUp}</p>}
+        <Card padding={3} className="flex flex-col items-center gap-2">
+          {stage && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-ring-green/15 px-2 py-0.5 text-caption font-semibold text-ring-green-label">
+              <Icon icon={GraduationCap} size={14} />
+              <span>{`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`}</span>
+            </span>
+          )}
+          <div className="relative mx-auto flex items-center justify-center py-1" role="timer" aria-live="off">
+            <Ring
+              value={{
+                ratio: Math.min(1, elapsed / target),
+                hasPlan: true,
+                color: overtime ? 'var(--color-ring-green)' : 'var(--color-accent)',
+              }}
+              size="var(--stride-timer-size)"
+              stroke={10}
+              label={format(left)}
+            />
+            <span className={['absolute text-[length:var(--stride-text-timer)] font-semibold tabular-nums', running ? '' : 'opacity-50'].join(' ')}>
+              {overtime ? `+${format(-left)}` : format(left)}
+            </span>
+          </div>
+          {overtime && <p className="text-center text-body font-semibold text-success">{ru.session.timeUp}</p>}
+        </Card>
         <div className="flex gap-1">
           <Button variant="secondary" className="flex-1" onClick={toggle}>
             <Icon icon={running ? Pause : Play} size={20} />
@@ -256,16 +317,22 @@ export function SessionScreen() {
             {ru.session.finish}
           </Button>
         </div>
+        {discardSheet}
       </Screen>
     )
   }
 
   const tooShort = elapsed < MIN_SECONDS
   return (
-    <Screen title={ru.session.rateTitle} subtitle={skill.title} back={() => setState((s) => ({ ...s, phase: 'timer' }))}>
+    <Screen
+      title={ru.session.rateTitle}
+      subtitle={skill.title}
+      back={() => setState((s) => ({ ...s, phase: 'timer' }))}
+      trailing={closeButton}
+    >
       {tooShort ? (
         <>
-          <Card padding={3} className="flex flex-col gap-1">
+          <Card padding={2} className="flex flex-col gap-1">
             <p className="text-body">{ru.session.tooShort}</p>
           </Card>
           <Button className="w-full" onClick={start}>
@@ -277,9 +344,9 @@ export function SessionScreen() {
         </>
       ) : (
         <>
-          <p className="text-body text-label-secondary">{ru.session.rateHint}</p>
-          <Card padding={3} className="flex flex-col gap-2">
-            <p className="text-center text-large-title font-bold text-accent">{rating}/10</p>
+          <Card padding={2} className="flex flex-col gap-2">
+            <p className="text-body text-label-secondary">{ru.session.rateHint}</p>
+            <p className="text-center text-large-title font-bold tabular-nums text-accent">{rating}/10</p>
             <Slider
               label={ru.session.rateTitle}
               min={1}
@@ -290,17 +357,19 @@ export function SessionScreen() {
               maxLabel={ru.session.rateHigh}
               valueText={`${rating}/10`}
             />
+            <p className="text-center text-caption text-label-secondary">
+              {ru.common.minutes(Math.max(1, Math.round(elapsed / 60)))}
+            </p>
           </Card>
-          <p className="text-center text-caption text-label-secondary">{ru.common.minutes(Math.max(1, Math.round(elapsed / 60)))}</p>
           <Button className="w-full" onClick={() => void save()} disabled={saving}>
             {ru.session.save}
           </Button>
           <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDiscard(true)}>
             {ru.session.discard}
           </Button>
-          {discardSheet}
         </>
       )}
+      {discardSheet}
     </Screen>
   )
 }

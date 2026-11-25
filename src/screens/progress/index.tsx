@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertTriangle,
   Award,
@@ -16,6 +17,8 @@ import {
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { today } from '../../engine/dates'
 import { Card, EntityTile, HeatMap, Icon, Screen, SectionTitle } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { useProgress } from '../../state/progress'
 import { useCoach } from '../../state/coach'
 import type { CoachTone } from '../../engine/coach'
@@ -34,6 +37,7 @@ const TONE_DOT: Record<CoachTone, string> = {
 }
 
 export function ProgressScreen() {
+  const m = useMotion()
   const { heat, earnedAchievements, lockedAchievements, earnedCount, records, week, votes, moodInsight } = useProgress()
   const coach = useCoach()
   const [showLocked, setShowLocked] = useState(false)
@@ -113,7 +117,10 @@ export function ProgressScreen() {
         <HeatMap days={heatDays} label={ru.progress.heatTitle} />
         <button
           type="button"
-          onClick={() => setFullHeat((v) => !v)}
+          onClick={() => {
+            haptic()
+            setFullHeat((v) => !v)
+          }}
           aria-pressed={fullHeat}
           className="touch min-h-[var(--stride-touch)] self-start text-caption font-medium text-accent"
         >
@@ -125,7 +132,10 @@ export function ProgressScreen() {
         {ru.progress.achievementsTitle}
       </SectionTitle>
       {earnedAchievements.length === 0 ? (
-        <Card padding={2}>
+        <Card padding={2} className="flex items-center gap-1.5">
+          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+            <Icon icon={Award} size={20} />
+          </span>
           <p className="text-body text-label-secondary">{ru.progress.earnedNone}</p>
         </Card>
       ) : (
@@ -156,45 +166,57 @@ export function ProgressScreen() {
         </div>
       )}
       {lockedAchievements.length > 0 && (
-        <>
+        <div className="flex flex-col gap-1">
           <button
             type="button"
-            onClick={() => setShowLocked((v) => !v)}
+            onClick={() => {
+              haptic()
+              setShowLocked((v) => !v)
+            }}
             aria-expanded={showLocked}
-            className="touch flex items-center gap-1 self-start px-1 text-caption font-semibold text-accent"
+            className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
           >
-            <Icon icon={showLocked ? ChevronUp : ChevronDown} size={16} />
-            {showLocked ? ru.progress.lockedHide : ru.progress.lockedShow(lockedAchievements.length)}
+            <span>{showLocked ? ru.progress.lockedHide : ru.progress.lockedShow(lockedAchievements.length)}</span>
+            <Icon icon={showLocked ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-label-secondary" />
           </button>
-          {showLocked && (
-            <div className="grid grid-cols-2 gap-1">
-              {lockedAchievements.map((a) => (
-                <EntityTile
-                  key={a.id}
-                  muted
-                  wide={lockedAchievements.length === 1}
-                  flipped={flippedAwardId === a.id}
-                  color="var(--color-accent)"
-                  label={`${a.title}. ${a.hint}`}
-                  onPress={() => setFlippedAwardId((prev) => (prev === a.id ? null : a.id))}
-                  leading={
-                    <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-fill text-label-secondary">
-                      <Icon icon={Lock} size={18} />
-                    </span>
-                  }
-                  title={a.title}
-                  meta={<span className="truncate">{a.hint}</span>}
-                  back={
-                    <>
-                      <span className="text-body font-semibold">{a.title}</span>
-                      <span className="mt-auto line-clamp-3 text-caption text-label-secondary">{a.hint}</span>
-                    </>
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </>
+          <AnimatePresence initial={false}>
+            {showLocked && (
+              <motion.div
+                variants={m.fade}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={m.spring}
+                className="grid grid-cols-2 gap-1"
+              >
+                {lockedAchievements.map((a) => (
+                  <EntityTile
+                    key={a.id}
+                    muted
+                    wide={lockedAchievements.length === 1}
+                    flipped={flippedAwardId === a.id}
+                    color="var(--color-accent)"
+                    label={`${a.title}. ${a.hint}`}
+                    onPress={() => setFlippedAwardId((prev) => (prev === a.id ? null : a.id))}
+                    leading={
+                      <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-fill text-label-secondary">
+                        <Icon icon={Lock} size={18} />
+                      </span>
+                    }
+                    title={a.title}
+                    meta={<span className="truncate">{a.hint}</span>}
+                    back={
+                      <>
+                        <span className="text-body font-semibold">{a.title}</span>
+                        <span className="mt-auto line-clamp-3 text-caption text-label-secondary">{a.hint}</span>
+                      </>
+                    }
+                  />
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       )}
 
       {hasInsights && (
@@ -203,7 +225,10 @@ export function ProgressScreen() {
             trailing={
               <button
                 type="button"
-                onClick={() => setShowInsights((value) => !value)}
+                onClick={() => {
+                  haptic()
+                  setShowInsights((value) => !value)
+                }}
                 aria-expanded={showInsights}
                 aria-controls="progress-insights-details"
                 aria-label={showInsights ? ru.progress.insightsHide : ru.progress.insightsShow}
@@ -320,7 +345,10 @@ export function ProgressScreen() {
           trailing={
             <button
               type="button"
-              onClick={() => setShowRecords((value) => !value)}
+              onClick={() => {
+                haptic()
+                setShowRecords((value) => !value)
+              }}
               aria-expanded={showRecords}
               aria-controls="progress-records-details"
               aria-label={showRecords ? ru.progress.recordsHide : ru.progress.recordsShow}

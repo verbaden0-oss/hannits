@@ -159,6 +159,20 @@ export function selectDailyBridges(params: {
       })
     }
 
+    if (!isSafetyMode && due.includes('logicTrainer')) {
+      candidates.push({
+        id: `therapy_logic:${todayStr}`,
+        domain: 'recovery',
+        priority: 64,
+        reasonKind: 'therapyLogic',
+        daysAgo: cadence.logicDaysAgo ?? null,
+        action: {
+          kind: 'navigate',
+          to: '/recovery?open=logic',
+        },
+      })
+    }
+
     if (!isSafetyMode && due.includes('thought')) {
       candidates.push({
         id: `therapy_thought:${todayStr}`,

@@ -168,6 +168,7 @@ export interface RecoveryView {
   riskWindows: RiskWindow[]
   cognitiveDistortionRounds: number
   casinoDeconstructorRounds: number
+  logicTrainerRounds: number
 }
 
 export function useRecoveryView(): RecoveryView {
@@ -206,6 +207,7 @@ export function useRecoveryView(): RecoveryView {
       ),
       cognitiveDistortionRounds: history.filter((event) => event.practiceKey === 'cognitiveDistortions').length,
       casinoDeconstructorRounds: history.filter((event) => event.practiceKey === 'casinoDeconstructor').length,
+      logicTrainerRounds: history.filter((event) => event.practiceKey === 'logicTrainer').length,
     }
   }, [plan, reviews, thoughts, urges])
 }

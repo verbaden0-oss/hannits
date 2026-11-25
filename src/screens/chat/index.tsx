@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { Brain } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Icon, Screen } from '../../design/components'
+import { haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { MAX_COACH_MEMORY, useCoachMemoryStore } from '../../state/coachMemory'
@@ -13,6 +16,7 @@ import { CoachChatPanel } from '../today/CoachChatSheet'
 export function ChatScreen() {
   const navigate = useNavigate()
   const location = useLocation()
+  const m = useMotion()
   const coach = useCoach()
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
@@ -24,13 +28,18 @@ export function ChatScreen() {
 
   return (
     <Screen
-      title={ru.screens.chat}
+      title={memoryOpen ? ru.coachAi.chat.memoryTitle : ru.screens.chat}
       subtitle={ru.coachAi.chat.subtitle}
-      back="/today"
+      back={memoryOpen ? () => setMemoryOpen(false) : '/today'}
       trailing={
-        <button
+        <motion.button
           type="button"
-          onClick={() => setMemoryOpen((v) => !v)}
+          whileTap={m.press.whileTap}
+          transition={m.spring}
+          onClick={() => {
+            haptic()
+            setMemoryOpen((v) => !v)
+          }}
           aria-pressed={memoryOpen}
           className={[
             'touch flex items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors',
@@ -39,7 +48,7 @@ export function ChatScreen() {
         >
           <Icon icon={Brain} size={15} />
           <span>{ru.coachAi.chat.memoryButton(memoryCount, MAX_COACH_MEMORY)}</span>
-        </button>
+        </motion.button>
       }
     >
       <CoachChatPanel

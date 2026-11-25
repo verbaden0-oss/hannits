@@ -21,6 +21,7 @@ import {
   type GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
 import { CasinoDeconstructorSheet } from './CasinoDeconstructorSheet'
+import { LogicTrainerSheet } from './LogicTrainerSheet'
 
 export interface CopingCardDraft {
   title: string
@@ -42,8 +43,10 @@ export interface RecoveryScreenSheetState {
   lapseOpen: boolean
   thoughtHubOpen: boolean
   thoughtOpen: boolean
+  returnToThoughtHub: boolean
   distortionsOpen: boolean
   casinoOpen: boolean
+  logicOpen: boolean
   copingHubOpen: boolean
   returnToCopingHub: boolean
   viewingCard: CopingCard | null
@@ -72,11 +75,14 @@ export interface RecoveryScreenSheetActions {
   deleteThought: (id: string) => void
   discussThought: (thought: ThoughtRecord) => void
   closeThought: () => void
+  backFromThought: () => void
   closeDistortions: () => void
   completeDistortionPractice: () => Promise<void>
   generateDistortionExample: (id: MungerTendencyId) => Promise<GeneratedMungerExample | null>
   closeCasino: () => void
   completeCasinoPractice: () => Promise<void>
+  closeLogic: () => void
+  completeLogicPractice: () => Promise<void>
   closeCopingHub: () => void
   createCopingCard: () => void
   openCopingCard: (card: CopingCard) => void
@@ -146,7 +152,11 @@ export function RecoveryScreenSheets({
         onDeleteThought={actions.deleteThought}
         onDiscussWithCoach={actions.discussThought}
       />
-      <ThoughtRecordSheet open={state.thoughtOpen} onClose={actions.closeThought} />
+      <ThoughtRecordSheet
+        open={state.thoughtOpen}
+        onClose={actions.closeThought}
+        onBack={state.returnToThoughtHub ? actions.backFromThought : undefined}
+      />
       <CognitiveDistortionsSheet
         open={state.distortionsOpen}
         onClose={actions.closeDistortions}
@@ -162,6 +172,11 @@ export function RecoveryScreenSheets({
         dailySpend={view.plan.dailySpend}
         currency={view.plan.currency}
         onComplete={actions.completeCasinoPractice}
+      />
+      <LogicTrainerSheet
+        open={state.logicOpen}
+        onClose={actions.closeLogic}
+        onComplete={actions.completeLogicPractice}
       />
       <CopingHubSheet
         open={state.copingHubOpen}

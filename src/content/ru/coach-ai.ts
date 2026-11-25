@@ -476,6 +476,11 @@ export const ruCoachAi = {
           ? 'Базовая опора: пройти быструю проверку состояния HALT'
           : `Самопроверка HALT: прошло ${daysAgo} ${plural(daysAgo, 'день', 'дня', 'дней')} с последней сверки`,
       therapyHaltCta: 'Проверить HALT',
+      therapyLogicTitle: (daysAgo: number | null) =>
+        daysAgo === null
+          ? 'Ясное мышление: изучить основы логики и решить 2–3 задачи в Опоре'
+          : `Тренировка ума: ${daysAgo} ${plural(daysAgo, 'день', 'дня', 'дней')} без разминки логики и разбора софизмов`,
+      therapyLogicCta: 'К логике',
       executed: {
         create_task: 'Задача добавлена в План',
         split_task: 'Задача разбита на микро-шаги',

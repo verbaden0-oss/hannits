@@ -104,6 +104,7 @@ const PRACTICES: readonly unknown[] = [
   'safety',
   'cognitiveDistortions',
   'casinoDeconstructor',
+  'logicTrainer',
 ]
 const stringList = (value: unknown) => Array.isArray(value) && value.every(str)
 const uniqueIds = (rows: unknown[]) => {

@@ -3,6 +3,8 @@ import { motion, useMotionValue, useTransform } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { ru } from '../../content/ru'
+import { haptic } from '../haptics'
+import { useMotion } from '../motion'
 import { SCROLL_TOP_EVENT, rememberScroll, savedScroll, useGoBack, useSwipeBack } from '../navigation'
 import { Icon } from './Icon'
 
@@ -28,6 +30,7 @@ const COLLAPSE_AT = 36
  * а в стеклянной шапке проявляется маленький.
  */
 export function Screen({ title, subtitle, back, leading, trailing, tabbed = false, children }: ScreenProps) {
+  const m = useMotion()
   const [collapsed, setCollapsed] = useState(false)
   const scrollY = useMotionValue(0)
   const largeOpacity = useTransform(scrollY, [0, COLLAPSE_AT], [1, 0])
@@ -41,6 +44,7 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
   useSwipeBack(typeof back === 'function' ? back : undefined)
 
   const goBack = () => {
+    haptic()
     if (typeof back === 'function') back()
     else if (back) routeBack()
   }
@@ -74,9 +78,17 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
         <div className="flex h-[var(--stride-touch)] w-full items-center">
           <div className="flex min-w-[var(--stride-touch)] flex-1 justify-start">
             {back ? (
-              <button type="button" onClick={goBack} className="touch flex items-center text-accent" aria-label={ru.screens.back}>
-                <Icon icon={ChevronLeft} size={28} />
-              </button>
+              <motion.button
+                type="button"
+                whileTap={m.press.whileTap}
+                transition={m.spring}
+                onClick={goBack}
+                className="touch -ml-0.5 flex items-center gap-0.5 pr-1 text-accent"
+                aria-label={ru.screens.back}
+              >
+                <Icon icon={ChevronLeft} size={24} />
+                <span className="text-body font-medium">{ru.screens.back}</span>
+              </motion.button>
             ) : (
               leading
             )}
