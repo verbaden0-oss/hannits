@@ -1,10 +1,20 @@
+import { createRequire } from 'node:module'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
 
+const require = createRequire(import.meta.url)
+const pwaRequire = createRequire(require.resolve('vite-plugin-pwa'))
+const workboxWindowPath = pwaRequire.resolve('workbox-window')
+
 export default defineConfig({
+  resolve: {
+    alias: {
+      'workbox-window': workboxWindowPath,
+    },
+  },
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**', '**/.cache/**'],
   },

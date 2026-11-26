@@ -1,3 +1,4 @@
+import { Suspense, lazy, useEffect, useState } from 'react'
 import type { CopingCard, ThoughtRecord } from '../../db/types'
 import { ru } from '../../content/ru'
 import { ConfirmSheet } from '../../design/components'
@@ -13,15 +14,31 @@ import { SafetyPlanSheet } from './SafetyPlanSheet'
 import { ThoughtHubSheet } from './ThoughtHubSheet'
 import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
-import {
-  CognitiveDistortionsSheet,
-  type MungerTendencyId,
-  type MungerQuizQuestion,
-  type MungerTrainingItem,
-  type GeneratedMungerExample,
+import type {
+  MungerTendencyId,
+  MungerQuizQuestion,
+  MungerTrainingItem,
+  GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
-import { CasinoDeconstructorSheet } from './CasinoDeconstructorSheet'
-import { LogicTrainerSheet } from './LogicTrainerSheet'
+
+const CognitiveDistortionsSheet = lazy(() =>
+  import('./CognitiveDistortionsSheet').then((m) => ({ default: m.CognitiveDistortionsSheet })),
+)
+const CasinoDeconstructorSheet = lazy(() =>
+  import('./CasinoDeconstructorSheet').then((m) => ({ default: m.CasinoDeconstructorSheet })),
+)
+const LogicTrainerSheet = lazy(() =>
+  import('./LogicTrainerSheet').then((m) => ({ default: m.LogicTrainerSheet })),
+)
+
+/** Защёлка: монтирует тяжёлую шторку при первом открытии и сохраняет её для анимации закрытия. */
+function useOpenedOnce(open: boolean): boolean {
+  const [mounted, setMounted] = useState(open)
+  useEffect(() => {
+    if (open) setMounted(true)
+  }, [open])
+  return mounted || open
+}
 
 export interface CopingCardDraft {
   title: string
@@ -117,6 +134,9 @@ export function RecoveryScreenSheets({
   distortionAiAvailable,
 }: RecoveryScreenSheetsProps) {
   const { view } = state
+  const mountDistortions = useOpenedOnce(state.distortionsOpen)
+  const mountCasino = useOpenedOnce(state.casinoOpen)
+  const mountLogic = useOpenedOnce(state.logicOpen)
 
   return (
     <>
@@ -157,27 +177,35 @@ export function RecoveryScreenSheets({
         onClose={actions.closeThought}
         onBack={state.returnToThoughtHub ? actions.backFromThought : undefined}
       />
-      <CognitiveDistortionsSheet
-        open={state.distortionsOpen}
-        onClose={actions.closeDistortions}
-        catalog={distortionCatalog}
-        questions={distortionQuestions}
-        aiAvailable={distortionAiAvailable}
-        onGenerateExample={actions.generateDistortionExample}
-        onComplete={actions.completeDistortionPractice}
-      />
-      <CasinoDeconstructorSheet
-        open={state.casinoOpen}
-        onClose={actions.closeCasino}
-        dailySpend={view.plan.dailySpend}
-        currency={view.plan.currency}
-        onComplete={actions.completeCasinoPractice}
-      />
-      <LogicTrainerSheet
-        open={state.logicOpen}
-        onClose={actions.closeLogic}
-        onComplete={actions.completeLogicPractice}
-      />
+      <Suspense fallback={null}>
+        {mountDistortions && (
+          <CognitiveDistortionsSheet
+            open={state.distortionsOpen}
+            onClose={actions.closeDistortions}
+            catalog={distortionCatalog}
+            questions={distortionQuestions}
+            aiAvailable={distortionAiAvailable}
+            onGenerateExample={actions.generateDistortionExample}
+            onComplete={actions.completeDistortionPractice}
+          />
+        )}
+        {mountCasino && (
+          <CasinoDeconstructorSheet
+            open={state.casinoOpen}
+            onClose={actions.closeCasino}
+            dailySpend={view.plan.dailySpend}
+            currency={view.plan.currency}
+            onComplete={actions.completeCasinoPractice}
+          />
+        )}
+        {mountLogic && (
+          <LogicTrainerSheet
+            open={state.logicOpen}
+            onClose={actions.closeLogic}
+            onComplete={actions.completeLogicPractice}
+          />
+        )}
+      </Suspense>
       <CopingHubSheet
         open={state.copingHubOpen}
         onClose={actions.closeCopingHub}

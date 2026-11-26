@@ -14,7 +14,7 @@
 | `src/db` | 13 | 1999 |
 | `src/design` | 29 | 2849 |
 | `src/engine` | 43 | 6691 |
-| `src/screens` | 85 | 18571 |
+| `src/screens` | 85 | 18599 |
 | `src/state` | 33 | 6275 |
 
 ## Крупные модули
