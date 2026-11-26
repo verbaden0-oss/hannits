@@ -687,6 +687,25 @@ async function verifyActionFlows(page, baseUrl, report) {
   await appearanceRow.waitFor({ state: 'visible' })
   await appearanceRow.click()
   await settingsDialog.getByRole('radiogroup', { name: 'Тема' }).waitFor({ state: 'visible' })
+  await settingsDialog.getByRole('button', { name: 'Назад' }).click()
+  await settingsDialog.getByRole('button', { name: /Локальный профиль/ }).click()
+  await settingsDialog.getByRole('button', { name: 'Загрузить фото' }).first().waitFor({ state: 'visible' })
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  await settingsDialog.locator('input[type="file"][accept="image/*"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: tinyPng,
+  })
+  const removeAvatarBtn = settingsDialog.getByRole('button', { name: 'Убрать фото' })
+  await removeAvatarBtn.waitFor({ state: 'visible' })
+  const profileAvatarAudit = await auditLayout(page, '[role="dialog"]', 'profile avatar settings sheet')
+  report.scenarios.push(profileAvatarAudit)
+  console.log(`Passed ${profileAvatarAudit.label}`)
+  await removeAvatarBtn.click()
+  await removeAvatarBtn.waitFor({ state: 'hidden' })
   await page.keyboard.press('Escape')
   await settingsDialog.waitFor({ state: 'hidden' })
   report.scenarios.push({ label: 'Profile settings open, expand, and close', errors: [], checkedTextFragments: 1, checkedControls: 1 })
@@ -1112,6 +1131,36 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   )
   await page.keyboard.press('Escape')
   await distortionsDialog.waitFor({ state: 'hidden' })
+
+  const casinoTile = page.getByRole('button', { name: /^Анти-казино · Рентген\./ })
+  await casinoTile.waitFor({ state: 'visible' })
+  await casinoTile.click()
+  const casinoDialog = page.getByRole('dialog', { name: 'Деконструктор казино' })
+  await casinoDialog.waitFor({ state: 'visible' })
+  const casinoAudit = await auditLayout(page, '[role="dialog"]', 'Casino deconstructor trainer sheet')
+  report.scenarios.push(casinoAudit)
+  console.log(`Passed ${casinoAudit.label}`)
+  await casinoDialog.getByRole('radio', { name: 'Плёнка' }).click()
+  await casinoDialog.getByRole('radio', { name: 'Цена' }).click()
+  await casinoDialog.getByRole('radio', { name: 'Практика' }).click()
+  await casinoDialog.getByRole('radio', { name: 'Стоп-кран 15 мин' }).waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await casinoDialog.waitFor({ state: 'hidden' })
+
+  const logicTile = page.getByRole('button', { name: /^Логика · Основы и практика\./ })
+  await logicTile.waitFor({ state: 'visible' })
+  await logicTile.click()
+  const logicDialog = page.getByRole('dialog', { name: 'Логика: теория и тренажёр' })
+  await logicDialog.waitFor({ state: 'visible' })
+  const logicAudit = await auditLayout(page, '[role="dialog"]', 'Logic trainer sheet')
+  report.scenarios.push(logicAudit)
+  console.log(`Passed ${logicAudit.label}`)
+  await logicDialog.getByRole('button', { name: /Закон тождества/ }).first().click()
+  await logicDialog.getByRole('button', { name: 'Назад' }).click()
+  await logicDialog.getByRole('radio', { name: 'Схемы' }).click()
+  await logicDialog.getByRole('radio', { name: 'Практика' }).click()
+  await page.keyboard.press('Escape')
+  await logicDialog.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: /^Coping-карты\./ }).first().click()
   const copingHub = page.getByRole('dialog', { name: 'Coping-карты' })
