@@ -138,6 +138,7 @@ export function RecoveryScreen() {
     const dateLabel = formatDate(thought.date, Number(thought.date.slice(0, 4)))
     const core = (thought.automaticThought || thought.situation || '').trim().slice(0, 200)
     openChatSheet({
+      mode: 'cbt_dialogue',
       prompt: ru.plan.recovery.thoughtHub.promptFromThought(dateLabel, core),
       thoughtContext: {
         id: thought.id,

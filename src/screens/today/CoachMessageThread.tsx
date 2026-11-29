@@ -6,23 +6,29 @@ import { Icon } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import type { ChatThoughtContext } from '../../design/navigation'
-import type { BridgeAction, ChatSnapshotV2 } from '../../engine/coach'
+import type { TherapySessionMode } from '../../db/types'
+import type { BridgeAction, ChatSnapshotV2, ChatWidgetSpec } from '../../engine/coach'
 import type { BridgeCreatedTarget } from '../../state/bridgeExecutor'
 import type { BridgeViewItem } from '../../state/coach'
 import type { StoredChatTurn } from '../../state/coachMemory'
+import { CoachInlineWidget } from './CoachInlineWidget'
 import { ActionProposalCard, countPending, type ProposalState } from './CoachProposalCard'
 
 export interface CoachMessageThreadProps {
   variant: 'page' | 'sheet'
+  activeMode?: TherapySessionMode
   thoughtContext: ChatThoughtContext | null
   inbox: BridgeViewItem[]
   snapshot: ChatSnapshotV2
+  existingBarriers?: readonly string[]
   turns: StoredChatTurn[]
   proposalStates: Record<string, ProposalState>
   sending: boolean
+  streamingText?: string
   bottomRef: RefObject<HTMLDivElement | null>
   onRunInboxItem: (item: BridgeViewItem) => void
   onRunProposal: (key: string, action: BridgeAction) => void
+  onApplyWidgetAction: (action: BridgeAction) => Promise<boolean>
   onUndo: (key: string) => void
   onRunAll: (turn: StoredChatTurn) => void
   onRemoveSavedNote: (turnId: string, noteId: string) => void
@@ -31,15 +37,19 @@ export interface CoachMessageThreadProps {
 
 export function CoachMessageThread({
   variant,
+  activeMode = 'cbt_dialogue',
   thoughtContext,
   inbox,
   snapshot,
+  existingBarriers = [],
   turns,
   proposalStates,
   sending,
+  streamingText = '',
   bottomRef,
   onRunInboxItem,
   onRunProposal,
+  onApplyWidgetAction,
   onUndo,
   onRunAll,
   onRemoveSavedNote,
@@ -67,10 +77,18 @@ export function CoachMessageThread({
           {thoughtContext.emotions && (
             <p className="text-caption text-label-secondary">{thoughtContext.emotions}</p>
           )}
+          {thoughtContext.balancedThought && (
+            <p className="text-caption text-accent">{thoughtContext.balancedThought}</p>
+          )}
         </div>
       )}
 
       <div className="flex max-w-[94%] flex-col gap-1 self-start">
+        {turns.length === 0 && (
+          <div className="surface rounded-card px-2 py-1.5 text-sm leading-snug text-label">
+            <p className="whitespace-pre-line">{ru.coachAi.chat.therapy.modes[activeMode].greeting}</p>
+          </div>
+        )}
         {inbox.length > 0 ? (
           <div className="surface flex flex-col gap-1 rounded-card p-1.5">
             <p className="px-0.5 text-caption font-semibold text-label-secondary">
@@ -95,16 +113,17 @@ export function CoachMessageThread({
               )
             })}
           </div>
-        ) : (
+        ) : turns.length > 0 ? (
           <div className="surface rounded-card px-2 py-1.5 text-sm leading-snug text-label">
-            <p>{ru.coachAi.chat.greeting}</p>
+            <p className="whitespace-pre-line">{ru.coachAi.chat.greeting}</p>
           </div>
-        )}
+        ) : null}
       </div>
 
       <AnimatePresence initial={false}>
         {turns.map((turn) => {
           const pendingCount = countPending(turn.proposals, proposalStates)
+          const widgets = Array.isArray(turn.widgets) ? (turn.widgets as ChatWidgetSpec[]) : []
           if (turn.role === 'user') {
             return (
               <motion.div
@@ -116,7 +135,7 @@ export function CoachMessageThread({
                 transition={m.spring}
                 className="max-w-[85%] self-end rounded-card bg-accent px-2 py-1.5 text-sm leading-snug text-on-accent"
               >
-                <p>{turn.text}</p>
+                <p className="whitespace-pre-line">{turn.text}</p>
               </motion.div>
             )
           }
@@ -131,7 +150,19 @@ export function CoachMessageThread({
               className="flex max-w-[94%] flex-col gap-1 self-start"
             >
               <div className="surface flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-sm leading-snug text-label">
-                <p>{turn.text}</p>
+                <p className="whitespace-pre-line">{turn.text}</p>
+                {widgets.length > 0 && (
+                  <div className="flex flex-col gap-1 pt-0.5">
+                    {widgets.map((widget, wIdx) => (
+                      <CoachInlineWidget
+                        key={`${turn.id}:w:${wIdx}`}
+                        widget={widget}
+                        existingBarriers={existingBarriers}
+                        onApplyAction={onApplyWidgetAction}
+                      />
+                    ))}
+                  </div>
+                )}
                 {turn.proposals && turn.proposals.length > 0 && (
                   <div className="flex flex-col gap-1 pt-0.5">
                     {turn.proposals.map((proposal) => {
@@ -198,29 +229,44 @@ export function CoachMessageThread({
       </AnimatePresence>
 
       {sending && (
-        <motion.div
-          variants={m.bubbleAssistant}
-          initial="initial"
-          animate="animate"
-          transition={m.spring}
-          className="surface flex items-center gap-1.5 self-start rounded-card px-2 py-1.5 text-caption text-label-secondary"
-        >
-          <span className="flex items-center gap-0.5" aria-hidden="true">
-            {[0, 1, 2].map((dot) => (
-              <motion.span
-                key={dot}
-                className="size-1.5 rounded-full bg-accent"
-                animate={m.reduced ? undefined : { opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
-                transition={
-                  m.reduced
-                    ? undefined
-                    : { duration: 0.9, repeat: Infinity, delay: dot * 0.16, ease: 'easeInOut' }
-                }
-              />
-            ))}
-          </span>
-          <span>{ru.coachAi.chat.thinking}</span>
-        </motion.div>
+        streamingText ? (
+          <motion.div
+            variants={m.bubbleAssistant}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="flex max-w-[94%] flex-col gap-1 self-start"
+          >
+            <div className="surface flex flex-col gap-1 rounded-card px-2 py-1.5 text-sm leading-snug text-label">
+              <p className="whitespace-pre-line">{streamingText}</p>
+              <span className="text-tab-label text-label-secondary">{ru.coachAi.chat.therapy.streamingStatus}</span>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            variants={m.bubbleAssistant}
+            initial="initial"
+            animate="animate"
+            transition={m.spring}
+            className="surface flex items-center gap-1.5 self-start rounded-card px-2 py-1.5 text-caption text-label-secondary"
+          >
+            <span className="flex items-center gap-0.5" aria-hidden="true">
+              {[0, 1, 2].map((dot) => (
+                <motion.span
+                  key={dot}
+                  className="size-1.5 rounded-full bg-accent"
+                  animate={m.reduced ? undefined : { opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+                  transition={
+                    m.reduced
+                      ? undefined
+                      : { duration: 0.9, repeat: Infinity, delay: dot * 0.16, ease: 'easeInOut' }
+                  }
+                />
+              ))}
+            </span>
+            <span>{ru.coachAi.chat.thinking}</span>
+          </motion.div>
+        )
       )}
       <div ref={bottomRef} />
     </div>

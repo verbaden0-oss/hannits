@@ -4,8 +4,9 @@
  * Strict privacy: never includes raw recovery diaries, urges text, reflection notes, or contacts.
  */
 
-import type { PracticeKey, SkillKind, Weekday } from '../../db/types'
-import { addDays, eachDay, type DateString } from '../dates'
+import type { PracticeKey, RecoveryPlan, SkillKind, Weekday } from '../../db/types'
+import { addDays, diffDays, eachDay, type DateString } from '../dates'
+import { bestCleanPeriod, lastRelapse, sobrietyDays } from '../recovery'
 import type { CoachCheckin, CoachHabit } from './analyze'
 import type { HabitPair } from './friction'
 import type { PacingMode } from './pacing'
@@ -111,6 +112,8 @@ export interface SnapshotSkill {
   lastRating: number | null
 }
 
+export type RecoveryPhase = 'acute_withdrawal' | 'dopamine_trough' | 'pink_cloud' | 'steady_maintenance'
+
 export interface ChatSnapshotV2 {
   v: 2
   now: {
@@ -128,11 +131,15 @@ export interface ChatSnapshotV2 {
   }
   goals: SnapshotGoal[]
   skills: SnapshotSkill[]
-  mood7d: Array<{ date: DateString; mood: number }>
+  mood7d: Array<{ date: DateString; mood: number; energy?: number; stress?: number }>
   recoveryMeta: {
     enabled: boolean
     riskWindowHourToday: number | null
     hasRiskWindowGap: boolean
+    sobrietyDays?: number | null
+    bestCleanDays?: number
+    lastRelapseDaysAgo?: number | null
+    recoveryPhase?: RecoveryPhase | null
   }
   coachHistory: {
     acceptedKinds: string[]
@@ -223,8 +230,9 @@ export interface ChatSnapshotInput {
     focus: string | null
     rating: number
   }>
-  reflections: ReadonlyArray<{ date: DateString; mood: number }>
+  reflections: ReadonlyArray<{ date: DateString; mood: number; energy?: number; stress?: number }>
   recoveryEnabled: boolean
+  recoveryPlan?: RecoveryPlan | null
   riskWindows: readonly RiskWindow[]
   memory?: readonly CoachMemoryItem[]
   coachHistory?: { acceptedKinds: readonly string[]; dismissedKinds: readonly string[] }
@@ -393,7 +401,38 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
   const mood7d = input.reflections
     .filter((r) => r.date >= days7[0] && r.date <= input.today)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-    .map((r) => ({ date: r.date, mood: r.mood }))
+    .map((r) => ({
+      date: r.date,
+      mood: r.mood,
+      ...(typeof r.energy === 'number' ? { energy: r.energy } : {}),
+      ...(typeof r.stress === 'number' ? { stress: r.stress } : {}),
+    }))
+
+  let sobrietyDaysCount: number | null = null
+  let bestCleanDays: number | undefined
+  let lastRelapseDaysAgo: number | null = null
+  let recoveryPhase: RecoveryPhase | null = null
+  if (input.recoveryEnabled && input.recoveryPlan) {
+    const clean = sobrietyDays(input.recoveryPlan, input.today)
+    sobrietyDaysCount = clean
+    bestCleanDays = bestCleanPeriod(input.recoveryPlan, input.today)
+    const lastSlip = lastRelapse(input.recoveryPlan)
+    lastRelapseDaysAgo = lastSlip ? Math.max(0, diffDays(lastSlip, input.today)) : null
+    if (input.recoveryPlan.startedAt || lastSlip) {
+      if (clean < 7) recoveryPhase = 'acute_withdrawal'
+      else if (clean <= 20) recoveryPhase = 'dopamine_trough'
+      else if (clean <= 45) recoveryPhase = 'pink_cloud'
+      else recoveryPhase = 'steady_maintenance'
+    }
+  }
+
+  // Balanced memory selection (max 40): preserve auto psychological facts + top custom/chat notes
+  const allMemory = input.memory ?? []
+  const autoMem = allMemory.filter((m) => m.source === 'auto').slice(0, 10)
+  const customMem = [...allMemory.filter((m) => m.source !== 'auto')]
+    .sort((a, b) => (b.evidenceCount ?? 1) - (a.evidenceCount ?? 1))
+    .slice(0, 30)
+  const selectedMemory = [...customMem, ...autoMem].slice(0, 40)
 
   // Today's upcoming risk window check (pure metadata, zero diary strings)
   let riskWindowHourToday: number | null = null
@@ -440,12 +479,20 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       enabled: input.recoveryEnabled,
       riskWindowHourToday,
       hasRiskWindowGap,
+      ...(input.recoveryEnabled && input.recoveryPlan
+        ? {
+            sobrietyDays: sobrietyDaysCount,
+            bestCleanDays,
+            lastRelapseDaysAgo,
+            recoveryPhase,
+          }
+        : {}),
     },
     coachHistory: {
       acceptedKinds: [...(input.coachHistory?.acceptedKinds ?? [])].slice(0, 6),
       dismissedKinds: [...(input.coachHistory?.dismissedKinds ?? [])].slice(0, 6),
     },
-    memory: (input.memory ?? []).slice(0, 25).map((m) => ({
+    memory: selectedMemory.map((m) => ({
       id: m.id,
       category: m.category,
       text: clip(m.text, 140),

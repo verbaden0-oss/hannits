@@ -1,9 +1,25 @@
 import { motion } from 'framer-motion'
-import { BookOpen, Brain, Compass, HeartHandshake, ListChecks, NotebookPen, ScanEye, Send, Shield, ShieldCheck, Sparkles, Target } from 'lucide-react'
+import {
+  BookOpen,
+  Brain,
+  Compass,
+  GitBranch,
+  HeartHandshake,
+  ListChecks,
+  NotebookPen,
+  RotateCcw,
+  ScanEye,
+  Send,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Waves,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { RefObject } from 'react'
 import type { ChatChipKind } from '../../engine/coach'
-import { Card, Icon } from '../../design/components'
+import { Button, Card, Icon } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { ru } from '../../content/ru'
@@ -22,6 +38,10 @@ const CHIP_ICON: Record<ChatChipKind, LucideIcon> = {
   cbtTherapyPlan: ShieldCheck,
   antiCasinoDrill: ScanEye,
   trainDistortions: Brain,
+  surfUrgeNow: Waves,
+  unpackTrigger: Compass,
+  challengeBelief: Brain,
+  reviewLapseChain: GitBranch,
 }
 
 export interface CoachComposerProps {
@@ -33,6 +53,7 @@ export interface CoachComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
   onDraftChange: (value: string) => void
   onSend: (text: string) => void
+  onStartNewSession?: () => void
 }
 
 export function CoachComposer({
@@ -44,6 +65,7 @@ export function CoachComposer({
   textareaRef,
   onDraftChange,
   onSend,
+  onStartNewSession,
 }: CoachComposerProps) {
   const m = useMotion()
   const renderChipPills = () => {
@@ -78,8 +100,14 @@ export function CoachComposer({
     <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-separator/40 pt-1.5">
       {canUseAi ? (
         limitReached ? (
-          <Card padding={2}>
-            <p className="text-caption text-label-secondary">{ru.coachAi.chat.limitReached}</p>
+          <Card padding={2} className="flex flex-col gap-1">
+            <p className="text-caption text-label-secondary">{ru.coachAi.chat.therapy.sessionLimitReached}</p>
+            {onStartNewSession && (
+              <Button variant="secondary" onClick={onStartNewSession}>
+                <Icon icon={RotateCcw} size={15} />
+                <span>{ru.coachAi.chat.therapy.startNewSessionCta}</span>
+              </Button>
+            )}
           </Card>
         ) : (
           <form
@@ -92,9 +120,9 @@ export function CoachComposer({
             <textarea
               ref={textareaRef}
               style={{ fontSize: '16px', touchAction: 'manipulation' }}
-              className="min-h-[var(--stride-touch)] max-h-24 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug outline-none"
+              className="min-h-[var(--stride-touch)] max-h-36 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug outline-none"
               rows={1}
-              maxLength={400}
+              maxLength={3000}
               value={draft}
               onChange={(e) => {
                 const val = e.target.value
@@ -102,7 +130,7 @@ export function CoachComposer({
                 const el = e.target
                 if (el.scrollHeight > el.clientHeight || val.includes('\n') || val.length === 0) {
                   el.style.height = 'auto'
-                  el.style.height = `${Math.min(el.scrollHeight, 96)}px`
+                  el.style.height = `${Math.min(el.scrollHeight, 144)}px`
                 }
               }}
               onKeyDown={(e) => {

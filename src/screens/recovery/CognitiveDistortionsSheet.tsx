@@ -43,6 +43,7 @@ import { ru } from '../../content/ru'
 import { Button, Card, Chip, Icon, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
+import { useTherapyStore } from '../../state/therapy'
 
 export type { MungerTendencyId } from '../../engine/coach/munger-tendencies'
 
@@ -639,6 +640,9 @@ export function CognitiveDistortionsSheet({
                         if (pickedDistortion !== null) return
                         haptic()
                         setPickedDistortion(dId)
+                        if (dId !== currentCbtCase.expectedDistortion) {
+                          void useTherapyStore.getState().recordWeakSpot(currentCbtCase.expectedDistortion)
+                        }
                       }}
                       className={[
                         'touch flex min-h-[var(--stride-touch)] items-center justify-between gap-1 rounded-button border px-1.5 py-1 text-left text-body font-medium transition-colors',

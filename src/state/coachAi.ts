@@ -9,7 +9,7 @@ import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
 import type { GeneratedMungerExample } from '../engine/mungerTraining'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
-import { detectCrisis } from '../engine/coach/crisis'
+import { assessCrisisTrajectory, detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
 import {
   deleteCoachSettings,
@@ -24,18 +24,17 @@ import {
   saveCoachSettings,
   sendCoachChatTurn,
   sendCoachEvent,
+  streamCoachChatTurn,
   updateCoachState,
-  type CoachChatMessage,
   type CoachChatResult,
+  type CoachChatTurnParams,
   type CoachLapseInput,
   type CoachLapseResult,
   type CoachSettings,
   type CoachSuggestHabitsResult,
-  type CoachThoughtPayload,
   type CoachThoughtResult,
 } from '../db/coach'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
-import type { ChatSnapshotV2 } from '../engine/coach/chatContext'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 import { useCoachMemoryStore } from './coachMemory'
 import { readJSON, writeJSON } from './local'
@@ -155,13 +154,14 @@ interface CoachAiState {
     signal?: AbortSignal,
   ): Promise<GeneratedMungerExample | null>
   sendChatTurn(
-    params: {
-      message: string
-      history: CoachChatMessage[]
-      brief?: CoachBriefV1 | null
-      snapshot?: ChatSnapshotV2 | null
-    },
+    params: CoachChatTurnParams,
     token: string | null,
+    signal?: AbortSignal,
+  ): Promise<CoachChatResult | null>
+  streamChatTurn(
+    params: CoachChatTurnParams,
+    token: string | null,
+    onDelta: (delta: string) => void,
     signal?: AbortSignal,
   ): Promise<CoachChatResult | null>
   recordBridgeEvent(
@@ -614,13 +614,7 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     },
 
     async sendChatTurn(
-      params: {
-        message: string
-        history: CoachChatMessage[]
-        brief?: CoachBriefV1 | null
-        snapshot?: ChatSnapshotV2 | null
-        thoughtContext?: CoachThoughtPayload | null
-      },
+      params: CoachChatTurnParams,
       token: string | null,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
@@ -631,18 +625,53 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
             params.thoughtContext.emotions,
           ]
         : []
-      const allText = [
-        params.message,
-        ...params.history.filter((m) => m.role === 'user').map((m) => m.text),
-        ...thoughtPieces,
-      ].join(' ')
-      if (detectCrisis(allText, ru.coachAi.lexicon.crisis)) {
-        return { crisis: true }
+      const userHistory = params.history.filter((m) => m.role === 'user').map((m) => m.text)
+      const check = assessCrisisTrajectory({
+        currentText: [params.message, ...thoughtPieces].join(' '),
+        recentUserTexts: userHistory,
+        directPhrases: ru.coachAi.lexicon.crisis,
+        urgentPhrases: ru.coachAi.lexicon.cssrsUrgent,
+        hopelessnessPhrases: ru.coachAi.lexicon.cssrsHopelessness,
+        acuteLossPhrases: ru.coachAi.lexicon.cssrsAcuteLoss,
+      })
+      if (check.crisis) {
+        return { crisis: true, crisisLevel: check.level }
       }
       if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
         return null
       }
       return sendCoachChatTurn(params, token, signal)
+    },
+
+    async streamChatTurn(
+      params: CoachChatTurnParams,
+      token: string | null,
+      onDelta: (delta: string) => void,
+      signal?: AbortSignal,
+    ): Promise<CoachChatResult | null> {
+      const thoughtPieces = params.thoughtContext
+        ? [
+            params.thoughtContext.situation,
+            params.thoughtContext.automaticThought,
+            params.thoughtContext.emotions,
+          ]
+        : []
+      const userHistory = params.history.filter((m) => m.role === 'user').map((m) => m.text)
+      const check = assessCrisisTrajectory({
+        currentText: [params.message, ...thoughtPieces].join(' '),
+        recentUserTexts: userHistory,
+        directPhrases: ru.coachAi.lexicon.crisis,
+        urgentPhrases: ru.coachAi.lexicon.cssrsUrgent,
+        hopelessnessPhrases: ru.coachAi.lexicon.cssrsHopelessness,
+        acuteLossPhrases: ru.coachAi.lexicon.cssrsAcuteLoss,
+      })
+      if (check.crisis) {
+        return { crisis: true, crisisLevel: check.level }
+      }
+      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null
+      }
+      return streamCoachChatTurn(params, token, onDelta, signal)
     },
 
     recordBridgeEvent(

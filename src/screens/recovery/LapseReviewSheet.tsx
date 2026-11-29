@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, GitBranch, Loader2, ShieldPlus } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
+import { openChatSheet } from '../../design/navigation'
 import { today } from '../../engine/dates'
 import { detectCrisis } from '../../engine/coach/crisis'
 import { useCoachAiStore } from '../../state/coachAi'
@@ -158,6 +159,10 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
         feelings: toList(fields.feelings),
         whatHelped: toList(fields.whatHelped),
         nextTime: fields.nextTime.trim(),
+        chain: chain.length > 0 ? chain : undefined,
+        breakPoint: breakPoint.trim() || undefined,
+        episodeType: 'slip',
+        aveChecked: true,
       })
       toast(ru.plan.recovery.lapse.saved)
       onClose()
@@ -254,6 +259,21 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
           </Card>
         )}
         {step === 3 && input('nextTime', ru.plan.recovery.lapse.nextLabel, ru.plan.recovery.lapse.nextPlaceholder)}
+        {step >= 2 && Boolean(fields.whatHappened.trim()) && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const summary = fields.whatHappened.trim()
+              onClose()
+              openChatSheet({
+                mode: 'lapse_chain',
+                prompt: ru.plan.recovery.lapse.chatPrompt(summary),
+              })
+            }}
+          >
+            {ru.plan.recovery.lapse.discussInChat}
+          </Button>
+        )}
         <RecoveryStepNav
           step={step}
           total={3}

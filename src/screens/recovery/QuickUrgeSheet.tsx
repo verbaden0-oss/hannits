@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ru } from '../../content/ru'
 import { Button, Sheet, Slider } from '../../design/components'
+import { openChatSheet } from '../../design/navigation'
+import { detectCrisis } from '../../engine/coach/crisis'
 import { today } from '../../engine/dates'
 import { useRecoveryStore } from '../../state/recovery'
 import { addUrge } from '../../state/urges'
 import { useUiStore } from '../../state/ui'
+import { CrisisCard } from './CrisisCard'
 
 export interface QuickUrgeSheetProps {
   open: boolean
@@ -14,25 +17,51 @@ export interface QuickUrgeSheetProps {
 /** Быстрый замер тяги: сила, что тянет и что под этим. Запись остаётся на устройстве. */
 export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
   const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
+  const supportContact = useRecoveryStore((s) => s.plan.supportContact)
   const toast = useUiStore((s) => s.toast)
   const [intensity, setIntensity] = useState(5)
   const [urge, setUrge] = useState('')
   const [emotion, setEmotion] = useState('')
+  const [crisisActive, setCrisisActive] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setIntensity(5)
     setUrge('')
     setEmotion('')
+    setCrisisActive(false)
   }, [open])
 
-  const save = () => {
+  const save = async () => {
     const what = urge.trim()
     if (!what) return
-    addUrge({ date: today(), urge: what, intensity, emotion: emotion.trim() || null })
+    const em = emotion.trim() || null
+    await addUrge({ date: today(), urge: what, intensity, emotion: em })
     refreshUrges()
+    if (detectCrisis([what, em ?? ''].join(' '), ru.coachAi.lexicon.crisis)) {
+      setCrisisActive(true)
+      return
+    }
     toast(ru.plan.recovery.urge.saved)
     onClose()
+  }
+
+  const saveAndChat = async () => {
+    const what = urge.trim()
+    if (!what) return
+    const em = emotion.trim() || null
+    await addUrge({ date: today(), urge: what, intensity, emotion: em })
+    refreshUrges()
+    if (detectCrisis([what, em ?? ''].join(' '), ru.coachAi.lexicon.crisis)) {
+      setCrisisActive(true)
+      return
+    }
+    toast(ru.plan.recovery.urge.saved)
+    onClose()
+    openChatSheet({
+      mode: 'urge_surfing',
+      prompt: ru.plan.recovery.urge.chatPrompt(intensity, what),
+    })
   }
 
   return (
@@ -71,9 +100,15 @@ export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
             aria-label={ru.plan.recovery.urge.emotionLabel}
           />
         </label>
-        <Button onClick={save} disabled={!urge.trim()}>
-          {ru.plan.recovery.urge.save}
-        </Button>
+        {crisisActive && <CrisisCard supportContact={supportContact} onClose={() => setCrisisActive(false)} />}
+        <div className="flex flex-col gap-1">
+          <Button onClick={() => void save()} disabled={!urge.trim()}>
+            {ru.plan.recovery.urge.save}
+          </Button>
+          <Button variant="secondary" onClick={() => void saveAndChat()} disabled={!urge.trim()}>
+            {ru.plan.recovery.urge.saveAndChat}
+          </Button>
+        </div>
       </div>
     </Sheet>
   )

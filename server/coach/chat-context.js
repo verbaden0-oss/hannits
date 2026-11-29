@@ -1,7 +1,7 @@
 import { parseChatSnapshot } from './chat-snapshot-schema.js'
 
 const MAX_BODY_BYTES = 64 * 1024
-export const MAX_CHAT_USER_BYTES = 24 * 1024
+export const MAX_CHAT_USER_BYTES = 48 * 1024
 const STOP_WORDS = new Set([
   'это', 'как', 'что', 'чем', 'мне', 'меня', 'мой', 'моя', 'мое', 'мои', 'тебе',
   'тебя', 'твой', 'твоя', 'твои', 'для', 'или', 'если', 'уже', 'еще', 'надо',
@@ -65,7 +65,8 @@ export function compactChatSnapshot(input, queryText) {
   const skillIntent = /навык|обуч|практик|хобби|учить/i.test(query)
   const memoryIntent = /помн|предпоч|обычно|раньше|досье|учти|запом|памят|заметк|обо мне/i.test(query)
   const progressIntent = /прогресс|сколько сделал|что получилось|итог|динамик/i.test(query)
-  const moodIntent = /настроен|энерг|стресс|устал|тревож|эмоц|самочувств/i.test(query)
+  const moodIntent = /настроен|энерг|стресс|устал|тревож|эмоц|самочувств|спит|сплю/i.test(query)
+  const cbtOrRecoveryIntent = /тяг|срыв|игр|ставк|казин|слот|депозит|мысл|искажен|убежден|стыд|вин|злост|одиноч|скук|боюсь|страх|плохо|тяжел|накрыв|сорва|держит|опор|копинг|психолог|терап|разбер|поговор|чувств|отыгр/i.test(query)
 
   const tasks = choose(
     snapshot.tasks,
@@ -106,11 +107,11 @@ export function compactChatSnapshot(input, queryText) {
   )
   const memory = choose(
     snapshot.memory,
-    (item) => `${item.category} ${item.text}`,
-    4,
+    (item) => `${item.category} ${item.text} ${item.reasoning ?? ''}`,
+    cbtOrRecoveryIntent ? 12 : 4,
     queryTerms,
-    () => memoryIntent || goalIntent || habitIntent || skillIntent,
-    () => 1,
+    () => memoryIntent || goalIntent || habitIntent || skillIntent || cbtOrRecoveryIntent,
+    (item) => (item.category === 'distortion' || item.category === 'trigger' || item.category === 'pattern' || item.category === 'tactic' ? 2 : 1),
   )
 
   const compact = {
@@ -120,7 +121,7 @@ export function compactChatSnapshot(input, queryText) {
     goals,
     skills,
     memory,
-    mood7d: moodIntent ? snapshot.mood7d : [],
+    mood7d: moodIntent || cbtOrRecoveryIntent ? snapshot.mood7d : [],
     completedTasks7d: {
       count: snapshot.completedTasks7d.count,
       recentTitles: progressIntent ? snapshot.completedTasks7d.recentTitles : [],

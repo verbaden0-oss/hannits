@@ -303,6 +303,9 @@ export interface CopingCard {
   source: 'user' | 'coach'
   createdAt: string
   updatedAt: string
+  timesUsed?: number
+  helpfulCount?: number
+  lastUsedAt?: string | null
 }
 
 /**
@@ -346,6 +349,16 @@ export interface LapseReview {
   whatHelped: string[]
   nextTime: string
   createdAt: string
+  /** Поведенческая цепочка ДБТ (шаги до срыва). */
+  chain?: string[]
+  /** Наиболее ранняя точка разрыва цепи. */
+  breakPoint?: string
+  /** Различение единичного срыва и серии ставок (AVE). */
+  episodeType?: 'slip' | 'binge'
+  /** Факторы уязвимости HALT в момент события. */
+  haltFlags?: HaltKey[]
+  /** Отметка, что эффект нарушенного воздержания разобран. */
+  aveChecked?: boolean
 }
 
 /** КПТ-дневник из 7 колонок — необязательная практика. */
@@ -366,10 +379,30 @@ export interface ThoughtRecord {
   payoff?: string
   /** Создана с поддержкой ИИ. */
   aiAssisted?: boolean
+  /** Вера в автоматическую мысль до и после рефрейма (0–100%). */
+  convictionBefore?: number
+  convictionAfter?: number
+  /** Сила эмоции до и после разбора (0–100%). */
+  emotionIntensityBefore?: number
+  emotionIntensityAfter?: number
 }
 
-/** Запись журнала тяги (localStorage, не синхронизируется). `at` — ISO-время, если известно. */
+export type UrgeTriggerCategory =
+  | 'boredom'
+  | 'stress'
+  | 'conflict'
+  | 'fatigue'
+  | 'loneliness'
+  | 'financial'
+  | 'cue'
+  | 'celebration'
+  | 'other'
+
+export type UrgeOutcome = 'surf_success' | 'delayed' | 'lapse'
+
+/** Запись журнала тяги (локально, не синхронизируется). `at` — ISO-время, если известно. */
 export interface UrgeEntry {
+  id?: string
   date: string
   urge: string
   intensity: number
@@ -377,6 +410,140 @@ export interface UrgeEntry {
   at?: string
   /** Местный час записи 0–23 (считается при сохранении, чтобы движок оставался чистым). */
   hour?: number
+  intensityAfter?: number | null
+  triggerCategory?: UrgeTriggerCategory | null
+  antecedent?: string | null
+  automaticThought?: string | null
+  haltFlags?: HaltKey[]
+  copingUsed?: string | null
+  outcome?: UrgeOutcome | null
+}
+
+/** Полная запись волны тяги в Dexie v7 (`urgesLog`, строго локальная). */
+export interface UrgeRecord extends UrgeEntry {
+  id: string
+}
+
+export type StageOfChange =
+  | 'precontemplation'
+  | 'contemplation'
+  | 'preparation'
+  | 'action'
+  | 'maintenance'
+  | 'relapse_recycling'
+
+export type SchemaModeId =
+  | 'impulsive_child'
+  | 'punitive_critic'
+  | 'detached_protector'
+  | 'healthy_adult'
+
+export type TherapySessionMode = 'cbt_dialogue' | 'urge_surfing' | 'lapse_chain' | 'checkin'
+
+export type GrcsDomainId =
+  | 'illusion_of_control'
+  | 'predictive_control'
+  | 'interpretive_bias'
+  | 'inability_to_stop'
+  | 'positive_expectancies'
+
+export type GamblingPathwayId = 'conditioned' | 'emotional' | 'impulsive'
+
+export interface CoreBeliefItem {
+  id: string
+  statement: string
+  reframe: string | null
+  convictionPct: number
+  updatedAt: string
+  validFrom?: string
+  invalidatedAt?: string | null
+}
+
+export interface IntermediateRuleItem {
+  id: string
+  assumption: string
+  alternative: string | null
+  updatedAt: string
+  validFrom?: string
+  invalidatedAt?: string | null
+}
+
+export interface CdMemoryEntry {
+  id: string
+  distortionId: string
+  grcsDomain: GrcsDomainId
+  triggerQuote: string
+  severity: number
+  frequency: number
+  validFrom: string
+  lastSeenAt: string
+  invalidatedAt?: string | null
+  bestTechnique?: string | null
+  avgConvictionDrop?: number
+}
+
+export interface GsasEntry {
+  date: string
+  score: number
+}
+
+export interface BehavioralExperiment {
+  id: string
+  hypothesis: string
+  action: string
+  predictedOutcome: string
+  predictedAnxiety: number
+  actualOutcome?: string | null
+  actualAnxiety?: number | null
+  learning?: string | null
+  status: 'open' | 'done'
+  linkedTaskId?: string | null
+  createdAt: string
+}
+
+/** Клиническая КПТ-концептуализация случая по Беку (строго локальная таблица). */
+export interface CaseFormulation {
+  id: 'me'
+  stageOfChange: StageOfChange
+  pathway?: GamblingPathwayId
+  coreBeliefs: CoreBeliefItem[]
+  intermediateRules: IntermediateRuleItem[]
+  activeModes: SchemaModeId[]
+  cdMemory?: CdMemoryEntry[]
+  gsasHistory?: GsasEntry[]
+  trainerWeakSpots?: string[]
+  updatedAt: string
+}
+
+export interface PersistedProposalStatus {
+  status: 'idle' | 'done'
+  appliedAt?: string
+}
+
+export interface TherapyTurnItem {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  createdAt?: string
+  proposals?: unknown[]
+  widgets?: unknown[]
+  savedNotes?: Array<{ id: string; text: string }>
+  proposalStatuses?: Record<string, PersistedProposalStatus>
+}
+
+/** Локальная сессия живого КПТ-психолога (`therapySessions`, не синхронизируется). */
+export interface TherapySession {
+  id: string
+  title: string
+  mode: TherapySessionMode
+  startedAt: string
+  updatedAt: string
+  archived?: boolean
+  turns: TherapyTurnItem[]
+  summary?: string | null
+  keyInsights?: string[]
+  distortionsAddressed?: string[]
+  experiments?: BehavioralExperiment[]
 }
 
 /** Запись памяти или истории чата Наставника в БД для облачной синхронизации. */

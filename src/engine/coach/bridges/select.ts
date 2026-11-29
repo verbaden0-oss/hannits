@@ -371,12 +371,20 @@ export function selectChatChips(
     if (!chips.includes(c) && chips.length < 4) chips.push(c)
   }
 
+  if (snapshot.recoveryMeta.enabled && isSafetyMode) {
+    push('surfUrgeNow')
+    push('reviewLapseChain')
+  }
   if (
     isSafetyMode ||
     snapshot.habits.some((h) => h.openToday) ||
     snapshot.tasks.some((task) => task.date === null || task.date <= snapshot.now.date)
   ) {
     push('lightenDay')
+  }
+  if (snapshot.recoveryMeta.enabled && !isSafetyMode) {
+    push('unpackTrigger')
+    push('challengeBelief')
   }
   if (!isSafetyMode && snapshot.tasks.some((t) => t.postponedCount >= 2)) {
     push('splitStuckTask')

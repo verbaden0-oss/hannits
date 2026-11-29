@@ -55,6 +55,7 @@ import {
 } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
+import { useTherapyStore } from '../../state/therapy'
 
 export interface CasinoDeconstructorSheetProps {
   open: boolean
@@ -193,6 +194,8 @@ export function CasinoDeconstructorSheet({
       !defusedIds.includes(currentDrillId)
     ) {
       setDefusedIds((prev) => [...prev, currentDrillId])
+    } else if (pickedTrap !== currentDrill.expectedTrap || index !== currentDrill.correctActionIndex) {
+      void useTherapyStore.getState().recordWeakSpot(currentDrill.expectedTrap)
     }
   }
 

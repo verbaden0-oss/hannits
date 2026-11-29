@@ -17,6 +17,7 @@ import { useProfileStore } from './state/profile'
 import { useTaskStore } from './state/tasks'
 import { useGoalStore } from './state/goals'
 import { useRecoveryStore } from './state/recovery'
+import { useTherapyStore } from './state/therapy'
 import { useReminderScheduler } from './state/reminders'
 import { useSyncScheduler } from './state/sync'
 import { useDeviceStore } from './state/device'
@@ -74,6 +75,7 @@ async function loadAll(): Promise<void> {
     useTaskStore.getState().load(),
     useGoalStore.getState().load(),
     useRecoveryStore.getState().load(),
+    useTherapyStore.getState().load(),
   ])
   useDeviceStore.getState().adoptLegacyTheme()
 }
