@@ -7,15 +7,18 @@ import { ru } from '../content/ru'
 import type { CheckinStatus, Task } from '../db/types'
 import { today } from '../engine/dates'
 import type { BridgeAction } from '../engine/coach/bridges'
+import { grcsDomainOf } from '../engine/coach/cbtStageMachine'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
 import { useRecoveryStore } from './recovery'
 import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
+import { useTherapyStore } from './therapy'
 import { useCoachMemoryStore } from './coachMemory'
+import { addUrge, removeUrgeById } from './urges'
 
 export interface BridgeCreatedTarget {
-  kind: 'task' | 'habit' | 'goal' | 'skill' | 'coping'
+  kind: 'task' | 'habit' | 'goal' | 'skill' | 'coping' | 'recovery'
   id: string
   route: string
 }
@@ -399,6 +402,164 @@ export async function executeBridgeAction(
         target: { kind: 'coping', id: cardId, route: `/recovery?open=coping&card=${cardId}` },
         undo: wrapUndo(async () => {
           await useRecoveryStore.getState().removeCopingCard(cardId)
+        }),
+      }
+    }
+
+    case 'update_coping_card': {
+      const prevCard = (useRecoveryStore.getState().plan.copingCards ?? []).find((c) => c.id === action.cardId)
+      if (!prevCard) return { ok: false, label: ru.common.saveError }
+      await useRecoveryStore.getState().updateCopingCard(action.cardId, action.patch)
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.update_coping_card,
+        target: { kind: 'coping', id: action.cardId, route: `/recovery?open=coping&card=${action.cardId}` },
+        undo: wrapUndo(async () => {
+          await useRecoveryStore.getState().updateCopingCard(action.cardId, {
+            title: prevCard.title,
+            trigger: prevCard.trigger,
+            thought: prevCard.thought,
+            action: prevCard.action,
+          })
+        }),
+      }
+    }
+
+    case 'save_thought_record': {
+      const recordId = await useRecoveryStore.getState().saveThought({
+        date: today(),
+        situation: action.situation,
+        automaticThought: action.automaticThought,
+        emotions: action.emotions,
+        evidenceFor: action.evidenceFor ?? '',
+        evidenceAgainst: action.evidenceAgainst ?? '',
+        balancedThought: action.balancedThought,
+        action: action.action ?? '',
+        distortions: action.distortions,
+        aiAssisted: true,
+        ...(action.convictionBefore !== undefined ? { convictionBefore: action.convictionBefore } : {}),
+        ...(action.convictionAfter !== undefined ? { convictionAfter: action.convictionAfter } : {}),
+      })
+      await useRecoveryStore.getState().completePractice('thought')
+      const drop =
+        action.convictionBefore !== undefined && action.convictionAfter !== undefined
+          ? Math.max(0, action.convictionBefore - action.convictionAfter)
+          : null
+      for (const distId of action.distortions ?? []) {
+        await useTherapyStore.getState().recordDistortionObservation({
+          distortionId: distId,
+          grcsDomain: action.grcsDomain ?? grcsDomainOf(distId),
+          triggerQuote: action.automaticThought,
+          severity: drop !== null && drop >= 25 ? 3 : 4,
+          technique: 'socratic_reframe',
+          convictionDrop: drop,
+        })
+      }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.save_thought_record,
+        target: { kind: 'recovery', id: recordId, route: '/recovery?open=thought' },
+        undo: wrapUndo(async () => {
+          await useRecoveryStore.getState().removeThought(recordId)
+        }),
+      }
+    }
+
+    case 'log_urge': {
+      const urgeId = addUrge({
+        date: today(),
+        urge: action.urge,
+        intensity: action.intensity,
+        intensityAfter: action.intensityAfter ?? null,
+        emotion: action.emotion ?? null,
+        triggerCategory: action.triggerCategory ?? null,
+        haltFlags: action.haltFlags,
+        copingUsed: action.copingUsed ?? null,
+        outcome: action.outcome ?? 'surf_success',
+      })
+      useRecoveryStore.getState().refreshUrges()
+      await useRecoveryStore.getState().completePractice('urge')
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.log_urge,
+        target: { kind: 'recovery', id: urgeId, route: '/recovery' },
+        undo: wrapUndo(async () => {
+          await removeUrgeById(urgeId)
+          useRecoveryStore.getState().refreshUrges()
+        }),
+      }
+    }
+
+    case 'save_lapse_review': {
+      const reviewId = await useRecoveryStore.getState().saveLapse({
+        date: action.date ?? today(),
+        whatHappened: action.whatHappened,
+        triggers: action.triggers,
+        thoughts: action.thoughts,
+        feelings: action.feelings,
+        whatHelped: action.whatHelped ?? [],
+        nextTime: action.nextTime,
+        chain: action.chain,
+        breakPoint: action.breakPoint,
+        episodeType: action.episodeType ?? 'slip',
+        aveChecked: true,
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.save_lapse_review,
+        target: { kind: 'recovery', id: reviewId, route: '/recovery?open=lapse' },
+        undo: wrapUndo(async () => {
+          await useRecoveryStore.getState().removeLapse(reviewId)
+        }),
+      }
+    }
+
+    case 'upsert_belief': {
+      const res = await useTherapyStore.getState().upsertBelief({
+        beliefKind: action.beliefKind,
+        statement: action.statement,
+        reframe: action.reframe,
+        convictionPct: action.convictionPct,
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.upsert_belief,
+        undo: wrapUndo(res.undo),
+      }
+    }
+
+    case 'create_experiment': {
+      let linkedTaskId: string | null = null
+      if (action.taskDate) {
+        linkedTaskId = await useTaskStore.getState().add({
+          title: action.action,
+          date: action.taskDate,
+          time: null,
+          durationMin: 15,
+          priority: 2,
+          remind: false,
+        })
+      }
+      const res = await useTherapyStore.getState().addExperiment({
+        hypothesis: action.hypothesis,
+        action: action.action,
+        predictedOutcome: action.predictedOutcome,
+        predictedAnxiety: action.predictedAnxiety,
+        linkedTaskId,
+      })
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_experiment,
+        ...(linkedTaskId ? { target: { kind: 'task', id: linkedTaskId, route: `/plan?task=${linkedTaskId}` } } : {}),
+        undo: wrapUndo(async () => {
+          await res.undo()
+          if (linkedTaskId) await useTaskStore.getState().remove(linkedTaskId)
         }),
       }
     }

@@ -1,5 +1,6 @@
+import { ShieldCheck } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { SectionTitle } from '../../design/components'
+import { Card, Icon, SectionTitle } from '../../design/components'
 import type { RecoveryView } from '../../state/planView'
 import {
   NextStepTile,
@@ -66,6 +67,18 @@ export function RecoveryPlanSection({
           onOpenSettings={onOpenSettings}
         />
       </div>
+      {view.plan.enabled && view.resilience.totalDays > 0 && (
+        <Card padding={1} className="mt-0.5 flex items-center gap-1 text-caption text-on-surface-muted">
+          <Icon icon={ShieldCheck} size={14} className="shrink-0 text-success" />
+          <span>
+            {ru.coachAi.chat.therapy.resilienceLabel(
+              view.resilience.cleanDays,
+              view.resilience.totalDays,
+              view.resilience.ratioPct,
+            )}
+          </span>
+        </Card>
+      )}
     </section>
   )
 }

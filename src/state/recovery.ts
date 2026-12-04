@@ -17,7 +17,7 @@ import type {
   UrgeEntry,
 } from '../db/types'
 import { today } from '../engine/dates'
-import { clearUrges, urgeLog } from './urges'
+import { clearUrges, loadUrgesFromDb, urgeLog } from './urges'
 
 export const defaultRecoveryPlan: RecoveryPlan = {
   id: 'me',
@@ -59,11 +59,13 @@ interface RecoveryState {
   recordMotivationFollowUp(id: string, followUp: MotivationFollowUp): Promise<void>
   setEnabled(enabled: boolean): Promise<void>
   addRelapse(date: string): Promise<void>
-  saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<void>
-  saveThought(record: Omit<ThoughtRecord, 'id' | 'createdAt'>): Promise<void>
+  saveLapse(review: Omit<LapseReview, 'id' | 'createdAt'>): Promise<string>
+  removeLapse(id: string): Promise<void>
+  saveThought(record: Omit<ThoughtRecord, 'id' | 'createdAt'>): Promise<string>
   removeThought(id: string): Promise<void>
   addCopingCard(input: CopingCardInput): Promise<string>
   updateCopingCard(id: string, patch: Partial<CopingCardInput>): Promise<void>
+  recordCopingCardUsage(id: string, helpful: boolean): Promise<void>
   removeCopingCard(id: string): Promise<void>
   clear(): Promise<void>
 }
@@ -90,16 +92,25 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   urges: [],
 
   async load() {
-    const [plan, reviews, thoughts] = await Promise.all([
+    const [plan, reviews, thoughts, dbUrges] = await Promise.all([
       loadPlan(),
       db.lapseReviews.toArray(),
       db.thoughtRecords.toArray(),
+      loadUrgesFromDb(),
     ])
-    set({ plan, reviews, thoughts, urges: urgeLog(), loaded: true })
+    const urges = dbUrges.length > 0 ? dbUrges : urgeLog()
+    set({ plan, reviews, thoughts, urges, loaded: true })
   },
 
   refreshUrges() {
     set({ urges: urgeLog() })
+    void loadUrgesFromDb()
+      .then((dbUrges) => {
+        if (dbUrges.length > 0) set({ urges: dbUrges })
+      })
+      .catch(() => {
+        // Если БД ещё не готова, остаёмся на данных localStorage
+      })
   },
 
   async update(patch) {
@@ -202,12 +213,25 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
     await db.lapseReviews.add(saved)
     await get().addRelapse(review.date)
     set({ reviews: [...get().reviews, saved] })
+    return saved.id
+  },
+
+  async removeLapse(id) {
+    const existing = get().reviews.find((r) => r.id === id)
+    await db.lapseReviews.delete(id)
+    const remainingReviews = get().reviews.filter((r) => r.id !== id)
+    if (existing && !remainingReviews.some((r) => r.date === existing.date)) {
+      const nextRelapses = get().plan.relapses.filter((d) => d !== existing.date)
+      await get().update({ relapses: nextRelapses })
+    }
+    set({ reviews: remainingReviews })
   },
 
   async saveThought(record) {
     const saved: ThoughtRecord = { ...record, id: crypto.randomUUID(), createdAt: today() }
     await db.thoughtRecords.add(saved)
     set({ thoughts: [...get().thoughts, saved] })
+    return saved.id
   },
 
   async removeThought(id) {
@@ -267,6 +291,27 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
     if (next) set({ plan: next })
   },
 
+  async recordCopingCardUsage(id, helpful) {
+    const nowDate = today()
+    let next: RecoveryPlan | undefined
+    await db.transaction('rw', db.recoveryPlan, async () => {
+      const current = (await db.recoveryPlan.get('me')) ?? get().plan
+      const cards = (current.copingCards ?? []).map((card) =>
+        card.id === id
+          ? {
+              ...card,
+              timesUsed: (card.timesUsed ?? 0) + 1,
+              helpfulCount: (card.helpfulCount ?? 0) + (helpful ? 1 : 0),
+              lastUsedAt: nowDate,
+            }
+          : card,
+      )
+      next = { ...current, copingCards: cards, id: 'me' }
+      await db.recoveryPlan.put(next)
+    })
+    if (next) set({ plan: next })
+  },
+
   async removeCopingCard(id) {
     let next: RecoveryPlan | undefined
     await db.transaction('rw', db.recoveryPlan, async () => {
@@ -279,8 +324,8 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   },
 
   async clear() {
-    await db.transaction('rw', [db.recoveryPlan, db.lapseReviews, db.thoughtRecords], async () => {
-      await Promise.all([db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear()])
+    await db.transaction('rw', [db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog], async () => {
+      await Promise.all([db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear(), db.urgesLog.clear()])
     })
     clearUrges()
     set({ plan: defaultRecoveryPlan, reviews: [], thoughts: [], urges: [] })

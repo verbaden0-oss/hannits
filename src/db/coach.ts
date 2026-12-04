@@ -4,9 +4,10 @@
  */
 
 import type { Lever, ServerRiskWindow } from '../engine/coach'
-import type { AiBridgeProposal } from '../engine/coach/bridges'
+import type { AiBridgeProposal, ChatWidgetSpec } from '../engine/coach/bridges'
 import type { CoachBriefV1 } from '../engine/coach/brief'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../engine/coach/chatContext'
+import type { ClinicalContextV1 } from '../engine/coach/clinicalContext'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
@@ -260,29 +261,160 @@ export interface CoachThoughtPayload {
   situation: string
   automaticThought: string
   emotions: string
+  evidenceFor?: string
+  evidenceAgainst?: string
+  balancedThought?: string
   distortions?: string[]
 }
 
 export interface CoachChatResult {
   crisis: boolean
+  crisisLevel?: 'none' | 'direct' | 'trajectory_high'
   reply?: string
   proposals?: AiBridgeProposal[]
+  widgets?: ChatWidgetSpec[]
   memoryNote?: { category: CoachMemoryCategory; text: string } | null
   memoryUpdates?: CoachMemoryUpdate[]
 }
 
+export interface CoachChatTurnParams {
+  message: string
+  history: CoachChatMessage[]
+  brief?: CoachBriefV1 | null
+  snapshot?: ChatSnapshotV2 | null
+  clinicalContext?: ClinicalContextV1 | null
+  thoughtContext?: CoachThoughtPayload | null
+}
+
 export async function sendCoachChatTurn(
-  params: {
-    message: string
-    history: CoachChatMessage[]
-    brief?: CoachBriefV1 | null
-    snapshot?: ChatSnapshotV2 | null
-    thoughtContext?: CoachThoughtPayload | null
-  },
+  params: CoachChatTurnParams,
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachChatResult | null> {
-  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 22_000, signal)
+  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 32_000, signal)
+}
+
+/**
+ * Потоковый запрос к живому КПТ-психологу (SSE).
+ * Принимает `onDelta` для посимвольной/пословной печати ответа;
+ * в случае JSON-ответа (кризис или фоллбэк) возвращает результат напрямую.
+ */
+export async function streamCoachChatTurn(
+  params: CoachChatTurnParams,
+  token: string,
+  onDelta: (delta: string) => void,
+  signal?: AbortSignal,
+): Promise<CoachChatResult | null> {
+  let response: Response
+  try {
+    response = await fetch('/api/telegram/coach/chat', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ...params, stream: true }),
+      signal: combineSignals(38_000, signal),
+      cache: 'no-store',
+    })
+  } catch {
+    if (signal?.aborted) {
+      throw new CoachError('coach-aborted', 499)
+    }
+    throw new CoachError('coach-unavailable', 503)
+  }
+
+  const ctype = response.headers.get('content-type') ?? ''
+  if (!ctype.includes('text/event-stream')) {
+    if (response.status === 204) return null
+    let json: unknown
+    try {
+      json = await response.json()
+    } catch {
+      if (response.ok) return null
+      throw new CoachError('coach-bad-output', 502)
+    }
+    if (!response.ok) {
+      const code =
+        typeof json === 'object' && json !== null && 'error' in json && typeof json.error === 'string'
+          ? json.error
+          : `http-${response.status}`
+      throw new CoachError(code, response.status)
+    }
+    return json as CoachChatResult
+  }
+
+  const reader = response.body?.getReader()
+  if (!reader) return null
+
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let currentEvent = 'message'
+  let finalResult: CoachChatResult | null = null
+
+  const processBlock = (block: string) => {
+    const lines = block.split('\n')
+    let eventName = currentEvent
+    const dataLines: string[] = []
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/\r$/, '')
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim())
+      }
+    }
+    if (dataLines.length === 0) return
+    const payloadStr = dataLines.join('\n')
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(payloadStr)
+    } catch {
+      return
+    }
+    if (!parsed || typeof parsed !== 'object') return
+    const obj = parsed as Record<string, unknown>
+
+    if (eventName === 'delta' && typeof obj.delta === 'string') {
+      onDelta(obj.delta)
+    } else if (eventName === 'done') {
+      finalResult = {
+        crisis: Boolean(obj.crisis),
+        ...(obj.crisisLevel === 'none' || obj.crisisLevel === 'direct' || obj.crisisLevel === 'trajectory_high'
+          ? { crisisLevel: obj.crisisLevel }
+          : {}),
+        ...(typeof obj.reply === 'string' ? { reply: obj.reply } : {}),
+        ...(Array.isArray(obj.proposals) ? { proposals: obj.proposals as AiBridgeProposal[] } : {}),
+        ...(Array.isArray(obj.widgets) ? { widgets: obj.widgets as ChatWidgetSpec[] } : {}),
+        ...(obj.memoryNote && typeof obj.memoryNote === 'object'
+          ? { memoryNote: obj.memoryNote as { category: CoachMemoryCategory; text: string } }
+          : { memoryNote: null }),
+        ...(Array.isArray(obj.memoryUpdates) ? { memoryUpdates: obj.memoryUpdates as CoachMemoryUpdate[] } : {}),
+      }
+    } else if (eventName === 'error') {
+      const code = typeof obj.error === 'string' ? obj.error : 'coach-unavailable'
+      const status = typeof obj.status === 'number' ? obj.status : 503
+      throw new CoachError(code, status)
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let sepIdx = buffer.indexOf('\n\n')
+    while (sepIdx !== -1) {
+      const block = buffer.slice(0, sepIdx)
+      buffer = buffer.slice(sepIdx + 2)
+      if (block.trim()) processBlock(block)
+      sepIdx = buffer.indexOf('\n\n')
+    }
+  }
+  if (buffer.trim()) {
+    processBlock(buffer)
+  }
+
+  return finalResult
 }
 
 export interface CoachMonthlyResult {

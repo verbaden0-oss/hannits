@@ -1,4 +1,11 @@
-import type { PracticeKey, Weekday } from '../../../db/types'
+import type {
+  GrcsDomainId,
+  HaltKey,
+  PracticeKey,
+  UrgeOutcome,
+  UrgeTriggerCategory,
+  Weekday,
+} from '../../../db/types'
 
 export type BridgeDomain = 'today' | 'plan' | 'path' | 'recovery'
 
@@ -111,8 +118,71 @@ export type BridgeAction =
     }
   | {
       kind: 'add_recovery_item'
-      field: 'barriers' | 'triggers' | 'warningSigns'
+      field: 'values' | 'barriers' | 'triggers' | 'warningSigns'
       text: string
+    }
+  | {
+      kind: 'save_thought_record'
+      situation: string
+      automaticThought: string
+      emotions: string
+      distortions?: string[]
+      grcsDomain?: GrcsDomainId | null
+      evidenceFor?: string
+      evidenceAgainst?: string
+      balancedThought: string
+      action?: string
+      convictionBefore?: number
+      convictionAfter?: number
+    }
+  | {
+      kind: 'log_urge'
+      urge: string
+      intensity: number
+      intensityAfter?: number | null
+      emotion?: string | null
+      triggerCategory?: UrgeTriggerCategory | null
+      haltFlags?: HaltKey[]
+      copingUsed?: string | null
+      outcome?: UrgeOutcome | null
+    }
+  | {
+      kind: 'save_lapse_review'
+      date?: string | null
+      whatHappened: string
+      triggers: string[]
+      thoughts: string[]
+      feelings: string[]
+      whatHelped?: string[]
+      nextTime: string
+      chain?: string[]
+      breakPoint?: string
+      episodeType?: 'slip' | 'binge'
+    }
+  | {
+      kind: 'upsert_belief'
+      beliefKind: 'core' | 'rule'
+      statement: string
+      reframe?: string | null
+      convictionPct?: number
+    }
+  | {
+      kind: 'create_experiment'
+      hypothesis: string
+      action: string
+      predictedOutcome: string
+      predictedAnxiety: number
+      taskDate?: string | null
+    }
+  | {
+      kind: 'update_coping_card'
+      cardId: string
+      patch: {
+        title?: string
+        trigger?: string
+        thought?: string
+        action?: string
+      }
     }
   | {
       kind: 'create_goal_plan'
@@ -293,6 +363,41 @@ export interface AiBridgeProposal {
   action: BridgeAction
 }
 
+export type BarrierLayerKey =
+  | 'self_exclusion'
+  | 'blocker_app'
+  | 'bank_limit'
+  | 'trusted_contact'
+  | 'promo_unsubscribe'
+
+export type ChatWidgetSpec =
+  | {
+      kind: 'reframe_slider'
+      situation: string
+      automaticThought: string
+      emotions: string
+      grcsDomain: GrcsDomainId
+      distortions: string[]
+      balancedThought: string
+      action: string
+      initialConviction: number
+    }
+  | {
+      kind: 'rng_simulator'
+      beliefTested: string
+      rtpPct: number
+    }
+  | {
+      kind: 'urge_wave'
+      trigger: string
+      initialIntensity: number
+    }
+  | {
+      kind: 'barrier_checklist'
+      contextNote: string
+      recommended: BarrierLayerKey[]
+    }
+
 export type ChatChipKind =
   | 'lightenDay'
   | 'splitStuckTask'
@@ -307,6 +412,10 @@ export type ChatChipKind =
   | 'cbtTherapyPlan'
   | 'antiCasinoDrill'
   | 'trainDistortions'
+  | 'surfUrgeNow'
+  | 'unpackTrigger'
+  | 'challengeBelief'
+  | 'reviewLapseChain'
 
 export interface DailyBridgesResult {
   primary: BridgeCandidate | null

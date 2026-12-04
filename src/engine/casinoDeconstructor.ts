@@ -199,3 +199,38 @@ export function casinoBridgeShieldPct(
   const unique = new Set(completed.filter(isCasinoBridgeStepId)).size
   return Math.min(100, Math.max(0, Math.round((unique / total) * 100)))
 }
+
+export interface RngBatchResult {
+  wins: number
+  losses: number
+  netUnits: number
+  samples: number[]
+}
+
+/**
+ * Чистая 100-спиновая симуляция по Ладусёру: показывает независимость спинов
+ * и математический слив на дистанции при заданном RTP (например 95%).
+ */
+export function simulateRngBatch(rng: () => number, rtpPct = 95, spins = 100): RngBatchResult {
+  const safeRtp = Math.max(70, Math.min(98, rtpPct)) / 100
+  const winProb = safeRtp * 0.35
+  const winPayout = safeRtp / winProb
+  let balance = 0
+  let wins = 0
+  let losses = 0
+  const samples: number[] = []
+  for (let i = 0; i < spins; i++) {
+    const won = rng() < winProb
+    if (won) {
+      wins += 1
+      balance += winPayout - 1
+    } else {
+      losses += 1
+      balance -= 1
+    }
+    if ((i + 1) % 10 === 0) {
+      samples.push(Math.round(balance * 10) / 10)
+    }
+  }
+  return { wins, losses, netUnits: Math.round(balance), samples }
+}

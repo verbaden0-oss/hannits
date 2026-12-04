@@ -4,6 +4,7 @@ import { OPEN_CHAT_EVENT, type ChatSheetOptions, type ChatThoughtContext } from 
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
+import { useTherapyStore } from '../../state/therapy'
 import { CoachChatSheet } from '../today/CoachChatSheet'
 
 /**
@@ -21,6 +22,9 @@ export function ChatHubSheet() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<ChatSheetOptions>).detail ?? {}
+      if (detail.mode) {
+        void useTherapyStore.getState().setMode(detail.mode)
+      }
       setInitialPrompt(detail.prompt ?? null)
       setThoughtContext(detail.thoughtContext ?? null)
       setOpen(true)
@@ -41,6 +45,7 @@ export function ChatHubSheet() {
       onClose={close}
       brief={coach.brief}
       snapshot={coach.chatSnapshot}
+      clinicalContext={coach.clinicalContext}
       inbox={coach.smartBridge.inbox}
       chips={coach.smartBridge.chips}
       canUseAi={aiEnabled && hasSession}

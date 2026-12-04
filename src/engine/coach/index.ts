@@ -3,8 +3,35 @@ export { coachMessages, coachLine, pick, TONE, type CoachMessage, type CoachTone
 export { pacingMode, computeMomentumRate, type PacingMode, type PacingSignals } from './pacing'
 export { planCoach, type Lever, type CoachAction, type CoachPlan, type CoachToneSetting } from './levers'
 export { buildBrief, parseBrief, briefKey, allowedNumbers, slotForHour, type CoachBriefV1 } from './brief'
-export { validateCoachText, countSentences, type CoachValidationRules, type ValidationResult } from './validate'
-export { detectCrisis, normalizeCrisisText } from './crisis'
+export {
+  validateCoachText,
+  validateTherapistReply,
+  countSentences,
+  type CoachValidationRules,
+  type TherapistValidationRules,
+  type ValidationResult,
+} from './validate'
+export {
+  detectCrisis,
+  normalizeCrisisText,
+  assessCrisisTrajectory,
+  type CrisisTrajectoryInput,
+  type CrisisTrajectoryResult,
+} from './crisis'
+export {
+  grcsDomainOf,
+  rankCdMemory,
+  inferCbtSessionState,
+  type CbtStageId,
+  type JitaiTargetModule,
+  type RankedCdTarget,
+  type CbtSessionStateResult,
+} from './cbtStageMachine'
+export {
+  buildClinicalContext,
+  type ClinicalContextV1,
+  type BuildClinicalContextInput,
+} from './clinicalContext'
 export { DISTORTIONS, isDistortionId, type DistortionId, toggleDistortion } from './distortions'
 export {
   buildWeeklyBrief,
@@ -48,14 +75,17 @@ export {
   selectDailyBridges,
   selectChatChips,
   validateAiProposals,
+  validateChatWidgets,
   validateMemoryNote,
   validateMemoryUpdates,
   type AiBridgeProposal,
+  type BarrierLayerKey,
   type BridgeAction,
   type BridgeCandidate,
   type BridgeDomain,
   type BridgeNavigateTarget,
   type ChatChipKind,
+  type ChatWidgetSpec,
   type DailyBridgesResult,
 } from './bridges'
 export {

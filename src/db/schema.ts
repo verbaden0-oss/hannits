@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type {
+  CaseFormulation,
   CatalogItem,
   Checkin,
   CoachMemoryRecord,
@@ -13,7 +14,9 @@ import type {
   Session,
   Skill,
   Task,
+  TherapySession,
   ThoughtRecord,
+  UrgeRecord,
 } from './types'
 import { migrateStages } from './migrations'
 import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './changeTracking'
@@ -21,7 +24,7 @@ import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './cha
 export * from './types'
 
 /** Версия схемы: каждое изменение — новая версия с upgrade, старые не редактируются (PLAN §6). */
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 /**
  * База `stride`.
@@ -49,6 +52,9 @@ export class StrideDB extends Dexie {
   recoveryPlan!: EntityTable<RecoveryPlan, 'id'>
   lapseReviews!: EntityTable<LapseReview, 'id'>
   thoughtRecords!: EntityTable<ThoughtRecord, 'id'>
+  urgesLog!: EntityTable<UrgeRecord, 'id'>
+  caseFormulation!: EntityTable<CaseFormulation, 'id'>
+  therapySessions!: EntityTable<TherapySession, 'id'>
   coachMemory!: EntityTable<CoachMemoryRecord, 'id'>
   _outbox!: EntityTable<OutboxEntry, 'key'>
   _sync!: EntityTable<SyncMeta, 'key'>
@@ -93,6 +99,11 @@ export class StrideDB extends Dexie {
           if (reflection.note === undefined) reflection.note = null
         }),
       )
+    this.version(7).stores({
+      urgesLog: 'id, date, intensity',
+      caseFormulation: 'id',
+      therapySessions: 'id, updatedAt, mode',
+    })
     this.use(changeTrackingMiddleware)
   }
 }

@@ -4,6 +4,7 @@ import {
   MAX_CHAT_USER_BYTES,
   readBoundedJsonBody,
 } from './chat-context.js'
+import { parseClinicalContext } from './chat-snapshot-schema.js'
 
 function snapshotFixture() {
   return {
@@ -201,5 +202,62 @@ describe('bounded, relevant Mentor chat context', () => {
       body: JSON.stringify({ message: 'помоги', extra: 'x'.repeat(65 * 1024) }),
     })
     await expect(readBoundedJsonBody(request)).resolves.toEqual({ ok: false, error: 'body-too-large' })
+  })
+
+  it('retains memory (including reasoning) and mood7d on urge or emotional CBT queries', () => {
+    const input = snapshotFixture()
+    input.memory = [
+      {
+        id: 'mem-1',
+        category: 'pattern',
+        text: 'После конфликта появляется импульс отыграться',
+        reasoning: 'Триггер злости ищет быстрое отключение эмоций',
+      },
+    ]
+    input.mood7d = [{ date: '2026-11-21', mood: 2, energy: 2, stress: 5 }]
+
+    const result = compactChatSnapshot(input, 'Сильная тяга к игре прямо сейчас, чувствую тревогу')
+    expect(result.ok).toBe(true)
+    expect(result.snapshot.memory.length).toBe(1)
+    expect(result.snapshot.memory[0].reasoning).toContain('Триггер злости')
+    expect(result.snapshot.mood7d.length).toBe(1)
+    expect(result.snapshot.mood7d[0].stress).toBe(5)
+  })
+
+  it('validates and clamps ClinicalContextV1 via parseClinicalContext', () => {
+    const valid = parseClinicalContext({
+      v: 1,
+      mode: 'urge_surfing',
+      cbtStage: 'experiment_barriers',
+      jitaiModule: 'curbing_cravings',
+      pathway: 'impulsive',
+      responseBudget: { maxSentencesHint: 6, preferInteractiveWidget: true },
+      resilience: { cleanDays: 12, totalDays: 14, ratioPct: 86, hasLapseHistory: true },
+      latestGsas: { date: '2026-11-21', score: 21, delta: -4 },
+      topCdTargets: [
+        { distortionId: 'gamblers_fallacy', grcsDomain: 'predictive_control', priorityScore: 1.4, frequency: 3 },
+      ],
+      recoveryPillars: {
+        barriers: ['Блокировщик DNS'],
+        copingCards: [{ id: 'c1', title: 'Вечер', trigger: 'Скука', reframe: 'Спин независим', action: 'Прогулка' }],
+        urgeCount7d: 2,
+        lastUrgeMax: 7,
+      },
+      formulation: {
+        stageOfChange: 'action',
+        coreBeliefs: ['Если начну — не остановлюсь'],
+        rules: ['Если тревога -> хочется отключиться'],
+        activeModes: ['impulsive'],
+        openExperimentTitles: ['100 спинов RNG'],
+      },
+    })
+
+    expect(valid).not.toBeNull()
+    expect(valid.mode).toBe('urge_surfing')
+    expect(valid.recoveryPillars.copingCards.length).toBe(1)
+    expect(valid.latestGsas.score).toBe(21)
+
+    expect(parseClinicalContext({ v: 2, mode: 'urge_surfing' })).toBeNull()
+    expect(parseClinicalContext({ v: 1, mode: 'unknown_mode' })).toBeNull()
   })
 })

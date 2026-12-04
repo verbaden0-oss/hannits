@@ -7,6 +7,7 @@ import { today } from '../engine/dates'
 import { openTaskCount, nextTasks, somedayTasks, tasksForDay, tasksForGoal, weekLoad, type DayTasks, type WeekDayLoad } from '../engine/tasks'
 import {
   bestCleanPeriod,
+  cumulativeResilience,
   practiceTileSummaries,
   recentHighUrges,
   recoveryProgress,
@@ -19,6 +20,7 @@ import {
   thoughtDates,
   topThoughtDistortion,
   urgePatterns,
+  type CumulativeResilience,
   type PracticeTileSummary,
   type RecoveryProgress,
   type RecoveryRecommendation,
@@ -152,6 +154,7 @@ export interface RecoveryView {
   plan: RecoveryPlan
   days: number
   best: number
+  resilience: CumulativeResilience
   saved: number | null
   patterns: UrgePatterns
   highUrges: number
@@ -186,6 +189,7 @@ export function useRecoveryView(): RecoveryView {
       plan,
       days,
       best: bestCleanPeriod(plan, date),
+      resilience: cumulativeResilience(plan, date),
       saved: savedMoney(days, plan.dailySpend),
       patterns: urgePatterns(urges),
       highUrges: recentHighUrges(urges, date, 7),

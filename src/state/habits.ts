@@ -7,6 +7,7 @@ import { computeLevelSuggestion, computeRuns, type LevelSuggestion } from '../en
 import { rollSurprise } from '../engine/rewards'
 import { useProfileStore } from './profile'
 import { useDeviceStore } from './device'
+import { useRecoveryStore } from './recovery'
 import { useUiStore } from './ui'
 import { useCoachAiStore } from './coachAi'
 import { categoryColor } from '../db/categoryColors'
@@ -427,7 +428,8 @@ export async function afterCheckin(date: string): Promise<void> {
   const profile = useProfileStore.getState()
   const device = useDeviceStore.getState()
 
-  const blocked = device.lastRollWon === true || device.lastSurpriseAt === date
+  const recoveryActive = useRecoveryStore.getState().plan.enabled
+  const blocked = recoveryActive || device.lastRollWon === true || device.lastSurpriseAt === date
   const won = rollSurprise(Math.random, blocked)
   if (won) {
     device.setLastSurpriseAt(date)

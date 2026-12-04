@@ -11,13 +11,20 @@
 
 ## Журнал
 
+### 2026-11-26 · Antigravity — Аудит проекта, ленивая загрузка тренажёров и починка сборки/`test:ui`
+- В `vite.config.ts` добавлен алиас `workbox-window` через `createRequire(require.resolve('vite-plugin-pwa'))`, чтобы `bun run build` проходил и при установке зависимостей через `pnpm` без hoisting.
+- Тяжёлые шторки тренажёров (`CognitiveDistortionsSheet`, `CasinoDeconstructorSheet`, `LogicTrainerSheet`) в `src/screens/recovery/RecoveryScreenSheets.tsx` переведены на `React.lazy` с защёлкой `useOpenedOnce` и `<Suspense fallback={null}>`; основной чанк `index-*.js` уменьшился с 513.02 kB до 436.49 kB (−76.5 kB), тренажёры вынесены в отдельные чанки (24–28 kB).
+- В `scripts/dev_tools/ui_layout_regression.mjs` обновлены устаревшие селекторы (`Все по дням` с `role="radio"` в `PlanScreen` и раздел `Оформление` → `Тема` в `ProfileSettingsSheet`) и добавлено покрытие новых модулей: загрузка/удаление аватарки (`ProfileSettingsSheet`), ленивые шторки «Деконструктор казино» (`CasinoDeconstructorSheet`) и «Логика: теория и тренажёр» (`LogicTrainerSheet`).
+- Обновлён `docs/AGENT_INDEX.md`.
+- Проверено: 468/468 юнит-тестов (`vitest run`, 72 файла), `bun run build` (clean), `audit_stride.ts --summary` (282 файла, 0 ошибок, 0 долга), `gen_agent_map.ts --check`, `bun run test:ui` (67/67 мобильных проверок на 375×844 в обеих темах и крупном тексте), серверные проверки Наставника и Telegram.
+
 ### 2026-11-25 · Replit Agent — Подтянул свежий GitHub-коммит и выложил Stride
 - Сохранил вместе новые экраны профиля и «Логики», унификацию переходов и локальное мотивационное интервью; схема базы и PocketBase не менялись.
 - Добавил браузерную проверку открытия тренажёра логики и восстановил точное доступное имя его шторки.
 - Проверено: 472/472 юнит-теста, `tsc -b && vite build`, проверки Coach, карта 264 модулей, 7 мобильных UI-сценариев при 375×844.
 - По разрешению владельца выложено на `hannits.duckdns.org`; перед заменой создана копия `/srv/stride/backups/telegram-20261125_163621`.
 - После выкладки маршруты, PWA-ресурсы, Telegram health и соседний сервис вернули 200; Telegram-сообщения не отправлялись.
-- GitHub не изменялся: локальная ветка содержит обновление `origin/main` и остаётся впереди GitHub на 6 локальных коммитов.
+- GitHub не изменялся: локальная ветка содержала обновление `origin/main` и оставалась впереди GitHub на 6 локальных коммитов.
 
 ### 2026-11-25 · Antigravity — Модуль «Логика · Основы и практика» в «Опоре», редизайн «Настроек» с аватаркой и сквозная унификация UI/UX и навигации «Назад»
 - Добавлен полноэкранный модуль и чистый движок `logicTrainer` (`src/engine/logicTrainer.ts`, `src/content/ru/logic.ts`, `LogicTrainerTile.tsx`, `LogicTrainerSheet.tsx`): теория по 8 базовым законам и принципам логики, парное сравнение 4 строгих схем вывода с формальными ошибками-двойниками и 3 интерактивных тренажёра («Дедуктивный вывод», двухшаговая «Анатомия софизма», «Логический скальпель: факт / гипотеза / оценка»); подключён `practiceKey: 'logicTrainer'`, диплинк `/recovery?open=logic`, `SmartBridge` и бекап.

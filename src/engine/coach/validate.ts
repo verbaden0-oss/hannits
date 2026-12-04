@@ -103,3 +103,59 @@ export function validateCoachText(text: string, rules: CoachValidationRules): Va
 
   return { ok: true }
 }
+
+export interface TherapistValidationRules {
+  bannedPhrases: readonly string[]
+  maxChars?: number
+  maxSentences?: number
+  minCyrillicRatio?: number
+}
+
+/**
+ * Validator for live CBT therapist replies:
+ * permits multi-paragraph prose and clinical numbers (60s, 90s, 24h, 100%)
+ * while blocking URLs, CJK glitches, gambling encouragement, sycophancy, and AI-dependency claims.
+ */
+export function validateTherapistReply(text: string, rules: TherapistValidationRules): ValidationResult {
+  if (typeof text !== 'string') {
+    return { ok: false, reason: 'not-a-string' }
+  }
+  const trimmed = text.trim()
+  if (trimmed.length === 0) {
+    return { ok: false, reason: 'empty-text' }
+  }
+  if (trimmed.length > (rules.maxChars ?? 2400)) {
+    return { ok: false, reason: 'max-chars-exceeded' }
+  }
+  if (countSentences(trimmed) > (rules.maxSentences ?? 28)) {
+    return { ok: false, reason: 'max-sentences-exceeded' }
+  }
+  if (MARKDOWN_OR_LINK_REGEX.test(trimmed)) {
+    return { ok: false, reason: 'markdown-or-link' }
+  }
+  if (CJK_REGEX.test(trimmed)) {
+    return { ok: false, reason: 'cjk-detected' }
+  }
+
+  let totalLetters = 0
+  let cyrillicLetters = 0
+  for (const ch of trimmed) {
+    if (LETTER_CHAR_REGEX.test(ch)) {
+      totalLetters++
+      if (CYRILLIC_CHAR_REGEX.test(ch)) cyrillicLetters++
+    }
+  }
+  const minRatio = rules.minCyrillicRatio ?? 0.72
+  if (totalLetters > 0 && cyrillicLetters / totalLetters < minRatio) {
+    return { ok: false, reason: 'insufficient-cyrillic' }
+  }
+
+  const normalized = normalizeValidationText(trimmed)
+  for (const banned of rules.bannedPhrases) {
+    const normBanned = normalizeValidationText(banned.trim())
+    if (normBanned.length > 0 && normalized.includes(normBanned)) {
+      return { ok: false, reason: `banned-phrase: ${banned}` }
+    }
+  }
+  return { ok: true }
+}

@@ -36,6 +36,7 @@ export interface StoredChatTurn {
   role: 'user' | 'assistant'
   text: string
   proposals?: AiBridgeProposal[]
+  widgets?: unknown[]
   savedNotes?: Array<{ id: string; text: string }>
 }
 

@@ -2,6 +2,7 @@
 
 import { db, SCHEMA_VERSION } from './schema'
 import type {
+  CaseFormulation,
   CatalogItem,
   Checkin,
   Goal,
@@ -14,8 +15,10 @@ import type {
   Session,
   Skill,
   Task,
+  TherapySession,
   ThoughtRecord,
   UrgeEntry,
+  UrgeRecord,
 } from './types'
 import { migrateStages } from './migrations'
 import { isDistortionId } from '../engine/coach/distortions'
@@ -46,12 +49,15 @@ export interface Backup {
     lapseReviews: LapseReview[]
     thoughtRecords: ThoughtRecord[]
     urges: UrgeEntry[]
+    urgesLog?: UrgeRecord[]
+    caseFormulation?: CaseFormulation[]
+    therapySessions?: TherapySession[]
   }
 }
 
 /** Полный снимок базы. */
 export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
-  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory, recoveryPlan, lapseReviews, thoughtRecords] = await Promise.all([
+  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory, recoveryPlan, lapseReviews, thoughtRecords, urgesLog, caseFormulation, therapySessions] = await Promise.all([
     db.catalog.toArray(),
     db.habits.toArray(),
     db.checkins.toArray(),
@@ -66,13 +72,25 @@ export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
     db.recoveryPlan.toArray(),
     db.lapseReviews.toArray(),
     db.thoughtRecords.toArray(),
+    db.urgesLog.toArray(),
+    db.caseFormulation.toArray(),
+    db.therapySessions.toArray(),
   ])
   return {
     app: 'stride',
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     data: { catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory },
-    privateData: { version: 1, recoveryPlan, lapseReviews, thoughtRecords, urges },
+    privateData: {
+      version: 1,
+      recoveryPlan,
+      lapseReviews,
+      thoughtRecords,
+      urges: urges.slice(0, 30),
+      ...(urgesLog.length > 0 ? { urgesLog } : {}),
+      ...(caseFormulation.length > 0 ? { caseFormulation } : {}),
+      ...(therapySessions.length > 0 ? { therapySessions } : {}),
+    },
   }
 }
 
@@ -185,7 +203,11 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
   if (!Array.isArray(lapseReviews) || !lapseReviews.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.whatHappened) &&
       stringList(row.triggers) && stringList(row.thoughts) && stringList(row.feelings) &&
-      stringList(row.whatHelped) && str(row.nextTime) && date(row.createdAt)) || !uniqueIds(lapseReviews)) return false
+      stringList(row.whatHelped) && str(row.nextTime) && date(row.createdAt) &&
+      (row.chain === undefined || stringList(row.chain)) &&
+      (row.breakPoint === undefined || str(row.breakPoint)) &&
+      (row.episodeType === undefined || row.episodeType === 'slip' || row.episodeType === 'binge') &&
+      (row.aveChecked === undefined || typeof row.aveChecked === 'boolean')) || !uniqueIds(lapseReviews)) return false
   if (!Array.isArray(thoughtRecords) || !thoughtRecords.every((row) => isRecord(row) &&
       str(row.id) && date(row.date) && str(row.situation) &&
       str(row.automaticThought) && str(row.emotions) && str(row.evidenceFor) &&
@@ -197,12 +219,21 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
         row.distortions.every(isDistortionId)
       )) &&
       (row.payoff === undefined || (str(row.payoff) && (row.payoff as string).length <= 500)) &&
-      (row.aiAssisted === undefined || typeof row.aiAssisted === 'boolean')) || !uniqueIds(thoughtRecords)) return false
-  return Array.isArray(urges) && urges.length <= 30 && urges.every((row) => isRecord(row) &&
+      (row.aiAssisted === undefined || typeof row.aiAssisted === 'boolean') &&
+      (row.convictionBefore === undefined || num(row.convictionBefore)) &&
+      (row.convictionAfter === undefined || num(row.convictionAfter)) &&
+      (row.emotionIntensityBefore === undefined || num(row.emotionIntensityBefore)) &&
+      (row.emotionIntensityAfter === undefined || num(row.emotionIntensityAfter))) || !uniqueIds(thoughtRecords)) return false
+  const validUrgeRow = (row: unknown) => isRecord(row) &&
     date(row.date) && str(row.urge) && num(row.intensity) && Number(row.intensity) >= 1 && Number(row.intensity) <= 10 &&
     strOrNull(row.emotion) &&
     (row.at === undefined || (str(row.at) && Number.isFinite(Date.parse(row.at)))) &&
-    (row.hour === undefined || (Number.isInteger(row.hour) && Number(row.hour) >= 0 && Number(row.hour) <= 23)))
+    (row.hour === undefined || (Number.isInteger(row.hour) && Number(row.hour) >= 0 && Number(row.hour) <= 23))
+  if (!Array.isArray(urges) || urges.length > 30 || !urges.every(validUrgeRow)) return false
+  if (value.urgesLog !== undefined && (!Array.isArray(value.urgesLog) || value.urgesLog.length > 1000 || !value.urgesLog.every((row) => validUrgeRow(row) && isRecord(row) && str(row.id)) || !uniqueIds(value.urgesLog))) return false
+  if (value.caseFormulation !== undefined && (!Array.isArray(value.caseFormulation) || value.caseFormulation.length > 1 || !value.caseFormulation.every((row) => isRecord(row) && row.id === 'me' && str(row.stageOfChange) && Array.isArray(row.coreBeliefs) && Array.isArray(row.intermediateRules) && Array.isArray(row.activeModes) && str(row.updatedAt)))) return false
+  if (value.therapySessions !== undefined && (!Array.isArray(value.therapySessions) || value.therapySessions.length > 100 || !value.therapySessions.every((row) => isRecord(row) && str(row.id) && str(row.title) && str(row.mode) && str(row.startedAt) && str(row.updatedAt) && Array.isArray(row.turns)) || !uniqueIds(value.therapySessions))) return false
+  return true
 }
 
 /** Минимальная форма каждой записи: без этих полей экраны упадут на рендере. */
@@ -331,10 +362,13 @@ async function mergeBackup(value: unknown): Promise<void> {
       await db.recoveryPlan.bulkPut(privateData.recoveryPlan)
       await db.lapseReviews.bulkPut(privateData.lapseReviews)
       await db.thoughtRecords.bulkPut(privateData.thoughtRecords)
+      if (privateData.urgesLog?.length) await db.urgesLog.bulkPut(privateData.urgesLog)
+      if (privateData.caseFormulation?.length) await db.caseFormulation.bulkPut(privateData.caseFormulation)
+      if (privateData.therapySessions?.length) await db.therapySessions.bulkPut(privateData.therapySessions)
     }
   }
   if (backup.privateData) {
-    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords], apply)
+    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions], apply)
   } else {
     await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals], apply)
   }
@@ -358,7 +392,7 @@ async function replaceBackup(value: unknown): Promise<void> {
   const privateData = backup.privateData
   await db.transaction(
     'rw',
-    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords],
+    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions],
     async () => {
       await Promise.all([
         db.catalog.clear(),
@@ -372,7 +406,7 @@ async function replaceBackup(value: unknown): Promise<void> {
         db.tasks.clear(),
         db.goals.clear(),
         ...(privateData
-          ? [db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear()]
+          ? [db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear(), db.urgesLog.clear(), db.caseFormulation.clear(), db.therapySessions.clear()]
           : []),
       ])
       await db.catalog.bulkAdd(data.catalog)
@@ -389,6 +423,9 @@ async function replaceBackup(value: unknown): Promise<void> {
         await db.recoveryPlan.bulkAdd(privateData.recoveryPlan)
         await db.lapseReviews.bulkAdd(privateData.lapseReviews)
         await db.thoughtRecords.bulkAdd(privateData.thoughtRecords)
+        if (privateData.urgesLog?.length) await db.urgesLog.bulkAdd(privateData.urgesLog)
+        if (privateData.caseFormulation?.length) await db.caseFormulation.bulkAdd(privateData.caseFormulation)
+        if (privateData.therapySessions?.length) await db.therapySessions.bulkAdd(privateData.therapySessions)
       }
     },
   )

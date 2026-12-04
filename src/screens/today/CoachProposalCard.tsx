@@ -91,6 +91,25 @@ function editDetails(action: BridgeAction, snapshot: ChatSnapshotV2): string[] {
     if (patch.days !== undefined) add(fields.days, formatDays(patch.days))
     if (patch.minutesPerSession !== undefined) add(fields.minutes, values.minutes(patch.minutesPerSession))
     if (patch.stageWeeks !== undefined) add(fields.stageWeeks, values.weeks(patch.stageWeeks))
+  } else if (action.kind === 'save_thought_record') {
+    add(fields.thought, action.automaticThought)
+    add(fields.balancedThought, action.balancedThought)
+  } else if (action.kind === 'log_urge') {
+    const score = action.intensityAfter != null ? `${action.intensity} -> ${action.intensityAfter}/10` : `${action.intensity}/10`
+    add(fields.intensity, score)
+    if (action.copingUsed) add(fields.outcome, action.copingUsed)
+  } else if (action.kind === 'save_lapse_review') {
+    if (action.breakPoint) add(fields.breakPoint, action.breakPoint)
+    add(fields.nextTime, action.nextTime)
+  } else if (action.kind === 'upsert_belief') {
+    add(fields.belief, action.statement)
+    if (action.reframe) add(fields.reframe, action.reframe)
+  } else if (action.kind === 'create_experiment') {
+    add(fields.hypothesis, action.hypothesis)
+    add(fields.experimentAction, action.action)
+  } else if (action.kind === 'update_coping_card') {
+    if (action.patch.title) add(fields.title, action.patch.title)
+    if (action.patch.action) add(fields.nextTime, action.patch.action)
   }
   return details
 }

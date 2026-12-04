@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ru } from '../../content/ru'
-import { Sheet } from '../../design/components'
+import { Button, Sheet } from '../../design/components'
+import { openChatSheet } from '../../design/navigation'
 import { today } from '../../engine/dates'
 import { toggleDistortion } from '../../engine/coach/distortions'
 import { detectCrisis } from '../../engine/coach/crisis'
@@ -290,6 +291,34 @@ export function ThoughtRecordSheet({ open, onClose, onBack }: ThoughtRecordSheet
             onHideManualChips={() => setShowManualChips(false)}
             onToggleManualDistortion={toggleManualDistortion}
           />
+
+          {step >= 2 && Boolean(fields.automaticThought.trim()) && Boolean(coachSettings?.enabled && syncSession?.token) && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const autoThought = fields.automaticThought.trim()
+                const context = {
+                  id: 'draft',
+                  date: today(),
+                  situation: fields.situation,
+                  automaticThought: fields.automaticThought,
+                  emotions: fields.emotions,
+                  evidenceFor: fields.evidenceFor,
+                  evidenceAgainst: fields.evidenceAgainst,
+                  balancedThought: fields.balancedThought,
+                  distortions,
+                }
+                onClose()
+                openChatSheet({
+                  mode: 'cbt_dialogue',
+                  prompt: ru.plan.recovery.thoughtHub.promptFromThought(today(), autoThought),
+                  thoughtContext: context,
+                })
+              }}
+            >
+              {ru.plan.recovery.thought.discussInChat}
+            </Button>
+          )}
 
           <RecoveryStepNav
             step={step}

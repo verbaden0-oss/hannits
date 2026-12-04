@@ -46,9 +46,12 @@ export interface ChatThoughtContext {
   distortions?: string[]
 }
 
+import type { TherapySessionMode } from '../db/types'
+
 export interface ChatSheetOptions {
   prompt?: string | null
   thoughtContext?: ChatThoughtContext | null
+  mode?: TherapySessionMode | null
 }
 
 export function openChatSheet(options: ChatSheetOptions = {}): void {

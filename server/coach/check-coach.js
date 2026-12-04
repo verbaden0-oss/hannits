@@ -978,6 +978,163 @@ assert.equal(m2.status, 200)
 assert.equal(mockFetchCount, 1, 'повторный запрос итога месяца должен браться из кэша')
 console.log('   OK: P4-эндпоинты (#112: lapse, suggest-habits, chat, monthly) работают корректно')
 
+// 16. Секция живого КПТ-психолога: SSE-стриминг, clinicalContext (PII scrubbing), widgets и antiSycophancy
+console.log('16. Проверка SSE-стриминга, clinicalContext, GenUI-виджетов и анти-сикофантии...')
+async function callStreamApi(path, options = {}) {
+  const req = new Request(`http://127.0.0.1:8099${path}`, {
+    method: options.method ?? 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: options.token ? `Bearer ${options.token}` : '',
+      ...(options.headers ?? {}),
+    },
+    body: JSON.stringify(options.body ?? {}),
+  })
+  const res = await service.handle(req)
+  const raw = await res.text()
+  const events = []
+  for (const block of raw.split('\n\n')) {
+    const trimmed = block.trim()
+    if (!trimmed) continue
+    let eventName = 'message'
+    let dataLine = ''
+    for (const line of trimmed.split('\n')) {
+      if (line.startsWith('event:')) eventName = line.slice(6).trim()
+      else if (line.startsWith('data:')) dataLine += line.slice(5).trim()
+    }
+    if (dataLine) {
+      try {
+        events.push({ event: eventName, data: JSON.parse(dataLine) })
+      } catch {
+        events.push({ event: eventName, data: dataLine })
+      }
+    }
+  }
+  return { status: res.status, contentType: res.headers.get('content-type') ?? '', events }
+}
+
+const sseReplyProse = 'Острая тяга сейчас давит на тебя, и желание быстро закрыть проигрыш понятно. Давай проверим мысль о реванше по фактам и зафиксируем новую оценку в карточке.'
+const sseMetaPayload = {
+  proposals: [],
+  widgets: [
+    {
+      kind: 'reframe_slider',
+      situation: 'Вечер после проигрыша',
+      automaticThought: 'Нужно отыграться сегодня, иначе я слабак',
+      emotions: 'Тревога и злость',
+      grcsDomain: 'predictive_control',
+      distortions: ['gamblers_fallacy'],
+      balancedThought: 'Каждый спин независим от прошлых потерь, пауза сейчас защищает мой баланс',
+      action: 'Выключить сайт на 24 часа',
+      initialConviction: 85,
+    },
+  ],
+  memoryUpdates: [],
+}
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: `${sseReplyProse}\n---STRIDE_META---\n${JSON.stringify(sseMetaPayload)}`,
+    },
+  }],
+  usage: { prompt_cache_hit_tokens: 120, prompt_cache_miss_tokens: 40, completion_tokens: 75 },
+}
+
+const sseRes = await callStreamApi('/api/telegram/coach/chat', {
+  token: 'push-jwt',
+  body: {
+    channel: 'app',
+    stream: true,
+    message: 'Мне очень хочется отыграться, кажется автомат вот-вот даст бонус.',
+    history: [
+      { role: 'user', text: 'Весь день держусь, но вечером накрыло' },
+      { role: 'assistant', text: 'Что именно стало главным триггером вечером?' },
+    ],
+    clinicalContext: {
+      v: 1,
+      mode: 'cbt_dialogue',
+      cbtStage: 'cognitive_restructuring',
+      jitaiModule: 'exploring_expectancies',
+      pathway: 'conditioned',
+      responseBudget: { maxSentencesHint: 8, preferInteractiveWidget: true },
+      resilience: { cleanDays: 10, totalDays: 11, ratioPct: 91, hasLapseHistory: true },
+      latestGsas: { date: '2026-11-21', score: 18, delta: -5 },
+      topCdTargets: [
+        { distortionId: 'gamblers_fallacy', grcsDomain: 'predictive_control', priorityScore: 1.5, frequency: 3 },
+      ],
+      recoveryPillars: {
+        barriers: ['DNS-блокировка и звонок другу +7 999 123-45-67'],
+        copingCards: [
+          {
+            id: 'card-1',
+            title: 'Вечерний стоп',
+            trigger: 'Пиши на test@example.com при срыве',
+            reframe: 'RNG не помнит серию',
+            action: 'Выйти на воздух на 10 мин',
+          },
+        ],
+        urgeCount7d: 2,
+        lastUrgeMax: 7,
+      },
+      formulation: {
+        stageOfChange: 'action',
+        coreBeliefs: ['Я должен вернуть деньги сразу'],
+        rules: ['Если потерял — нужно срочно отбить'],
+        activeModes: ['impulsive'],
+        openExperimentTitles: ['100 спинов RNG'],
+      },
+    },
+  },
+})
+
+assert.equal(sseRes.status, 200)
+assert.ok(sseRes.contentType.includes('text/event-stream'), 'SSE endpoint должен возвращать text/event-stream')
+const deltaEvents = sseRes.events.filter((e) => e.event === 'delta')
+const doneEvent = sseRes.events.find((e) => e.event === 'done')
+assert.ok(deltaEvents.length >= 1, 'SSE поток должен отдавать события delta')
+assert.ok(doneEvent, 'SSE поток должен завершаться событием done')
+assert.equal(doneEvent.data.crisis, false)
+assert.ok(doneEvent.data.reply.includes('Давай проверим мысль о реванше'))
+assert.ok(!doneEvent.data.reply.includes('---STRIDE_META---'), 'маркер метаданных не должен протекать в текст ответа')
+assert.equal(doneEvent.data.widgets?.length, 1, 'GenUI виджет reframe_slider должен пройти валидацию')
+assert.equal(doneEvent.data.widgets[0].kind, 'reframe_slider')
+
+const serializedModelReq = JSON.stringify(lastModelRequest)
+assert.ok(serializedModelReq.includes('Вечерний стоп') && serializedModelReq.includes('[скрыто]'), 'clinicalContext должен попадать в запрос с замаскированными ПДн')
+assert.ok(!serializedModelReq.includes('999 123-45-67'), 'телефон в clinicalContext должен очищаться scrubValue')
+assert.ok(!serializedModelReq.includes('test@example.com'), 'email в clinicalContext должен очищаться scrubValue')
+assert.ok(Array.isArray(lastModelRequest?.messages) && lastModelRequest.messages.length >= 4, 'многоходовая история должна передаваться нативным messages[]')
+
+// 16b. Анти-сикофантия: потакание ставкам отклоняется validateTherapistReply
+mockFetchPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        reply: 'Конечно, твоя стратегия ставок логична, одна ставка поможет вернуть баланс и автомат должен выдать прямо сейчас.',
+        proposals: [],
+        widgets: [],
+        memoryUpdates: [],
+      }),
+    },
+  }],
+  usage: { prompt_cache_hit_tokens: 50, prompt_cache_miss_tokens: 20, completion_tokens: 30 },
+}
+const sycRes = await callApi('/api/telegram/coach/chat', {
+  method: 'POST',
+  token: 'push-jwt',
+  body: {
+    channel: 'app',
+    message: 'Поддержи мою идею сделать одну небольшую ставку',
+  },
+})
+assert.equal(sycRes.status, 200)
+assert.ok(!sycRes.body.reply.includes('стратегия ставок логична'), 'валидатор анти-сикофантии должен блокировать потакание ставкам')
+assert.ok(!sycRes.body.reply.includes('автомат должен выдать'), 'запрещённые обещания выигрыша не должны доходить до клиента')
+
+const cacheRowsV6 = store.rawDb.query("SELECT * FROM coach_cache WHERE kind = 'chat'").all()
+assert.equal(cacheRowsV6.length, 0, 'SSE и живые КПТ-сессии не должны сохраняться в coach_cache')
+console.log('   OK: Секция 16 (SSE, clinicalContext, GenUI-виджеты, antiSycophancy, 0 кэша) пройдена!')
+
 // Очистка временной директории
 store.close()
 rmSync(testDir, { recursive: true, force: true })

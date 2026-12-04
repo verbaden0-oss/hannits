@@ -42,6 +42,36 @@ export function savedMoney(days: number, dailySpend: number | null): number | nu
   return Math.round(days * dailySpend)
 }
 
+export interface CumulativeResilience {
+  cleanDays: number
+  totalDays: number
+  ratioPct: number
+  cumulativeSaved: number | null
+  hasLapseHistory: boolean
+}
+
+/**
+ * Накопительная устойчивость без обнуления в ноль (анти-AVE метрика по Марлатту и Гордону).
+ * Учитывает все чистые дни с начала пути и процент устойчивости даже после единичных срывов.
+ */
+export function cumulativeResilience(plan: RecoveryPlan, today: DateString): CumulativeResilience {
+  if (plan.startedAt === null) {
+    return { cleanDays: 0, totalDays: 0, ratioPct: 100, cumulativeSaved: null, hasLapseHistory: false }
+  }
+  const totalDays = Math.max(1, diffDays(plan.startedAt, today) + 1)
+  const uniqueLapses = new Set(plan.relapses.filter((d) => d >= plan.startedAt! && d <= today))
+  const relapseCount = uniqueLapses.size
+  const cleanDays = Math.max(0, totalDays - relapseCount)
+  const ratioPct = Math.round((cleanDays / totalDays) * 1000) / 10
+  return {
+    cleanDays,
+    totalDays,
+    ratioPct,
+    cumulativeSaved: savedMoney(cleanDays, plan.dailySpend),
+    hasLapseHistory: relapseCount > 0,
+  }
+}
+
 export interface UrgeCount {
   key: string
   count: number

@@ -1,6 +1,14 @@
-import type { PracticeKey, Weekday } from '../../../db/types'
+import type { GrcsDomainId, HaltKey, PracticeKey, UrgeOutcome, UrgeTriggerCategory, Weekday } from '../../../db/types'
+import { isDistortionId } from '../distortions'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../chatContext'
-import type { AiBridgeProposal, BridgeAction, BridgeDomain, BridgeNavigateTarget } from './types'
+import type {
+  AiBridgeProposal,
+  BarrierLayerKey,
+  BridgeAction,
+  BridgeDomain,
+  BridgeNavigateTarget,
+  ChatWidgetSpec,
+} from './types'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
@@ -43,6 +51,34 @@ const VALID_MEM_CATS = new Set<CoachMemoryCategory>([
   'strength',
   'goal',
 ])
+const VALID_GRCS_DOMAINS = new Set<GrcsDomainId>([
+  'illusion_of_control',
+  'predictive_control',
+  'interpretive_bias',
+  'inability_to_stop',
+  'positive_expectancies',
+])
+const VALID_URGE_CATS = new Set<UrgeTriggerCategory>([
+  'boredom',
+  'stress',
+  'conflict',
+  'fatigue',
+  'loneliness',
+  'financial',
+  'cue',
+  'celebration',
+  'other',
+])
+const VALID_URGE_OUTCOMES = new Set<UrgeOutcome>(['surf_success', 'delayed', 'lapse'])
+const VALID_HALT_KEYS = new Set<HaltKey>(['hungry', 'angry', 'lonely', 'tired'])
+const VALID_BARRIER_KEYS = new Set<BarrierLayerKey>([
+  'self_exclusion',
+  'blocker_app',
+  'bank_limit',
+  'trusted_contact',
+  'promo_unsubscribe',
+])
+
 const VALID_COPING_COLORS = new Set(['blue', 'green', 'purple', 'orange', 'pink', 'teal', 'indigo', 'yellow'])
 const VALID_COPING_ICONS = new Set([
   'shield-check',
@@ -109,6 +145,12 @@ function domainOfAction(action: BridgeAction): BridgeDomain {
       return 'path'
     case 'add_recovery_item':
     case 'create_coping_card':
+    case 'update_coping_card':
+    case 'save_thought_record':
+    case 'log_urge':
+    case 'save_lapse_review':
+    case 'upsert_belief':
+    case 'create_experiment':
     case 'navigate':
       return action.kind === 'navigate' && action.to === '/plan'
         ? 'plan'
@@ -126,6 +168,7 @@ export function validateAiProposals(
   raw: unknown,
   snapshot: ChatSnapshotV2 | null,
   bannedWords: readonly string[],
+  extraAllowIds?: { copingCardIds?: ReadonlySet<string> },
 ): AiBridgeProposal[] {
   if (!Array.isArray(raw)) return []
 
@@ -135,6 +178,7 @@ export function validateAiProposals(
   const goalIds = new Set(snapshot?.goals.map((g) => g.id) ?? [])
   const skillIds = new Set(snapshot?.skills.map((s) => s.id) ?? [])
   const skillsById = new Map(snapshot?.skills.map((s) => [s.id, s]) ?? [])
+  const copingCardIds = extraAllowIds?.copingCardIds ?? new Set<string>()
 
   const valid: AiBridgeProposal[] = []
 
@@ -375,9 +419,154 @@ export function validateAiProposals(
       parsed = { kind: 'add_skill_cards', skillId: a.skillId, cards }
     } else if (a.kind === 'add_recovery_item') {
       const field = a.field
-      if (field !== 'barriers' && field !== 'triggers' && field !== 'warningSigns') continue
-      if (!isCleanStr(a.text, 3, 95, bannedWords)) continue
+      if (field !== 'values' && field !== 'barriers' && field !== 'triggers' && field !== 'warningSigns') continue
+      if (!isCleanStr(a.text, 3, 110, bannedWords)) continue
       parsed = { kind: 'add_recovery_item', field, text: a.text.trim() }
+    } else if (a.kind === 'save_thought_record') {
+      if (
+        !isCleanStr(a.situation, 2, 220, bannedWords) ||
+        !isCleanStr(a.automaticThought, 2, 220, bannedWords) ||
+        !isCleanStr(a.balancedThought, 2, 240, bannedWords)
+      ) {
+        continue
+      }
+      const emotions = isCleanStr(a.emotions, 2, 120, bannedWords) ? a.emotions.trim() : ''
+      const distortions = Array.isArray(a.distortions)
+        ? a.distortions.filter((d): d is string => typeof d === 'string' && isDistortionId(d)).slice(0, 4)
+        : []
+      const grcsDomain = typeof a.grcsDomain === 'string' && VALID_GRCS_DOMAINS.has(a.grcsDomain as GrcsDomainId)
+        ? (a.grcsDomain as GrcsDomainId)
+        : null
+      const evidenceFor = isCleanStr(a.evidenceFor, 2, 180, bannedWords) ? a.evidenceFor.trim() : ''
+      const evidenceAgainst = isCleanStr(a.evidenceAgainst, 2, 180, bannedWords) ? a.evidenceAgainst.trim() : ''
+      const actionText = isCleanStr(a.action, 2, 140, bannedWords) ? a.action.trim() : ''
+      const convictionBefore =
+        typeof a.convictionBefore === 'number' && Number.isFinite(a.convictionBefore)
+          ? Math.max(0, Math.min(100, Math.round(a.convictionBefore)))
+          : undefined
+      const convictionAfter =
+        typeof a.convictionAfter === 'number' && Number.isFinite(a.convictionAfter)
+          ? Math.max(0, Math.min(100, Math.round(a.convictionAfter)))
+          : undefined
+      parsed = {
+        kind: 'save_thought_record',
+        situation: a.situation.trim(),
+        automaticThought: a.automaticThought.trim(),
+        emotions,
+        ...(distortions.length > 0 ? { distortions } : {}),
+        ...(grcsDomain ? { grcsDomain } : {}),
+        ...(evidenceFor ? { evidenceFor } : {}),
+        ...(evidenceAgainst ? { evidenceAgainst } : {}),
+        balancedThought: a.balancedThought.trim(),
+        ...(actionText ? { action: actionText } : {}),
+        ...(convictionBefore !== undefined ? { convictionBefore } : {}),
+        ...(convictionAfter !== undefined ? { convictionAfter } : {}),
+      }
+    } else if (a.kind === 'log_urge') {
+      if (!isCleanStr(a.urge, 2, 160, bannedWords)) continue
+      if (typeof a.intensity !== 'number' || !Number.isFinite(a.intensity)) continue
+      const intensity = Math.max(1, Math.min(10, Math.round(a.intensity)))
+      const intensityAfter =
+        typeof a.intensityAfter === 'number' && Number.isFinite(a.intensityAfter)
+          ? Math.max(1, Math.min(10, Math.round(a.intensityAfter)))
+          : null
+      const emotion = isCleanStr(a.emotion, 2, 80, bannedWords) ? a.emotion.trim() : null
+      const triggerCategory =
+        typeof a.triggerCategory === 'string' && VALID_URGE_CATS.has(a.triggerCategory as UrgeTriggerCategory)
+          ? (a.triggerCategory as UrgeTriggerCategory)
+          : null
+      const haltFlags = Array.isArray(a.haltFlags)
+        ? a.haltFlags.filter((h): h is HaltKey => typeof h === 'string' && VALID_HALT_KEYS.has(h as HaltKey)).slice(0, 4)
+        : undefined
+      const copingUsed = isCleanStr(a.copingUsed, 2, 100, bannedWords) ? a.copingUsed.trim() : null
+      const outcome =
+        typeof a.outcome === 'string' && VALID_URGE_OUTCOMES.has(a.outcome as UrgeOutcome)
+          ? (a.outcome as UrgeOutcome)
+          : null
+      parsed = {
+        kind: 'log_urge',
+        urge: a.urge.trim(),
+        intensity,
+        intensityAfter,
+        emotion,
+        triggerCategory,
+        ...(haltFlags && haltFlags.length > 0 ? { haltFlags } : {}),
+        copingUsed,
+        outcome,
+      }
+    } else if (a.kind === 'save_lapse_review') {
+      if (!isCleanStr(a.whatHappened, 2, 220, bannedWords) || !isCleanStr(a.nextTime, 2, 180, bannedWords)) continue
+      const cleanArr = (arr: unknown, maxItems: number, maxLen: number) =>
+        Array.isArray(arr)
+          ? arr.filter((x): x is string => isCleanStr(x, 2, maxLen, bannedWords)).map((x) => x.trim()).slice(0, maxItems)
+          : []
+      const date = isValidDate(a.date) ? a.date : null
+      const triggers = cleanArr(a.triggers, 4, 80)
+      const thoughts = cleanArr(a.thoughts, 4, 100)
+      const feelings = cleanArr(a.feelings, 4, 80)
+      const whatHelped = cleanArr(a.whatHelped, 4, 100)
+      const chain = cleanArr(a.chain, 5, 110)
+      const breakPoint = isCleanStr(a.breakPoint, 2, 150, bannedWords) ? a.breakPoint.trim() : undefined
+      const episodeType = a.episodeType === 'slip' || a.episodeType === 'binge' ? a.episodeType : undefined
+      parsed = {
+        kind: 'save_lapse_review',
+        date,
+        whatHappened: a.whatHappened.trim(),
+        triggers,
+        thoughts,
+        feelings,
+        ...(whatHelped.length > 0 ? { whatHelped } : {}),
+        nextTime: a.nextTime.trim(),
+        ...(chain.length > 0 ? { chain } : {}),
+        ...(breakPoint ? { breakPoint } : {}),
+        ...(episodeType ? { episodeType } : {}),
+      }
+    } else if (a.kind === 'upsert_belief') {
+      const beliefKind = a.beliefKind === 'core' || a.beliefKind === 'rule' ? a.beliefKind : null
+      if (!beliefKind || !isCleanStr(a.statement, 4, 180, bannedWords)) continue
+      const reframe = isCleanStr(a.reframe, 4, 220, bannedWords) ? a.reframe.trim() : null
+      const convictionPct =
+        typeof a.convictionPct === 'number' && Number.isFinite(a.convictionPct)
+          ? Math.max(0, Math.min(100, Math.round(a.convictionPct)))
+          : undefined
+      parsed = {
+        kind: 'upsert_belief',
+        beliefKind,
+        statement: a.statement.trim(),
+        reframe,
+        ...(convictionPct !== undefined ? { convictionPct } : {}),
+      }
+    } else if (a.kind === 'create_experiment') {
+      if (
+        !isCleanStr(a.hypothesis, 4, 160, bannedWords) ||
+        !isCleanStr(a.action, 4, 160, bannedWords) ||
+        !isCleanStr(a.predictedOutcome, 2, 160, bannedWords)
+      ) {
+        continue
+      }
+      const predictedAnxiety =
+        typeof a.predictedAnxiety === 'number' && Number.isFinite(a.predictedAnxiety)
+          ? Math.max(0, Math.min(10, Math.round(a.predictedAnxiety)))
+          : 5
+      const taskDate = isValidDate(a.taskDate) ? a.taskDate : null
+      parsed = {
+        kind: 'create_experiment',
+        hypothesis: a.hypothesis.trim(),
+        action: a.action.trim(),
+        predictedOutcome: a.predictedOutcome.trim(),
+        predictedAnxiety,
+        taskDate,
+      }
+    } else if (a.kind === 'update_coping_card') {
+      if (typeof a.cardId !== 'string' || !copingCardIds.has(a.cardId) || !a.patch || typeof a.patch !== 'object') continue
+      const p = a.patch as Record<string, unknown>
+      const patch: Extract<BridgeAction, { kind: 'update_coping_card' }>['patch'] = {}
+      if (p.title !== undefined && isCleanStr(p.title, 2, 60, bannedWords)) patch.title = p.title.trim()
+      if (p.trigger !== undefined && isCleanStr(p.trigger, 2, 120, bannedWords)) patch.trigger = p.trigger.trim()
+      if (p.thought !== undefined && isCleanStr(p.thought, 2, 180, bannedWords)) patch.thought = p.thought.trim()
+      if (p.action !== undefined && isCleanStr(p.action, 2, 140, bannedWords)) patch.action = p.action.trim()
+      if (Object.keys(patch).length === 0) continue
+      parsed = { kind: 'update_coping_card', cardId: a.cardId, patch }
     } else if (a.kind === 'create_goal_plan') {
       if (!isCleanStr(a.title, 2, 70, bannedWords)) continue
       const dupGoal = snapshot?.goals.some(
@@ -546,4 +735,82 @@ export function validateMemoryUpdates(
   }
 
   return out
+}
+
+/** Validate up to 1 declarative Generative UI widget returned inside a CBT chat turn. */
+export function validateChatWidgets(raw: unknown, bannedWords: readonly string[]): ChatWidgetSpec[] {
+  if (!Array.isArray(raw)) return []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const w = item as Record<string, unknown>
+
+    if (w.kind === 'reframe_slider') {
+      if (
+        !isCleanStr(w.automaticThought, 3, 220, bannedWords) ||
+        !isCleanStr(w.balancedThought, 3, 240, bannedWords)
+      ) {
+        continue
+      }
+      const situation = isCleanStr(w.situation, 2, 200, bannedWords) ? w.situation.trim() : ''
+      const emotions = isCleanStr(w.emotions, 2, 120, bannedWords) ? w.emotions.trim() : ''
+      const grcsDomain: GrcsDomainId =
+        typeof w.grcsDomain === 'string' && VALID_GRCS_DOMAINS.has(w.grcsDomain as GrcsDomainId)
+          ? (w.grcsDomain as GrcsDomainId)
+          : 'positive_expectancies'
+      const distortions = Array.isArray(w.distortions)
+        ? w.distortions.filter((d): d is string => typeof d === 'string' && isDistortionId(d)).slice(0, 4)
+        : []
+      const action = isCleanStr(w.action, 2, 140, bannedWords) ? w.action.trim() : ''
+      const initialConviction =
+        typeof w.initialConviction === 'number' && Number.isFinite(w.initialConviction)
+          ? Math.max(10, Math.min(100, Math.round(w.initialConviction)))
+          : 75
+      return [
+        {
+          kind: 'reframe_slider',
+          situation,
+          automaticThought: w.automaticThought.trim(),
+          emotions,
+          grcsDomain,
+          distortions,
+          balancedThought: w.balancedThought.trim(),
+          action,
+          initialConviction,
+        },
+      ]
+    }
+
+    if (w.kind === 'rng_simulator') {
+      if (!isCleanStr(w.beliefTested, 3, 160, bannedWords)) continue
+      const rtpPct =
+        typeof w.rtpPct === 'number' && Number.isFinite(w.rtpPct)
+          ? Math.max(70, Math.min(98, Math.round(w.rtpPct)))
+          : 95
+      return [{ kind: 'rng_simulator', beliefTested: w.beliefTested.trim(), rtpPct }]
+    }
+
+    if (w.kind === 'urge_wave') {
+      const trigger = isCleanStr(w.trigger, 2, 140, bannedWords) ? w.trigger.trim() : ''
+      const initialIntensity =
+        typeof w.initialIntensity === 'number' && Number.isFinite(w.initialIntensity)
+          ? Math.max(1, Math.min(10, Math.round(w.initialIntensity)))
+          : 7
+      return [{ kind: 'urge_wave', trigger, initialIntensity }]
+    }
+
+    if (w.kind === 'barrier_checklist') {
+      const contextNote = isCleanStr(w.contextNote, 2, 160, bannedWords) ? w.contextNote.trim() : ''
+      const recommended = Array.isArray(w.recommended)
+        ? w.recommended.filter((k): k is BarrierLayerKey => typeof k === 'string' && VALID_BARRIER_KEYS.has(k as BarrierLayerKey))
+        : []
+      return [
+        {
+          kind: 'barrier_checklist',
+          contextNote,
+          recommended: recommended.length > 0 ? [...new Set(recommended)] : ['self_exclusion', 'blocker_app', 'bank_limit'],
+        },
+      ]
+    }
+  }
+  return []
 }

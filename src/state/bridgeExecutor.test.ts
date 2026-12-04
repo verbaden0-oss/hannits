@@ -6,6 +6,7 @@ import { useHabitStore } from './habits'
 import { useRecoveryStore } from './recovery'
 import { useSkillStore } from './skills'
 import { useTaskStore } from './tasks'
+import { useTherapyStore } from './therapy'
 import { useCoachMemoryStore } from './coachMemory'
 import { executeBridgeAction } from './bridgeExecutor'
 
@@ -34,6 +35,11 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
       db.skills.clear(),
       db.cards.clear(),
       db.recoveryPlan.clear(),
+      db.thoughtRecords.clear(),
+      db.lapseReviews.clear(),
+      db.urgesLog.clear(),
+      db.caseFormulation.clear(),
+      db.therapySessions.clear(),
     ])
     await Promise.all([
       useTaskStore.getState().load(),
@@ -41,6 +47,7 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
       useGoalStore.getState().load(),
       useSkillStore.getState().load(),
       useRecoveryStore.getState().load(),
+      useTherapyStore.getState().load(),
     ])
   })
 
@@ -383,5 +390,60 @@ describe('bridgeExecutor & coachMemory (#114)', () => {
     expect(replaced?.evidenceCount).toBe(3)
     const contra = notes.find((n) => n.category === 'contradiction')
     expect(contra?.contradictsId).toBe(id1)
+  })
+
+  it('executes and undoes CBT therapist actions (thought record + CD memory, urge, lapse, belief, experiment)', async () => {
+    const thoughtRes = await executeBridgeAction({
+      kind: 'save_thought_record',
+      situation: 'Потерял деньги вечером',
+      automaticThought: 'Надо срочно отыграться',
+      emotions: 'Тревога, злость',
+      distortions: ['chasingLosses'],
+      balancedThought: 'Проигрыш уже в прошлом, новая ставка только увеличит минус',
+      convictionBefore: 85,
+      convictionAfter: 30,
+    })
+    expect(thoughtRes.ok).toBe(true)
+    expect(useRecoveryStore.getState().thoughts).toHaveLength(1)
+    expect(useTherapyStore.getState().formulation.cdMemory?.some((e) => e.distortionId === 'chasingLosses')).toBe(true)
+    await thoughtRes.undo?.()
+    expect(useRecoveryStore.getState().thoughts).toHaveLength(0)
+
+    const urgeRes = await executeBridgeAction({
+      kind: 'log_urge',
+      urge: 'Открыть слоты после работы',
+      intensity: 8,
+      intensityAfter: 3,
+      outcome: 'surf_success',
+    })
+    expect(urgeRes.ok).toBe(true)
+    expect(useRecoveryStore.getState().urges.length).toBeGreaterThanOrEqual(1)
+    await urgeRes.undo?.()
+    expect(useRecoveryStore.getState().urges).toHaveLength(0)
+
+    const beliefRes = await executeBridgeAction({
+      kind: 'upsert_belief',
+      beliefKind: 'core',
+      statement: 'Без выигрыша я неудачник',
+      reframe: 'Моя ценность не измеряется случайным исходом',
+      convictionPct: 65,
+    })
+    expect(beliefRes.ok).toBe(true)
+    expect(useTherapyStore.getState().formulation.coreBeliefs).toHaveLength(1)
+    await beliefRes.undo?.()
+    expect(useTherapyStore.getState().formulation.coreBeliefs).toHaveLength(0)
+
+    const expRes = await executeBridgeAction({
+      kind: 'create_experiment',
+      hypothesis: 'Вечером без ставок тревога не пройдёт',
+      action: 'Выйти на прогулку 15 минут без телефона',
+      predictedOutcome: 'Буду мучиться весь вечер',
+      predictedAnxiety: 8,
+      taskDate: '2026-11-29',
+    })
+    expect(expRes.ok).toBe(true)
+    expect(useTaskStore.getState().tasks).toHaveLength(1)
+    await expRes.undo?.()
+    expect(useTaskStore.getState().tasks).toHaveLength(0)
   })
 })

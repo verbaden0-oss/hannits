@@ -3,6 +3,7 @@ import { today } from '../engine/dates'
 import { ru } from '../content/ru'
 import { reloadSyncedStores } from './reload'
 import { useRecoveryStore } from './recovery'
+import { useTherapyStore } from './therapy'
 import { importUrges, urgeLog } from './urges'
 
 /** Скачать копию всех данных одним JSON-файлом. */
@@ -47,7 +48,9 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
     throw error
   }
   await reloadSyncedStores()
-  if (backup.privateData) await useRecoveryStore.getState().load()
+  if (backup.privateData) {
+    await Promise.all([useRecoveryStore.getState().load(), useTherapyStore.getState().load()])
+  }
 }
 
 /** Текст ошибки импорта для тоста. */

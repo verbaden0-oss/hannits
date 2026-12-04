@@ -326,6 +326,9 @@ export const recoveryStrings = {
         emotionLabel: 'Что под этим',
         emotionPlaceholder: 'Скука, тревога, усталость…',
         save: 'Сохранить',
+        saveAndChat: 'Прожить волну с психологом',
+        chatPrompt: (intensity: number, what: string) =>
+          `Сильная тяга (${intensity}/10): ${what}. Помоги прожить волну прямо сейчас без срыва.`,
         saved: 'Запись добавлена в журнал',
       },
       lapse: {
@@ -350,6 +353,9 @@ export const recoveryStrings = {
         nextLabel: 'В следующий раз',
         nextPlaceholder: 'Один конкретный шаг',
         save: 'Сохранить разбор',
+        discussInChat: 'Разобрать цепочку в живом чате',
+        chatPrompt: (what: string) =>
+          `Разбираю эпизод срыва: ${what}. Помоги найти точку разрыва поведенческой цепи и снизить эффект нарушения воздержания (AVE).`,
         saved: 'Разбор сохранён',
       },
       thought: {
@@ -368,6 +374,7 @@ export const recoveryStrings = {
         balanced: 'Взвешенная мысль',
         action: 'Что сделаю',
         save: 'Сохранить',
+        discussInChat: 'Продолжить разбор в живом чате',
         saved: 'Запись сохранена',
       },
     } as const

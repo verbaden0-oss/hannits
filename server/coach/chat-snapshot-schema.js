@@ -92,6 +92,13 @@ function measureTree(root) {
   return true
 }
 
+const RECOVERY_PHASES = new Set(['acute_withdrawal', 'dopamine_trough', 'pink_cloud', 'steady_maintenance'])
+const THERAPY_MODES = new Set(['cbt_dialogue', 'urge_surfing', 'lapse_chain', 'checkin'])
+const PATHWAYS = new Set(['conditioned', 'emotional', 'impulsive'])
+const CBT_STAGES = new Set(['assessment_agenda', 'socratic_inquiry', 'cognitive_restructuring', 'experiment_barriers', 'consolidation'])
+const JITAI_MODULES = new Set(['curbing_cravings', 'tackling_triggers', 'exploring_expectancies'])
+const GRCS_DOMAINS = new Set(['illusion_of_control', 'predictive_control', 'interpretive_bias', 'inability_to_stop', 'positive_expectancies'])
+
 function parseSnapshot(snapshot) {
   if (!isRecord(snapshot) || snapshot.v !== 2 || !measureTree(snapshot)) return fail()
   if (new TextEncoder().encode(JSON.stringify(snapshot)).byteLength > MAX_SNAPSHOT_BYTES) return fail()
@@ -106,7 +113,7 @@ function parseSnapshot(snapshot) {
   if (!Array.isArray(goals) || goals.length > 20) return fail()
   if (!Array.isArray(skills) || skills.length > 20) return fail()
   if (!Array.isArray(snapshot.mood7d) || snapshot.mood7d.length > 7) return fail()
-  if (!Array.isArray(snapshot.memory) || snapshot.memory.length > 25) return fail()
+  if (!Array.isArray(snapshot.memory) || snapshot.memory.length > 40) return fail()
 
   const completed = snapshot.completedTasks7d
   const recovery = snapshot.recoveryMeta
@@ -197,13 +204,28 @@ function parseSnapshot(snapshot) {
     }),
     mood7d: snapshot.mood7d.map((item) => {
       if (!isRecord(item)) return fail()
-      return { date: date(item.date), mood: finite(item.mood, 1, 5) }
+      return {
+        date: date(item.date),
+        mood: finite(item.mood, 1, 5),
+        ...(item.energy !== undefined ? { energy: integer(item.energy, 1, 5) } : {}),
+        ...(item.stress !== undefined ? { stress: integer(item.stress, 1, 5) } : {}),
+      }
     }),
     recoveryMeta: {
       enabled: recovery.enabled,
       riskWindowHourToday:
         recovery.riskWindowHourToday === null ? null : integer(recovery.riskWindowHourToday, 0, 23),
       hasRiskWindowGap: recovery.hasRiskWindowGap,
+      ...(recovery.sobrietyDays !== undefined
+        ? { sobrietyDays: recovery.sobrietyDays === null ? null : integer(recovery.sobrietyDays, 0, 36500) }
+        : {}),
+      ...(recovery.bestCleanDays !== undefined ? { bestCleanDays: integer(recovery.bestCleanDays, 0, 36500) } : {}),
+      ...(recovery.lastRelapseDaysAgo !== undefined
+        ? { lastRelapseDaysAgo: recovery.lastRelapseDaysAgo === null ? null : integer(recovery.lastRelapseDaysAgo, 0, 36500) }
+        : {}),
+      ...(recovery.recoveryPhase !== undefined
+        ? { recoveryPhase: recovery.recoveryPhase === null ? null : RECOVERY_PHASES.has(recovery.recoveryPhase) ? recovery.recoveryPhase : fail() }
+        : {}),
     },
     coachHistory: {
       acceptedKinds: stringList(history.acceptedKinds, 6, 40),
@@ -216,6 +238,7 @@ function parseSnapshot(snapshot) {
         category: item.category,
         text: boundedText(item.text, 160),
         ...(item.evidenceCount === undefined ? {} : { evidenceCount: integer(item.evidenceCount, 1, 100000) }),
+        ...(typeof item.reasoning === 'string' && item.reasoning.trim() ? { reasoning: boundedText(item.reasoning, 160) } : {}),
       }
     }),
   }
@@ -255,6 +278,175 @@ function parseSnapshot(snapshot) {
 export function parseChatSnapshot(snapshot) {
   try {
     return parseSnapshot(snapshot)
+  } catch {
+    return null
+  }
+}
+
+export function parseClinicalContext(raw) {
+  try {
+    if (!isRecord(raw) || raw.v !== 1 || !measureTree(raw)) return null
+    if (!THERAPY_MODES.has(raw.mode) || !CBT_STAGES.has(raw.cbtStage) || !JITAI_MODULES.has(raw.jitaiModule) || !PATHWAYS.has(raw.pathway)) {
+      return null
+    }
+    const pillars = isRecord(raw.recoveryPillars) ? raw.recoveryPillars : null
+    const form = isRecord(raw.formulation) ? raw.formulation : null
+    const res = isRecord(raw.resilience) ? raw.resilience : null
+    if (!pillars || !form || !res) return null
+
+    const safeText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+    const safeList = (arr, maxItems, maxLen) =>
+      Array.isArray(arr)
+        ? arr.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, maxLen)).slice(0, maxItems)
+        : []
+
+    return {
+      v: 1,
+      mode: raw.mode,
+      cbtStage: raw.cbtStage,
+      jitaiModule: raw.jitaiModule,
+      pathway: raw.pathway,
+      responseBudget: {
+        maxSentencesHint: Number.isInteger(raw.responseBudget?.maxSentencesHint) ? Math.min(20, Math.max(2, raw.responseBudget.maxSentencesHint)) : 10,
+        preferInteractiveWidget: Boolean(raw.responseBudget?.preferInteractiveWidget),
+      },
+      resilience: {
+        cleanDays: Number.isFinite(res.cleanDays) ? Math.max(0, Math.round(res.cleanDays)) : 0,
+        totalDays: Number.isFinite(res.totalDays) ? Math.max(0, Math.round(res.totalDays)) : 0,
+        ratioPct: Number.isFinite(res.ratioPct) ? Math.max(0, Math.min(100, Number(res.ratioPct))) : 100,
+        hasLapseHistory: Boolean(res.hasLapseHistory),
+      },
+      latestGsas: isRecord(raw.latestGsas) && typeof raw.latestGsas.date === 'string' && Number.isFinite(raw.latestGsas.score)
+        ? {
+            date: raw.latestGsas.date.slice(0, 16),
+            score: Math.max(0, Math.min(48, Math.round(raw.latestGsas.score))),
+            delta: typeof raw.latestGsas.delta === 'number' && Number.isFinite(raw.latestGsas.delta) ? Math.round(raw.latestGsas.delta) : null,
+          }
+        : null,
+      topCdTargets: Array.isArray(raw.topCdTargets)
+        ? raw.topCdTargets.slice(0, 5).filter(isRecord).map((t) => ({
+            distortionId: safeText(t.distortionId, 48),
+            grcsDomain: GRCS_DOMAINS.has(t.grcsDomain) ? t.grcsDomain : 'positive_expectancies',
+            priorityScore: Number.isFinite(t.priorityScore) ? Number(t.priorityScore) : 0,
+            frequency: Number.isFinite(t.frequency) ? Math.round(t.frequency) : 1,
+            severity: Number.isFinite(t.severity) ? Math.round(t.severity) : 3,
+            triggerQuote: safeText(t.triggerQuote, 140),
+            bestTechnique: typeof t.bestTechnique === 'string' ? t.bestTechnique.slice(0, 60) : null,
+            avgConvictionDrop: typeof t.avgConvictionDrop === 'number' ? Math.round(t.avgConvictionDrop) : null,
+          }))
+        : [],
+      recoveryPillars: {
+        sobrietyDays: typeof pillars.sobrietyDays === 'number' ? Math.max(0, Math.round(pillars.sobrietyDays)) : null,
+        bestCleanDays: typeof pillars.bestCleanDays === 'number' ? Math.max(0, Math.round(pillars.bestCleanDays)) : 0,
+        lastRelapseDaysAgo: typeof pillars.lastRelapseDaysAgo === 'number' ? Math.max(0, Math.round(pillars.lastRelapseDaysAgo)) : null,
+        recoveryPhase: typeof pillars.recoveryPhase === 'string' ? pillars.recoveryPhase.slice(0, 40) : null,
+        values: safeList(pillars.values, 10, 120),
+        triggers: safeList(pillars.triggers, 12, 120),
+        warningSigns: safeList(pillars.warningSigns, 12, 120),
+        barriers: safeList(pillars.barriers, 12, 120),
+        copingCards: Array.isArray(pillars.copingCards)
+          ? pillars.copingCards.slice(0, 12).filter(isRecord).map((c) => ({
+              id: safeText(c.id, 128),
+              title: safeText(c.title, 80),
+              trigger: safeText(c.trigger, 120),
+              thought: safeText(c.thought, 140),
+              action: safeText(c.action, 140),
+              timesUsed: Number.isFinite(c.timesUsed) ? Math.round(c.timesUsed) : 0,
+              helpfulCount: Number.isFinite(c.helpfulCount) ? Math.round(c.helpfulCount) : 0,
+            })).filter((c) => c.id.length > 0)
+          : [],
+      },
+      formulation: {
+        stageOfChange: safeText(form.stageOfChange, 32),
+        coreBeliefs: Array.isArray(form.coreBeliefs)
+          ? form.coreBeliefs.slice(0, 10).filter(isRecord).map((b) => ({
+              id: safeText(b.id, 128),
+              statement: safeText(b.statement, 160),
+              reframe: typeof b.reframe === 'string' ? b.reframe.slice(0, 180) : null,
+              convictionPct: Number.isFinite(b.convictionPct) ? Math.round(b.convictionPct) : 50,
+              resolved: Boolean(b.resolved),
+            }))
+          : [],
+        intermediateRules: Array.isArray(form.intermediateRules)
+          ? form.intermediateRules.slice(0, 10).filter(isRecord).map((r) => ({
+              id: safeText(r.id, 128),
+              assumption: safeText(r.assumption, 160),
+              alternative: typeof r.alternative === 'string' ? r.alternative.slice(0, 180) : null,
+            }))
+          : [],
+        activeModes: safeList(form.activeModes, 4, 40),
+        trainerWeakSpots: safeList(form.trainerWeakSpots, 12, 48),
+        openExperiments: Array.isArray(form.openExperiments)
+          ? form.openExperiments.slice(0, 6).filter(isRecord).map((e) => ({
+              id: safeText(e.id, 128),
+              hypothesis: safeText(e.hypothesis, 140),
+              action: safeText(e.action, 140),
+              predictedOutcome: safeText(e.predictedOutcome, 140),
+              predictedAnxiety: Number.isFinite(e.predictedAnxiety) ? Math.round(e.predictedAnxiety) : 5,
+            }))
+          : [],
+      },
+      recentUrges: Array.isArray(raw.recentUrges)
+        ? raw.recentUrges.slice(0, 8).filter(isRecord).map((u) => ({
+            date: safeText(u.date, 16),
+            hour: typeof u.hour === 'number' ? u.hour : null,
+            urge: safeText(u.urge, 140),
+            intensity: Number.isFinite(u.intensity) ? Math.round(u.intensity) : 5,
+            intensityAfter: typeof u.intensityAfter === 'number' ? Math.round(u.intensityAfter) : null,
+            emotion: typeof u.emotion === 'string' ? u.emotion.slice(0, 80) : null,
+            triggerCategory: typeof u.triggerCategory === 'string' ? u.triggerCategory.slice(0, 32) : null,
+            haltFlags: safeList(u.haltFlags, 4, 24),
+            copingUsed: typeof u.copingUsed === 'string' ? u.copingUsed.slice(0, 80) : null,
+            outcome: typeof u.outcome === 'string' ? u.outcome.slice(0, 32) : null,
+          }))
+        : [],
+      recentThoughts: Array.isArray(raw.recentThoughts)
+        ? raw.recentThoughts.slice(0, 5).filter(isRecord).map((t) => ({
+            id: safeText(t.id, 128),
+            date: safeText(t.date, 16),
+            situation: safeText(t.situation, 180),
+            automaticThought: safeText(t.automaticThought, 180),
+            emotions: safeText(t.emotions, 100),
+            distortions: safeList(t.distortions, 5, 48),
+            evidenceFor: safeText(t.evidenceFor, 150),
+            evidenceAgainst: safeText(t.evidenceAgainst, 150),
+            balancedThought: safeText(t.balancedThought, 180),
+            convictionBefore: typeof t.convictionBefore === 'number' ? Math.round(t.convictionBefore) : null,
+            convictionAfter: typeof t.convictionAfter === 'number' ? Math.round(t.convictionAfter) : null,
+          }))
+        : [],
+      recentLapses: Array.isArray(raw.recentLapses)
+        ? raw.recentLapses.slice(0, 3).filter(isRecord).map((r) => ({
+            id: safeText(r.id, 128),
+            date: safeText(r.date, 16),
+            episodeType: r.episodeType === 'slip' || r.episodeType === 'binge' ? r.episodeType : null,
+            whatHappened: safeText(r.whatHappened, 180),
+            triggers: safeList(r.triggers, 4, 80),
+            thoughts: safeList(r.thoughts, 4, 80),
+            chain: safeList(r.chain, 5, 100),
+            breakPoint: typeof r.breakPoint === 'string' ? r.breakPoint.slice(0, 140) : null,
+            nextTime: safeText(r.nextTime, 140),
+          }))
+        : [],
+      recentReflections: Array.isArray(raw.recentReflections)
+        ? raw.recentReflections.slice(0, 5).filter(isRecord).map((r) => ({
+            date: safeText(r.date, 16),
+            mood: Number.isFinite(r.mood) ? Number(r.mood) : 3,
+            energy: typeof r.energy === 'number' ? r.energy : null,
+            stress: typeof r.stress === 'number' ? r.stress : null,
+            note: safeText(r.note, 180),
+          }))
+        : [],
+      sessionSummaries: Array.isArray(raw.sessionSummaries)
+        ? raw.sessionSummaries.slice(0, 4).filter(isRecord).map((s) => ({
+            date: safeText(s.date, 16),
+            mode: safeText(s.mode, 32),
+            title: safeText(s.title, 80),
+            summary: safeText(s.summary, 240),
+            keyInsights: safeList(s.keyInsights, 3, 120),
+          }))
+        : [],
+    }
   } catch {
     return null
   }

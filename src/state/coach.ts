@@ -17,6 +17,7 @@ import {
   analyzeCoach,
   analyzePsychology,
   buildChatSnapshot,
+  buildClinicalContext,
   coachLine,
   coachMessages,
   deriveAutoMemoryFacts,
@@ -34,6 +35,7 @@ import {
   type BridgeDomain,
   type ChatChipKind,
   type ChatSnapshotV2,
+  type ClinicalContextV1,
   type CoachInput,
   type CoachMessage,
   type CoachPlan,
@@ -52,6 +54,7 @@ import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
 import { useProfileStore } from './profile'
 import { useRecoveryStore } from './recovery'
+import { useTherapyStore } from './therapy'
 import { useTaskStore } from './tasks'
 import { useSyncStore } from './sync'
 import { useCoachAiStore, getSlot } from './coachAi'
@@ -91,6 +94,8 @@ export interface CoachView {
   brief: CoachBriefV1 | null
   /** Компактный срез всех таблиц и 7-дневного лога для Чат-Диспетчера. */
   chatSnapshot: ChatSnapshotV2
+  /** Расширенный клинический контекст КПТ (передаётся только при наличии согласия на дневник). */
+  clinicalContext: ClinicalContextV1 | null
   /** Единый движок проактивных предложений SmartBridge. */
   smartBridge: SmartBridgeView
   /** Скрыть предложение SmartBridge на 7 дней. */
@@ -331,6 +336,11 @@ export function useCoach(): CoachView {
   const bridgeHistory = useCoachMemoryStore((s) => s.history)
   const syncAutoFacts = useCoachMemoryStore((s) => s.syncAutoFacts)
   const dismissBridgeStore = useCoachMemoryStore((s) => s.dismissBridge)
+  const formulation = useTherapyStore((s) => s.formulation)
+  const therapySessions = useTherapyStore((s) => s.sessions)
+  const activeSessionId = useTherapyStore((s) => s.activeSessionId)
+  const activeMode = useTherapyStore((s) => s.activeMode)
+  const hasThoughtConsent = useCoachAiStore((s) => s.hasThoughtConsent)
 
   const toneSetting = aiSettings?.tone ?? 'direct'
 
@@ -622,8 +632,14 @@ export function useCoach(): CoachView {
           focus: s.focus,
           rating: s.rating,
         })),
-        reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
+        reflections: reflections.map((r) => ({
+          date: r.date,
+          mood: r.mood,
+          ...(typeof r.energy === 'number' ? { energy: r.energy } : {}),
+          ...(typeof r.stress === 'number' ? { stress: r.stress } : {}),
+        })),
         recoveryEnabled: Boolean(recoveryPlan?.enabled),
+        recoveryPlan,
         riskWindows: detectedRiskWindows,
         memory: memoryNotes,
         coachHistory: bridgeHistory,
@@ -644,13 +660,53 @@ export function useCoach(): CoachView {
       skills,
       sessions,
       reflections,
-      recoveryPlan?.enabled,
+      recoveryPlan,
       detectedRiskWindows,
       memoryNotes,
       bridgeHistory,
       psychologyDigest,
     ],
   )
+
+  const clinicalContext = useMemo<ClinicalContextV1 | null>(() => {
+    if (!hasThoughtConsent) return null
+    let activeUserTurns = 0
+    for (const session of therapySessions) {
+      if (session.id === activeSessionId) {
+        for (const t of session.turns) {
+          if (t.role === 'user') activeUserTurns += 1
+        }
+        break
+      }
+    }
+    return buildClinicalContext({
+      today: date,
+      mode: activeMode,
+      userTurnCount: activeUserTurns,
+      afterLapse: plan?.pacing === 'afterLapse',
+      recoveryPlan,
+      formulation,
+      urges,
+      thoughts,
+      reviews,
+      reflections,
+      sessions: therapySessions,
+      activeSessionId,
+    })
+  }, [
+    hasThoughtConsent,
+    date,
+    activeMode,
+    plan?.pacing,
+    recoveryPlan,
+    formulation,
+    urges,
+    thoughts,
+    reviews,
+    reflections,
+    therapySessions,
+    activeSessionId,
+  ])
 
   useEffect(() => {
     const autoFacts = deriveAutoMemoryFacts({
@@ -756,6 +812,7 @@ export function useCoach(): CoachView {
     aiMonthly: aiMonthlyCard,
     brief,
     chatSnapshot,
+    clinicalContext,
     smartBridge,
     dismissBridge,
     recordBridgeEvent,
