@@ -1,0 +1,42 @@
+{
+  "id": "./",
+  "name": "ObsidianWeb — База знаний",
+  "short_name": "ObsidianWeb",
+  "description": "Self-hosted Obsidian-compatible knowledge base, Canvas, Bases & Graph View",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ru",
+  "categories": ["productivity"],
+  "background_color": "#111216",
+  "theme_color": "#111216",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Новая заметка",
+      "short_name": "Заметка",
+      "url": "./?action=new-note",
+      "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Ежедневная заметка",
+      "short_name": "Daily Note",
+      "url": "./?action=daily",
+      "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Поиск",
+      "short_name": "Поиск",
+      "url": "./?action=search",
+      "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}

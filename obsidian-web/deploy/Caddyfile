@@ -1,0 +1,5 @@
+# Замените notes.yourdomain.com на ваш реальный домен, направленный A-записью на IP вашего VPS
+notes.yourdomain.com {
+    encode gzip zstd
+    reverse_proxy obsidian-web:3456
+}

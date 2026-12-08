@@ -1,0 +1,14 @@
+{
+  "name": "obsidian-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted Obsidian-compatible web & PWA knowledge base with real-time VPS sync",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "node server/dist/index.js",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "test": "npm --prefix server test && node --import ./server/node_modules/tsx/dist/loader.mjs --test ./client/test/markdown.test.ts"
+  }
+}
