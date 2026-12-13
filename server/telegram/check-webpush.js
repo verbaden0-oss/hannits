@@ -178,8 +178,11 @@ for k, line in old_entries:
 
 new_path.write_text("\\n".join(final_lines) + "\\n")
 `
-const pyRes = spawnSync('python', ['-c', pyScript, oldFile, newFile], { encoding: 'utf8' })
-assert.equal(pyRes.status, 0)
+// На Linux команда обычно называется python3, на Windows — python.
+const pyRes = ['python3', 'python']
+  .map((command) => spawnSync(command, ['-c', pyScript, oldFile, newFile], { encoding: 'utf8' }))
+  .find((result) => result.status === 0)
+assert.ok(pyRes, 'скрипт слияния telegram.env не выполнился: нужен Python')
 const merged = readFileSync(newFile, 'utf8')
 assert.ok(merged.includes('TELEGRAM_BOT_TOKEN="new_token"'))
 assert.ok(merged.includes('SESSION_SECRET="old_session_secret_123456789012345"'))

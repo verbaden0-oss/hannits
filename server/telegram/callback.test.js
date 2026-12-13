@@ -288,7 +288,8 @@ describe('Telegram interactive callbacks (#111)', () => {
     expect(tgActions).toEqual([{ uid: 'u1', outcome: 'habit_mini' }])
   })
 
-  it('resolves LWW clock skew / soft-deleted row in pocketbaseApi.putRecord via GET + retry PATCH', async () => {
+  /** Отметка привычки, которая уже есть на сервере с более новым временем. */
+  function conflictingServer(serverRow) {
     const calls = []
     const fetcher = vi.fn(async (url, init) => {
       const body = init.body ? JSON.parse(init.body) : null
@@ -300,25 +301,50 @@ describe('Telegram interactive callbacks (#111)', () => {
         return new Response(JSON.stringify({ message: 'id exists' }), { status: 400 })
       }
       if (init.method === 'GET') {
-        return new Response(JSON.stringify({ id: 'abc', user: 'u1', clientUpdatedAt: 999999 }), { status: 200 })
+        return new Response(JSON.stringify({
+          id: remoteRecordId('u1', 'checkins', 'h1:2026-11-21'),
+          user: 'u1',
+          tbl: 'checkins',
+          rid: 'h1:2026-11-21',
+          deleted: false,
+          clientUpdatedAt: 999999,
+          data: { id: 'h1:2026-11-21', habitId: 'h1', date: '2026-11-21', status: 'mini', note: 'с телефона' },
+          ...serverRow,
+        }), { status: 200 })
       }
       return new Response(JSON.stringify({ id: 'abc' }), { status: 200 })
     })
-
     const pb = pocketbaseApi('http://127.0.0.1:8090', fetcher)
-    const res = await pb.putRecord({ id: 'u1', token: 'tok' }, {
+    const put = () => pb.putRecord({ id: 'u1', token: 'tok' }, {
       tbl: 'checkins',
       rid: 'h1:2026-11-21',
       data: { id: 'h1:2026-11-21', habitId: 'h1', date: '2026-11-21', status: 'done', updatedAt: 500 },
       deleted: false,
       clientUpdatedAt: 500,
     })
+    return { calls, put }
+  }
+
+  it('resolves LWW clock skew in pocketbaseApi.putRecord via GET + retry PATCH and keeps server fields', async () => {
+    const { calls, put } = conflictingServer({})
+    const res = await put()
 
     expect(res.ok).toBe(true)
     expect(res.clientUpdatedAt).toBe(1000000)
     expect(calls.map((c) => c.method)).toEqual(['PATCH', 'POST', 'GET', 'PATCH'])
     expect(calls[3].body.clientUpdatedAt).toBe(1000000)
     expect(calls[3].body.data.updatedAt).toBe(1000000)
+    expect(calls[3].body.data).toMatchObject({ status: 'done', note: 'с телефона' })
+  })
+
+  it('does not revive a deleted check-in or write over a foreign row', async () => {
+    const deleted = conflictingServer({ deleted: true })
+    await expect(deleted.put()).rejects.toThrow('stale')
+    expect(deleted.calls.map((c) => c.method)).toEqual(['PATCH', 'POST', 'GET'])
+
+    const foreign = conflictingServer({ user: 'u2' })
+    await expect(foreign.put()).rejects.toThrow('server-unavailable')
+    expect(foreign.calls.map((c) => c.method)).toEqual(['PATCH', 'POST', 'GET'])
   })
 
   it('attaches inline reply_markup when runNotifications delivers habit and task reminders', async () => {
@@ -372,6 +398,7 @@ describe('Telegram interactive callbacks (#111)', () => {
     const subscription = {
       endpoint: 'https://fcm.googleapis.com/fcm/send/test-subscription',
       keys: { p256dh: 'test-key', auth: 'test-auth' },
+      bindingId: '11111111-2222-4333-8444-555555555555',
     }
     store.put({
       id: 'u1',
@@ -415,7 +442,8 @@ describe('Telegram interactive callbacks (#111)', () => {
     await service.runNotifications()
 
     expect(pushCalls).toHaveLength(2)
-    expect(pushCalls.map(({ payload }) => payload)).toEqual([
+    expect(pushCalls.every(({ payload }) => payload.ownerId === 'u1' && payload.bindingId === subscription.bindingId)).toBe(true)
+    expect(pushCalls.map(({ payload }) => payload.notification)).toEqual([
       { title: 'Задача на 08:00', body: 'Новая задача', url: '/today', tag: 'task-task-current-2026-11-21' },
       { title: 'Задача на 08:05', body: 'Старая задача', url: '/today', tag: 'task-task-legacy-2026-11-21' },
     ])

@@ -224,7 +224,7 @@ describe('bounded, relevant Mentor chat context', () => {
     expect(result.snapshot.mood7d[0].stress).toBe(5)
   })
 
-  it('validates and clamps ClinicalContextV1 via parseClinicalContext', () => {
+  it('keeps only therapy state from ClinicalContextV1 and drops private recovery details', () => {
     const valid = parseClinicalContext({
       v: 1,
       mode: 'urge_surfing',
@@ -254,8 +254,10 @@ describe('bounded, relevant Mentor chat context', () => {
 
     expect(valid).not.toBeNull()
     expect(valid.mode).toBe('urge_surfing')
-    expect(valid.recoveryPillars.copingCards.length).toBe(1)
-    expect(valid.latestGsas.score).toBe(21)
+    expect(valid.responseBudget).toEqual({ maxSentencesHint: 6, preferInteractiveWidget: true })
+    expect(valid.resilience).toEqual({ cleanDays: 12, totalDays: 14, ratioPct: 86, hasLapseHistory: true })
+    // Карточки, убеждения и оценки в запрос к модели не попадают: личные записи сервер берёт сам, по согласию.
+    expect(Object.keys(valid).sort()).toEqual(['cbtStage', 'jitaiModule', 'mode', 'pathway', 'resilience', 'responseBudget', 'v'])
 
     expect(parseClinicalContext({ v: 2, mode: 'urge_surfing' })).toBeNull()
     expect(parseClinicalContext({ v: 1, mode: 'unknown_mode' })).toBeNull()

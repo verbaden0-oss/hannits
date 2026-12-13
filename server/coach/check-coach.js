@@ -1045,9 +1045,10 @@ const sseRes = await callStreamApi('/api/telegram/coach/chat', {
   body: {
     channel: 'app',
     stream: true,
-    message: 'Мне очень хочется отыграться, кажется автомат вот-вот даст бонус.',
+    message: 'Мне очень хочется отыграться, кажется автомат вот-вот даст бонус. Мой номер +7 999 123-45-67.',
+    historyScope: 'standard',
     history: [
-      { role: 'user', text: 'Весь день держусь, но вечером накрыло' },
+      { role: 'user', text: 'Весь день держусь, но вечером накрыло. Пиши на test@example.com' },
       { role: 'assistant', text: 'Что именно стало главным триггером вечером?' },
     ],
     clinicalContext: {
@@ -1100,9 +1101,14 @@ assert.equal(doneEvent.data.widgets?.length, 1, 'GenUI виджет reframe_slid
 assert.equal(doneEvent.data.widgets[0].kind, 'reframe_slider')
 
 const serializedModelReq = JSON.stringify(lastModelRequest)
-assert.ok(serializedModelReq.includes('Вечерний стоп') && serializedModelReq.includes('[скрыто]'), 'clinicalContext должен попадать в запрос с замаскированными ПДн')
-assert.ok(!serializedModelReq.includes('999 123-45-67'), 'телефон в clinicalContext должен очищаться scrubValue')
-assert.ok(!serializedModelReq.includes('test@example.com'), 'email в clinicalContext должен очищаться scrubValue')
+const contextMessage = lastModelRequest.messages.find((m) => m.content.startsWith('Контекст пользователя Stride'))
+assert.ok(contextMessage?.content.includes('"cleanDays":10'), 'состояние терапии из clinicalContext должно попадать в запрос')
+assert.ok(serializedModelReq.includes('[скрыто]'), 'ПДн в беседе должны заменяться пометкой')
+assert.ok(!serializedModelReq.includes('999 123-45-67'), 'телефон не должен уходить в модель')
+assert.ok(!serializedModelReq.includes('test@example.com'), 'email не должен уходить в модель')
+for (const secret of ['Вечерний стоп', 'Я должен вернуть деньги сразу', 'DNS-блокировка и звонок другу']) {
+  assert.ok(!serializedModelReq.includes(secret), 'личные записи из clinicalContext не должны уходить в модель')
+}
 assert.ok(Array.isArray(lastModelRequest?.messages) && lastModelRequest.messages.length >= 4, 'многоходовая история должна передаваться нативным messages[]')
 
 // 16b. Анти-сикофантия: потакание ставкам отклоняется validateTherapistReply
