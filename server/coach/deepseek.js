@@ -53,9 +53,9 @@ function buildRequestBody({ model, messages, maxTokens, temperature, enableThink
   };
 }
 
-export function createDeepSeek({ apiKey, baseUrl = "https://api.deepseek.com", fetcher = fetch, now = () => Date.now(), log = console.log, onCircuitOpen = null, defaultReasoningEffort = "max" }) {
+export function createDeepSeek({ apiKey, baseUrl = "https://api.deepseek.com", fetcher = fetch, now = () => Date.now(), log = console.log, onCircuitOpen = null, defaultReasoningEffort = "high" }) {
   let circuitOpenUntil = 0
-  const defaultEffort = resolveEffort(defaultReasoningEffort, "max");
+  const defaultEffort = resolveEffort(defaultReasoningEffort, "high");
 
   return {
     isCircuitOpen() {

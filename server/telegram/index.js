@@ -42,7 +42,7 @@ const coachEnabled = (process.env.COACH_ENABLED === '1' || process.env.COACH_ENA
 const coachDeepseek = coachApiKey ? createDeepSeek({
   apiKey: coachApiKey,
   baseUrl: process.env.COACH_BASE_URL ?? 'https://api.deepseek.com',
-  defaultReasoningEffort: process.env.COACH_REASONING_EFFORT || "max",
+  defaultReasoningEffort: process.env.COACH_REASONING_EFFORT || "high",
   onCircuitOpen: () => coachAlerts.notifyCircuitOpen(),
 }) : null
 const claimsReader = coachEnabled ? createConfiguredReader(process.env) : null;

@@ -45,7 +45,7 @@ export function createBrainWorker({ mcp, deepseek, model, log = console.log }) {
 ${RESUME_NOTE}` }
               ],
               enableThinking: true,
-              reasoningEffort: "max",
+              reasoningEffort: process.env.BRAIN_REASONING_EFFORT || "high",
               maxTokens: MAX_OUTPUT_TOKENS,
               timeoutMs: RUN_TIMEOUT_MS,
               tools,
