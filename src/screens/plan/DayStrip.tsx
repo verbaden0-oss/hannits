@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { ru } from '../../content/ru'
-import { haptic } from '../../design/haptics'
+import { hapticSelection } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import type { AgendaStripDay } from '../../engine/agenda'
 import { today, weekday } from '../../engine/dates'
@@ -51,7 +51,7 @@ export function DayStrip({ start, days, selectedDate, onSelect }: DayStripProps)
             whileTap={m.press.whileTap}
             transition={m.spring}
             onClick={() => {
-              haptic()
+              hapticSelection()
               onSelect(date)
             }}
             aria-pressed={active}

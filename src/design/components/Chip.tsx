@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
-import { haptic } from '../haptics'
+import { hapticSelection } from '../haptics'
 
 export interface ChipProps
   extends Omit<
@@ -21,7 +21,7 @@ export function Chip({ selected = false, className = '', children, ...rest }: Ch
     <motion.button
       type="button"
       whileTap={m.press.whileTap}
-      onTapStart={() => haptic()}
+      onTapStart={() => hapticSelection()}
       aria-pressed={selected}
       transition={m.spring}
       className={['touch inline-flex shrink-0 items-center justify-center font-medium', className].join(' ')}

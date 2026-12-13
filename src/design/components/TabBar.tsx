@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { CalendarCheck, NotebookPen, ShieldCheck, Sparkles, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Icon } from './Icon'
-import { haptic } from '../haptics'
+import { hapticSelection } from '../haptics'
 import { useMotion } from '../motion'
 import { SCROLL_TOP_EVENT } from '../navigation'
 import { ru } from '../../content/ru'
@@ -36,7 +36,7 @@ export function TabBar({ tabs }: TabBarProps) {
             to={tab.to}
             onClick={(e) => {
               const active = e.currentTarget.getAttribute('aria-current') === 'page'
-              haptic()
+              hapticSelection()
               if (active) {
                 e.preventDefault()
                 window.dispatchEvent(new Event(SCROLL_TOP_EVENT))

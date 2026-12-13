@@ -12,6 +12,7 @@ import { useCoachMemoryStore, type StoredChatTurn } from './coachMemory'
 import { useSyncStore } from './sync'
 import { useTherapyStore } from './therapy'
 import { useUiStore } from './ui'
+import { notifyBackgroundCoachReply, startNativeBackgroundWork } from './nativeBackgroundTask'
 
 interface ChatRunState {
   sending: boolean
@@ -66,6 +67,7 @@ const currentToken = () => useSyncStore.getState().session?.token ?? null
 
 export async function sendChatMessage({ text, token, basicChat, params, onStored }: ChatRunInput): Promise<void> {
   if (useChatRunStore.getState().sending) return
+  const bgWork = startNativeBackgroundWork()
   const controller = new AbortController()
   const isStale = () => controller.signal.aborted || currentToken() !== token
   useChatRunStore.setState({ sending: true, text: '', sessionId: null, crisis: false })
@@ -93,7 +95,11 @@ export async function sendChatMessage({ text, token, basicChat, params, onStored
     if (isStale()) return
     if (reply?.crisis) {
       useChatRunStore.setState({ crisis: true })
-      if (watchers === 0) toast(ru.coachAi.chat.answerReady)
+      if (bgWork.isInBackground()) {
+        void notifyBackgroundCoachReply(ru.coachAi.chat.answerReady)
+      } else if (watchers === 0) {
+        toast(ru.coachAi.chat.answerReady)
+      }
       return
     }
     if (!reply?.reply) {
@@ -126,13 +132,18 @@ export async function sendChatMessage({ text, token, basicChat, params, onStored
       },
       sessionId ?? undefined,
     )
-    if (watchers === 0) toast(ru.coachAi.chat.answerReady)
+    if (bgWork.isInBackground()) {
+      void notifyBackgroundCoachReply(reply.reply)
+    } else if (watchers === 0) {
+      toast(ru.coachAi.chat.answerReady)
+    }
     if (reply.followUp) {
       useCoachAgentStore.getState().recordLocalFollowUp(reply.followUp, !basicAnswer || Boolean(params.clinicalContext))
     }
   } catch (error: unknown) {
     if (!controller.signal.aborted) toast(isRateLimited(error) ? ru.coachAi.chat.rateLimited : ru.coachAi.chat.error)
   } finally {
+    bgWork.finish()
     stopWatchingAccount()
     useChatRunStore.setState({ sending: false, text: '' })
   }

@@ -7,7 +7,8 @@ import { Button, Card, Chip, ConfirmSheet, Icon, Ring, Screen, Slider } from '..
 import { useMotion } from '../../design/motion'
 import { useSkillStore } from '../../state/skills'
 import { useUiStore } from '../../state/ui'
-import { haptic, playCompletionChime } from '../../design/haptics'
+import { haptic, hapticSuccess, playCompletionChime, warmUpAudio } from '../../design/haptics'
+import { useWakeLock } from '../../design/wakeLock'
 import { useGoBack } from '../../design/navigation'
 import { readJSON, writeJSON } from '../../state/local'
 
@@ -60,34 +61,6 @@ function elapsedOf(s: StoredSession, now: number): number {
   return s.base + (s.startedAt !== null ? (now - s.startedAt) / 1000 : 0)
 }
 
-/** Не даём экрану погаснуть, пока идёт таймер (где поддерживается Wake Lock). */
-function useWakeLock(active: boolean): void {
-  useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    let cancelled = false
-    const request = () => {
-      navigator.wakeLock
-        .request('screen')
-        .then((l) => {
-          if (cancelled) void l.release()
-          else lock = l
-        })
-        .catch(() => undefined)
-    }
-    request()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') request()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      cancelled = true
-      document.removeEventListener('visibilitychange', onVisible)
-      void lock?.release().catch(() => undefined)
-    }
-  }, [active])
-}
-
 /** Сессия: цель → таймер → самооценка (осознанная практика в едином стиле Stride). */
 export function SessionScreen() {
   const { id = '' } = useParams<{ id: string }>()
@@ -135,7 +108,7 @@ export function SessionScreen() {
   useEffect(() => {
     if (left <= 0 && running && !notified.current) {
       notified.current = true
-      haptic([60, 60, 60])
+      hapticSuccess()
       playCompletionChime()
       toast(ru.session.timeUp)
     }
@@ -145,6 +118,7 @@ export function SessionScreen() {
 
   const start = () => {
     haptic()
+    warmUpAudio()
     setNow(Date.now())
     setState((s) => ({ ...s, phase: 'timer', startedAt: s.startedAt ?? Date.now() }))
   }

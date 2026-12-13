@@ -4,7 +4,8 @@ import { Activity, CheckCircle2, Timer, Waves, Wind, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, Screen, Slider } from '../../design/components'
 import { useMotion } from '../../design/motion'
-import { haptic } from '../../design/haptics'
+import { haptic, hapticSelection, hapticSuccess, playCompletionChime, warmUpAudio } from '../../design/haptics'
+import { useWakeLock } from '../../design/wakeLock'
 import { useGoBack } from '../../design/navigation'
 import { today } from '../../engine/dates'
 import { breathingPhase } from '../../engine/breathing'
@@ -16,42 +17,24 @@ type Phase = 'name' | 'breathe' | 'rate' | 'wait' | 'done'
 const DEFAULT_MIN = 3
 const ACTIVE_PHASES: readonly Phase[] = ['name', 'breathe', 'rate', 'wait']
 
-/** Не даём экрану гаснуть во время практики (где поддерживается Wake Lock). */
-function useWakeLock(active: boolean): void {
-  useEffect(() => {
-    if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    let cancelled = false
-    const request = () => {
-      navigator.wakeLock
-        .request('screen')
-        .then((l) => {
-          if (cancelled) void l.release()
-          else lock = l
-        })
-        .catch(() => undefined)
-    }
-    request()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') request()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      cancelled = true
-      document.removeEventListener('visibilitychange', onVisible)
-      void lock?.release().catch(() => undefined)
-    }
-  }, [active])
-}
-
 /** Дышащий круг в духе Apple Mindfulness: 4 с вдох / 4 с задержка / 6 с выдох, с мягкими концентрическими ореолами. */
 function BreathingCircle() {
   const m = useMotion()
   const [phase, setPhase] = useState(0)
+  const prevPhaseRef = useRef<number | null>(null)
   useEffect(() => {
     const started = Date.now()
     const tick = () => {
-      setPhase(breathingPhase(Date.now() - started))
+      const next = breathingPhase(Date.now() - started)
+      if (prevPhaseRef.current === null) {
+        prevPhaseRef.current = next
+      } else if (prevPhaseRef.current !== next) {
+        prevPhaseRef.current = next
+        if (next === 0) haptic('light')
+        else if (next === 1) hapticSelection()
+        else haptic('medium')
+      }
+      setPhase(next)
     }
     tick()
     const id = setInterval(tick, 250)
@@ -87,7 +70,6 @@ function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void })
   const total = minutes * 60
   const [left, setLeft] = useState(total)
   const done = useRef(false)
-  useWakeLock(true)
   useEffect(() => {
     done.current = false
     setLeft(total)
@@ -99,7 +81,8 @@ function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void })
       if (rest === 0 && !done.current) {
         done.current = true
         clearInterval(id)
-        haptic([12, 40, 18])
+        hapticSuccess()
+        playCompletionChime()
         onDone()
       }
     }, 250)
@@ -127,6 +110,8 @@ export function SosScreen() {
   const [intensity, setIntensity] = useState(6)
   const [emotion, setEmotion] = useState('')
   const [minutes, setMinutes] = useState(DEFAULT_MIN)
+
+  useWakeLock(phase === 'breathe' || phase === 'wait')
 
   const finish = () => {
     addUrge({ date: today(), urge: urge.trim() || '—', intensity, emotion: emotion.trim() || null })
@@ -214,6 +199,7 @@ export function SosScreen() {
               <Button
                 onClick={() => {
                   haptic()
+                  warmUpAudio()
                   setPhase('breathe')
                 }}
               >
@@ -286,6 +272,7 @@ export function SosScreen() {
               <Button
                 onClick={() => {
                   haptic()
+                  warmUpAudio()
                   setPhase('wait')
                 }}
               >

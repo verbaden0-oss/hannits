@@ -70,7 +70,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
-          if (id.includes('node_modules/@capacitor/') || id.includes('node_modules/@aparajita/')) return 'vendor-capacitor'
+          if (
+            id.includes('node_modules/@capacitor/') ||
+            id.includes('node_modules/@capacitor-community/') ||
+            id.includes('node_modules/@capawesome/') ||
+            id.includes('node_modules/@aparajita/')
+          ) {
+            return 'vendor-capacitor'
+          }
           if (id.includes('node_modules/framer-motion')) return 'vendor-framer'
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons'
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) return 'vendor-react'

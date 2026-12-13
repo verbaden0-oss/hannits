@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
-import { haptic } from '../haptics'
+import { hapticSelection } from '../haptics'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -48,7 +48,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
               buttons?.[next]?.focus()
             }}
             onClick={() => {
-              if (!active) haptic()
+              if (!active) hapticSelection()
               onChange(option.value)
             }}
             className="touch relative min-w-0 flex-1 rounded-[var(--stride-radius-segment)] px-1 py-0.5 text-caption font-semibold whitespace-normal break-words"

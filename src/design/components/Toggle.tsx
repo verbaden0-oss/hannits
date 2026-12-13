@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
-import { haptic } from '../haptics'
+import { hapticSelection } from '../haptics'
 
 export interface ToggleProps {
   checked: boolean
@@ -28,7 +28,7 @@ export function Toggle({ checked, onChange, label, disabled, describedBy, childr
       whileTap={m.pressSoft.whileTap}
       transition={m.spring}
       onClick={() => {
-        haptic()
+        hapticSelection()
         onChange(!checked)
       }}
       className={children !== undefined ? 'touch flex w-full items-center justify-between gap-2' : 'touch flex shrink-0 items-center justify-end'}
