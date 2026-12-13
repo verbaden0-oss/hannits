@@ -1,13 +1,16 @@
 name: Deploy Stride to Production
 
+# Автодеплой отключён 13.12.2026: экраны в repo старше рабочих на сервере.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type REPLACE-LIVE to overwrite the live app'
+        required: true
 
 jobs:
   deploy:
+    if: inputs.confirm == 'REPLACE-LIVE'
     runs-on: ubuntu-latest
 
     steps:
