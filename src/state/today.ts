@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
-import { addDays, today, weekday } from '../engine/dates'
+import { useMemo } from 'react'
+import { addDays, weekday } from '../engine/dates'
 import { dayRings, type DayRings } from '../engine/rings'
-import { habitHistory, isYesterdayOpen, pickDaily, weekStrip, type DayMark, type WeekDay } from '../engine/history'
+import { groupByHabit, habitHistory, isYesterdayOpen, pickDaily, recentCheckins, weekStrip, type DayMark, type WeekDay } from '../engine/history'
 import { doneInWeek } from '../engine/streak'
 import { ru } from '../content/ru'
 import type { CheckinStatus, Habit, PlanStage, Reflection, Skill } from '../db/types'
 import { useHabitStore } from './habits'
 import { useSkillStore } from './skills'
 import { useProfileStore } from './profile'
+import { useDayStore } from './day'
 
 export interface TodayHabit {
   habit: Habit
@@ -94,31 +95,6 @@ export interface TodayView {
   bump(habitId: string): Promise<void>
 }
 
-
-/** Следит за сменой дня (полночь, возвращение в приложение) и перечитывает хранилища под новую дату. */
-function useCurrentDate(): string {
-  const [currentDate, setCurrentDate] = useState(today)
-  useEffect(() => {
-    let shown = today()
-    const check = () => {
-      const now = today()
-      if (now === shown) return
-      // Сначала пересчёт хранилищ под новый день, потом смена даты — без мгновения со вчерашними отметками.
-      shown = now
-      void Promise.all([useHabitStore.getState().load(), useSkillStore.getState().load()]).then(() => setCurrentDate(now))
-    }
-    const timer = setInterval(check, 10_000)
-    document.addEventListener('visibilitychange', check)
-    window.addEventListener('focus', check)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
-      window.removeEventListener('focus', check)
-    }
-  }, [])
-  return currentDate
-}
-
 /**
  * Готовые данные экрана «Сегодня»: кольца, привычки по времени суток, практика, рефлексия,
  * предложения уровня. Экран ничего не считает сам (PLAN §1).
@@ -135,7 +111,7 @@ export function useToday(): TodayView {
   const cards = useSkillStore((s) => s.cards)
   const reflections = useProfileStore((s) => s.reflections)
   const name = useProfileStore((s) => s.profile.name)
-  const date = useCurrentDate()
+  const date = useDayStore((s) => s.date)
 
   return useMemo(() => {
     const wd = weekday(date)
@@ -145,7 +121,10 @@ export function useToday(): TodayView {
     const countByHabit = new Map<string, number>()
     /** Любая отметка за вчера — день закрыт, «Сделал вчера» не предлагаем (включая явный пропуск и заморозку). */
     const yesterdayMarked = new Set<string>()
-    for (const c of checkins) {
+    // Экрану нужны только последние 7 дней: за годы отметок набираются тысячи.
+    const recent = recentCheckins(checkins, date)
+    const recentByHabit = groupByHabit(recent)
+    for (const c of recent) {
       if (c.date === date) {
         statusByHabit.set(c.habitId, c.status)
         if (c.count !== undefined) countByHabit.set(c.habitId, c.count)
@@ -157,7 +136,8 @@ export function useToday(): TodayView {
       .filter((h) => !h.archived)
       .map((habit) => {
         const streak = streaks[habit.id]
-        const history = habitHistory(habit, checkins, date)
+        const entries = recentByHabit.get(habit.id) ?? []
+        const history = habitHistory(habit, entries, date)
         const historyDone = history.filter((m) => m === 'done').length
         const historyPlanned = history.filter((m) => m !== 'off' && m !== 'none').length
         const todayStatus = statusByHabit.get(habit.id) ?? null
@@ -165,7 +145,7 @@ export function useToday(): TodayView {
         const count = target ? (countByHabit.get(habit.id) ?? (todayStatus === 'done' ? target : 0)) : 0
         // «N раз в неделю»: цель — N выполнений за неделю в любые дни; при достижении — «сделано» на всю неделю.
         const weeklyTarget = habit.weeklyTarget && habit.weeklyTarget >= 1 ? habit.weeklyTarget : null
-        const weekDone = weeklyTarget ? doneInWeek(checkins.filter((c) => c.habitId === habit.id), date) : 0
+        const weekDone = weeklyTarget ? doneInWeek(entries, date) : 0
         const weekReached = weeklyTarget !== null && weekDone >= weeklyTarget
         const status = weeklyTarget && weekReached ? 'done' : todayStatus
         // «Сделал вчера» — только день без ЛЮБОЙ отметки, начиная с max(createdAt, restoredAt) (Z6).
@@ -220,7 +200,7 @@ export function useToday(): TodayView {
     const allHabitsDone = scheduled.length > 0 && doneHabits === scheduled.length
     const week = weekStrip(
       habits.filter((h) => !h.archived),
-      checkins,
+      recent,
       date,
     )
     return {

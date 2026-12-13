@@ -85,6 +85,9 @@ async function loadPlan(seed: boolean): Promise<RecoveryPlan> {
   return defaultRecoveryPlan
 }
 
+/** Сколько правок плана ещё пишется в базу: промежуточный результат не должен затереть набранное позже. */
+let pendingUpdates = 0
+
 export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   loaded: false,
   plan: defaultRecoveryPlan,
@@ -116,9 +119,23 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   },
 
   async update(patch) {
-    const next: RecoveryPlan = { ...get().plan, ...patch, id: 'me' }
-    await db.recoveryPlan.put(next)
-    set({ plan: next })
+    const shown = get().plan
+    // На экране — сразу: иначе при быстром вводе поле возвращается к прежнему тексту.
+    set({ plan: { ...shown, ...patch, id: 'me' } })
+    pendingUpdates++
+    try {
+      await db.transaction('rw', db.recoveryPlan, async () => {
+        const current = (await db.recoveryPlan.get('me')) ?? shown
+        await db.recoveryPlan.put({ ...current, ...patch, id: 'me' })
+      })
+    } finally {
+      pendingUpdates--
+      // Последняя правка сверяет экран с базой; после ошибки возвращается сохранённое.
+      if (pendingUpdates === 0) {
+        const plan = await loadPlan(false).catch(() => null)
+        if (plan && pendingUpdates === 0) set({ plan })
+      }
+    }
   },
 
   async completePractice(practiceKey) {

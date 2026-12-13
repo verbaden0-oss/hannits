@@ -30,6 +30,14 @@ async function refresh(): Promise<Goal[]> {
   return db.goals.toArray()
 }
 
+/** Правка свежей записи в одной транзакции: быстрые касания подряд не затирают друг друга. */
+async function change(id: string, edit: (goal: Goal) => Goal): Promise<void> {
+  await db.transaction('rw', db.goals, async () => {
+    const goal = await db.goals.get(id)
+    if (goal) await db.goals.put(edit(goal))
+  })
+}
+
 export const useGoalStore = create<GoalState>()((set, get) => ({
   loaded: false,
   goals: [],
@@ -60,9 +68,8 @@ export const useGoalStore = create<GoalState>()((set, get) => ({
   },
 
   async update(id, patch) {
-    const goal = get().goals.find((g) => g.id === id)
-    if (!goal) return
-    const next: Goal = {
+    if (!get().goals.some((g) => g.id === id)) return
+    await change(id, (goal) => ({
       ...goal,
       ...patch,
       title: patch.title !== undefined ? patch.title.trim() || goal.title : goal.title,
@@ -70,8 +77,7 @@ export const useGoalStore = create<GoalState>()((set, get) => ({
       targetDate: patch.targetDate !== undefined ? patch.targetDate || null : goal.targetDate,
       habitId: patch.habitId !== undefined ? patch.habitId || null : goal.habitId,
       skillId: patch.skillId !== undefined ? patch.skillId || null : goal.skillId,
-    }
-    await db.goals.put(next)
+    }))
     set({ goals: await refresh() })
   },
 
@@ -81,33 +87,31 @@ export const useGoalStore = create<GoalState>()((set, get) => ({
   },
 
   async addMilestone(goalId, title) {
-    const goal = get().goals.find((g) => g.id === goalId)
     const text = title.trim()
-    if (!goal || !text) return
+    if (!text || !get().goals.some((g) => g.id === goalId)) return
     const milestone: GoalMilestone = { id: crypto.randomUUID(), title: text, done: false }
-    await db.goals.put({ ...goal, milestones: [...goal.milestones, milestone] })
+    await change(goalId, (goal) => ({ ...goal, milestones: [...goal.milestones, milestone] }))
     set({ goals: await refresh() })
   },
 
   async toggleMilestone(goalId, milestoneId) {
-    const goal = get().goals.find((g) => g.id === goalId)
-    if (!goal) return
-    const milestones = goal.milestones.map((m) => (m.id === milestoneId ? { ...m, done: !m.done } : m))
-    await db.goals.put({ ...goal, milestones })
+    if (!get().goals.some((g) => g.id === goalId)) return
+    await change(goalId, (goal) => ({
+      ...goal,
+      milestones: goal.milestones.map((m) => (m.id === milestoneId ? { ...m, done: !m.done } : m)),
+    }))
     set({ goals: await refresh() })
   },
 
   async removeMilestone(goalId, milestoneId) {
-    const goal = get().goals.find((g) => g.id === goalId)
-    if (!goal) return
-    await db.goals.put({ ...goal, milestones: goal.milestones.filter((m) => m.id !== milestoneId) })
+    if (!get().goals.some((g) => g.id === goalId)) return
+    await change(goalId, (goal) => ({ ...goal, milestones: goal.milestones.filter((m) => m.id !== milestoneId) }))
     set({ goals: await refresh() })
   },
 
   async setStatus(id, status) {
-    const goal = get().goals.find((g) => g.id === id)
-    if (!goal) return
-    await db.goals.put({ ...goal, status })
+    if (!get().goals.some((g) => g.id === id)) return
+    await change(id, (goal) => ({ ...goal, status }))
     set({ goals: await refresh() })
   },
 }))

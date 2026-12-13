@@ -110,28 +110,32 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
   },
 
   async update(id, patch) {
-    const task = get().tasks.find((t) => t.id === id)
-    if (!task) return
-    const isPostponed = patch.date !== undefined && task.date !== null && patch.date !== null && patch.date > task.date && task.status === 'open'
-    const postponedCount = isPostponed ? (task.postponedCount ?? 0) + 1 : (task.postponedCount)
-    const reminderConfigured = patch.remindConfigured ?? (patch.remind !== undefined ? true : task.remindConfigured)
-    const remind = patch.remind ?? (patch.time && task.remindConfigured !== true ? true : task.remind)
-    const next: Task = {
-      ...task,
-      ...patch,
-      title: patch.title !== undefined ? patch.title.trim() || task.title : task.title,
-      note: patch.note !== undefined ? patch.note?.trim() || null : task.note,
-      time: patch.time !== undefined ? patch.time || null : task.time,
-      goalId: patch.goalId !== undefined ? patch.goalId || null : task.goalId,
-      habitId: patch.habitId !== undefined ? patch.habitId || null : task.habitId,
-      skillId: patch.skillId !== undefined ? patch.skillId || null : task.skillId,
-      practiceKey: patch.practiceKey !== undefined ? patch.practiceKey ?? null : task.practiceKey,
-      remind,
-      ...(reminderConfigured !== undefined ? { remindConfigured: reminderConfigured } : {}),
-      ...(postponedCount !== undefined ? { postponedCount } : {}),
-    }
-    await db.tasks.put(next)
-    const saved = (await db.tasks.get(id)) ?? next
+    const shown = get().tasks.find((t) => t.id === id)
+    if (!shown) return
+    // Чтение и запись — одной транзакцией: две правки подряд не затирают друг друга.
+    const saved = await db.transaction('rw', db.tasks, async () => {
+      const task = (await db.tasks.get(id)) ?? shown
+      const isPostponed = patch.date !== undefined && task.date !== null && patch.date !== null && patch.date > task.date && task.status === 'open'
+      const postponedCount = isPostponed ? (task.postponedCount ?? 0) + 1 : (task.postponedCount)
+      const reminderConfigured = patch.remindConfigured ?? (patch.remind !== undefined ? true : task.remindConfigured)
+      const remind = patch.remind ?? (patch.time && task.remindConfigured !== true ? true : task.remind)
+      const next: Task = {
+        ...task,
+        ...patch,
+        title: patch.title !== undefined ? patch.title.trim() || task.title : task.title,
+        note: patch.note !== undefined ? patch.note?.trim() || null : task.note,
+        time: patch.time !== undefined ? patch.time || null : task.time,
+        goalId: patch.goalId !== undefined ? patch.goalId || null : task.goalId,
+        habitId: patch.habitId !== undefined ? patch.habitId || null : task.habitId,
+        skillId: patch.skillId !== undefined ? patch.skillId || null : task.skillId,
+        practiceKey: patch.practiceKey !== undefined ? patch.practiceKey ?? null : task.practiceKey,
+        remind,
+        ...(reminderConfigured !== undefined ? { remindConfigured: reminderConfigured } : {}),
+        ...(postponedCount !== undefined ? { postponedCount } : {}),
+      }
+      await db.tasks.put(next)
+      return (await db.tasks.get(id)) ?? next
+    })
     set({ tasks: upsertTask(get().tasks, saved) })
   },
 
@@ -150,7 +154,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
     const done = completeTask(task, new Date().toISOString())
     await db.tasks.put(done)
     const savedDone = (await db.tasks.get(id)) ?? done
-    let nextTasks = upsertTask(get().tasks, savedDone)
+    // Каждый шаг ложится на свежее состояние: пока шла запись, могли закрыть другую задачу.
+    set({ tasks: upsertTask(get().tasks, savedDone) })
 
     const nextDate = nextOccurrence(task, task.date ?? today())
     if (nextDate !== null) {
@@ -164,12 +169,12 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
           status: 'open',
           completedAt: null,
           seriesId,
-          sortOrder: nextSortOrder(nextTasks, nextDate),
+          sortOrder: nextSortOrder(get().tasks, nextDate),
           createdAt: today(),
         }
         await db.tasks.add(next)
         const savedNext = (await db.tasks.get(next.id)) ?? next
-        nextTasks = upsertTask(nextTasks, savedNext)
+        set({ tasks: upsertTask(get().tasks, savedNext) })
       }
     }
     if (task.practiceKey) {
@@ -182,7 +187,6 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
         await recovery.completePractice(task.practiceKey)
       }
     }
-    set({ tasks: nextTasks })
   }),
 
   async remove(id) {

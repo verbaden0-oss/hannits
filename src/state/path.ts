@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Habit } from '../db/types'
-import { today } from '../engine/dates'
-import { habitHistory, type DayMark } from '../engine/history'
+import { groupByHabit, habitHistory, recentCheckins, type DayMark } from '../engine/history'
+import { useDayStore } from './day'
 import { useHabitStore } from './habits'
 
 export interface PathHabit {
@@ -31,8 +31,9 @@ export function usePath(): PathView {
   const habits = useHabitStore((s) => s.habits)
   const checkins = useHabitStore((s) => s.checkins)
   const streaks = useHabitStore((s) => s.streaks)
+  const date = useDayStore((s) => s.date)
   return useMemo(() => {
-    const date = today()
+    const recentByHabit = groupByHabit(recentCheckins(checkins, date))
     const active = habits
       .filter((h) => !h.archived)
       .map((habit) => ({
@@ -44,8 +45,8 @@ export function usePath(): PathView {
         level: habit.level + 1,
         levels: habit.progression.length,
         levelText: habit.progression[habit.level] ?? habit.mini,
-        history: habitHistory(habit, checkins, date),
+        history: habitHistory(habit, recentByHabit.get(habit.id) ?? [], date),
       }))
     return { habits: active, archived: habits.filter((h) => h.archived) }
-  }, [habits, checkins, streaks])
+  }, [habits, checkins, streaks, date])
 }

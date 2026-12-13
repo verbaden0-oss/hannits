@@ -4,7 +4,47 @@ import { ru } from '../../content/ru'
 import { Button, RingStack } from '../../design/components'
 import { AccountForm } from '../shell/AccountForm'
 import { useProfileStore } from '../../state/profile'
-import { useSyncStore } from '../../state/sync'
+import { syncErrorText, useSyncStore } from '../../state/sync'
+
+/** Вход уже выполнен: ждём данные аккаунта, а не показываем вход второй раз. */
+function AccountLoading() {
+  const updateProfile = useProfileStore((state) => state.update)
+  const onboarded = useProfileStore((state) => state.profile.onboarded)
+  const error = useSyncStore((state) => state.error)
+  const status = useSyncStore((state) => state.status)
+  const synced = useSyncStore((state) => state.status === 'idle' && state.lastSyncAt !== null)
+  const syncNow = useSyncStore((state) => state.syncNow)
+  const [saveFailed, setSaveFailed] = useState(false)
+
+  const open = () => {
+    setSaveFailed(false)
+    void updateProfile({ onboarded: true }).catch(() => setSaveFailed(true))
+  }
+
+  // Данные пришли, а профиль не заполнен — это новый аккаунт: открываем приложение.
+  useEffect(() => {
+    if (!synced || onboarded) return
+    void updateProfile({ onboarded: true }).catch(() => setSaveFailed(true))
+  }, [synced, onboarded, updateProfile])
+
+  const problem = saveFailed ? ru.common.saveError : error && status !== 'syncing' ? syncErrorText(error) : null
+  return (
+    <main className="ambient flex h-full flex-col items-center justify-center gap-2 overflow-y-auto px-3 pt-safe text-center">
+      <h1 className="text-title font-bold">{ru.appName}</h1>
+      {problem ? (
+        <>
+          <p role="alert" className="text-body text-label-secondary">{problem}</p>
+          <div className="flex w-full max-w-sm flex-col gap-1">
+            <Button onClick={() => void syncNow()}>{ru.common.retry}</Button>
+            <Button variant="ghost" onClick={open}>{ru.onboarding.openAnyway}</Button>
+          </div>
+        </>
+      ) : (
+        <p role="status" aria-live="polite" className="text-body text-label-secondary">{ru.onboarding.loadingData}</p>
+      )}
+    </main>
+  )
+}
 
 /** Entry point for returning users and people who want to begin locally. */
 export function OnboardingScreen() {
@@ -12,6 +52,7 @@ export function OnboardingScreen() {
   const updateProfile = useProfileStore((state) => state.update)
   const onboarded = useProfileStore((state) => state.profile.onboarded)
   const pending = useSyncStore((state) => state.pending)
+  const signedIn = useSyncStore((state) => state.session !== null)
 
   const [authBusy, setAuthBusy] = useState(false)
   const [guestBusy, setGuestBusy] = useState(false)
@@ -56,6 +97,8 @@ export function OnboardingScreen() {
   }
 
   const guestUnavailable = authBusy || guestBusy || Boolean(pending)
+
+  if (signedIn) return <AccountLoading />
 
   return (
     <main className="ambient flex h-full flex-col overflow-y-auto px-2 py-3 pt-safe">

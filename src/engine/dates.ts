@@ -98,8 +98,12 @@ export function formatIsoWeek(date: DateString): string {
 /** Все даты от a до b включительно. Пусто, если a > b. */
 export function eachDay(a: DateString, b: DateString): DateString[] {
   const result: DateString[] = []
-  for (let d = a; compare(d, b) <= 0; d = addDays(d, 1)) {
-    result.push(d)
+  const [y, m, d] = toParts(a)
+  // Счёт по UTC: сутки всегда 24 часа, переход на летнее время не сдвигает даты.
+  const cursor = new Date(Date.UTC(y, m - 1, d))
+  for (let date = a; compare(date, b) <= 0; date = fromParts(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, cursor.getUTCDate())) {
+    result.push(date)
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
   }
   return result
 }

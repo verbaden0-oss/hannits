@@ -286,9 +286,18 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
   async update(id, patch) {
     const habit = get().habits.find((h) => h.id === id)
     if (!habit) return
-    const updated = { ...habit, ...patch, id }
-    await db.habits.put(updated)
+    const updated = await db.transaction('rw', db.habits, async () => {
+      const next: Habit = { ...((await db.habits.get(id)) ?? habit), ...patch, id }
+      await db.habits.put(next)
+      return next
+    })
     set({ habits: get().habits.map((h) => (h.id === id ? updated : h)) })
+    // От расписания и уровня зависят серия и предложения.
+    const scheduleChanged =
+      updated.days.join() !== habit.days.join() ||
+      (updated.weeklyTarget ?? null) !== (habit.weeklyTarget ?? null) ||
+      updated.level !== habit.level
+    if (scheduleChanged) await recompute(updated, today())
   },
 
   async toggleCheckin(habitId) {
@@ -458,7 +467,7 @@ async function recompute(habit: Habit, date: string): Promise<void> {
   const suggestion = suggestionFor(habit, entries, streak, date)
   const latestStore = useHabitStore.getState()
   const proposals = { ...latestStore.proposals }
-  if (suggestion) proposals[habit.id] = suggestion
+  if (suggestion && !habit.archived) proposals[habit.id] = suggestion
   else delete proposals[habit.id]
   const nextCheckins = store.loaded
     ? [...latestStore.checkins.filter((c) => c.habitId !== habit.id), ...habitRows]

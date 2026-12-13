@@ -1,10 +1,12 @@
 import { Lock } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Card, Icon } from '../../design/components'
+import { useSyncStore } from '../../state/sync'
 import { AccountForm } from './AccountForm'
 
 /** Полноэкранный экран входа: без авторизации по почте и паролю приложение недоступно. */
 export function AuthGate() {
+  const expired = useSyncStore((s) => s.error === 'auth')
   return (
     <div
       role="main"
@@ -18,7 +20,7 @@ export function AuthGate() {
           </span>
           <div className="flex flex-col gap-0.5">
             <h1 className="text-title font-bold text-label">{ru.sync.gateTitle}</h1>
-            <p className="text-body text-label-secondary">{ru.sync.gateHint}</p>
+            <p className="text-body text-label-secondary">{expired ? ru.sync.errors.auth : ru.sync.gateHint}</p>
           </div>
         </div>
         <AccountForm allowRegistration={false} />

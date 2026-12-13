@@ -53,6 +53,8 @@ const COACH_LAST_SHOWN_KEY = 'stride:coach-last-shown'
 export const THOUGHT_CONSENT_KEY = 'stride:thought-consent'
 
 const OUTCOME_WINDOW_MS = 60 * 60 * 1000
+/** Пауза перед повтором неудачного запроса выводов: иначе он уходил бы после каждой отметки. */
+const REVIEW_RETRY_MS = 10 * 60 * 1000
 
 export interface LeverOutcomeStat {
   wins: number
@@ -142,6 +144,8 @@ interface CoachAiState {
   lastImpression: LastCoachImpression | null
   setThoughtConsent(accepted: boolean): void
   loadSettings(token: string | null): Promise<void>
+  /** Сервер выдал новый ключ тому же аккаунту: настройки и готовые выводы остаются. */
+  adoptToken(previous: string, next: string): void
   updateSettings(patch: Partial<CoachSettings>, token: string | null): Promise<void>
   /** Разрешить или запретить Наставнику читать заметки и личные записи. true — сервер подтвердил. */
   setNotesConsent(token: string | null, allowed: boolean): Promise<boolean>
@@ -276,10 +280,15 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   let settingsRequest = 0
   /** Растёт при смене согласия или выходе: ответы ИИ, начатые раньше, не показываем. */
   let epoch = 0
+  /** До какого времени не повторять запрос выводов недели или месяца. */
+  const reviewRetryAt = new Map<string, number>()
+  const reviewPaused = (key: string) => (reviewRetryAt.get(key) ?? 0) > Date.now()
+  const pauseReview = (key: string) => reviewRetryAt.set(key, Date.now() + REVIEW_RETRY_MS)
 
   /** Убрать всё, что ИИ написал при прежнем согласии. */
   const dropAiResults = () => {
     epoch++
+    reviewRetryAt.clear()
     for (const key of [COACH_LINE_KEY, COACH_INSIGHTS_KEY, COACH_MONTHLY_KEY]) writeJSON(key, null)
     set({ line: null, pendingKey: null, insights: null, pendingInsightsWeek: null, monthly: null, pendingMonthly: null })
     useCoachAgentStore.getState().clear()
@@ -302,7 +311,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     set({ consentBusy: true })
     try {
       const saved = await saveCoachSettings(patch, token)
-      if (request !== settingsRequest || token !== settingsToken) return false
+      // Смена аккаунта и выход увеличивают номер запроса; новый ключ того же аккаунта — нет.
+      if (request !== settingsRequest) return false
       applySettings(saved)
       return confirmed(saved)
     } catch {
@@ -313,8 +323,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   }
 
   /** Письма и выводы с личными источниками живут только в памяти, без записи на диск. */
-  const canCache = (token: string, settings: CoachSettings, sources: CoachSource[] | undefined) =>
-    confirmedToken === token && !settings.notesConsentAt && !sources?.length
+  const canCache = (settings: CoachSettings, sources: CoachSource[] | undefined) =>
+    confirmedToken !== null && confirmedToken === settingsToken && !settings.notesConsentAt && !sources?.length
 
   return {
     // Из кэша нельзя узнать, действует ли согласие сейчас: ждём ответа сервера.
@@ -336,6 +346,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       set({ hasThoughtConsent: accepted })
     },
 
+    adoptToken(previous, next) {
+      if (settingsToken === previous) settingsToken = next
+      if (confirmedToken === previous) confirmedToken = next
+      if (lastKnownToken === previous) lastKnownToken = next
+    },
+
     async loadSettings(token: string | null) {
       if (token !== settingsToken) {
         settingsRequest++
@@ -352,8 +368,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       const request = ++settingsRequest
       try {
         const settings = await getCoachSettings(token)
-        if (request !== settingsRequest || token !== settingsToken) return
-        confirmedToken = token
+        if (request !== settingsRequest) return
+        confirmedToken = settingsToken
         applySettings(settings)
       } catch {
         // Ошибки соединения обрабатываются молча
@@ -517,6 +533,7 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     reset(options) {
       settingsRequest++
       epoch++
+      reviewRetryAt.clear()
       settingsToken = null
       confirmedToken = null
       if (pacingTimeout) {
@@ -610,7 +627,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       const current = get().insights
       if (current && current.week === targetWeek.week) return
 
-      if (get().pendingInsightsWeek === targetWeek.week) return
+      const retryKey = `week:${targetWeek.week}`
+      if (get().pendingInsightsWeek === targetWeek.week || reviewPaused(retryKey)) return
       const started = epoch
       set({ pendingInsightsWeek: targetWeek.week })
 
@@ -619,13 +637,16 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         if (started !== epoch) return
         if (res && Array.isArray(res.cards) && res.cards.length === 3) {
           const cached: CachedWeeklyInsights = { week: targetWeek.week, cards: res.cards, sources: res.sources }
-          writeJSON(COACH_INSIGHTS_KEY, canCache(token, settings, res.sources) ? cached : null)
+          writeJSON(COACH_INSIGHTS_KEY, canCache(settings, res.sources) ? cached : null)
           set({ insights: cached, pendingInsightsWeek: null })
         } else {
+          pauseReview(retryKey)
           set({ pendingInsightsWeek: null })
         }
       } catch {
-        if (started === epoch) set({ pendingInsightsWeek: null })
+        if (started !== epoch) return
+        pauseReview(retryKey)
+        set({ pendingInsightsWeek: null })
       }
     },
 
@@ -636,7 +657,8 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
 
       const current = get().monthly
       if (current && current.month === month) return
-      if (get().pendingMonthly === month) return
+      const retryKey = `month:${month}`
+      if (get().pendingMonthly === month || reviewPaused(retryKey)) return
       const started = epoch
       set({ pendingMonthly: month })
 
@@ -645,13 +667,16 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
         if (started !== epoch) return
         if (res && res.letter) {
           const cached: CachedMonthlySummary = { month, letter: res.letter, sources: res.sources }
-          writeJSON(COACH_MONTHLY_KEY, canCache(token, settings, res.sources) ? cached : null)
+          writeJSON(COACH_MONTHLY_KEY, canCache(settings, res.sources) ? cached : null)
           set({ monthly: cached, pendingMonthly: null })
         } else {
+          pauseReview(retryKey)
           set({ pendingMonthly: null })
         }
       } catch {
-        if (started === epoch) set({ pendingMonthly: null })
+        if (started !== epoch) return
+        pauseReview(retryKey)
+        set({ pendingMonthly: null })
       }
     },
 

@@ -114,7 +114,7 @@ async function finish(session: Session): Promise<void> {
   await setDataOwner(db, session.userId)
   saveSession(session)
   refreshed = true
-  useSyncStore.setState({ session, pending: null, status: 'idle', error: null })
+  useSyncStore.setState({ session, pending: null, status: 'idle', error: null, lastSyncAt: null })
   void useCoachAiStore.getState().loadSettings(session.token)
   void syncPushSubscriptionToServer().catch(() => undefined)
   await useSyncStore.getState().syncNow()
@@ -215,6 +215,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
           session = fresh
           saveSession(session)
           refreshed = true
+          if (session.token !== previous.token) useCoachAiStore.getState().adoptToken(previous.token, session.token)
           set({ session })
           if (session.token !== previous.token) void useCoachAiStore.getState().loadSettings(session.token)
         }
@@ -248,7 +249,13 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
   },
 }))
 
-/** Автосинхронизация: при старте, после изменений (с паузой), при возвращении в приложение, в сети и раз в 5 минут. */
+/** Отправить последние изменения: идущий проход мог собрать очередь раньше них, тогда нужен ещё один. */
+export async function syncLatest(): Promise<void> {
+  if (running) await running
+  await useSyncStore.getState().syncNow()
+}
+
+/** Автосинхронизация: при старте, после изменений (с паузой), при уходе и возвращении, в сети и раз в 5 минут. */
 export function useSyncScheduler(ready: boolean): void {
   const signedIn = useSyncStore((s) => s.session !== null)
   useEffect(() => {
@@ -257,10 +264,17 @@ export function useSyncScheduler(ready: boolean): void {
     let timer: ReturnType<typeof setTimeout> | null = null
     const later = () => {
       if (timer) clearTimeout(timer)
-      timer = setTimeout(sync, DEBOUNCE_MS)
+      timer = setTimeout(flush, DEBOUNCE_MS)
+    }
+    const flush = () => {
+      if (timer) clearTimeout(timer)
+      timer = null
+      void syncLatest()
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync()
+      // Приложение сворачивают сразу после отметки: не ждём паузу, иначе система его заморозит.
+      else if (timer) flush()
     }
     const tok = useSyncStore.getState().session?.token ?? null
     if (tok) void useCoachAiStore.getState().loadSettings(tok)

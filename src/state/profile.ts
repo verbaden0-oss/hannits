@@ -109,8 +109,12 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
   },
 
   async update(patch) {
-    const updated: Profile = { ...get().profile, ...patch, id: 'me' }
-    await db.profile.put(updated)
+    const updated = await db.transaction('rw', db.profile, async () => {
+      const current = (await db.profile.get('me')) ?? get().profile
+      const next: Profile = { ...current, ...patch, id: 'me' }
+      await db.profile.put(next)
+      return next
+    })
     set({ profile: updated })
   },
 
@@ -137,17 +141,20 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
   },
 
   async grantAchievements() {
-    const stored = await db.profile.get('me')
-    const profile = stored ?? get().profile
     const ctx = await achievementContext()
-    const fresh = evaluateAchievements(ctx, Object.keys(profile.achievements))
+    // Проверка и запись — одной транзакцией: две отметки подряд не выдают награду дважды и не стирают правки профиля.
+    const { fresh, updated } = await db.transaction('rw', db.profile, async () => {
+      const profile = (await db.profile.get('me')) ?? get().profile
+      const earned = evaluateAchievements(ctx, Object.keys(profile.achievements))
+      if (earned.length === 0) return { fresh: earned, updated: profile }
+      const date = today()
+      const achievements = { ...profile.achievements }
+      for (const id of earned) achievements[id] = date
+      const next = { ...profile, achievements }
+      await db.profile.put(next)
+      return { fresh: earned, updated: next }
+    })
     if (fresh.length === 0) return []
-
-    const date = today()
-    const achievements = { ...profile.achievements }
-    for (const id of fresh) achievements[id] = date
-    const updated = { ...profile, achievements }
-    await db.profile.put(updated)
     set({ profile: updated })
 
     for (const id of fresh) {

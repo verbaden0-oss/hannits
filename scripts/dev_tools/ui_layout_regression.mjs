@@ -511,6 +511,41 @@ async function verifyDetector(page, report) {
   }
 }
 
+/** Весь /api закрыт заглушкой на всё время проверки: поддельный вход не должен дойти до настоящего сервера. */
+async function stubAccount(context) {
+  const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  const account = { token: 'ui-regression-token', record: { id: 'ui-regression-user', email: 'ui@example.test' } }
+  await context.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth-with-password')) {
+      return route.request().postDataJSON()?.password === 'ui-password' ? json(route, account) : json(route, { data: {} }, 400)
+    }
+    if (path.endsWith('/auth-refresh')) return json(route, account)
+    if (path.endsWith('/api/batch')) return json(route, (route.request().postDataJSON()?.requests ?? []).map(() => ({ status: 200 })))
+    if (path.includes('/api/collections/')) return json(route, { items: [] })
+    return route.fulfill({ status: 204, body: '' })
+  })
+}
+
+/** Без входа приложение закрыто; после входа открывается сразу, без второго экрана входа. */
+async function verifyAuthGate(page, baseUrl, report) {
+  await page.goto(`${baseUrl}/today`, { waitUntil: 'domcontentloaded' })
+  await page.locator('.splash').waitFor({ state: 'detached' })
+  await page.getByRole('heading', { name: 'Вход в Stride' }).waitFor({ state: 'visible' })
+  assert.equal(await page.locator('nav').count(), 0, 'Tabs must stay hidden until sign-in.')
+  report.scenarios.push(await auditLayout(page, '[role="main"]', 'sign-in gate'))
+  const submit = page.getByRole('button', { name: 'Войти', exact: true })
+  await page.getByLabel('Email').fill('ui@example.test')
+  await page.getByLabel('Пароль').fill('wrong')
+  await submit.click()
+  await page.getByRole('alert').waitFor({ state: 'visible' })
+  await page.getByLabel('Пароль').fill('ui-password')
+  await submit.click()
+  await page.waitForURL(/\/today(?:$|[?#])/, { timeout: 10_000 })
+  await page.locator('nav').first().waitFor({ state: 'visible', timeout: 10_000 })
+  console.log('Passed sign-in gate and first load')
+}
+
 async function waitForScreen(page, baseUrl, route) {
   await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
   await page.locator('.overflow-y-auto').first().waitFor({ state: 'visible' })
@@ -761,7 +796,7 @@ async function verifyActionFlows(page, baseUrl, report) {
   const settingsDialog = page.getByRole('dialog')
   await settingsDialog.getByRole('radiogroup', { name: 'Тема' }).waitFor({ state: 'visible' })
   await settingsDialog.getByRole('button', { name: 'Назад' }).click()
-  await settingsDialog.getByRole('button', { name: /Локальный профиль/ }).click()
+  await settingsDialog.getByRole('button', { name: /ui@example\.test/ }).click()
   await settingsDialog.getByRole('button', { name: 'Загрузить фото' }).first().waitFor({ state: 'visible' })
   const tinyPng = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -1715,11 +1750,7 @@ async function verifyJournalFlow(page, baseUrl, report) {
   const prompt = await page.evaluate(() => window.history.state?.usr?.prompt)
   assert.match(prompt, /^Разберём мою запись из дневника от /)
 
-  await page.evaluate(() => {
-    localStorage.removeItem('stride:sync-session')
-    localStorage.removeItem('stride:journal-cache')
-  })
-  // Сессия живёт и в памяти: сначала перезагрузка без неё, потом снимаем заглушки.
+  await page.evaluate(() => localStorage.removeItem('stride:journal-cache'))
   await waitForScreen(page, baseUrl, '/today')
   await page.unroute('**/api/telegram/coach/journal**', handler)
   await page.unroute('**/api/**', apiStub)
@@ -1773,12 +1804,12 @@ async function run() {
       deviceScaleFactor: 1,
       reducedMotion: 'reduce',
     })
+    await stubAccount(context)
     const page = await context.newPage()
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
 
-    await page.goto(`${baseUrl}/path`, { waitUntil: 'domcontentloaded' })
-    await page.waitForURL(/\/onboarding(?:$|[?#])/, { timeout: 10_000 })
+    await verifyAuthGate(page, baseUrl, report)
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 

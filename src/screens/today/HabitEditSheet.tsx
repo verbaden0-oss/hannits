@@ -16,7 +16,6 @@ export interface HabitEditSheetProps {
 /** Правка привычки после создания: название, мини/цель (у своей), дни, время, цвет. */
 export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
   const update = useHabitStore((s) => s.update)
-  const reload = useHabitStore((s) => s.load)
   const toast = useUiStore((s) => s.toast)
 
   const [title, setTitle] = useState('')
@@ -81,8 +80,7 @@ export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
       patch.progression = [mini.trim(), full.trim()]
     }
     await update(habit.id, patch)
-    // Дни недели влияют на серию — пересчитываем.
-    if (habit.days.join() !== days.join()) await reload()
+
     toast(ru.today.editSaved)
     onClose()
   }

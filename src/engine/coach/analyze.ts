@@ -108,14 +108,17 @@ export function analyzeCoach(input: CoachInput, today: DateString): CoachFacts {
   const wdDone: Record<Weekday, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 }
   const wdPlanned: Record<Weekday, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 }
 
+  const windowDays = Array.from({ length: WINDOW }, (_, i) => {
+    const date = addDays(from, i)
+    return { date, wd: weekday(date) }
+  })
+
   const stats: HabitStat[] = []
   for (const h of active) {
     let planned = 0
     let done = 0
-    for (let i = 0; i < WINDOW; i++) {
-      const d = addDays(from, i)
+    for (const { date: d, wd } of windowDays) {
       if (d < h.createdAt) continue
-      const wd = weekday(d)
       if (!h.days.includes(wd)) continue
       planned++
       wdPlanned[wd]++

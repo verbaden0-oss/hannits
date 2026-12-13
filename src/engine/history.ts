@@ -21,6 +21,23 @@ export interface HistoryCheckin {
   status: CheckinStatus
 }
 
+/** Отметки последних `length` дней (и более поздние): история и полоса недели дальше не смотрят. */
+export function recentCheckins<T extends HistoryCheckin>(checkins: readonly T[], date: DateString, length = 7): T[] {
+  const from = addDays(date, 1 - length)
+  return checkins.filter((c) => c.date >= from)
+}
+
+/** Отметки по привычкам — один проход вместо поиска по всему журналу для каждой. */
+export function groupByHabit<T extends HistoryCheckin>(checkins: readonly T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const c of checkins) {
+    const list = groups.get(c.habitId)
+    if (list) list.push(c)
+    else groups.set(c.habitId, [c])
+  }
+  return groups
+}
+
 /** Последние `length` дней привычки, от старых к сегодняшнему. */
 export function habitHistory(habit: HistoryHabit, checkins: readonly HistoryCheckin[], date: DateString, length = 7): DayMark[] {
   const byDate = new Map<DateString, CheckinStatus>()

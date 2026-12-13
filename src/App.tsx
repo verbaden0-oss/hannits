@@ -20,6 +20,7 @@ import { useTaskStore } from './state/tasks'
 import { useGoalStore } from './state/goals'
 import { useRecoveryStore } from './state/recovery'
 import { useTherapyStore } from './state/therapy'
+import { useDayRollover } from './state/day'
 import { useReminderScheduler } from './state/reminders'
 import { useSyncScheduler, useSyncStore } from './state/sync'
 import { useDeviceStore } from './state/device'
@@ -261,6 +262,7 @@ export function App() {
   useAppLockLifecycle()
   useReminderScheduler(ready && Boolean(session))
   useSyncScheduler(ready)
+  useDayRollover(ready)
 
   useEffect(() => {
     let active = true

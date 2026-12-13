@@ -294,8 +294,9 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
 
   async appendTurn(turn, sessionId) {
     const find = (id: string | null | undefined) => get().sessions.find((s) => s.id === id)
-    let target = find(sessionId) ?? find(get().activeSessionId)
-    if (!target) target = find(await direct.startNewSession(get().activeMode))
+    // Ответ для удалённой беседы некуда дописать: в чужую беседу он попасть не должен.
+    let target = sessionId ? find(sessionId) : find(get().activeSessionId)
+    if (!target && !sessionId) target = find(await direct.startNewSession(get().activeMode))
     if (!target) return
     // Продолжаем в новой сессии только с новой реплики человека: ответ остаётся рядом со своим вопросом.
     if (!sessionId && turn.role === 'user' && target.turns.length >= MAX_TURNS_PER_SESSION) {
@@ -590,16 +591,17 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     set({ sessions: sortSessionsDesc(sessions.map((s) => (s.id === target.id ? updated : s))) })
     return {
       id,
-      undo: async () => {
-        const latest = get().sessions.find((s) => s.id === target.id)
-        if (!latest) return
-        const rolled: TherapySession = {
-          ...latest,
-          experiments: (latest.experiments ?? []).filter((e) => e.id !== id),
-        }
-        await db.therapySessions.put(rolled)
-        set({ sessions: get().sessions.map((s) => (s.id === target.id ? rolled : s)) })
-      },
+      undo: () =>
+        enqueue(async () => {
+          const latest = get().sessions.find((s) => s.id === target.id)
+          if (!latest) return
+          const rolled: TherapySession = {
+            ...latest,
+            experiments: (latest.experiments ?? []).filter((e) => e.id !== id),
+          }
+          await db.therapySessions.put(rolled)
+          set({ sessions: get().sessions.map((s) => (s.id === target.id ? rolled : s)) })
+        }),
     }
   },
 

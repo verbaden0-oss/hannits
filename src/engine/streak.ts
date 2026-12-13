@@ -68,8 +68,14 @@ export function computeStreak(
     return { current: 0, best: 0, paused: false, freezeDates: [], doneToday: false, freezeAvailable: true }
   }
 
+  // День недели и ключ недели ведём счётчиком: считать их заново для каждого дня истории дорого.
+  let key = weekKey(startDate)
+  let nextDay = weekday(startDate)
   for (const date of eachDay(startDate, today)) {
-    if (!scheduled.has(weekday(date))) continue
+    const day = nextDay
+    nextDay = (day === 7 ? 1 : day + 1) as Weekday
+    if (day === 1) key = date
+    if (!scheduled.has(day)) continue
 
     const status = statusByDate.get(date)
     const isToday = date === today
@@ -82,8 +88,6 @@ export function computeStreak(
       if (isToday) doneToday = true
       continue
     }
-
-    const key = weekKey(date)
 
     // Заморозка (ручная или записанная раньше) — только одна на неделю; лишняя считается пропуском.
     if (status === 'freeze' && !freezesUsed.has(key)) {
@@ -146,11 +150,13 @@ export function computeWeeklyStreak(entries: CheckinEntry[], timesPerWeek: numbe
   const thisMonday = startOfWeek(today)
   let current = 0
   let best = 0
-  for (let monday = startOfWeek(startDate); compare(monday, thisMonday) <= 0; monday = addDays(monday, 7)) {
-    const sunday = addDays(monday, 6)
+  const days = eachDay(startOfWeek(startDate), addDays(thisMonday, 6))
+  for (let i = 0; i < days.length; i += 7) {
+    const monday = days[i]
     let done = 0
-    for (const [date, status] of statusByDate) {
-      if ((status === 'done' || status === 'mini') && date >= monday && date <= sunday) done += 1
+    for (let j = i; j < i + 7; j++) {
+      const status = statusByDate.get(days[j])
+      if (status === 'done' || status === 'mini') done += 1
     }
     const isCurrentWeek = compare(monday, thisMonday) === 0
     if (done >= target) {

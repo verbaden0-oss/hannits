@@ -10,6 +10,7 @@ import { useCoachMemoryStore } from '../../state/coachMemory'
 import { useHabitStore } from '../../state/habits'
 import { useTaskStore } from '../../state/tasks'
 import { generateCopingAdvice } from '../../engine/coach/copingAdvice'
+import { currentHour, today } from '../../engine/dates'
 
 export interface CopingCardViewSheetProps {
   open: boolean
@@ -40,8 +41,8 @@ export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAdd
       notes,
       checkins,
       tasks,
-      todayStr: new Date().toISOString().slice(0, 10),
-      nowHour: new Date().getHours(),
+      todayStr: today(),
+      nowHour: currentHour(),
     })
   }, [card, notes, checkins, tasks])
 

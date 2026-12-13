@@ -64,17 +64,19 @@ function isRateLimited(error: unknown): boolean {
   return status === 429 || code === 'coach-rate-limited'
 }
 
-const currentToken = () => useSyncStore.getState().session?.token ?? null
+const currentSession = () => useSyncStore.getState().session
 
 export async function sendChatMessage({ text, token, basicChat, params, onStored }: ChatRunInput): Promise<void> {
   if (useChatRunStore.getState().sending) return
   const bgWork = startNativeBackgroundWork()
   const controller = new AbortController()
-  const isStale = () => controller.signal.aborted || currentToken() !== token
+  // Сверяем аккаунт, а не ключ: сервер обновляет ключ при каждом запуске, ответ от этого теряться не должен.
+  const owner = currentSession()?.userId ?? null
+  const isStale = () => controller.signal.aborted || owner === null || currentSession()?.userId !== owner
   useChatRunStore.setState({ sending: true, text: '', sessionId: null, crisis: false })
   // Вышли или сменили аккаунт — чужой ответ не нужен.
   const stopWatchingAccount = useSyncStore.subscribe(() => {
-    if (currentToken() !== token) controller.abort()
+    if (currentSession()?.userId !== owner) controller.abort()
   })
   const toast = (message: string) => useUiStore.getState().toast(message)
 
@@ -87,7 +89,7 @@ export async function sendChatMessage({ text, token, basicChat, params, onStored
 
     const reply = await useCoachAiStore.getState().streamChatTurn(
       { ...params, message: text },
-      token,
+      currentSession()?.token ?? token,
       (delta) => {
         if (!controller.signal.aborted) useChatRunStore.setState((s) => ({ text: s.text + delta }))
       },
