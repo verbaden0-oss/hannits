@@ -1,4 +1,3 @@
-// @ts-nocheck — часть функций восстановлена из сборки 12.12.2026 без типов
 import type { GrcsDomainId, HaltKey, PracticeKey, UrgeOutcome, UrgeTriggerCategory, Weekday } from '../../../db/types'
 import { isDistortionId } from '../distortions'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../chatContext'
@@ -93,6 +92,10 @@ const VALID_COPING_ICONS = new Set([
   'flame',
   'notebook-pen',
 ])
+
+function inSet<T extends string>(set: ReadonlySet<T>, value: unknown): value is T {
+  return typeof value === 'string' && (set as ReadonlySet<string>).has(value)
+}
 
 function parseWeekdays(value: unknown): Weekday[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 7) return null
@@ -374,31 +377,32 @@ export function validateAiProposals(
       const hasGoal = typeof a.goal === "string" && a.goal.trim().length > 0;
       if (hasGoal && !isCleanStr(a.goal, 2, 160, bannedWords))
         continue;
-      const goal = hasGoal ? a.goal.trim() : "";
+      const goal = hasGoal && typeof a.goal === 'string' ? a.goal.trim() : "";
       const skillKind = a.skillKind === "hobby" ? "hobby" : "skill";
       const startLevel = typeof a.startLevel === "number" && Number.isInteger(a.startLevel) && a.startLevel >= 1 && a.startLevel <= 5 ? a.startLevel : 1;
       const minutesPerSession = typeof a.minutesPerSession === "number" && Number.isInteger(a.minutesPerSession) && a.minutesPerSession >= 5 && a.minutesPerSession <= 120 ? a.minutesPerSession : 15;
       const days = parseWeekdays(a.days) ?? [1, 3, 5];
       const stageWeeks = skillKind === "hobby" ? 3 : typeof a.stageWeeks === "number" && Number.isInteger(a.stageWeeks) && a.stageWeeks >= 2 && a.stageWeeks <= 4 ? a.stageWeeks : 3;
       const goalId = typeof a.goalId === "string" && goalIds.has(a.goalId) ? a.goalId : null;
-      const cards = [];
+      const cards: Array<{ front: string; back: string }> = [];
       if (Array.isArray(a.cards)) {
         for (const c of a.cards.slice(0, 4)) {
           if (!c || typeof c !== "object")
             continue;
-          if (!isCleanStr(c.front, 2, 140, bannedWords) || !isCleanStr(c.back, 2, 140, bannedWords))
+          const cr = c as Record<string, unknown>;
+          if (!isCleanStr(cr.front, 2, 140, bannedWords) || !isCleanStr(cr.back, 2, 140, bannedWords))
             continue;
-          cards.push({ front: c.front.trim(), back: c.back.trim() });
+          cards.push({ front: cr.front.trim(), back: cr.back.trim() });
         }
       }
       parsed = { kind: "create_skill", skillKind, title: a.title.trim(), goal, startLevel, minutesPerSession, days, stageWeeks, goalId, cards }
     } else if (a.kind === "update_skill") {
       if (typeof a.skillId !== "string" || !skillIds.has(a.skillId) || !a.patch || typeof a.patch !== "object") continue
-      const p = a.patch;
+      const p = a.patch as Record<string, unknown>;
       const allowed = new Set(["title", "goal", "days", "minutesPerSession", "stageWeeks"]);
       if (Object.keys(p).some((key) => !allowed.has(key)))
         continue;
-      const patch = {};
+      const patch: Extract<BridgeAction, { kind: 'update_skill' }>['patch'] = {};
       if (p.title !== undefined) {
         if (!isCleanStr(p.title, 2, 70, bannedWords))
           continue;
@@ -438,11 +442,11 @@ export function validateAiProposals(
       parsed = { kind: "link_goal", goalId: a.goalId, ...habitId ? { habitId } : {}, ...skillId ? { skillId } : {} }
     } else if (a.kind === "add_skill_cards") {
       if (typeof a.skillId !== "string" || !skillIds.has(a.skillId) || !Array.isArray(a.cards)) continue
-      const cards = [];
+      const cards: Array<{ front: string; back: string }> = [];
       for (const c of a.cards.slice(0, 5)) {
         if (!c || typeof c !== "object")
           continue;
-        const cr = c;
+        const cr = c as Record<string, unknown>;
         if (!isCleanStr(cr.front, 2, 95, bannedWords) || !isCleanStr(cr.back, 2, 140, bannedWords))
           continue;
         cards.push({ front: cr.front.trim(), back: cr.back.trim() });
@@ -466,8 +470,8 @@ export function validateAiProposals(
         continue;
       }
       const emotions = isCleanStr(a.emotions, 2, 120, bannedWords) ? a.emotions.trim() : "";
-      const distortions = Array.isArray(a.distortions) ? a.distortions.filter((d) => typeof d === "string" && isDistortionId(d)).slice(0, 4) : [];
-      const grcsDomain = typeof a.grcsDomain === "string" && VALID_GRCS_DOMAINS.has(a.grcsDomain) ? a.grcsDomain : null;
+      const distortions = Array.isArray(a.distortions) ? a.distortions.filter((d): d is string => typeof d === "string" && isDistortionId(d)).slice(0, 4) : [];
+      const grcsDomain = inSet(VALID_GRCS_DOMAINS, a.grcsDomain) ? a.grcsDomain : null;
       const evidenceFor = isCleanStr(a.evidenceFor, 2, 180, bannedWords) ? a.evidenceFor.trim() : "";
       const evidenceAgainst = isCleanStr(a.evidenceAgainst, 2, 180, bannedWords) ? a.evidenceAgainst.trim() : "";
       const actionText = isCleanStr(a.action, 2, 140, bannedWords) ? a.action.trim() : "";
@@ -495,10 +499,10 @@ export function validateAiProposals(
       const intensity = Math.max(1, Math.min(10, Math.round(a.intensity)));
       const intensityAfter = typeof a.intensityAfter === "number" && Number.isFinite(a.intensityAfter) ? Math.max(1, Math.min(10, Math.round(a.intensityAfter))) : null;
       const emotion = isCleanStr(a.emotion, 2, 80, bannedWords) ? a.emotion.trim() : null;
-      const triggerCategory = typeof a.triggerCategory === "string" && VALID_URGE_CATS.has(a.triggerCategory) ? a.triggerCategory : null;
-      const haltFlags = Array.isArray(a.haltFlags) ? a.haltFlags.filter((h) => typeof h === "string" && VALID_HALT_KEYS.has(h)).slice(0, 4) : undefined;
+      const triggerCategory = inSet(VALID_URGE_CATS, a.triggerCategory) ? a.triggerCategory : null;
+      const haltFlags = Array.isArray(a.haltFlags) ? a.haltFlags.filter((h): h is HaltKey => inSet(VALID_HALT_KEYS, h)).slice(0, 4) : undefined;
       const copingUsed = isCleanStr(a.copingUsed, 2, 100, bannedWords) ? a.copingUsed.trim() : null;
-      const outcome = typeof a.outcome === "string" && VALID_URGE_OUTCOMES.has(a.outcome) ? a.outcome : null;
+      const outcome = inSet(VALID_URGE_OUTCOMES, a.outcome) ? a.outcome : null;
       parsed = {
         kind: "log_urge",
         urge: a.urge.trim(),
@@ -512,7 +516,10 @@ export function validateAiProposals(
       }
     } else if (a.kind === "save_lapse_review") {
       if (!isCleanStr(a.whatHappened, 2, 220, bannedWords) || !isCleanStr(a.nextTime, 2, 180, bannedWords)) continue
-      const cleanArr = (arr, maxItems, maxLen) => Array.isArray(arr) ? arr.filter((x) => isCleanStr(x, 2, maxLen, bannedWords)).map((x) => x.trim()).slice(0, maxItems) : [];
+      const cleanArr = (arr: unknown, maxItems: number, maxLen: number): string[] =>
+        Array.isArray(arr)
+          ? arr.filter((x): x is string => isCleanStr(x, 2, maxLen, bannedWords)).map((x) => x.trim()).slice(0, maxItems)
+          : [];
       const date = isValidDate(a.date) ? a.date : null;
       const triggers = cleanArr(a.triggers, 4, 80);
       const thoughts = cleanArr(a.thoughts, 4, 100);
@@ -557,8 +564,8 @@ export function validateAiProposals(
     } else if (a.kind === "update_coping_card") {
       if (typeof a.cardId !== "string" || !copingCardIds.has(a.cardId) || !a.patch || typeof a.patch !== "object")
         continue;
-      const p = a.patch;
-      const patch = {};
+      const p = a.patch as Record<string, unknown>;
+      const patch: Extract<BridgeAction, { kind: 'update_coping_card' }>['patch'] = {};
       if (p.title !== undefined && isCleanStr(p.title, 2, 60, bannedWords))
         patch.title = p.title.trim();
       if (p.trigger !== undefined && isCleanStr(p.trigger, 2, 120, bannedWords))
@@ -582,18 +589,18 @@ export function validateAiProposals(
         continue;
       const why = isCleanStr(a.why, 2, 160, bannedWords) ? a.why.trim() : null;
       const targetDate = isValidDate(a.targetDate) ? a.targetDate : null;
-      const milestones = [];
+      const milestones: string[] = [];
       if (Array.isArray(a.milestones)) {
         for (const m of a.milestones.slice(0, 5)) {
           if (isCleanStr(m, 2, 70, bannedWords))
             milestones.push(m.trim());
         }
       }
-      const tasks = [];
+      const tasks: Extract<BridgeAction, { kind: 'create_goal_plan' }>['tasks'] = [];
       for (const t of a.tasks.slice(0, 5)) {
         if (!t || typeof t !== "object")
           continue;
-        const tr = t;
+        const tr = t as Record<string, unknown>;
         if (!isCleanStr(tr.title, 2, 70, bannedWords))
           continue;
         const date = tr.date === null || tr.date === undefined ? null : isValidDate(tr.date) ? tr.date : undefined;
@@ -603,7 +610,7 @@ export function validateAiProposals(
         if (time === undefined)
           continue;
         const durationMin = typeof tr.durationMin === "number" && tr.durationMin >= 1 && tr.durationMin <= 180 ? Math.round(tr.durationMin) : null;
-        const priority = tr.priority === 1 || tr.priority === 2 || tr.priority === 3 ? tr.priority : 2;
+        const priority: 1 | 2 | 3 = tr.priority === 1 || tr.priority === 2 || tr.priority === 3 ? tr.priority : 2;
         tasks.push({ title: tr.title.trim(), date, time, durationMin, priority });
       }
       if (tasks.length === 0)
@@ -633,7 +640,7 @@ export function validateAiProposals(
         icon
       };
     } else if (a.kind === "navigate") {
-      if (typeof a.to !== "string" || !VALID_NAV.has(a.to))
+      if (!inSet(VALID_NAV, a.to))
         continue;
       parsed = { kind: "navigate", to: a.to };
     }
@@ -805,11 +812,11 @@ export function validateChatWidgets(raw: unknown, bannedWords: readonly string[]
       if (!isCleanStr(w.title, 3, 120, bannedWords))
         continue;
       const rawOptions = Array.isArray(w.options) ? w.options.slice(0, 3) : [];
-      const options = [];
+      const options: Array<{ label: string; upside: string; risk: string }> = [];
       for (const opt of rawOptions) {
         if (!opt || typeof opt !== "object")
           continue;
-        const rec = opt;
+        const rec = opt as Record<string, unknown>;
         if (!isCleanStr(rec.label, 2, 60, bannedWords) || !isCleanStr(rec.upside, 2, 140, bannedWords) || !isCleanStr(rec.risk, 2, 140, bannedWords)) {
           continue;
         }
@@ -823,7 +830,7 @@ export function validateChatWidgets(raw: unknown, bannedWords: readonly string[]
         continue;
       const premortem = isCleanStr(w.premortem, 3, 180, bannedWords) ? w.premortem.trim() : "";
       const expectedOutcome = isCleanStr(w.expectedOutcome, 3, 180, bannedWords) ? w.expectedOutcome.trim() : "";
-      const reviewDays = w.reviewDays === 30 ? 30 : 14;
+      const reviewDays: 14 | 30 = w.reviewDays === 30 ? 30 : 14;
       return [
         {
           kind: "decision_matrix",

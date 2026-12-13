@@ -6,6 +6,8 @@ import { evaluateAchievements, type AchievementContext } from '../engine/rewards
 import { computeStreak } from '../engine/streak'
 import { useUiStore } from './ui'
 import { useDeviceStore } from './device'
+import { useHabitStore } from './habits'
+import { useSkillStore } from './skills'
 import { ru } from '../content/ru'
 
 const defaultProfile = (): Profile => ({
@@ -19,25 +21,47 @@ const defaultProfile = (): Profile => ({
   createdAt: today(),
 })
 
-/** Контекст достижений прямо из базы — чтобы не зависеть от других хранилищ. */
+/** Контекст достижений: использует уже загруженные сторы без лишних full-table сканов IndexedDB. */
 async function achievementContext(): Promise<AchievementContext> {
-  const [totalCheckins, reflections, skills, habits, checkins] = await Promise.all([
-    db.checkins.filter((c) => c.status === 'done' || c.status === 'mini').count(),
-    db.reflections.count(),
-    db.skills.toArray(),
-    db.habits.toArray(),
-    db.checkins.toArray(),
+  const habitState = useHabitStore.getState()
+  const skillState = useSkillStore.getState()
+  const profileState = useProfileStore.getState()
+
+  const [habits, checkins, skills, reflections] = await Promise.all([
+    habitState.loaded ? Promise.resolve(habitState.habits) : db.habits.toArray(),
+    habitState.loaded ? Promise.resolve(habitState.checkins) : db.checkins.toArray(),
+    skillState.loaded ? Promise.resolve(skillState.skills) : db.skills.toArray(),
+    profileState.loaded ? Promise.resolve(profileState.reflections.length) : db.reflections.count(),
   ])
+
+  let totalCheckins = 0
+  const checkinsByHabit = new Map<string, Array<{ date: string; status: 'done' | 'mini' | 'miss' | 'freeze' | 'progress' }>>()
+  for (const c of checkins) {
+    if (c.status === 'done' || c.status === 'mini') totalCheckins++
+    let list = checkinsByHabit.get(c.habitId)
+    if (!list) {
+      list = []
+      checkinsByHabit.set(c.habitId, list)
+    }
+    list.push({ date: c.date, status: c.status })
+  }
 
   const date = today()
   let bestStreak = 0
   for (const habit of habits) {
-    const entries = checkins.filter((c) => c.habitId === habit.id).map((c) => ({ date: c.date, status: c.status }))
-    const streak = computeStreak(habit.days, entries, date, habit.createdAt)
-    bestStreak = Math.max(bestStreak, streak.best)
+    const cached = habitState.loaded && !(habit.weeklyTarget && habit.weeklyTarget >= 1)
+      ? habitState.streaks[habit.id]
+      : undefined
+    if (cached) {
+      bestStreak = Math.max(bestStreak, cached.best)
+    } else {
+      const entries = checkinsByHabit.get(habit.id) ?? []
+      const streak = computeStreak(habit.days, entries, date, habit.createdAt)
+      bestStreak = Math.max(bestStreak, streak.best)
+    }
   }
 
-  const profile = await db.profile.get('me')
+  const profile = profileState.loaded ? profileState.profile : await db.profile.get('me')
   return {
     totalCheckins,
     bestStreak,

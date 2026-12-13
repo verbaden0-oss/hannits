@@ -5,13 +5,12 @@ import { Icon } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { openChatSheet } from '../../design/navigation'
-import { useCoach } from '../../state/coach'
+import { useHasCoachInbox } from '../../state/coach'
 
 /** Кнопка открытия шторки Чата с Наставником в шапке вкладок (44×44 px) с точкой-индикатором предложений. */
 export function ChatButton() {
   const m = useMotion()
-  const coach = useCoach()
-  const hasInbox = coach.smartBridge.inbox.length > 0
+  const hasInbox = useHasCoachInbox()
 
   return (
     <motion.button

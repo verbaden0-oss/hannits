@@ -272,6 +272,41 @@ export async function executeBridgeAction(
       }
     }
 
+    case 'create_skill': {
+      const skillId = await useSkillStore.getState().create({
+        kind: action.skillKind,
+        title: action.title,
+        goal: action.goal,
+        startLevel: action.startLevel,
+        minutesPerSession: action.minutesPerSession,
+        days: action.days,
+        stageWeeks: action.stageWeeks,
+      })
+      for (const card of action.cards) {
+        await useSkillStore.getState().addCard(skillId, card.front, card.back)
+      }
+      let linkedGoalPrevSkill: { goalId: string; skillId: string | null } | null = null
+      if (action.goalId) {
+        const goal = useGoalStore.getState().goals.find((g) => g.id === action.goalId)
+        if (goal) {
+          linkedGoalPrevSkill = { goalId: goal.id, skillId: goal.skillId }
+          await useGoalStore.getState().update(goal.id, { skillId })
+        }
+      }
+      markApplied()
+      return {
+        ok: true,
+        label: ru.coachAi.bridge.executed.create_skill,
+        target: { kind: 'skill', id: skillId, route: `/skill/${skillId}` },
+        undo: wrapUndo(async () => {
+          if (linkedGoalPrevSkill) {
+            await useGoalStore.getState().update(linkedGoalPrevSkill.goalId, { skillId: linkedGoalPrevSkill.skillId })
+          }
+          await useSkillStore.getState().remove(skillId)
+        }),
+      }
+    }
+
     case 'update_skill': {
       const existing = useSkillStore.getState().skills.find((skill) => skill.id === action.skillId)
       if (!existing) return { ok: false, label: ru.common.saveError }

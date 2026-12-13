@@ -96,6 +96,7 @@ export function EntityTile({
 }: EntityTileProps) {
   const m = useMotion()
   const [adviceOpen, setAdviceOpen] = useState(false)
+  const [adviceMounted, setAdviceMounted] = useState(false)
   const [generatedAdvice, setGeneratedAdvice] = useState<string | null>(null)
   const [adviceRequestState, setAdviceRequestState] = useState<EntityAdviceRequestResult['status'] | 'idle' | 'loading'>('idle')
   const requestInFlight = useRef(false)
@@ -138,6 +139,7 @@ export function EntityTile({
   const handleLongPress = advice
     ? () => {
         haptic(15)
+        setAdviceMounted(true)
         setAdviceOpen(true)
         void loadAdvice()
       }
@@ -163,9 +165,9 @@ export function EntityTile({
       {progress !== null && (
         <span className="mt-1 h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill" aria-hidden="true">
           <motion.span
-            className="block h-full rounded-full"
+            className="block size-full rounded-full"
             initial={false}
-            animate={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            animate={{ x: `${(Math.min(1, Math.max(0, progress)) - 1) * 100}%` }}
             transition={m.springGentle}
             style={{ backgroundColor: color ?? 'var(--color-accent)' }}
           />
@@ -226,11 +228,12 @@ export function EntityTile({
         back={back ?? defaultBack}
         corner={menu ? <ActionMenu {...menu} /> : undefined}
       />
-      {advice && (
+      {advice && (adviceMounted || adviceOpen) && (
         <Sheet
           centered
           open={adviceOpen}
           onClose={() => setAdviceOpen(false)}
+          onExitComplete={() => setAdviceMounted(false)}
           label={advice.fullText ?? title}
         >
           <div className="flex flex-col gap-2 px-2 pb-3 pt-0">

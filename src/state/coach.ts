@@ -11,7 +11,7 @@
  *   `provider` по настройке/ключу. UI уже потребляет готовый текст — менять его не придётся.
  */
 
-import { useEffect, useMemo } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { currentHour, today, diffDays, type Weekday } from '../engine/dates'
 import {
   analyzeCoach,
@@ -298,8 +298,8 @@ function renderBridgeCandidate(c: BridgeCandidate): BridgeViewItem {
   }
 }
 
-/** Готовая реплика дня и выводы Наставника. */
-export function useCoach(): CoachView {
+/** Внутренний вычисляющий хук Наставника (вызывается ровно один раз в CoachProvider). */
+export function useComputeCoach(): CoachView {
   const habits = useHabitStore((s) => s.habits)
   const checkins = useHabitStore((s) => s.checkins)
   const streaks = useHabitStore((s) => s.streaks)
@@ -360,8 +360,8 @@ export function useCoach(): CoachView {
         paused: Boolean(streaks[h.id]?.paused),
         identity: h.identity ?? null,
       })),
-      checkins: checkins.map((c) => ({ habitId: c.habitId, date: c.date, status: c.status })),
-      sessions: sessions.map((s) => ({ date: s.date, minutes: s.minutes })),
+      checkins,
+      sessions,
       reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
       tasks: tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, postponedCount: t.postponedCount })),
     }
@@ -433,12 +433,7 @@ export function useCoach(): CoachView {
         schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
         targetCount: h.targetCount,
       })),
-      checkins: checkins.map((c) => ({
-        habitId: c.habitId,
-        date: c.date,
-        status: c.status,
-        count: c.count,
-      })),
+      checkins,
       streaks,
       recovery: recoveryPlan?.enabled
         ? {
@@ -464,13 +459,9 @@ export function useCoach(): CoachView {
         schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
         archived: h.archived,
       })),
-      checkins: checkins.map((c) => ({
-        habitId: c.habitId,
-        date: c.date,
-        status: c.status,
-      })),
+      checkins,
       streaks,
-      sessions: sessions.map((s) => ({ date: s.date, minutes: s.minutes })),
+      sessions,
       tasks: tasks.map((t) => ({ status: t.status, completedAt: t.completedAt })),
       reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
     })
@@ -524,7 +515,7 @@ export function useCoach(): CoachView {
         today: date,
         pacing: plan?.pacing ?? 'steady',
         habits: habits.map((h) => ({ id: h.id, time: h.time, archived: h.archived })),
-        checkins: checkins.map((c) => ({ habitId: c.habitId, date: c.date, status: c.status })),
+        checkins,
         tasks: tasks.map((t) => ({ status: t.status, postponedCount: t.postponedCount ?? 0, time: t.time })),
         goals: goals.map((g) => ({ status: g.status })),
         thoughts: thoughts.map((t) => ({
@@ -585,12 +576,7 @@ export function useCoach(): CoachView {
           paused: streaks[h.id]?.paused ?? false,
           identity: h.identity,
         })),
-        checkins: checkins.map((c) => ({
-          habitId: c.habitId,
-          date: c.date,
-          status: c.status,
-          updatedAt: c.updatedAt,
-        })),
+        checkins,
         tasks: tasks.map((t) => ({
           id: t.id,
           title: t.title,
@@ -625,13 +611,7 @@ export function useCoach(): CoachView {
           stages: s.stages,
           currentStage: s.currentStage,
         })),
-        sessions: sessions.map((s) => ({
-          skillId: s.skillId,
-          date: s.date,
-          minutes: s.minutes,
-          focus: s.focus,
-          rating: s.rating,
-        })),
+        sessions,
         reflections: reflections.map((r) => ({
           date: r.date,
           mood: r.mood,
@@ -741,15 +721,21 @@ export function useCoach(): CoachView {
     }
   }, [chatSnapshot, habitPairs, urges, date, bridgeDismissedMap, bridgeAppliedMap])
 
-  const recordBridgeEvent = (
-    event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed',
-    actionKind: string,
-  ) => recordBridgeEventRaw(event, actionKind, token)
+  const recordBridgeEvent = useCallback(
+    (
+      event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed',
+      actionKind: string,
+    ) => recordBridgeEventRaw(event, actionKind, token),
+    [recordBridgeEventRaw, token],
+  )
 
-  const dismissBridge = (item: BridgeViewItem) => {
-    dismissBridgeStore(item.id, item.action.kind)
-    recordBridgeEvent('bridge_dismissed', item.action.kind)
-  }
+  const dismissBridge = useCallback(
+    (item: BridgeViewItem) => {
+      dismissBridgeStore(item.id, item.action.kind)
+      recordBridgeEvent('bridge_dismissed', item.action.kind)
+    },
+    [dismissBridgeStore, recordBridgeEvent],
+  )
 
   // Синхронизация ритма (pacing) и обезличенных окон риска для упреждающих push-уведомлений с дебаунсом 10 с
   useEffect(() => {
@@ -767,17 +753,21 @@ export function useCoach(): CoachView {
     aiLine.date === date
   )
 
-  const line: CoachText | null = isAi && aiLine
-    ? { text: aiLine.text, tone: primary ? TONE[primary.kind] : 'calm' }
-    : primary
-      ? renderLocal(primary, seed)
-      : null
+  const line: CoachText | null = useMemo(
+    () =>
+      isAi && aiLine
+        ? { text: aiLine.text, tone: primary ? TONE[primary.kind] : 'calm' }
+        : primary
+          ? renderLocal(primary, seed)
+          : null,
+    [isAi, aiLine, primary, seed],
+  )
 
   const source: 'ai' | 'local' = isAi ? 'ai' : 'local'
   const slotKey = `${date}:${slot}`
   const dismissed = isNudgeDismissed(slotKey)
-  const dismiss = () => recordNudgeDismiss(slotKey, token)
-  const onNudgeAction = (actionKind: string) => recordNudgeAction(actionKind, token)
+  const dismiss = useCallback(() => recordNudgeDismiss(slotKey, token), [recordNudgeDismiss, slotKey, token])
+  const onNudgeAction = useCallback((actionKind: string) => recordNudgeAction(actionKind, token), [recordNudgeAction, token])
   const urgent = Boolean(plan?.urgent)
   const aiInsightsCards = (aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
     ? aiInsights.cards
@@ -805,25 +795,76 @@ export function useCoach(): CoachView {
     )
   }, [urgent, dismissed, line, plan, slotKey, toneSetting, slot, source, token, recordImpression])
 
-  return {
-    line,
-    cards,
-    aiInsights: aiInsightsCards,
-    aiMonthly: aiMonthlyCard,
-    brief,
-    chatSnapshot,
-    clinicalContext,
-    smartBridge,
-    dismissBridge,
-    recordBridgeEvent,
-    plan,
-    source,
-    urgent,
-    dismissed,
-    dismissNudge: dismiss,
-    onNudgeAction,
-    streakRisks,
-    frictionItems,
-    habitPairs,
-  }
+  return useMemo(
+    () => ({
+      line,
+      cards,
+      aiInsights: aiInsightsCards,
+      aiMonthly: aiMonthlyCard,
+      brief,
+      chatSnapshot,
+      clinicalContext,
+      smartBridge,
+      dismissBridge,
+      recordBridgeEvent,
+      plan,
+      source,
+      urgent,
+      dismissed,
+      dismissNudge: dismiss,
+      onNudgeAction,
+      streakRisks,
+      frictionItems,
+      habitPairs,
+    }),
+    [
+      line,
+      cards,
+      aiInsightsCards,
+      aiMonthlyCard,
+      brief,
+      chatSnapshot,
+      clinicalContext,
+      smartBridge,
+      dismissBridge,
+      recordBridgeEvent,
+      plan,
+      source,
+      urgent,
+      dismissed,
+      dismiss,
+      onNudgeAction,
+      streakRisks,
+      frictionItems,
+      habitPairs,
+    ],
+  )
+}
+
+const CoachContext = createContext<CoachView | null>(null)
+const CoachInboxContext = createContext<boolean | null>(null)
+
+/** Единый провайдер состояния Наставника для всех экранов и кнопок. */
+export function CoachProvider({ children }: { children: ReactNode }) {
+  const view = useComputeCoach()
+  const hasInbox = view.smartBridge.inbox.length > 0
+  return createElement(
+    CoachContext.Provider,
+    { value: view },
+    createElement(CoachInboxContext.Provider, { value: hasInbox }, children),
+  )
+}
+
+/** Узкая подписка только на наличие непрочитанных предложений Наставника (для кнопки в шапке). */
+export function useHasCoachInbox(): boolean {
+  const ctx = useContext(CoachInboxContext)
+  if (ctx === null) throw new Error('useHasCoachInbox must be used within CoachProvider')
+  return ctx
+}
+
+/** Готовая реплика дня и выводы Наставника из общего контекста. */
+export function useCoach(): CoachView {
+  const ctx = useContext(CoachContext)
+  if (ctx === null) throw new Error('useCoach must be used within CoachProvider')
+  return ctx
 }

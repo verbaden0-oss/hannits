@@ -44,6 +44,16 @@ async function refresh(): Promise<Task[]> {
   return db.tasks.toArray()
 }
 
+function upsertTask(tasks: readonly Task[], saved: Task): Task[] {
+  let found = false
+  const next = tasks.map((t) => {
+    if (t.id !== saved.id) return t
+    found = true
+    return saved
+  })
+  return found ? next : [...next, saved]
+}
+
 function nextSortOrder(tasks: readonly Task[], date: string | null): number {
   const same = tasks.filter((t) => t.date === date)
   return same.reduce((max, t) => Math.max(max, t.sortOrder), -1) + 1
@@ -81,7 +91,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       createdAt: today(),
     }
     await db.tasks.add(task)
-    set({ tasks: await refresh() })
+    const saved = (await db.tasks.get(task.id)) ?? task
+    set({ tasks: upsertTask(get().tasks, saved) })
     return task.id
   },
 
@@ -107,7 +118,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       ...(postponedCount !== undefined ? { postponedCount } : {}),
     }
     await db.tasks.put(next)
-    set({ tasks: await refresh() })
+    const saved = (await db.tasks.get(id)) ?? next
+    set({ tasks: upsertTask(get().tasks, saved) })
   },
 
   async toggle(id) {
@@ -117,12 +129,16 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
     if (task.status !== 'open') {
       const reopened: Task = { ...task, status: 'open', completedAt: null }
       await db.tasks.put(reopened)
-      set({ tasks: await refresh() })
+      const saved = (await db.tasks.get(id)) ?? reopened
+      set({ tasks: upsertTask(get().tasks, saved) })
       return
     }
 
     const done = completeTask(task, new Date().toISOString())
     await db.tasks.put(done)
+    const savedDone = (await db.tasks.get(id)) ?? done
+    let nextTasks = upsertTask(get().tasks, savedDone)
+
     const nextDate = nextOccurrence(task, task.date ?? today())
     if (nextDate !== null) {
       const seriesId = task.seriesId ?? task.id
@@ -135,10 +151,12 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
           status: 'open',
           completedAt: null,
           seriesId,
-          sortOrder: nextSortOrder(get().tasks, nextDate),
+          sortOrder: nextSortOrder(nextTasks, nextDate),
           createdAt: today(),
         }
         await db.tasks.add(next)
+        const savedNext = (await db.tasks.get(next.id)) ?? next
+        nextTasks = upsertTask(nextTasks, savedNext)
       }
     }
     if (task.practiceKey) {
@@ -151,26 +169,30 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
         await recovery.completePractice(task.practiceKey)
       }
     }
-    set({ tasks: await refresh() })
+    set({ tasks: nextTasks })
   },
 
   async remove(id) {
     await db.tasks.delete(id)
-    set({ tasks: await refresh() })
+    set({ tasks: get().tasks.filter((t) => t.id !== id) })
   },
 
   async reschedule(id, date) {
     const task = get().tasks.find((t) => t.id === id)
     if (!task) return
-    await db.tasks.put(rescheduleTask(task, date))
-    set({ tasks: await refresh() })
+    const next = rescheduleTask(task, date)
+    await db.tasks.put(next)
+    const saved = (await db.tasks.get(id)) ?? next
+    set({ tasks: upsertTask(get().tasks, saved) })
   },
 
   async rescheduleGuiltFree(id, date) {
     const task = get().tasks.find((t) => t.id === id)
     if (!task) return
-    await db.tasks.put({ ...task, date })
-    set({ tasks: await refresh() })
+    const next = { ...task, date }
+    await db.tasks.put(next)
+    const saved = (await db.tasks.get(id)) ?? next
+    set({ tasks: upsertTask(get().tasks, saved) })
   },
 
   async rescheduleMany(ids, date) {
@@ -196,7 +218,8 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
 
   async putSnapshot(task) {
     await db.tasks.put(task)
-    set({ tasks: await refresh() })
+    const saved = (await db.tasks.get(task.id)) ?? task
+    set({ tasks: upsertTask(get().tasks, saved) })
   },
 
   async reorder(ids) {

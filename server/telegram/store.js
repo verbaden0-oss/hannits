@@ -43,18 +43,33 @@ export function openStore(path) {
   db.exec('CREATE INDEX IF NOT EXISTS deliveries_recent ON deliveries(user_id, updated_at DESC)')
   db.exec('CREATE INDEX IF NOT EXISTS tg_callbacks_expires ON tg_callbacks(expires)')
   function decode(row) { return row ? { ...row, settings: JSON.parse(row.settings), push_subscription: row.push_subscription ? JSON.parse(row.push_subscription) : null } : null }
-  const get = (id) => decode(db.query('SELECT * FROM users WHERE id = ?').get(id))
-  const getByChat = (chat) => decode(db.query('SELECT * FROM users WHERE chat = ?').get(String(chat)))
-  const put = (user) => db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at,push_subscription) VALUES (?,?,?,?,?,?,?,?)
+  const stmtGet = db.query('SELECT * FROM users WHERE id = ?')
+  const stmtGetByChat = db.query('SELECT * FROM users WHERE chat = ?')
+  const stmtPut = db.query(`INSERT INTO users(id,credential,chat,settings,state,error,tested_at,push_subscription) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET credential=excluded.credential, chat=excluded.chat, settings=excluded.settings,
     state=excluded.state, error=excluded.error, tested_at=excluded.tested_at, push_subscription=excluded.push_subscription`)
-    .run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0,
-      user.push_subscription ? (typeof user.push_subscription === 'string' ? user.push_subscription : JSON.stringify(user.push_subscription)) : null)
+  const stmtUsers = db.query("SELECT * FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) ORDER BY id")
+  const stmtOtherPushEndpoint = db.query("SELECT 1 FROM users WHERE id != ? AND push_subscription IS NOT NULL AND json_extract(push_subscription, '$.endpoint') = ? LIMIT 1")
+  const stmtClaim = db.query(`INSERT INTO deliveries(user_id,key,state,at,updated_at) VALUES (?,?,'pending',?,?)
+    ON CONFLICT(user_id,key) DO UPDATE SET state='pending', at=excluded.at, updated_at=excluded.updated_at,
+    result=NULL, attempts=deliveries.attempts+1
+    WHERE deliveries.state='retry' AND deliveries.at <= excluded.at AND deliveries.attempts < 4`)
+  const stmtFinish = db.query(`UPDATE deliveries SET state=?,at=?,result=?,updated_at=? WHERE user_id=? AND key=?`)
+  const stmtReadCallback = db.query('SELECT payload FROM tg_callbacks WHERE id = ? AND user_id = ? AND expires > ?')
+  const stmtRemoveCallback = db.query('DELETE FROM tg_callbacks WHERE id = ? AND user_id = ?')
+  const stmtMeta = db.query('SELECT value FROM metadata WHERE key = ?')
+  const stmtSetMeta = db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+
+  const get = (id) => decode(stmtGet.get(id))
+  const getByChat = (chat) => decode(stmtGetByChat.get(String(chat)))
+  const put = (user) => stmtPut.run(user.id, user.credential, user.chat ?? null, JSON.stringify(user.settings), user.state, user.error ?? null, user.tested_at ?? 0,
+    user.push_subscription ? (typeof user.push_subscription === 'string' ? user.push_subscription : JSON.stringify(user.push_subscription)) : null)
   return {
     rawDb: db,
     get, getByChat, put,
     remove(id) { db.query('DELETE FROM users WHERE id = ?').run(id) },
-    users() { return db.query("SELECT * FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) ORDER BY id").all().map(decode) },
+    users() { return stmtUsers.all().map(decode) },
+    hasOtherPushEndpoint(userId, endpoint) { return Boolean(endpoint && stmtOtherPushEndpoint.get(userId, endpoint)) },
     hasWork(now) { return Boolean(db.query("SELECT 1 FROM users WHERE (chat IS NOT NULL AND state = 'linked') OR (push_subscription IS NOT NULL) LIMIT 1").get() ||
       db.query('SELECT 1 FROM links WHERE expires > ? LIMIT 1').get(now)) },
     pendingExpiry(id) { return db.query('SELECT expires FROM links WHERE user_id = ?').get(id)?.expires ?? 0 },
@@ -79,15 +94,10 @@ export function openStore(path) {
       }).immediate()
     },
     claim(userId, key, now) {
-      return db.query(`INSERT INTO deliveries(user_id,key,state,at,updated_at) VALUES (?,?,'pending',?,?)
-        ON CONFLICT(user_id,key) DO UPDATE SET state='pending', at=excluded.at, updated_at=excluded.updated_at,
-        result=NULL, attempts=deliveries.attempts+1
-        WHERE deliveries.state='retry' AND deliveries.at <= excluded.at AND deliveries.attempts < 4`)
-        .run(userId, key, now, now).changes === 1
+      return stmtClaim.run(userId, key, now, now).changes === 1
     },
     finish(userId, key, state, at, result = null, updatedAt = at) {
-      db.query(`UPDATE deliveries SET state=?,at=?,result=?,updated_at=? WHERE user_id=? AND key=?`)
-        .run(state, at, result, updatedAt, userId, key)
+      stmtFinish.run(state, at, result, updatedAt, userId, key)
     },
     skipRetries(userId, eligibleKeys, now) {
       const eligible = new Set(eligibleKeys)
@@ -119,15 +129,15 @@ export function openStore(path) {
       return id
     },
     readCallback(id, userId, now) {
-      const row = db.query('SELECT payload FROM tg_callbacks WHERE id = ? AND user_id = ? AND expires > ?').get(id, userId, now)
+      const row = stmtReadCallback.get(id, userId, now)
       if (!row) return null
       try { return JSON.parse(row.payload) } catch { return null }
     },
     removeCallback(id, userId) {
-      db.query('DELETE FROM tg_callbacks WHERE id = ? AND user_id = ?').run(id, userId)
+      stmtRemoveCallback.run(id, userId)
     },
-    meta(key) { return db.query('SELECT value FROM metadata WHERE key = ?').get(key)?.value ?? null },
-    setMeta(key, value) { db.query('INSERT INTO metadata(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)) },
+    meta(key) { return stmtMeta.get(key)?.value ?? null },
+    setMeta(key, value) { stmtSetMeta.run(key, String(value)) },
     clean(now) {
       db.query('DELETE FROM links WHERE expires < ?').run(now)
       db.query('DELETE FROM tg_callbacks WHERE expires < ?').run(now)

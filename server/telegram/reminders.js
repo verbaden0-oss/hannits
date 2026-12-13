@@ -30,7 +30,11 @@ export function createNotificationRunner({
         const settingsMatch = (fresh) => fresh?.id === user.id && JSON.stringify(fresh.settings) === JSON.stringify(user.settings);
         const chatBound = (fresh) => configured && user.state === "linked" && Boolean(user.chat) && fresh?.id === user.id && fresh.state === "linked" && fresh.chat === user.chat;
         const pushMatches = (fresh) => vapid?.publicKey && vapid?.privateKey && user.push_subscription?.bindingId && fresh?.id === user.id && samePushSubscription(user.push_subscription, fresh.push_subscription);
-        const pushBound = (fresh) => pushMatches(fresh) && !store.users().some((other) => other.id !== user.id && other.push_subscription?.endpoint === user.push_subscription.endpoint);
+        const pushBound = (fresh) => pushMatches(fresh) && (
+          typeof store.hasOtherPushEndpoint === 'function'
+            ? !store.hasOtherPushEndpoint(user.id, user.push_subscription.endpoint)
+            : !store.users().some((other) => other.id !== user.id && other.push_subscription?.endpoint === user.push_subscription.endpoint)
+        );
         let credential = user.credential;
         try {
           const session = await pocketbase.authenticate(vault.decrypt(user.credential))

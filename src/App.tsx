@@ -29,17 +29,18 @@ import { TodayScreen } from './screens/today'
 import { PlanScreen } from './screens/plan'
 import { JournalScreen } from './screens/journal'
 import { RecoveryScreen } from './screens/recovery/RecoveryScreen'
-import { ChatScreen } from './screens/chat'
-import { ProgressScreen } from './screens/progress'
-import { ProfileScreen } from './screens/profile'
+import { CoachProvider } from './state/coach'
 import { retryableInitialization } from './state/initialization'
 import { AppErrorBoundary, AppFailure, AppLoading } from './screens/shell/AppStatus'
 
 /**
  * Код-сплит: вкладки в основном бандле (мгновенные переходы без черного экрана),
- * визарды и экраны деталей — отдельными чанками с предзагрузкой.
+ * визарды, чат, профиль, прогресс и экраны деталей — отдельными чанками с предзагрузкой.
  */
 const loaders = {
+  chat: () => import('./screens/chat').then((m) => ({ default: m.ChatScreen })),
+  progress: () => import('./screens/progress').then((m) => ({ default: m.ProgressScreen })),
+  profile: () => import('./screens/profile').then((m) => ({ default: m.ProfileScreen })),
   habitBuilder: () => import('./screens/builder-habit').then((m) => ({ default: m.HabitBuilderScreen })),
   skillBuilder: () => import('./screens/builder-skill').then((m) => ({ default: m.SkillBuilderScreen })),
   skill: () => import('./screens/skills/SkillScreen').then((m) => ({ default: m.SkillScreen })),
@@ -47,6 +48,9 @@ const loaders = {
   onboarding: () => import('./screens/onboarding').then((m) => ({ default: m.OnboardingScreen })),
   sos: () => import('./screens/sos').then((m) => ({ default: m.SosScreen })),
 }
+const ChatScreen = lazy(loaders.chat)
+const ProgressScreen = lazy(loaders.progress)
+const ProfileScreen = lazy(loaders.profile)
 const HabitBuilderScreen = lazy(loaders.habitBuilder)
 const SkillBuilderScreen = lazy(loaders.skillBuilder)
 const SkillScreen = lazy(loaders.skill)
@@ -57,6 +61,7 @@ const SosScreen = lazy(loaders.sos)
 function preloadScreens(): void {
   const run = () => {
     Object.values(loaders).forEach((load) => void load().catch(() => undefined))
+    void import('./screens/today/CoachChatSheet').catch(() => undefined)
     void loadCatalog().catch(() => undefined)
   }
   if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 3000 })
@@ -279,7 +284,9 @@ export function App() {
       {ready ? (
         <AppErrorBoundary>
           <BrowserRouter>
-            <AnimatedRoutes />
+            <CoachProvider>
+              <AnimatedRoutes />
+            </CoachProvider>
           </BrowserRouter>
         </AppErrorBoundary>
       ) : loadFailed ? <AppFailure startup onRetry={() => setAttempt((value) => value + 1)} /> : <AppLoading />}

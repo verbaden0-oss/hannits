@@ -11,13 +11,11 @@ import type { RecoveryView } from '../../state/planView'
 import { CopingCardEditorSheet } from './CopingCardEditorSheet'
 import { CopingCardViewSheet } from './CopingCardViewSheet'
 import { CopingHubSheet } from './CopingHubSheet'
-import { LapseReviewSheet } from './LapseReviewSheet'
 import { QuickUrgeSheet } from './QuickUrgeSheet'
 import { RecoverySettingsSheet } from './RecoverySettingsSheet'
 import { RecoveryDetailSheets } from './RecoveryDetailSheets'
 import { SafetyPlanSheet } from './SafetyPlanSheet'
 import { ThoughtHubSheet } from './ThoughtHubSheet'
-import { ThoughtRecordSheet } from './ThoughtRecordSheet'
 import type { RecoveryHistoryTab } from './RecoveryTiles'
 import type {
   MungerTendencyId,
@@ -25,9 +23,17 @@ import type {
   MungerTrainingItem,
   GeneratedMungerExample,
 } from './CognitiveDistortionsSheet'
-import { MotivationInterviewSheet } from './MotivationInterviewSheet'
 import type { MotivationDraft } from './MotivationInterviewQuestion'
 
+const LapseReviewSheet = lazy(() =>
+  import('./LapseReviewSheet').then((m) => ({ default: m.LapseReviewSheet })),
+)
+const ThoughtRecordSheet = lazy(() =>
+  import('./ThoughtRecordSheet').then((m) => ({ default: m.ThoughtRecordSheet })),
+)
+const MotivationInterviewSheet = lazy(() =>
+  import('./MotivationInterviewSheet').then((m) => ({ default: m.MotivationInterviewSheet })),
+)
 const CognitiveDistortionsSheet = lazy(() =>
   import('./CognitiveDistortionsSheet').then((m) => ({ default: m.CognitiveDistortionsSheet })),
 )
@@ -149,6 +155,9 @@ export function RecoveryScreenSheets({
   coachAiAvailable,
 }: RecoveryScreenSheetsProps) {
   const { view } = state
+  const mountLapse = useOpenedOnce(state.lapseOpen)
+  const mountThought = useOpenedOnce(state.thoughtOpen)
+  const mountMotivation = useOpenedOnce(state.motivationOpen)
   const mountDistortions = useOpenedOnce(state.distortionsOpen)
   const mountCasino = useOpenedOnce(state.casinoOpen)
   const mountLogic = useOpenedOnce(state.logicOpen)
@@ -177,7 +186,6 @@ export function RecoveryScreenSheets({
         practiceKey={state.safetyPracticeKey}
       />
       <QuickUrgeSheet open={state.urgeOpen} onClose={actions.closeUrge} />
-      <LapseReviewSheet open={state.lapseOpen} onClose={actions.closeLapse} />
       <ThoughtHubSheet
         open={state.thoughtHubOpen}
         onClose={actions.closeThoughtHub}
@@ -187,23 +195,28 @@ export function RecoveryScreenSheets({
         onDeleteThought={actions.deleteThought}
         onDiscussWithCoach={actions.discussThought}
       />
-      <ThoughtRecordSheet
-        open={state.thoughtOpen}
-        onClose={actions.closeThought}
-        onBack={state.returnToThoughtHub ? actions.backFromThought : undefined}
-      />
-      <MotivationInterviewSheet
-        open={state.motivationOpen}
-        onClose={actions.closeMotivation}
-        progress={view.motivationProgress}
-        values={view.plan.values}
-        canDiscussWithCoach={coachAiAvailable}
-        onSave={actions.saveMotivationSession}
-        onRecordFollowUp={actions.recordMotivationFollowUp}
-        onDiscussWithCoach={actions.discussMotivationWithCoach}
-        onStartNextStep={actions.startMotivationNextStep}
-      />
       <Suspense fallback={null}>
+        {mountLapse && <LapseReviewSheet open={state.lapseOpen} onClose={actions.closeLapse} />}
+        {mountThought && (
+          <ThoughtRecordSheet
+            open={state.thoughtOpen}
+            onClose={actions.closeThought}
+            onBack={state.returnToThoughtHub ? actions.backFromThought : undefined}
+          />
+        )}
+        {mountMotivation && (
+          <MotivationInterviewSheet
+            open={state.motivationOpen}
+            onClose={actions.closeMotivation}
+            progress={view.motivationProgress}
+            values={view.plan.values}
+            canDiscussWithCoach={coachAiAvailable}
+            onSave={actions.saveMotivationSession}
+            onRecordFollowUp={actions.recordMotivationFollowUp}
+            onDiscussWithCoach={actions.discussMotivationWithCoach}
+            onStartNextStep={actions.startMotivationNextStep}
+          />
+        )}
         {mountDistortions && (
           <CognitiveDistortionsSheet
             open={state.distortionsOpen}

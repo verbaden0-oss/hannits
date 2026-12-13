@@ -38,25 +38,37 @@ import type { RecoveryHistoryTab } from './RecoveryTiles'
 import type { MungerTrainingItem } from './CognitiveDistortionsSheet'
 import type { MotivationDraft } from './MotivationInterviewQuestion'
 
-const MUNGER_TRAINING_CATALOG: MungerTrainingItem[] = MUNGER_TENDENCIES.map((id) => ({
-  id,
-  name: ru.munger.tendencies[id].name,
-  hint: ru.munger.tendencies[id].hint,
-  example: ru.munger.tendencies[id].example,
-}))
-
-const MUNGER_QUIZ: MungerQuizQuestion[] = filterMungerQuizQuestions(
-  MUNGER_TENDENCIES.map((id) => {
-    const item = ru.munger.tendencies[id]
-    return {
+let cachedMungerCatalog: MungerTrainingItem[] | null = null
+function getMungerCatalog(): MungerTrainingItem[] {
+  if (!cachedMungerCatalog) {
+    cachedMungerCatalog = MUNGER_TENDENCIES.map((id) => ({
       id,
-      prompt: item.example,
-      correctId: id,
-      options: [...item.options],
-      explanation: item.hint,
-    }
-  }),
-)
+      name: ru.munger.tendencies[id].name,
+      hint: ru.munger.tendencies[id].hint,
+      example: ru.munger.tendencies[id].example,
+    }))
+  }
+  return cachedMungerCatalog
+}
+
+let cachedMungerQuiz: MungerQuizQuestion[] | null = null
+function getMungerQuiz(): MungerQuizQuestion[] {
+  if (!cachedMungerQuiz) {
+    cachedMungerQuiz = filterMungerQuizQuestions(
+      MUNGER_TENDENCIES.map((id) => {
+        const item = ru.munger.tendencies[id]
+        return {
+          id,
+          prompt: item.example,
+          correctId: id,
+          options: [...item.options],
+          explanation: item.hint,
+        }
+      }),
+    )
+  }
+  return cachedMungerQuiz
+}
 
 /**
  * «Восстановление» (вкладка «Опора» в таб-баре):
@@ -203,8 +215,9 @@ export function RecoveryScreen() {
   }
   const completeDistortionPractice = async () => {
     await completePractice('cognitiveDistortions')
-    if (MUNGER_QUIZ.length > 0) {
-      setDistortionQuizOffset((offset) => (offset + 5) % MUNGER_QUIZ.length)
+    const quiz = getMungerQuiz()
+    if (quiz.length > 0) {
+      setDistortionQuizOffset((offset) => (offset + 5) % quiz.length)
     }
     toast(ru.plan.recovery.practiceCompletedToast)
   }
@@ -499,8 +512,8 @@ export function RecoveryScreen() {
           },
           closeSettings: () => setSettingsOpen(false),
         } satisfies RecoveryScreenSheetActions}
-        distortionCatalog={MUNGER_TRAINING_CATALOG}
-        distortionQuestions={mungerQuizRound(MUNGER_QUIZ, distortionQuizOffset, 5).map((question) => ({
+        distortionCatalog={getMungerCatalog()}
+        distortionQuestions={mungerQuizRound(getMungerQuiz(), distortionQuizOffset, 5).map((question) => ({
           ...question,
           options: [...question.options],
         }))}

@@ -111,16 +111,23 @@ async function commitNewHabit(habit: Habit): Promise<string> {
   const sortOrder = state.habits.reduce((m, h) => Math.max(m, h.sortOrder ?? 0), 0) + 1
   const withOrder: Habit = { ...habit, sortOrder }
   await db.habits.add(withOrder)
-  const { checkins, habits, streaks } = useHabitStore.getState()
-  const streak = await syncHabit(withOrder, checkins)
+  const { habits, streaks } = useHabitStore.getState()
+  const { streak } = await syncHabit(withOrder, [])
   useHabitStore.setState({ habits: [...habits, withOrder], streaks: { ...streaks, [withOrder.id]: streak } })
   return withOrder.id
 }
 
-function habitCheckins(checkins: readonly Checkin[], habitId: string): CheckinEntry[] {
-  return checkins
-    .filter((c) => c.habitId === habitId)
-    .map((c) => ({ date: c.date, status: c.status }))
+function groupCheckinEntries(checkins: readonly Checkin[]): Map<string, CheckinEntry[]> {
+  const byHabit = new Map<string, CheckinEntry[]>()
+  for (const c of checkins) {
+    let list = byHabit.get(c.habitId)
+    if (!list) {
+      list = []
+      byHabit.set(c.habitId, list)
+    }
+    list.push({ date: c.date, status: c.status })
+  }
+  return byHabit
 }
 
 /** С какой даты (не включая) считать серии для предложений уровня: смена уровня или «позже». */
@@ -131,27 +138,27 @@ function proposalSince(habit: Habit): string | null {
   return a ?? b
 }
 
-function suggestionFor(habit: Habit, all: readonly Checkin[], streak: StreakResult, date: string): LevelSuggestion {
+function suggestionFor(habit: Habit, entries: CheckinEntry[], streak: StreakResult, date: string): LevelSuggestion {
   // Недельные привычки растят уровень не по дневной серии — предложения уровня им не показываем.
   if (habit.weeklyTarget && habit.weeklyTarget >= 1) return null
-  const runs = computeRuns(habit.days, habitCheckins(all, habit.id), streak.freezeDates, date, proposalSince(habit))
+  const runs = computeRuns(habit.days, entries, streak.freezeDates, date, proposalSince(habit))
   return computeLevelSuggestion(runs, habit.progression.length, habit.level)
 }
 
-/** Серия привычки + запись заморозок пропущенных дней в базу. Возвращает серию. */
-async function syncHabit(habit: Habit, all: readonly Checkin[]): Promise<StreakResult> {
+/** Серия привычки + запись заморозок пропущенных дней в базу. Возвращает серию и флаг новых записей. */
+async function syncHabit(habit: Habit, entries: CheckinEntry[]): Promise<{ streak: StreakResult; froze: boolean }> {
   const date = today()
-  const entries = habitCheckins(all, habit.id)
   // «N раз в неделю»: серия считается по неделям, заморозок/пропусков по дням нет.
   if (habit.weeklyTarget && habit.weeklyTarget >= 1) {
-    return computeWeeklyStreak(entries, habit.weeklyTarget, date, habit.createdAt)
+    return { streak: computeWeeklyStreak(entries, habit.weeklyTarget, date, habit.createdAt), froze: false }
   }
   const streak = computeStreak(habit.days, entries, date, habit.createdAt)
 
   // Архивная привычка заморозки не копит (раньше — по одной в неделю, и всё уходило на сервер).
   // После возврата из архива дни архива тоже не «замораживаются» задним числом.
-  if (habit.archived) return streak
+  if (habit.archived) return { streak, froze: false }
   const byDate = new Map(entries.map((e) => [e.date, e.status]))
+  let froze = false
   for (const freezeDate of streak.freezeDates) {
     if (habit.restoredAt && freezeDate < habit.restoredAt) continue
     if (!byDate.has(freezeDate)) {
@@ -161,9 +168,10 @@ async function syncHabit(habit: Habit, all: readonly Checkin[]): Promise<StreakR
         date: freezeDate,
         status: 'freeze',
       })
+      froze = true
     }
   }
-  return streak
+  return { streak, froze }
 }
 
 export const useHabitStore = create<HabitState>()((set, get) => ({
@@ -176,18 +184,22 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
   async load() {
     const [habits, checkins] = await Promise.all([db.habits.toArray(), db.checkins.toArray()])
     habits.sort(byOrder)
+    const entriesByHabit = groupCheckinEntries(checkins)
     const streaks: Record<string, StreakResult> = {}
     const proposals: Record<string, Exclude<LevelSuggestion, null>> = {}
     const date = today()
+    let anyFroze = false
 
     for (const habit of habits) {
-      const streak = await syncHabit(habit, checkins)
+      const entries = entriesByHabit.get(habit.id) ?? []
+      const { streak, froze } = await syncHabit(habit, entries)
+      if (froze) anyFroze = true
       streaks[habit.id] = streak
-      const suggestion = suggestionFor(habit, checkins, streak, date)
+      const suggestion = suggestionFor(habit, entries, streak, date)
       if (suggestion && !habit.archived) proposals[habit.id] = suggestion
     }
 
-    const fresh = await db.checkins.toArray()
+    const fresh = anyFroze ? await db.checkins.toArray() : checkins
     set({ habits, checkins: fresh, streaks, proposals, loaded: true })
   },
 
@@ -404,16 +416,24 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
 
 /** Пересчёт серии и предложения уровня одной привычки после изменения отметки. */
 async function recompute(habit: Habit, date: string): Promise<void> {
-  const checkins = await db.checkins.toArray()
-  const streak = await syncHabit(habit, checkins)
-  const suggestion = suggestionFor(habit, checkins, streak, date)
   const store = useHabitStore.getState()
-  const proposals = { ...store.proposals }
+  let habitRows = await db.checkins.where('habitId').equals(habit.id).toArray()
+  const entries: CheckinEntry[] = habitRows.map((c) => ({ date: c.date, status: c.status }))
+  const { streak, froze } = await syncHabit(habit, entries)
+  if (froze) {
+    habitRows = await db.checkins.where('habitId').equals(habit.id).toArray()
+  }
+  const suggestion = suggestionFor(habit, entries, streak, date)
+  const latestStore = useHabitStore.getState()
+  const proposals = { ...latestStore.proposals }
   if (suggestion) proposals[habit.id] = suggestion
   else delete proposals[habit.id]
+  const nextCheckins = store.loaded
+    ? [...latestStore.checkins.filter((c) => c.habitId !== habit.id), ...habitRows]
+    : await db.checkins.toArray()
   useHabitStore.setState({
-    checkins: await db.checkins.toArray(),
-    streaks: { ...store.streaks, [habit.id]: streak },
+    checkins: nextCheckins,
+    streaks: { ...latestStore.streaks, [habit.id]: streak },
     proposals,
   })
 }

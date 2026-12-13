@@ -95,6 +95,18 @@ export type BridgeAction =
       }
     }
   | {
+      kind: 'create_skill'
+      skillKind: 'skill' | 'hobby'
+      title: string
+      goal: string
+      startLevel: number
+      minutesPerSession: number
+      days: Weekday[]
+      stageWeeks: number
+      goalId?: string | null
+      cards: Array<{ front: string; back: string }>
+    }
+  | {
       kind: 'update_skill'
       skillId: string
       patch: {
@@ -396,6 +408,14 @@ export type ChatWidgetSpec =
       kind: 'barrier_checklist'
       contextNote: string
       recommended: BarrierLayerKey[]
+    }
+  | {
+      kind: 'decision_matrix'
+      title: string
+      options: Array<{ label: string; upside: string; risk: string }>
+      premortem: string
+      expectedOutcome: string
+      reviewDays: 14 | 30
     }
 
 export type ChatChipKind =

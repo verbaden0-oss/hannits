@@ -209,6 +209,7 @@
   background: linear-gradient(135deg, var(--color-accent), color-mix(in oklab, var(--color-accent) 68%, var(--stride-color-ai)));
   box-shadow: var(--stride-shadow-orb);
   animation: ai-breathe 4.6s ease-in-out infinite;
+  will-change: transform;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
@@ -217,6 +218,7 @@
 @utility ai-spark {
   animation: ai-spark 5.2s ease-in-out infinite;
   filter: drop-shadow(var(--stride-shadow-spark));
+  will-change: transform;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }

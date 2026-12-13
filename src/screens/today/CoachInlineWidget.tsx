@@ -30,5 +30,7 @@ export function CoachInlineWidget({
           onApplyAction={onApplyAction}
         />
       )
+    case 'decision_matrix':
+      return null
   }
 }
