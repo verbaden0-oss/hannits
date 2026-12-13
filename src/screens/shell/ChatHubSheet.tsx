@@ -33,7 +33,6 @@ function ChatHubSheetBody({ open, onClose, initialPrompt, thoughtContext, openLo
         snapshot={coach.chatSnapshot}
         clinicalContext={coach.clinicalContext}
         inbox={coach.smartBridge.inbox}
-
         canUseAi={aiEnabled && hasSession}
         initialPrompt={initialPrompt}
         thoughtContext={thoughtContext}

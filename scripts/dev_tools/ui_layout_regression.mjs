@@ -1064,6 +1064,10 @@ async function verifyCreatorFlows(page, baseUrl, report) {
 /** Тренажёры «Опоры» свёрнуты; раскрываем, если ещё закрыты. */
 async function openTrainers(page) {
   const toggle = page.locator('button[aria-controls="recovery-trainers"]')
+  // Сценарий настроек «Опоры» выключает личный план — включаем его снова.
+  const createPlan = page.getByRole('button').filter({ hasText: 'Создать личный план' }).first()
+  await toggle.or(createPlan).first().waitFor({ state: 'visible', timeout: 10_000 })
+  if (await createPlan.isVisible()) await createPlan.click()
   await toggle.waitFor({ state: 'visible', timeout: 10_000 })
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   await page.locator('#recovery-trainers').waitFor({ state: 'visible' })
@@ -1520,24 +1524,24 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
   await page.getByRole('button', { name: 'Открыть чат с Наставником' }).first().click()
   const chatDialog = page.getByRole('dialog', { name: 'Наставник' })
   await chatDialog.waitFor({ state: 'visible', timeout: 5_000 })
-  const planDayChip = chatDialog.getByRole('button', { name: 'План дня', exact: true })
-  await planDayChip.waitFor({ state: 'visible', timeout: 5_000 })
-  await planDayChip.click()
+  // Быстрых кнопок под полем ввода в чате нет: вопрос человек пишет сам.
+  await chatDialog.locator('textarea').fill('Составь реалистичный план на сегодня из моих задач и привычек')
+  await chatDialog.getByRole('button', { name: 'Отправить', exact: true }).click()
   await chatDialog.getByText(/Составь реалистичный план на сегодня/).waitFor({ state: 'visible', timeout: 5_000 })
   await chatDialog
     .getByText('Сделай выбранную прогулку самым коротким первым шагом после обеда.', { exact: true })
     .waitFor({ state: 'visible', timeout: 10_000 })
-  assert.equal(adviceRequests.length, 2, 'The plan-day chip should submit exactly one chat request.')
+  assert.equal(adviceRequests.length, 2, 'A chat message should submit exactly one chat request.')
   assert.match(adviceRequests[1].message, /^Составь реалистичный план на сегодня/)
   assert.ok(adviceRequests[1].snapshot.tasks.length > 0, 'The plan request should include existing tasks.')
   assert.ok(adviceRequests[1].snapshot.habits.length > 0, 'The plan request should include habit context.')
   report.scenarios.push({
-    label: 'Plan day chip sends a plan prompt with task and habit context',
+    label: 'Chat message is sent with task and habit context',
     errors: [],
     checkedTextFragments: 1,
     checkedControls: 1,
   })
-  console.log('Passed plan-day quick action with structured context')
+  console.log('Passed chat message with structured context')
 
   await page.goto(`${baseUrl}/recovery`, { waitUntil: 'domcontentloaded' })
   await waitForScreen(page, baseUrl, '/recovery')
@@ -1556,7 +1560,9 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
   assert.equal(adviceRequests.length, 2, 'Saving an MI session must not contact the AI before the explicit handoff.')
   await motivationDialog.getByRole('button', { name: 'Отправить эту сессию Наставнику' }).click()
   const motivationChat = page.getByRole('dialog', { name: 'Наставник' })
-  await motivationChat.getByText('Сделай выбранную прогулку самым коротким первым шагом после обеда.', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+  await motivationChat.getByText(/Не запускать игру ночью/).first().waitFor({ state: 'visible', timeout: 10_000 })
+  // Такой же ответ уже есть в беседе, поэтому ждём сам запрос, а не текст ответа.
+  for (let attempt = 0; attempt < 50 && adviceRequests.length < 3; attempt += 1) await page.waitForTimeout(200)
   assert.equal(adviceRequests.length, 3, 'The explicit MI handoff should make exactly one Coach chat request.')
   assert.match(adviceRequests[2].message, /^\[МИ-сессия/)
   assert.match(adviceRequests[2].message, /Не запускать игру ночью/)
