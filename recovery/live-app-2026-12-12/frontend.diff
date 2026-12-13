@@ -1,0 +1,857 @@
+diff -ru po/components.js pn/components.js
+--- po/components.js	2026-12-12 19:13:50.743337984 +0000
++++ pn/components.js	2026-12-12 19:13:50.949336000 +0000
+@@ -90,10 +90,11 @@
+ function be(e) {
+   return e != null;
+ }
++var _noDuo = new Set([`activity`, `check`, `chevron-left`, `chevron-right`, `code`, `ellipsis`, `footprints`, `list`, `list-checks`, `loader-circle`, `pen`, `pen-line`, `pencil`, `refresh-cw`, `route`, `scale`, `scan`, `scissors`, `waves-horizontal`, `wind`, `x`]);
+ function xe(e, t = {}) {
+   let n = t.attributeNames ?? {}, r = (e) => n[e] ?? e, i = e.size ?? e.width ?? I.width, a = e.size ?? e.height ?? I.height, o = e.aliases?.filter((e) => typeof e == `string` && e.trim() !== ``).map((e) => `lucide-${e}`) ?? [], s = [...e.name ? [`lucide-${e.name}`] : [], ...o], c = t.className?.split(` `).filter(Boolean) ?? [], l = t.includeDefaultClasses === false ? ye(...c) : ye(`lucide`, ...s, ...c), u = t.absoluteStrokeWidth ? Number(t.strokeWidth ?? I[`stroke-width`]) * Number(e.size ?? e.width ?? I.width) / Number(t.size ?? t.width ?? I.width) : t.strokeWidth ?? I[`stroke-width`];
+-  return [`svg`, { ...Object.entries(I).reduce((e, [t, n]) => (e[r(t)] = n, e), {}), ...`color` in t && t.color && { [r(`stroke`)]: t.color }, ...`size` in t && be(t.size) && { [r(`width`)]: t.size, [r(`height`)]: t.size }, ...`width` in t && be(t.width) && { [r(`width`)]: t.width }, ...`height` in t && be(t.height) && { [r(`height`)]: t.height }, [r(`stroke-width`)]: u, ...l && { [r(`class`)]: l }, [r(`viewBox`)]: `0 0 ${i} ${a}`, ...t.hasA11yProp === false ? { [r(`aria-hidden`)]: `true` } : {}, ...`attributes` in t && t.attributes }, e.node.map((e) => {
+-    let [n, i, a] = e, o = t.nonScalingStroke ? { [r(`vector-effect`)]: `non-scaling-stroke`, ...i } : i;
++  return [`svg`, { ...Object.entries(I).reduce((e, [t, n]) => (e[r(t)] = n, e), {}), ...`color` in t && t.color && { [r(`stroke`)]: t.color }, ...`size` in t && be(t.size) && { [r(`width`)]: t.size, [r(`height`)]: t.size }, ...`width` in t && be(t.width) && { [r(`width`)]: t.width }, ...`height` in t && be(t.height) && { [r(`height`)]: t.height }, [r(`stroke-width`)]: u, ...l && { [r(`class`)]: l }, [r(`viewBox`)]: `0 0 ${i} ${a}`, ...t.hasA11yProp === false ? { [r(`aria-hidden`)]: `true` } : {}, ...`attributes` in t && t.attributes }, e.node.map((d) => {
++    let [n, i, a] = d, f = !_noDuo.has(e.name) && !i.fill && (n === `circle` ? Number(i.r) <= 1.5 ? { fill: `currentColor` } : { fill: `currentColor`, fillOpacity: 0.16 } : n === `rect` || n === `polygon` || n === `ellipse` ? { fill: `currentColor`, fillOpacity: 0.14 } : n === `path` && typeof i.d == `string` && /^[Mm][^Mm]+[zZ]\s*$/.test(i.d) ? { fill: `currentColor`, fillOpacity: 0.15 } : null), o = { ...f, ...t.nonScalingStroke ? { [r(`vector-effect`)]: `non-scaling-stroke`, ...i } : i };
+     return a ? [n, o, a] : [n, o];
+   })];
+ }
+@@ -327,7 +328,7 @@
+ xi.node;
+ var Si = L(xi), Ci = { name: `refrigerator`, size: 24, node: [[`path`, { d: `M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z`, key: `fpq118` }], [`path`, { d: `M5 10h14`, key: `elsbfy` }], [`path`, { d: `M15 7v6`, key: `1nx30x` }]] };
+ Ci.node;
+-var wi = L(Ci), Ti = { name: `route`, size: 24, node: [[`path`, { d: `M9 5h8.5a1 1 0 010 7h-11a1 1 0 000 7H15`, key: `1r1aam` }], [`circle`, { cx: `18`, cy: `19`, r: `3`, key: `1xt0gg` }], [`circle`, { cx: `6`, cy: `5`, r: `3`, key: `151irh` }]] };
++var wi = L(Ci), Ti = { name: `route`, size: 24, node: [[`path`, { d: `M9 5h8.5a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 0 0 7H15`, key: `1r1aam` }], [`circle`, { cx: `18`, cy: `19`, r: `3`, fill: `currentColor`, fillOpacity: 0.25, key: `1xt0gg` }], [`circle`, { cx: `6`, cy: `5`, r: `3`, fill: `currentColor`, fillOpacity: 0.12, key: `151irh` }]] };
+ Ti.node;
+ var Ei = L(Ti), Di = { name: `salad`, size: 24, node: [[`path`, { d: `M19.496 12a2.5 2.5 0 00.399-2.214A2 2 0 0020.32 6.5 2 2 0 0019 3a2 2 0 00-1.5.68 2 2 0 00-3.287.424 2.5 2.5 0 00-3.189 2.06A3 3 0 0012 12l4-4`, key: `zab2hg` }], [`path`, { d: `M4 12a1 1 0 00-.99 1.133A9 9 0 0012 21a9 9 0 008.99-7.867A1 1 0 0020 12z`, key: `mjw0tp` }], [`path`, { d: `M7 21h10`, key: `1b0cd5` }], [`path`, { d: `M9.85 6.907A3.5 3.5 0 005.05 12`, key: `2us4sn` }]] };
+ Di.node;
+@@ -646,10 +647,13 @@
+ }
+ function Uo({ tabs: e }) {
+   let t = M();
+-  return (0, P.jsx)(`nav`, { className: `pointer-events-none fixed inset-x-0 bottom-tabbar z-40 flex items-center px-2`, children: (0, P.jsx)(`div`, { className: `glass pointer-events-auto flex h-[var(--stride-tabbar-height)] flex-1 items-stretch rounded-full border border-separator p-0.5 shadow-lg`, children: e.map((e) => (0, P.jsx)(m, { to: e.to, onClick: (e) => {
+-    let t = e.currentTarget.getAttribute(`aria-current`) === `page`;
+-    N(), t && (e.preventDefault(), window.dispatchEvent(new Event(ko)));
+-  }, className: ({ isActive: e }) => [`touch relative flex flex-1 flex-col items-center justify-center no-underline transition-colors duration-200`, e ? `text-accent` : `text-label-secondary`].join(` `), children: ({ isActive: n }) => (0, P.jsxs)(P.Fragment, { children: [n && (0, P.jsx)(o.span, { layoutId: `tabbar-capsule`, transition: t.springSnappy, className: `absolute inset-0 rounded-full bg-accent/15`, "aria-hidden": `true` }), (0, P.jsx)(o.span, { className: `relative flex`, animate: { scale: n ? 1.14 : 1, y: n ? -1.5 : 0 }, transition: t.springBounce, children: (0, P.jsx)(B, { icon: e.icon, size: 22, strokeWidth: n ? 2.4 : 1.8 }) }), (0, P.jsx)(`span`, { className: [`relative text-tab-label`, n ? `font-semibold` : `font-medium`].join(` `), children: e.label })] }) }, e.to)) }) });
++  return (0, P.jsx)(`nav`, { className: `pointer-events-none fixed inset-x-0 bottom-tabbar z-40 flex items-center px-2`, children: (0, P.jsx)(`div`, { className: `glass stride-tabbar pointer-events-auto flex h-[var(--stride-tabbar-height)] flex-1 items-stretch rounded-full border border-separator p-0.5 shadow-lg`, children: e.map((e) => {
++    let r = e.to === `/chat`;
++    return (0, P.jsx)(m, { to: e.to, onClick: (e) => {
++      let t = e.currentTarget.getAttribute(`aria-current`) === `page`;
++      N(), t && (e.preventDefault(), window.dispatchEvent(new Event(ko)));
++    }, className: ({ isActive: e }) => [`touch relative flex flex-1 flex-col items-center justify-center no-underline transition-colors duration-200`, r ? `text-accent` : e ? `text-accent` : `text-label-secondary`].join(` `), children: ({ isActive: n }) => r ? (0, P.jsxs)(P.Fragment, { children: [(0, P.jsx)(o.span, { whileTap: t.pressIcon.whileTap, animate: t.reduced ? undefined : { scale: n ? 1.08 : 1, y: n ? -2 : 0 }, transition: t.springBounce, className: `stride-ai-orb relative -mt-[11px] mb-[1px] flex size-[34px] items-center justify-center rounded-full text-on-accent`, children: (0, P.jsx)(B, { icon: Ji, size: 18, strokeWidth: 2.1 }) }), (0, P.jsx)(`span`, { className: `relative text-tab-label font-semibold text-accent`, children: e.label })] }) : (0, P.jsxs)(P.Fragment, { children: [n && (0, P.jsx)(o.span, { layoutId: `tabbar-capsule`, transition: t.springSnappy, className: `stride-tab-pill absolute inset-0 rounded-full bg-accent/15`, "aria-hidden": `true` }), (0, P.jsx)(o.span, { className: `relative flex`, whileTap: t.pressSoft.whileTap, animate: { scale: n ? 1.16 : 1, y: n ? -1.5 : 0, rotate: !t.reduced && n && e.to === `/today` ? 22 : 0 }, transition: t.springBounce, children: (0, P.jsx)(B, { icon: e.icon, size: 22, strokeWidth: n ? 2.35 : 1.85 }) }), (0, P.jsx)(`span`, { className: [`relative text-tab-label transition-all duration-200`, n ? `font-semibold` : `font-medium`].join(` `), children: e.label })] }) }, e.to);
++  }) }) });
+ }
+ var Wo = [{ to: `/today`, label: Z.tabs.today, icon: na }, { to: `/plan`, label: Z.tabs.plan, icon: it }, { to: `/path`, label: Z.tabs.path, icon: Ei }, { to: `/recovery`, label: Z.tabs.recovery, icon: Ii }], Q = 100, Go = 132;
+ function Ko({ rings: e, size: t, stroke: n = 13, gap: r = 3, label: i }) {
+@@ -745,7 +749,7 @@
+     m.set(t);
+     let n = t > $;
+     n !== f && p(n);
+-  }, children: [(0, P.jsxs)(o.div, { className: `origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]`, style: { opacity: g, scale: _, y: v }, children: [(0, P.jsx)(`h1`, { className: `max-w-full break-words text-large-title font-bold`, children: e }), n && (0, P.jsx)(`p`, { className: `text-body text-label-secondary`, children: n })] }), (0, P.jsx)(`div`, { className: `mt-2 flex flex-col gap-3 px-2`, children: l })] })] });
++  }, children: [(0, P.jsxs)(o.div, { className: `origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]`, style: { opacity: g, scale: _, y: v }, children: [(0, P.jsx)(`h1`, { className: `max-w-full break-words text-large-title font-bold`, children: e }), n && (0, P.jsx)(`p`, { className: `text-body text-label-secondary`, children: n })] }), (0, P.jsx)(o.div, { initial: d.reduced ? false : { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: d.springGentle, className: `mt-2 flex flex-col gap-3 px-2 stride-stagger`, children: l })] })] });
+ }
+ function is({ children: e, trailing: t }) {
+   return (0, P.jsxs)(`div`, { className: `flex items-center justify-between gap-1 px-1`, children: [(0, P.jsx)(`h2`, { className: `min-w-0 text-title font-bold`, children: e }), t] });
+diff -ru po/index.css pn/index.css
+--- po/index.css	2026-12-12 19:13:50.752337897 +0000
++++ pn/index.css	2026-12-12 19:13:50.955335942 +0000
+@@ -786,3 +786,49 @@
+ @keyframes pulse{50%{opacity:.5}
+ }
+ 
++
++@keyframes stride-ai-breathe{0%,100%{box-shadow:0 4px 14px color-mix(in srgb,var(--color-accent) 36%,transparent),0 0 0 3px color-mix(in srgb,var(--color-card) 86%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 32%,transparent);transform:translateY(0) scale(1)}
++50%{box-shadow:0 7px 20px color-mix(in srgb,var(--color-accent) 48%,transparent),0 0 0 3.5px color-mix(in srgb,var(--color-card) 92%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 40%,transparent);transform:translateY(-1px) scale(1.03)}
++}
++
++@keyframes stride-card-in{from{opacity:0;transform:translateY(8px) scale(.985)}
++to{opacity:1;transform:none}
++}
++
++@keyframes stride-spark-soft{0%,100%{transform:scale(1) rotate(0deg)}
++50%{transform:scale(1.06) rotate(4deg)}
++}
++
++.stride-tabbar{box-shadow:0 8px 28px color-mix(in srgb,#000 12%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 18%,transparent)}
++
++.stride-tab-pill{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 22%,transparent),0 1px 6px color-mix(in srgb,var(--color-accent) 16%,transparent)}
++
++.stride-ai-orb{background:linear-gradient(135deg,var(--color-accent) 0%,color-mix(in oklab,var(--color-accent) 68%,#8b5cf6) 100%);box-shadow:0 4px 14px color-mix(in srgb,var(--color-accent) 36%,transparent),0 0 0 3px color-mix(in srgb,var(--color-card) 86%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 32%,transparent);animation:stride-ai-breathe 4.6s ease-in-out infinite}
++
++.stride-ai-spark{animation:stride-spark-soft 5.2s ease-in-out infinite;filter:drop-shadow(0 1px 3px color-mix(in srgb,var(--color-accent) 28%,transparent))}
++
++.stride-stagger>*{animation:stride-card-in 260ms cubic-bezier(.22,1,.36,1) both}
++
++.stride-stagger>*:nth-child(1){animation-delay:0ms}
++
++.stride-stagger>*:nth-child(2){animation-delay:32ms}
++
++.stride-stagger>*:nth-child(3){animation-delay:62ms}
++
++.stride-stagger>*:nth-child(4){animation-delay:88ms}
++
++.stride-stagger>*:nth-child(5){animation-delay:110ms}
++
++.stride-stagger>*:nth-child(n+6){animation-delay:130ms}
++
++[class*="rounded-full"][class*="bg-"]>svg.lucide,[class*="rounded-card"][class*="bg-"]>svg.lucide{filter:drop-shadow(0 1px 2px color-mix(in srgb,currentColor 18%,transparent))}
++
++[class*="size-[var(--stride-list-icon)]"]{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 24%,transparent),0 1px 3px color-mix(in srgb,#000 6%,transparent)}
++
++.surface,.tile-tint{box-shadow:var(--stride-shadow-card),inset 0 1px 0 color-mix(in srgb,#fff 14%,transparent)}
++
++.touch{transition:transform 140ms cubic-bezier(.22,1,.36,1),opacity 140ms ease,background-color 180ms ease}
++
++@media (prefers-reduced-motion:reduce){.stride-ai-orb,.stride-ai-spark,.stride-stagger>*{animation:none!important}
++}
++
+diff -ru po/index.js pn/index.js
+--- po/index.js	2026-12-12 19:13:50.870336761 +0000
++++ pn/index.js	2026-12-12 19:13:51.149334074 +0000
+@@ -1358,14 +1358,30 @@
+ async function Eo(e, t, n) {
+   return fo(t, `suggest-habits`, `POST`, { goalTitle: e }, 65000, n);
+ }
++function _autoMode(e) {
++  let n = String(e?.message ?? ``).toLowerCase();
++  if (e?.thoughtContext)
++    return `cbt_dialogue`;
++  if (/(?:кроет|накрыва|тянет\s+игра|сильная\s+тяга|хочу\s+(?:поставить|задепать|сыграть|в\s+казино)|сёрфинг\s+тяги)/i.test(n))
++    return `urge_surfing`;
++  if (/(?:сорвалс|проиграл|был\s+срыв|разбор\s+срыва|после\s+срыва)/i.test(n))
++    return `lapse_chain`;
++  if (/(?:проверь\s+идею|слабые\s+места|адвокат\s+дьявола|покритикуй|не\s+обманываю\s+ли|спарринг)/i.test(n))
++    return `advisor_challenger`;
++  if (/(?:привычк|навык|расписан|режим|задач|план\s+на\s+день|трениров|учёб|сон|просыпат)/i.test(n))
++    return `advisor_mentor`;
++  if (/(?:как\s+поступ|что\s+выбрат|решени|вариант|стратег|деньг|долг|бюджет|работ|шеф|кофейн|меню|проект|хозяин|квартир|переезд|договор|отношен|девушк|конфликт|бизнес)/i.test(n))
++    return `advisor_strategy`;
++  return `cbt_dialogue`;
++}
+ function Do(e) {
+-  let t = [], n = (e) => e.basicChat === true && (e.sources === undefined || Array.isArray(e.sources) && e.sources.length === 0);
++  let t = [], n = (e) => !!e && typeof e.text == `string` && e.text.trim().length > 0;
+   for (let r = 1;r < e.history.length; r++) {
+     let i = e.history[r - 1], a = e.history[r];
+-    i.role === `user` && a.role === `assistant` && n(i) && n(a) && t.push({ role: `user`, text: i.text }, { role: `assistant`, text: a.text });
++    i.role === `user` && a.role === `assistant` && n(i) && n(a) && t.push({ role: `user`, text: i.text.trim().slice(0, 1200) }, { role: `assistant`, text: a.text.trim().slice(0, 1200) });
+   }
+-  let r = { ...e, history: t.slice(-20), historyScope: `standard` }, i = e.clinicalContext;
+-  return i ? { ...r, clinicalContext: { v: i.v, mode: i.mode, cbtStage: i.cbtStage, jitaiModule: i.jitaiModule, pathway: i.pathway, responseBudget: { maxSentencesHint: i.responseBudget.maxSentencesHint, preferInteractiveWidget: i.responseBudget.preferInteractiveWidget }, resilience: { cleanDays: i.resilience.cleanDays, totalDays: i.resilience.totalDays, ratioPct: i.resilience.ratioPct, hasLapseHistory: i.resilience.hasLapseHistory } } } : r;
++  let r = { ...e, history: t.slice(-14), historyScope: `standard` }, i = e.clinicalContext;
++  return i ? { ...r, clinicalContext: { v: i.v, mode: _autoMode(e), cbtStage: i.cbtStage, jitaiModule: i.jitaiModule, pathway: i.pathway, responseBudget: { maxSentencesHint: i.responseBudget.maxSentencesHint, preferInteractiveWidget: i.responseBudget.preferInteractiveWidget }, resilience: { cleanDays: i.resilience.cleanDays, totalDays: i.resilience.totalDays, ratioPct: i.resilience.ratioPct, hasLapseHistory: i.resilience.hasLapseHistory } } } : r;
+ }
+ async function Oo(e, t, n) {
+   return vo(await fo(t, `chat`, `POST`, Do(e), 125000, n));
+@@ -1788,7 +1804,7 @@
+     }), n;
+   };
+ }
+-var xs = 30, Ss = 20, Cs = 25, ws = 30, Ts = 24, Es = `stride:active-therapy-session`;
++var xs = 500, Ss = 20, Cs = 25, ws = 30, Ts = 24, Es = `stride:active-therapy-session`;
+ function Ds(e = new Date().toISOString()) {
+   return { id: `me`, stageOfChange: `action`, pathway: `conditioned`, coreBeliefs: [], intermediateRules: [], activeModes: [], cdMemory: [], gsasHistory: [], trainerWeakSpots: [], updatedAt: e };
+ }
+@@ -1877,14 +1893,21 @@
+   }
+   let i = t().activeSessionId === n ? r[0] : r.find((e) => e.id === t().activeSessionId) ?? r[0];
+   Ms(i.id), e({ sessions: r, activeSessionId: i.id, activeMode: i.mode });
+-}, async appendTurn(n) {
+-  let { sessions: r, activeSessionId: i, activeMode: a } = t();
+-  i && r.some((e) => e.id === i) || (i = await Ps.startNewSession(a), r = t().sessions);
+-  let o = new Date().toISOString(), s = r.find((e) => e.id === i);
++}, async appendTurn(n, _tid) {
++  let { sessions: r, activeSessionId: i, activeMode: a } = t(), _id = _tid && r.some((e) => e.id === _tid) ? _tid : i;
++  _id && r.some((e) => e.id === _id) || (_id = await Ps.startNewSession(a), r = t().sessions);
++  let o = new Date().toISOString(), s = r.find((e) => e.id === _id);
+   if (!s)
+     return;
+-  let c = [...s.turns, Ns(n)].slice(-80), l = { ...s, turns: c, updatedAt: o };
+-  await W.therapySessions.put(l), e({ sessions: As(r.map((e) => e.id === i ? l : e)) });
++  if (!_tid && s.turns.length >= 160 && n.role === `user`) {
++    _id = await Ps.startNewSession(s.mode, s.title);
++    r = t().sessions;
++    s = r.find((e) => e.id === _id);
++    if (!s)
++      return;
++  }
++  let c = [...s.turns, Ns(n)], l = { ...s, turns: c, updatedAt: o };
++  await W.therapySessions.put(l), e({ sessions: As(r.map((e) => e.id === _id ? l : e)) });
+ }, async updateTurnText(n, r, i) {
+   let { sessions: a, activeSessionId: o } = t();
+   if (!o)
+@@ -2105,6 +2128,22 @@
+         await ka.getState().update(t.id, i);
+       }) };
+     }
++    case `create_skill`: {
++      let t = await lt.getState().create({ kind: e.skillKind === `hobby` ? `hobby` : `skill`, title: e.title, goal: e.goal ?? ``, startLevel: e.startLevel ?? 1, minutesPerSession: e.minutesPerSession ?? 15, days: Array.isArray(e.days) && e.days.length > 0 ? e.days : [1, 3, 5], stageWeeks: e.stageWeeks ?? 3 }), i = [];
++      if (Array.isArray(e.cards))
++        for (let n of e.cards) {
++          let e = await lt.getState().addCard(t, n.front, n.back);
++          i.push(e);
++        }
++      let a;
++      if (e.goalId) {
++        let n = ka.getState().goals.find((t) => t.id === e.goalId);
++        n && (a = n.skillId, await ka.getState().update(n.id, { skillId: t }));
++      }
++      return n(), { ok: true, label: N.coachAi.bridge.executed.create_skill ?? `Навык создан`, target: { kind: `skill`, id: t, route: `/skill/${t}` }, undo: r(async () => {
++        e.goalId && a !== undefined && await ka.getState().update(e.goalId, { skillId: a }), await lt.getState().remove(t);
++      }) };
++    }
+     case `update_skill`: {
+       let t = lt.getState().skills.find((t) => t.id === e.skillId);
+       if (!t)
+@@ -3529,7 +3568,7 @@
+   return t ? t.length > 180 ? `${t.slice(0, 180)}…` : t : null;
+ }
+ function Nu(e) {
+-  return e.basicChat === true && (e.sources === undefined || e.sources.length === 0);
++  return !!e && typeof e.text == `string` && e.text.trim().length > 0;
+ }
+ function Pu(e, t) {
+   if (!t) {
+@@ -3575,12 +3614,7 @@
+ `) || t.length === 0) && (n.style.height = `auto`, n.style.height = `${Math.min(n.scrollHeight, 144)}px`);
+   }, onKeyDown: (e) => {
+     e.key === `Enter` && !e.shiftKey && (e.preventDefault(), c(i));
+-  }, placeholder: N.coachAi.chat.placeholder, "aria-label": N.coachAi.chat.placeholder }), (0, K.jsx)(r.button, { type: `submit`, disabled: i.trim().length < 2 || n, whileTap: i.trim().length < 2 || n ? undefined : u.pressIcon.whileTap, animate: u.reduced ? undefined : { scale: i.trim().length >= 2 && !n ? 1 : 0.94 }, transition: u.spring, "aria-label": N.coachAi.chat.send, className: `touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40`, children: (0, K.jsx)(A, { icon: dr, size: 18 }) })] }) : (0, K.jsx)(O, { padding: 2, children: (0, K.jsx)(`p`, { className: `text-caption text-label-secondary`, children: N.coachAi.chat.offlineNote }) }), !e || n || t || a.length === 0 ? null : (0, K.jsx)(`div`, { className: `agenda-filter-scroll -mx-0.5 flex gap-1 overflow-x-auto px-0.5 pt-0.5`, children: a.map((e) => {
+-    let t = Ru[e];
+-    return (0, K.jsxs)(r.button, { type: `button`, disabled: n, whileTap: u.press.whileTap, transition: u.spring, onClick: () => {
+-      B(), c(N.coachAi.chat.chips[e].prompt);
+-    }, className: `touch flex shrink-0 items-center gap-1 rounded-full bg-fill/75 px-2 text-caption font-medium text-label`, children: [(0, K.jsx)(A, { icon: t, size: 14, className: `shrink-0 text-accent` }), (0, K.jsx)(`span`, { children: N.coachAi.chat.chips[e].label })] }, e);
+-  }) })] });
++  }, placeholder: N.coachAi.chat.placeholder, "aria-label": N.coachAi.chat.placeholder }), (0, K.jsx)(r.button, { type: `submit`, disabled: i.trim().length < 2 || n, whileTap: i.trim().length < 2 || n ? undefined : u.pressIcon.whileTap, animate: u.reduced ? undefined : { scale: i.trim().length >= 2 && !n ? 1 : 0.94 }, transition: u.spring, "aria-label": N.coachAi.chat.send, className: `touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40`, children: (0, K.jsx)(A, { icon: dr, size: 18 }) })] }) : (0, K.jsx)(O, { padding: 2, children: (0, K.jsx)(`p`, { className: `text-caption text-label-secondary`, children: N.coachAi.chat.offlineNote }) }), null] });
+ }
+ function Bu(e, t) {
+   let n = t.filter((t) => t.goalId === e.id && t.status !== `cancelled`), r = e.milestones.length + n.length, i = e.milestones.filter((e) => e.done).length + n.filter((e) => e.status === `done`).length;
+@@ -3876,7 +3910,7 @@
+ }
+ function Md({ variant: e, activeMode: t = `cbt_dialogue`, thoughtContext: n, inbox: i, snapshot: o, existingBarriers: s = [], turns: c, proposalStates: l, sending: u, streamingText: d = ``, bottomRef: f, onRunInboxItem: p, onRunProposal: m, onApplyWidgetAction: h, onUndo: g, onRunAll: _, onRemoveSavedNote: v, onInspectTarget: y, onFollowSource: b }) {
+   let x = E();
+-  return (0, K.jsxs)(`div`, { className: e === `sheet` ? `flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5` : `flex flex-1 flex-col gap-1.5 py-0.5`, children: [n && (0, K.jsxs)(`div`, { className: `surface flex max-w-[92%] flex-col gap-0.5 self-start rounded-card px-2 py-1.5`, children: [(0, K.jsx)(`span`, { className: `text-caption font-semibold text-accent`, children: N.coachAi.chat.attachedThoughtTitle(P(n.date, Number(n.date.slice(0, 4)))) }), (0, K.jsx)(`p`, { className: `text-sm font-medium leading-snug text-label`, children: n.automaticThought || n.situation }), n.emotions && (0, K.jsx)(`p`, { className: `text-caption text-label-secondary`, children: n.emotions }), n.balancedThought && (0, K.jsx)(`p`, { className: `text-caption text-accent`, children: n.balancedThought })] }), (0, K.jsxs)(`div`, { className: `flex max-w-[94%] flex-col gap-1 self-start`, children: [c.length === 0 && (0, K.jsx)(`div`, { className: `surface rounded-card px-2 py-1.5 text-sm leading-snug text-label`, children: (0, K.jsx)(`p`, { className: `whitespace-pre-line`, children: N.coachAi.chat.therapy.modes[t].greeting }) }), i.length > 0 ? (0, K.jsxs)(`div`, { className: `surface flex flex-col gap-1 rounded-card p-1.5`, children: [(0, K.jsx)(`p`, { className: `px-0.5 text-caption font-semibold text-label-secondary`, children: N.coachAi.chat.inboxIntro(i.length) }), i.map((e) => {
++  return (0, K.jsxs)(`div`, { className: e === `sheet` ? `flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5` : `flex flex-1 flex-col gap-1.5 py-0.5`, children: [n && (0, K.jsxs)(`div`, { className: `surface flex max-w-[92%] flex-col gap-0.5 self-start rounded-card px-2 py-1.5`, children: [(0, K.jsx)(`span`, { className: `text-caption font-semibold text-accent`, children: N.coachAi.chat.attachedThoughtTitle(P(n.date, Number(n.date.slice(0, 4)))) }), (0, K.jsx)(`p`, { className: `text-sm font-medium leading-snug text-label`, children: n.automaticThought || n.situation }), n.emotions && (0, K.jsx)(`p`, { className: `text-caption text-label-secondary`, children: n.emotions }), n.balancedThought && (0, K.jsx)(`p`, { className: `text-caption text-accent`, children: n.balancedThought })] }), (0, K.jsxs)(`div`, { className: `flex max-w-[94%] flex-col gap-1 self-start`, children: [c.length === 0 && (0, K.jsx)(`div`, { className: `surface rounded-card px-2 py-1.5 text-sm leading-snug text-label`, children: (0, K.jsx)(`p`, { className: `whitespace-pre-line`, children: `Привет. Напиши, что сейчас на уме — разберём любую ситуацию, задачу, состояние или решение.` }) }), i.length > 0 ? (0, K.jsxs)(`div`, { className: `surface flex flex-col gap-1 rounded-card p-1.5`, children: [(0, K.jsx)(`p`, { className: `px-0.5 text-caption font-semibold text-label-secondary`, children: N.coachAi.chat.inboxIntro(i.length) }), i.map((e) => {
+     let t = `inbox:${e.id}`, n = l[t] ?? { status: `idle` };
+     return (0, K.jsx)(jd, { domain: e.domain, action: e.action, snapshot: o, title: e.title, ctaLabel: e.ctaLabel, state: n, onApply: () => p(e), onUndo: () => g(t), onInspect: n.target ? () => y(n.target) : undefined }, e.id);
+   })] }) : c.length > 0 ? (0, K.jsx)(`div`, { className: `surface rounded-card px-2 py-1.5 text-sm leading-snug text-label`, children: (0, K.jsx)(`p`, { className: `whitespace-pre-line`, children: N.coachAi.chat.greeting }) }) : null] }), (0, K.jsx)(a, { initial: false, children: c.map((e) => {
+@@ -3903,6 +3937,14 @@
+     B(), s((e) => !e);
+   }, "aria-expanded": o, "aria-label": N.coachAi.chat.therapy.modeMenuAria, className: `touch inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill px-2 text-caption font-semibold text-label`, children: [(0, K.jsx)(A, { icon: c, size: 14, className: `text-accent` }), (0, K.jsx)(`span`, { className: `sr-only`, children: N.coachAi.chat.therapy.modeButton }), (0, K.jsx)(`span`, { children: N.coachAi.chat.therapy.modes[e].label }), (0, K.jsx)(A, { icon: sn, size: 14, className: `text-label-secondary` })] }) }), o && (0, K.jsxs)(`div`, { className: `surface flex flex-col gap-1.5 rounded-card p-1.5`, children: [l(N.coachAi.chat.therapy.advisorGroupLabel, Nd), l(N.coachAi.chat.therapy.supportGroupLabel, Pd), (0, K.jsx)(`p`, { className: `px-0.5 text-caption text-label-secondary`, children: N.coachAi.chat.therapy.modes[e].hint })] })] });
+ }
++var _bgChat = { sending: false, text: ``, sessionId: null, token: null, ctrl: null, crisis: false, seq: 1, subs: new Set, notify() {
++  for (let e of this.subs)
++    try {
++      e();
++    } catch {}
++}, set(e) {
++  Object.assign(this, e), this.notify();
++} };
+ var Ld = 80;
+ function Rd({ active: e, variant: t = `sheet`, initialFormulationOpen: n = false, memoryOpen: i, onToggleMemory: a, onClose: o, brief: s, snapshot: c, clinicalContext: l = null, inbox: u, chips: d, canUseAi: f, initialPrompt: p = null, thoughtContext: m = null, openLoop: h = null, onNavigate: g, onRecordBridgeEvent: _ }) {
+   let v = E(), y = $((e) => e.session?.token ?? null), b = q((e) => e.plan), S = X((e) => e.streamChatTurn), C = X((e) => !!(e.settings?.notesAvailable && e.settings.notesConsentAt)), w = ec((e) => e.answerLoop), T = ec((e) => e.recordLocalFollowUp), D = st((e) => e.toast), O = ns((e) => e.notes), k = ns((e) => e.clearChatHistory), ee = ns((e) => e.addNote), j = ns((e) => e.applyMemoryUpdates), M = ns((e) => e.removeNote), te = ns((e) => e.clearMemory), ne = Y((e) => e.sessions), re = Y((e) => e.activeSessionId), P = Y((e) => e.activeMode), F = Y((e) => e.setMode), ie = Y((e) => e.startNewSession), ae = Y((e) => e.appendTurn), oe = Y((e) => e.removeSavedNoteFromTurn), se = Y((e) => e.markProposalStatus), ce = (0, G.useMemo)(() => Iu(ne, re ?? ``, V()), [ne, re]), le = (0, G.useMemo)(() => Iu(ne, re ?? ``, V(), { wireSafe: true }), [ne, re]), I = (0, G.useMemo)(() => zs(ne, re), [ne, re]), ue = (0, G.useMemo)(() => {
+@@ -3917,12 +3959,22 @@
+         for (let [n, r] of Object.entries(t.proposalStatuses))
+           e[n] = { status: r.status };
+     return e;
+-  }, [I]), [fe, L] = (0, G.useState)(``), [pe, me] = (0, G.useState)(false), [he, ge] = (0, G.useState)(``), [_e, ve] = (0, G.useState)(false), [ye, be] = (0, G.useState)(false), [Se, Ce] = (0, G.useState)(n), [we, R] = (0, G.useState)(false), [Te] = (0, G.useState)(Au);
++  }, [I]), [fe, L] = (0, G.useState)(``), [, _bgTick] = (0, G.useState)(0);
++  (0, G.useEffect)(() => {
++    let e = () => _bgTick((e) => e + 1);
++    return _bgChat.subs.add(e), () => void _bgChat.subs.delete(e);
++  }, []);
++  let pe = _bgChat.sending && (!_bgChat.sessionId || _bgChat.sessionId === re), he = pe ? _bgChat.text : ``, [_e, ve] = (0, G.useState)(false), [ye, be] = (0, G.useState)(false), [Se, Ce] = (0, G.useState)(n), [we, R] = (0, G.useState)(false), [Te] = (0, G.useState)(Au);
+   (0, G.useEffect)(() => {
+     Te && ju();
+   }, [Te]);
+-  let [Ee, De] = (0, G.useState)(``), [Oe, ke] = (0, G.useState)(`like`), [Ae, je] = (0, G.useState)({}), z = i ?? ye, Ne = a ?? (() => be((e) => !e)), Pe = (0, G.useRef)(null), Ie = (0, G.useRef)(false), Le = (0, G.useRef)(null), Re = (0, G.useRef)(null), ze = (0, G.useRef)(null), Be = (0, G.useRef)(1);
+-  (0, G.useEffect)(() => () => Pe.current?.abort(), [y, re]);
++  let [Ee, De] = (0, G.useState)(``), [Oe, ke] = (0, G.useState)(`like`), [Ae, je] = (0, G.useState)({}), z = i ?? ye, Ne = a ?? (() => be((e) => !e)), Le = (0, G.useRef)(null), Re = (0, G.useRef)(null), ze = (0, G.useRef)(null);
++  (0, G.useEffect)(() => {
++    _bgChat.sending && _bgChat.token && _bgChat.token !== y && _bgChat.ctrl?.abort();
++  }, [y]);
++  (0, G.useEffect)(() => {
++    _bgChat.crisis && (ve(true), _bgChat.set({ crisis: false }));
++  }, [_bgChat.crisis]);
+   let Ve = (0, G.useMemo)(() => {
+     let e = 0;
+     for (let t of ue)
+@@ -3934,15 +3986,15 @@
+   }, [e, h?.id]);
+   let Ue = h && !we ? h : null;
+   (0, G.useEffect)(() => {
+-    e ? t === `sheet` && (L(``), me(false), ge(``), ve(false), be(false), Ce(false), De(``)) : (Pe.current?.abort(), Pe.current = null, ze.current = null, ge(``));
++    e ? t === `sheet` && (L(``), ve(false), be(false), Ce(false), De(``)) : ze.current = null;
+   }, [e, t]), (0, G.useEffect)(() => {
+     e && !z && !Se && Le.current?.scrollIntoView({ block: `end` });
+   }, [e, z, Se, ue.length, pe, he.length]);
+   let We = async (e) => {
+-    B(), await ie(e ?? P), k(), je({}), ge(``), Ce(false);
++    B(), await ie(e ?? P), k(), je({}), Ce(false);
+   }, Ge = async (e) => {
+     let t = e.trim();
+-    if (t.length < 2 || pe || Ie.current || Ve >= Ld || !y || !f)
++    if (t.length < 2 || _bgChat.sending || Ve >= Ld || !y || !f)
+       return;
+     let n = m ? { date: m.date, situation: m.situation, automaticThought: m.automaticThought, emotions: m.emotions, ...m.evidenceFor ? { evidenceFor: m.evidenceFor } : {}, ...m.evidenceAgainst ? { evidenceAgainst: m.evidenceAgainst } : {}, ...m.balancedThought ? { balancedThought: m.balancedThought } : {}, ...m.distortions?.length ? { distortions: m.distortions } : {} } : null, r = [];
+     for (let e of ue)
+@@ -3953,50 +4005,46 @@
+     }
+     let i = !C && !n && t !== p, a = Ue;
+     a && (R(true), w(a.id, y));
+-    let o = { id: `u-${Date.now()}-${Be.current++}`, role: `user`, text: t, basicChat: i };
+-    Ie.current = true;
+-    try {
+-      await ae(o);
+-    } catch (e) {
+-      throw Ie.current = false, e;
+-    }
+-    if ($.getState().session?.token !== y) {
+-      Ie.current = false;
+-      return;
+-    }
+-    L(``), Re.current && (Re.current.style.height = `auto`), me(true), ge(``);
+-    let u = new AbortController;
+-    Pe.current = u;
+-    try {
+-      let e = await S({ message: t, history: ue.slice(-20), brief: s, snapshot: c, clinicalContext: l, ...le && ue.length === 0 ? { previousSession: le } : {}, ...a && (!a.private || C) ? { openLoop: { question: a.question, daysAgo: a.daysAgo } } : {}, ...n ? { thoughtContext: n } : {} }, y, (e) => {
+-        ge((t) => t + e);
+-      }, u.signal);
+-      if (u.signal.aborted || $.getState().session?.token !== y)
+-        return;
+-      if (e?.crisis) {
+-        ve(true);
+-        return;
+-      }
+-      if (e?.reply) {
+-        let t = [], n = i && !e.sources?.length;
+-        if (n && e.memoryUpdates && e.memoryUpdates.length > 0)
+-          t = j(e.memoryUpdates).map((e) => ({ id: e.id, text: e.text }));
+-        else if (n && e.memoryNote) {
+-          let n = ee(e.memoryNote.category, e.memoryNote.text, `chat`);
+-          n && (t = [{ id: n, text: e.memoryNote.text }]);
++    let o = { id: `u-${Date.now()}-${_bgChat.seq++}`, role: `user`, text: t, basicChat: i };
++    await Y.getState().appendTurn(o);
++    if ($.getState().session?.token !== y)
++      return;
++    let _sid = Y.getState().activeSessionId;
++    L(``), Re.current && (Re.current.style.height = `auto`);
++    let _turn = { message: t, history: ue.slice(-20), brief: s, snapshot: c, clinicalContext: l, ...le && ue.length === 0 ? { previousSession: le } : {}, ...a && (!a.private || C) ? { openLoop: { question: a.question, daysAgo: a.daysAgo } } : {}, ...n ? { thoughtContext: n } : {} }, u = new AbortController;
++    _bgChat.set({ sending: true, text: ``, sessionId: _sid, token: y, ctrl: u, crisis: false });
++    (async () => {
++      try {
++        let e = await X.getState().streamChatTurn(_turn, y, (chunk) => {
++          _bgChat.ctrl === u && _bgChat.set({ text: _bgChat.text + chunk });
++        }, u.signal);
++        if (u.signal.aborted || $.getState().session?.token !== y)
++          return;
++        if (e?.crisis) {
++          _bgChat.set({ crisis: true });
++          return;
+         }
+-        let r = Be.current++, a = (e.proposals ?? []).map((e, t) => ({ ...e, id: `ai-${Date.now()}-${r}-${t}` })), o = Array.isArray(e.widgets) ? e.widgets : undefined, s = { id: `a-${Date.now()}-${r}`, role: `assistant`, text: e.reply, basicChat: n, ...e.sources?.length ? { sources: e.sources } : {}, proposals: a, widgets: o, savedNotes: t };
+-        await ae(s), e.followUp && T(e.followUp, !n || !!l, Date.now());
+-      } else
+-        D(N.coachAi.chat.error);
+-    } catch (e) {
+-      if (!u.signal.aborted) {
+-        let t = e && typeof e == `object` && `status` in e && e.status === 429 || e && typeof e == `object` && `code` in e && e.code === `coach-rate-limited`;
+-        D(t ? N.coachAi.chat.rateLimited : N.coachAi.chat.error);
++        if (e?.reply) {
++          let t = [], n = i && !e.sources?.length;
++          if (n && e.memoryUpdates && e.memoryUpdates.length > 0)
++            t = ns.getState().applyMemoryUpdates(e.memoryUpdates).map((e) => ({ id: e.id, text: e.text }));
++          else if (n && e.memoryNote) {
++            let n = ns.getState().addNote(e.memoryNote.category, e.memoryNote.text, `chat`);
++            n && (t = [{ id: n, text: e.memoryNote.text }]);
++          }
++          let r = _bgChat.seq++, a = (e.proposals ?? []).map((e, t) => ({ ...e, id: `ai-${Date.now()}-${r}-${t}` })), o = Array.isArray(e.widgets) ? e.widgets : undefined, s = { id: `a-${Date.now()}-${r}`, role: `assistant`, text: e.reply, basicChat: n, ...e.sources?.length ? { sources: e.sources } : {}, proposals: a, widgets: o, savedNotes: t };
++          await Y.getState().appendTurn(s, _sid), _bgChat.subs.size === 0 && st.getState().toast(`Наставник ответил`), e.followUp && ec.getState().recordLocalFollowUp(e.followUp, !n || !!l, Date.now());
++        } else
++          st.getState().toast(N.coachAi.chat.error);
++      } catch (e) {
++        if (!u.signal.aborted) {
++          let t = e && typeof e == `object` && `status` in e && e.status === 429 || e && typeof e == `object` && `code` in e && e.code === `coach-rate-limited`;
++          st.getState().toast(t ? N.coachAi.chat.rateLimited : N.coachAi.chat.error);
++        }
++      } finally {
++        _bgChat.ctrl === u && _bgChat.set({ sending: false, text: ``, ctrl: null });
+       }
+-    } finally {
+-      Ie.current = false, me(false), ge(``), Pe.current = null;
+-    }
++    })();
+   };
+   (0, G.useEffect)(() => {
+     e && p && f && ze.current !== p && (ze.current = p, Ge(p));
+@@ -4068,9 +4116,7 @@
+   };
+   return (0, K.jsxs)(`div`, { className: t === `sheet` ? `flex min-h-0 flex-1 flex-col justify-between gap-1.5` : `flex min-h-[58dvh] flex-col justify-between gap-1.5`, children: [t === `sheet` && (0, K.jsxs)(`div`, { className: `flex shrink-0 items-center justify-between gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex min-w-0 items-center gap-1.5`, children: [(z || Se) && (0, K.jsx)(r.button, { type: `button`, whileTap: v.pressIcon.whileTap, transition: v.spring, onClick: () => {
+     B(), z && Ne(), Se && Ce(false);
+-  }, "aria-label": N.common.back, className: `touch flex size-7 items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: x, size: 18 }) }), (0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: z ? Me : xe, size: 20 }) }), (0, K.jsx)(`h2`, { className: `truncate text-title font-bold`, children: z || Se ? N.coachAi.chat.knowTitle : N.coachAi.chat.title })] }), (0, K.jsxs)(`div`, { className: `flex shrink-0 items-center gap-1`, children: [!z && !Se && ue.length > 0 && (0, K.jsx)(r.button, { type: `button`, whileTap: v.pressIcon.whileTap, transition: v.spring, onClick: () => void We(), "aria-label": N.coachAi.chat.therapy.newSession, className: `touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: ar, size: 17 }) }), !z && !Se && (0, K.jsxs)(r.button, { type: `button`, whileTap: v.press.whileTap, transition: v.spring, onClick: () => {
+-    B(), Ce(false), Ne();
+-  }, "aria-pressed": z, className: [`touch flex shrink-0 items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors`, z ? `bg-accent text-on-accent` : `bg-fill text-accent`].join(` `), children: [(0, K.jsx)(A, { icon: Me, size: 15 }), (0, K.jsx)(`span`, { children: N.coachAi.chat.knowTitle })] })] })] }), !z && (0, K.jsx)(Id, { activeMode: P, showBadge: Te, formulationOpen: Se, onSelectMode: nt }), (z || Se) && (0, K.jsx)(`div`, { className: `shrink-0 pb-1`, children: (0, K.jsx)(Fe, { options: zd, value: z ? `memory` : `formulation`, onChange: (e) => {
++  }, "aria-label": N.common.back, className: `touch flex size-7 items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: x, size: 18 }) }), (0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: z ? Me : xe, size: 20 }) }), (0, K.jsx)(`h2`, { className: `truncate text-title font-bold`, children: z || Se ? N.coachAi.chat.knowTitle : N.coachAi.chat.title })] }), (0, K.jsxs)(`div`, { className: `flex shrink-0 items-center gap-1`, children: [!z && !Se && ue.length > 0 && (0, K.jsx)(r.button, { type: `button`, whileTap: v.pressIcon.whileTap, transition: v.spring, onClick: () => void We(), "aria-label": N.coachAi.chat.therapy.newSession, className: `touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: ar, size: 17 }) }), false] })] }), false, (z || Se) && (0, K.jsx)(`div`, { className: `shrink-0 pb-1`, children: (0, K.jsx)(Fe, { options: zd, value: z ? `memory` : `formulation`, onChange: (e) => {
+     Ce(e === `formulation`), e === `memory` !== z && Ne();
+   }, label: N.coachAi.chat.knowTitle }) }), z ? (0, K.jsx)(rd, { variant: t, memoryNotes: O, newMemoryDraft: Ee, manualCategory: Oe, onDraftChange: De, onCategoryChange: ke, onAdd: $e, onRemove: M, onClear: te }) : Se ? (0, K.jsx)(td, { variant: t, onClosePanel: () => Ce(false), onSelectMode: nt }) : (0, K.jsxs)(K.Fragment, { children: [_e && (0, K.jsx)(Lu, { supportContact: b.supportContact, onClose: () => ve(false) }), ce && ue.length === 0 && (0, K.jsx)(`p`, { className: `px-1 pb-1 text-caption text-label-secondary`, children: N.coachAi.chat.lastTime(ce.daysAgo, ce.text) }), (0, K.jsx)(Md, { variant: t, activeMode: P, thoughtContext: m, inbox: u, snapshot: c, existingBarriers: b.barriers, turns: ue, proposalStates: He, sending: pe, streamingText: he, bottomRef: Le, onRunInboxItem: Xe, onRunProposal: (e, t) => void qe(e, t), onApplyWidgetAction: Je, onUndo: (e) => void Ye(e), onRunAll: (e) => void Ze(e), onRemoveSavedNote: Qe, onInspectTarget: tt, onFollowSource: o }), Ue && (0, K.jsxs)(`div`, { className: `surface flex flex-col gap-1.5 rounded-card border border-accent/20 p-1.5`, children: [(0, K.jsxs)(`div`, { className: `flex items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: Gn, size: 18 }) }), (0, K.jsxs)(`div`, { className: `flex min-w-0 flex-1 flex-col gap-0.5`, children: [(0, K.jsx)(`span`, { className: `text-caption font-semibold uppercase text-label-secondary`, children: N.coachAi.agent.loopBannerTitle }), (0, K.jsx)(`p`, { className: `text-sm leading-snug text-label`, children: Ue.question })] })] }), f && !pe && (0, K.jsx)(`div`, { className: `flex flex-wrap gap-1`, children: N.coachAi.agent.loopReplies.map((e) => (0, K.jsx)(r.button, { type: `button`, whileTap: v.press.whileTap, transition: v.spring, onClick: () => {
+     B(), Ge(e);
+@@ -4784,7 +4830,7 @@
+   let e = E(), t = Eu().smartBridge.inbox.length > 0;
+   return (0, K.jsxs)(r.button, { type: `button`, whileTap: e.pressIcon.whileTap, transition: e.spring, onClick: () => {
+     B(), b();
+-  }, "aria-label": N.coachAi.chat.openAria, className: `touch relative flex items-center justify-center text-accent`, children: [(0, K.jsx)(A, { icon: xe, size: 22 }), t && (0, K.jsx)(r.span, { className: `absolute right-1 top-1 size-1 rounded-full bg-accent`, animate: e.reduced ? undefined : { scale: [1, 1.3, 1], opacity: [0.85, 1, 0.85] }, transition: e.reduced ? undefined : { duration: 2.2, repeat: 1 / 0, ease: `easeInOut` }, "aria-hidden": `true` })] });
++  }, "aria-label": N.coachAi.chat.openAria, className: `touch relative flex items-center justify-center text-accent`, children: [(0, K.jsx)(A, { icon: L, size: 21, className: `stride-ai-spark` }), t && (0, K.jsx)(r.span, { className: `absolute right-1 top-1 size-1 rounded-full bg-accent`, animate: e.reduced ? undefined : { scale: [1, 1.3, 1], opacity: [0.85, 1, 0.85] }, transition: e.reduced ? undefined : { duration: 2.2, repeat: 1 / 0, ease: `easeInOut` }, "aria-hidden": `true` })] });
+ }
+ var Lp = { sm: `size-4 text-caption`, md: `size-[var(--stride-avatar)] text-title`, lg: `size-9 text-large-title` }, Rp = { sm: 18, md: 24, lg: 32 };
+ function zp({ src: e, name: t, email: n, size: r = `md`, className: i = `` }) {
+@@ -5338,9 +5384,9 @@
+     e.stopPropagation(), B(), f();
+   }, className: `inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-accent shadow-xs`, children: [(0, K.jsx)(`span`, { children: e.next ? N.path.openGoalStep : N.path.actionEdit }), (0, K.jsx)(A, { icon: C, size: 14 })] })] })] }), menu: { label: N.today.tileMore(m.title), quickItems: v, items: b } });
+ }
+-var ch = [{ value: `all`, label: N.categories.all }, { value: `goals`, label: N.plan.segments.goals }, { value: `habits`, label: N.path.habits }, { value: `skills`, label: N.path.skills }];
+-function lh() {
+-  let e = u(), [t, n] = c(), i = E(), { habits: o, archived: s } = Qm(), l = Z((e) => e.habits), d = Z((e) => e.loaded), f = cm(), p = Zm(), m = rh(), h = ka((e) => e.goals), g = ka((e) => e.loaded), _ = ka((e) => e.setStatus), v = Z((e) => e.archive), b = Z((e) => e.restore), x = Z((e) => e.removeForever), S = st((e) => e.toast), [w, T] = (0, G.useState)(() => qm(`path`)), [D, M] = (0, G.useState)(`all`), [ne, re] = (0, G.useState)(null), [P, F] = (0, G.useState)(null), [ie, ae] = (0, G.useState)(null), [oe, se] = (0, G.useState)(false), [ce, le] = (0, G.useState)(false), [I, ue] = (0, G.useState)(null), [de, fe] = (0, G.useState)(false), [L, pe] = (0, G.useState)(null), [me, he] = (0, G.useState)(null), ge = I ? h.find((e) => e.id === I) ?? null : null;
++var ch = [{ value: `goals`, label: N.plan.segments.goals }, { value: `habits`, label: N.path.habits }, { value: `skills`, label: N.path.skills }];
++function lh({ embeddedSection: eS = null } = {}) {
++  let e = u(), [t, n] = c(), i = E(), { habits: o, archived: s } = Qm(), l = Z((e) => e.habits), d = Z((e) => e.loaded), f = cm(), p = Zm(), m = rh(), h = ka((e) => e.goals), g = ka((e) => e.loaded), _ = ka((e) => e.setStatus), v = Z((e) => e.archive), b = Z((e) => e.restore), x = Z((e) => e.removeForever), S = st((e) => e.toast), [w, T] = (0, G.useState)(() => qm(`path`)), [D, M] = (0, G.useState)(`goals`), [ne, re] = (0, G.useState)(null), [P, F] = (0, G.useState)(null), [ie, ae] = (0, G.useState)(null), [oe, se] = (0, G.useState)(false), [ce, le] = (0, G.useState)(false), [I, ue] = (0, G.useState)(null), [de, fe] = (0, G.useState)(false), [L, pe] = (0, G.useState)(null), [me, he] = (0, G.useState)(null), ge = I ? h.find((e) => e.id === I) ?? null : null;
+   (0, G.useEffect)(() => {
+     let e = t.get(`habit`), r = t.get(`goal`);
+     if (!e && !r || e && !d || r && !g)
+@@ -5359,7 +5405,7 @@
+       ve(t.goal);
+   }, xe = (e) => {
+     re((t) => t === e ? null : e);
+-  }, Ce = (t, n, r) => (0, K.jsx)(sh, { view: t, tone: n % 2 == 0 ? `green` : `blue`, expanded: ne === t.goal.id, wide: r === 1, onExpand: () => xe(t.goal.id), habit: p.goalHabits[t.goal.id] ?? null, skill: p.goalSkills[t.goal.id] ?? null, onEdit: () => ve(t.goal), onStatus: (e) => {
++  }, Ce = (t, n, r) => (0, K.jsx)(sh, { view: t, tone: n % 2 == 0 ? `green` : `blue`, expanded: ne === t.goal.id, wide: true, onExpand: () => xe(t.goal.id), habit: p.goalHabits[t.goal.id] ?? null, skill: p.goalSkills[t.goal.id] ?? null, onEdit: () => ve(t.goal), onStatus: (e) => {
+     e === `paused` && se(true), _e(_(t.goal.id, e), N.plan.goal.saved);
+   }, onOpenHabit: () => {
+     let e = p.goalHabits[t.goal.id];
+@@ -5367,28 +5413,32 @@
+   }, onOpenSkill: () => {
+     let n = p.goalSkills[t.goal.id];
+     n && e(`/skill/${n.skill.id}`);
+-  }, onOpenNext: () => be(t) }, t.goal.id), we = p.paused.length + p.completed.length, Te = D === `all` || D === `goals`, Ee = D === `all` || D === `habits`, De = D === `all` || D === `skills`;
+-  return (0, K.jsxs)(Se, { title: N.screens.path, subtitle: N.pathLayout.hint, tabbed: true, leading: (0, K.jsx)(Bp, {}), trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [(0, K.jsx)(Ip, {}), (0, K.jsx)(Fp, {})] }), children: [w && (0, K.jsx)(Ge, { text: N.screenHints.path, onDismiss: () => {
+-    Jm(`path`), T(false);
+-  } }), (0, K.jsxs)(`div`, { className: `flex flex-col gap-2`, children: [(0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: (0, K.jsx)(y, { wide: true, flipped: false, color: `var(--color-ring-green)`, label: N.profile.rhythmOpen, onPress: () => e(`/progress`), leading: (0, K.jsxs)(`div`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: an, size: 20 }) }), (0, K.jsxs)(`span`, { className: `flex items-center gap-1 text-caption font-semibold tabular-nums text-label-secondary`, children: [(0, K.jsxs)(`span`, { className: `inline-flex items-center gap-0.5 text-warning`, children: [(0, K.jsx)(A, { icon: ye, size: 13 }), N.profile.progressBest(m.records.bestStreak)] }), (0, K.jsx)(`span`, { children: `·` }), (0, K.jsx)(`span`, { children: N.profile.progressDays(m.records.doneDays) }), (0, K.jsx)(`span`, { children: `·` }), (0, K.jsx)(`span`, { className: `text-ring-green-label`, children: N.profile.progressAwards(m.earnedCount, m.achievements.length) })] })] }), title: N.profile.progressRowTitle, meta: (0, K.jsx)(`span`, { className: `truncate`, children: N.profile.progressRowHint }), progress: m.achievements.length > 0 ? m.earnedCount / m.achievements.length : null }) }), (0, K.jsx)(Fe, { options: ch, value: D, onChange: M, label: N.pathLayout.directions }), Te && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.pathLayout.goalsTitle }), p.active.length === 0 && we === 0 && (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: k, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.pathLayout.noGoalTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.pathLayout.noGoalHint }), (0, K.jsx)(j, { onClick: () => ve(null), children: N.plan.emptyGoalAction })] }), p.active.length > 0 && (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: p.active.map((e, t) => Ce(e, t, p.active.length)) }), we > 0 && (0, K.jsxs)(`div`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`button`, { type: `button`, "aria-expanded": oe, onClick: () => {
++  }, onOpenNext: () => be(t) }, t.goal.id), we = p.paused.length + p.completed.length, _sec = eS ?? D, Te = _sec === `all` || _sec === `goals`, Ee = _sec === `all` || _sec === `habits`, De = _sec === `all` || _sec === `skills`, _in = [(0, K.jsxs)(`div`, { className: `flex flex-col gap-2`, children: [!eS && (0, K.jsx)(Fe, { options: ch, value: D, onChange: M, label: N.pathLayout.directions }), Te && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.pathLayout.goalsTitle }), p.active.length === 0 && we === 0 && (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: k, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.pathLayout.noGoalTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.pathLayout.noGoalHint }), (0, K.jsx)(j, { onClick: () => ve(null), children: N.plan.emptyGoalAction })] }), p.active.length > 0 && (0, K.jsx)(`div`, { className: `flex flex-col gap-1.5`, children: p.active.map((e, t) => Ce(e, t, p.active.length)) }), we > 0 && (0, K.jsxs)(`div`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`button`, { type: `button`, "aria-expanded": oe, onClick: () => {
+     B(), se((e) => !e);
+-  }, className: `touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold`, children: [(0, K.jsx)(`span`, { children: oe ? N.path.otherGoalsHide : N.path.otherGoalsShow(we) }), (0, K.jsx)(A, { icon: oe ? ln : sn, size: 18, className: `shrink-0 text-label-secondary` })] }), (0, K.jsx)(a, { initial: false, children: oe && (0, K.jsxs)(r.div, { variants: i.fade, initial: `initial`, animate: `animate`, exit: `exit`, transition: i.spring, className: `grid grid-cols-2 gap-1`, children: [p.paused.map((e, t) => Ce(e, t, we)), p.completed.map((e, t) => Ce(e, p.paused.length + t, we))] }) })] })] }), Ee && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.path.habits }), o.length === 0 ? (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label`, children: (0, K.jsx)(A, { icon: ye, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.path.habitsEmptyTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.path.habitsEmptyHint }), (0, K.jsx)(j, { onClick: () => e(`/habit/new`, { state: { source: `catalog` } }), children: N.path.habitsEmptyAction })] }) : (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: o.map(({ habit: e, current: t, best: n, levelText: a, paused: s, history: c }) => {
++  }, className: `touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold`, children: [(0, K.jsx)(`span`, { children: oe ? N.path.otherGoalsHide : N.path.otherGoalsShow(we) }), (0, K.jsx)(A, { icon: oe ? ln : sn, size: 18, className: `shrink-0 text-label-secondary` })] }), (0, K.jsx)(a, { initial: false, children: oe && (0, K.jsxs)(r.div, { variants: i.fade, initial: `initial`, animate: `animate`, exit: `exit`, transition: i.spring, className: `flex flex-col gap-1.5`, children: [p.paused.map((e, t) => Ce(e, t, we)), p.completed.map((e, t) => Ce(e, p.paused.length + t, we))] }) })] })] }), Ee && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.path.habits }), o.length === 0 ? (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label`, children: (0, K.jsx)(A, { icon: ye, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.path.habitsEmptyTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.path.habitsEmptyHint }), (0, K.jsx)(j, { onClick: () => e(`/habit/new`, { state: { source: `catalog` } }), children: N.path.habitsEmptyAction })] }) : (0, K.jsx)(`div`, { className: `flex flex-col gap-1.5`, children: o.map(({ habit: e, current: t, best: n, levelText: a, paused: s, history: c }) => {
+     let l = p.habitGoals[e.id] ?? [], u = Re(e.color), d = l[0] ?? null, f = Cp({ habit: e, streak: t, lexicon: N.coachAi.habitAdvice }), m = { id: e.id, kind: `habit`, title: e.title, details: { mini: e.mini, time: e.time, anchor: e.anchor, fallback: e.fallback, streak: t } };
+-    return (0, K.jsx)(y, { wide: o.length === 1, flipped: P === e.id, color: u, advice: f, requestAdvice: () => Ap(m), requestAdviceKey: JSON.stringify(m), label: e.title, onPress: () => F((t) => t === e.id ? null : e.id), leading: (0, K.jsxs)(`div`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }), (0, K.jsxs)(`span`, { className: `inline-flex items-center gap-0.5 text-caption font-semibold text-warning`, children: [(0, K.jsx)(A, { icon: s ? Tr : ye, size: 14, className: s ? `text-ring-blue-label` : undefined }), (0, K.jsx)(`span`, { className: `tabular-nums`, children: t })] })] }), title: e.title, meta: (0, K.jsxs)(`span`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `truncate`, children: a }), (0, K.jsx)(Mp, { marks: c, color: u })] }), back: (0, K.jsxs)(K.Fragment, { children: [(0, K.jsxs)(`div`, { className: `flex items-center gap-1 pr-5`, children: [(0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }), (0, K.jsx)(`span`, { className: `text-tab-label font-semibold uppercase text-label-secondary`, children: N.path.levelShort(e.level + 1, e.progression.length) })] }), (0, K.jsx)(`span`, { className: `mt-auto line-clamp-1 text-body font-semibold`, children: N.path.streak(t, n) }), (0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `min-w-0 flex-1 truncate text-caption text-label-secondary`, children: d ? N.pathLayout.contribution(d.title) : N.pathLayout.ownHabit }), (0, K.jsxs)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onPointerDown: (e) => e.stopPropagation(), onClick: (t) => {
++    return (0, K.jsx)(y, { wide: true, flipped: false, color: u, advice: f, requestAdvice: () => Ap(m), requestAdviceKey: JSON.stringify(m), label: e.title, onPress: () => {
++      B(), pe(e.id);
++    }, leading: (0, K.jsxs)(`div`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }), (0, K.jsxs)(`span`, { className: `inline-flex items-center gap-0.5 text-caption font-semibold text-warning`, children: [(0, K.jsx)(A, { icon: s ? Tr : ye, size: 14, className: s ? `text-ring-blue-label` : undefined }), (0, K.jsx)(`span`, { className: `tabular-nums`, children: t })] })] }), title: e.title, meta: (0, K.jsxs)(`span`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `truncate`, children: a }), (0, K.jsx)(Mp, { marks: c, color: u })] }), back: (0, K.jsxs)(K.Fragment, { children: [(0, K.jsxs)(`div`, { className: `flex items-center gap-1 pr-5`, children: [(0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }), (0, K.jsx)(`span`, { className: `text-tab-label font-semibold uppercase text-label-secondary`, children: N.path.levelShort(e.level + 1, e.progression.length) })] }), (0, K.jsx)(`span`, { className: `mt-auto line-clamp-1 text-body font-semibold`, children: N.path.streak(t, n) }), (0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `min-w-0 flex-1 truncate text-caption text-label-secondary`, children: d ? N.pathLayout.contribution(d.title) : N.pathLayout.ownHabit }), (0, K.jsxs)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onPointerDown: (e) => e.stopPropagation(), onClick: (t) => {
+       t.stopPropagation(), B(), pe(e.id);
+     }, className: `inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-accent shadow-xs`, children: [(0, K.jsx)(`span`, { children: N.path.actionEdit }), (0, K.jsx)(A, { icon: C, size: 14 })] })] })] }), menu: { label: N.today.tileMore(e.title), quickItems: [{ id: `edit`, icon: Ae, label: N.path.actionEdit, onSelect: () => pe(e.id) }], items: [...d ? [{ id: `goal`, icon: k, label: d.title, onSelect: () => ve(d) }] : [], { id: `archive`, icon: Bt, label: N.today.actionArchive, danger: true, dividerBefore: !!d, onSelect: () => _e(v(e.id)) }] } }, e.id);
+   }) }), s.length > 0 && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`button`, { type: `button`, "aria-expanded": ce, onClick: () => {
+     B(), le((e) => !e);
+-  }, className: `touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold`, children: [(0, K.jsx)(`span`, { children: ce ? N.path.archiveHide : N.path.archiveShow(s.length) }), (0, K.jsx)(A, { icon: ce ? ln : sn, size: 18, className: `shrink-0 text-label-secondary` })] }), (0, K.jsx)(a, { initial: false, children: ce && (0, K.jsx)(r.div, { variants: i.fade, initial: `initial`, animate: `animate`, exit: `exit`, transition: i.spring, children: (0, K.jsx)(O, { padding: 1, children: (0, K.jsx)(`ul`, { className: `flex flex-col`, children: s.map((e, t) => (0, K.jsxs)(`li`, { className: [`flex items-center gap-1 p-1`, t > 0 ? `row-separator-icon` : ``].join(` `), children: [(0, K.jsx)(`span`, { className: `opacity-60`, children: (0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }) }), (0, K.jsx)(`button`, { type: `button`, onClick: () => pe(e.id), className: `touch min-w-0 flex-1 truncate text-left text-body text-label-secondary`, children: e.title }), (0, K.jsxs)(`button`, { type: `button`, className: `touch flex items-center gap-0.5 px-0.5 text-caption font-medium text-accent`, onClick: () => _e(b(e.id), N.path.restored), children: [(0, K.jsx)(A, { icon: Rt, size: 18 }), N.path.restore] }), (0, K.jsx)(`button`, { type: `button`, className: `touch flex items-center justify-center text-danger`, "aria-label": `${N.path.removeForever}: ${e.title}`, onClick: () => he(e.id), children: (0, K.jsx)(A, { icon: ee, size: 18 }) })] }, e.id)) }) }) }) })] })] }), De && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.path.skills }), f.length === 0 ? (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: te, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.skills.emptyTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.skills.emptyHint }), (0, K.jsx)(j, { onClick: () => e(`/skill/new`), children: N.skills.emptyAction })] }) : (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: f.map((t) => {
++  }, className: `touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold`, children: [(0, K.jsx)(`span`, { children: ce ? N.path.archiveHide : N.path.archiveShow(s.length) }), (0, K.jsx)(A, { icon: ce ? ln : sn, size: 18, className: `shrink-0 text-label-secondary` })] }), (0, K.jsx)(a, { initial: false, children: ce && (0, K.jsx)(r.div, { variants: i.fade, initial: `initial`, animate: `animate`, exit: `exit`, transition: i.spring, children: (0, K.jsx)(O, { padding: 1, children: (0, K.jsx)(`ul`, { className: `flex flex-col`, children: s.map((e, t) => (0, K.jsxs)(`li`, { className: [`flex items-center gap-1 p-1`, t > 0 ? `row-separator-icon` : ``].join(` `), children: [(0, K.jsx)(`span`, { className: `opacity-60`, children: (0, K.jsx)(ke, { name: e.icon, color: e.color, size: 36 }) }), (0, K.jsx)(`button`, { type: `button`, onClick: () => pe(e.id), className: `touch min-w-0 flex-1 truncate text-left text-body text-label-secondary`, children: e.title }), (0, K.jsxs)(`button`, { type: `button`, className: `touch flex items-center gap-0.5 px-0.5 text-caption font-medium text-accent`, onClick: () => _e(b(e.id), N.path.restored), children: [(0, K.jsx)(A, { icon: Rt, size: 18 }), N.path.restore] }), (0, K.jsx)(`button`, { type: `button`, className: `touch flex items-center justify-center text-danger`, "aria-label": `${N.path.removeForever}: ${e.title}`, onClick: () => he(e.id), children: (0, K.jsx)(A, { icon: ee, size: 18 }) })] }, e.id)) }) }) }) })] })] }), De && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: N.path.skills }), f.length === 0 ? (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-start gap-1.5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: te, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-title font-semibold`, children: N.skills.emptyTitle }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.skills.emptyHint }), (0, K.jsx)(j, { onClick: () => e(`/skill/new`), children: N.skills.emptyAction })] }) : (0, K.jsx)(`div`, { className: `flex flex-col gap-1.5`, children: f.map((t) => {
+     let n = (p.skillGoals[t.skill.id] ?? [])[0] ?? null, a = t.stage ? t.done / Math.max(1, t.stage.targetSessions) : 1, o = t.stage ? N.path.skillStageShort(t.skill.currentStage + 1, t.skill.stages.length, t.done, t.stage.targetSessions) : N.skills.finished, s = { fullText: t.skill.title, advice: `${N.skills.coachGuide.step1} ${N.skills.coachGuide.step2}`, discussPrompt: N.skills.coachGuide.coachPrompt(t.skill.title) }, c = { id: t.skill.id, kind: `skill`, title: t.skill.title, details: { goal: t.skill.goal, stage: `${t.skill.currentStage + 1}/${t.skill.stages.length}`, sessions: t.done, targetSessions: t.stage?.targetSessions } };
+-    return (0, K.jsx)(y, { wide: f.length === 1, flipped: ie === t.skill.id, color: `var(--color-ring-green)`, advice: s, requestAdvice: () => Ap(c), requestAdviceKey: JSON.stringify(c), label: t.skill.title, onPress: () => ae((e) => e === t.skill.id ? null : t.skill.id), leading: (0, K.jsxs)(`div`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: te, size: 20 }) }), (0, K.jsxs)(`div`, { className: `flex items-center gap-1`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onPointerDown: (e) => e.stopPropagation(), onClick: (n) => {
++    return (0, K.jsx)(y, { wide: true, flipped: false, color: `var(--color-ring-green)`, advice: s, requestAdvice: () => Ap(c), requestAdviceKey: JSON.stringify(c), label: t.skill.title, onPress: () => {
++      B(), e(`/skill/${t.skill.id}`);
++    }, leading: (0, K.jsxs)(`div`, { className: `flex w-full items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: te, size: 20 }) }), (0, K.jsxs)(`div`, { className: `flex items-center gap-1`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onPointerDown: (e) => e.stopPropagation(), onClick: (n) => {
+       n.stopPropagation(), B(), e(`/skill/${t.skill.id}/session`);
+     }, "aria-label": N.skills.coachGuide.gameplayIconAria(t.skill.title), className: `touch flex size-7 items-center justify-center rounded-full bg-ring-green/20 text-ring-green-label`, children: (0, K.jsx)(A, { icon: kn, size: 15 }) }), (0, K.jsxs)(`span`, { className: `inline-flex items-center gap-0.5 text-caption font-semibold text-ring-green-label`, children: [(0, K.jsx)(A, { icon: Ve, size: 13 }), (0, K.jsx)(`span`, { className: `tabular-nums`, children: t.xp })] })] })] }), title: t.skill.title, meta: (0, K.jsx)(`span`, { className: `truncate`, children: o }), progress: a, back: (0, K.jsxs)(K.Fragment, { children: [(0, K.jsxs)(`div`, { className: `flex items-center gap-1 pr-5`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label`, children: (0, K.jsx)(A, { icon: Ke, size: 18 }) }), t.due > 0 && (0, K.jsx)(`span`, { className: `text-tab-label font-semibold uppercase text-accent`, children: N.path.skillCardsBadge(t.due) })] }), (0, K.jsx)(`span`, { className: `mt-auto line-clamp-1 text-body font-semibold`, children: t.due > 0 ? N.skills.dueCards(t.due) : N.path.skillMinutes(t.xp) }), (0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(`span`, { className: `min-w-0 flex-1 truncate text-caption text-label-secondary`, children: n ? N.pathLayout.contribution(n.title) : N.pathLayout.ownSkill }), (0, K.jsxs)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onPointerDown: (e) => e.stopPropagation(), onClick: (n) => {
+       n.stopPropagation(), B(), e(`/skill/${t.skill.id}`);
+     }, className: `inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-ring-green-label shadow-xs`, children: [(0, K.jsx)(`span`, { children: N.path.openSkillShort }), (0, K.jsx)(A, { icon: C, size: 14 })] })] })] }), menu: { label: N.today.tileMore(t.skill.title), quickItems: [{ id: `start`, icon: Ke, label: N.skills.startSession, onSelect: () => e(`/skill/${t.skill.id}/session`) }, { id: `open`, icon: te, label: N.path.actionOpen, onSelect: () => e(`/skill/${t.skill.id}`) }], items: n ? [{ id: `goal`, icon: k, label: n.title, onSelect: () => ve(n) }] : [] } }, t.skill.id);
+   }) })] })] }), (0, K.jsx)(rm, { habit: l.find((e) => e.id === L) ?? null, onClose: () => pe(null) }), (0, K.jsx)(Xd, { open: de, onClose: () => fe(false), goal: ge }), (0, K.jsx)($e, { open: me !== null, title: N.path.removeTitle(s.find((e) => e.id === me)?.title ?? ``), message: N.path.removeHint, confirmLabel: N.path.removeForever, danger: true, onClose: () => he(null), onConfirm: () => {
+     me && _e(x(me), N.path.removed);
+-  } })] });
++  } })];
++  return eS ? (0, K.jsx)(K.Fragment, { children: _in }) : (0, K.jsxs)(Se, { title: N.screens.path, subtitle: N.pathLayout.hint, tabbed: true, leading: (0, K.jsx)(Bp, {}), trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onClick: () => {
++    B(), e(`/progress`);
++  }, "aria-label": N.profile.rhythmOpen, className: `touch flex items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: an, size: 20 }) }), (0, K.jsx)(Ip, {}), (0, K.jsx)(Fp, {})] }), children: _in });
+ }
+ function uh({ label: e, onClick: t }) {
+   let n = E();
+@@ -5415,7 +5465,10 @@
+   }), [d, f] = (0, G.useState)(() => {
+     let e = n.get(`goal`);
+     return e === `none` ? `unlinked` : e ?? `all`;
+-  }), [p, m] = (0, G.useState)(false), [h, g] = (0, G.useState)(`tasks`), [_, y] = (0, G.useState)(`day`), [b, w] = (0, G.useState)(false), [T, D] = (0, G.useState)(null), [M, te] = (0, G.useState)(V()), [ne, F] = (0, G.useState)(null), [ae, oe] = (0, G.useState)(false), [ce, le] = (0, G.useState)(null), [I, ue] = (0, G.useState)(null), [de, fe] = (0, G.useState)(null), [L, pe] = (0, G.useState)(null), me = km(), he = ka((e) => e.loaded), ge = J((e) => e.tasks), _e = J((e) => e.loaded), ve = qu(), ye = jm(s, d), be = Lm(s, d), xe = Im(be), Ce = Rm(d), we = Mm(s, d), R = Zu(I), Te = Nm(I);
++  }), [p, m] = (0, G.useState)(false), [h, g] = (0, G.useState)(`tasks`), [ptb, sptb] = (0, G.useState)(() => {
++    let _t = n.get(`tab`);
++    return n.get(`habit`) ? `habits` : n.get(`goal`) && !n.get(`date`) && !_t ? `goals` : _t === `goals` || _t === `habits` || _t === `skills` ? _t : `tasks`;
++  }), [_, y] = (0, G.useState)(`day`), [b, w] = (0, G.useState)(false), [T, D] = (0, G.useState)(null), [M, te] = (0, G.useState)(V()), [ne, F] = (0, G.useState)(null), [ae, oe] = (0, G.useState)(false), [ce, le] = (0, G.useState)(null), [I, ue] = (0, G.useState)(null), [de, fe] = (0, G.useState)(null), [L, pe] = (0, G.useState)(null), me = km(), he = ka((e) => e.loaded), ge = J((e) => e.tasks), _e = J((e) => e.loaded), ve = qu(), ye = jm(s, d), be = Lm(s, d), xe = Im(be), Ce = Rm(d), we = Mm(s, d), R = Zu(I), Te = Nm(I);
+   (0, G.useEffect)(() => {
+     I !== null && he && R === null && ue(null);
+   }, [I, R, he]), (0, G.useEffect)(() => {
+@@ -5427,7 +5480,27 @@
+     let r = new URLSearchParams(n);
+     r.delete(`task`), i(r, { replace: true });
+   }, [n, i, ge, _e]);
++  (0, G.useEffect)(() => {
++    let _t = n.get(`tab`);
++    n.get(`habit`) ? sptb(`habits`) : n.get(`goal`) && !n.get(`date`) && !_t ? sptb(`goals`) : (_t === `goals` || _t === `habits` || _t === `skills`) && sptb(_t);
++  }, [n]);
+   let Ee = J((e) => e.reschedule), De = J((e) => e.update), Oe = J((e) => e.toggle), ke = J((e) => e.remove), je = st((e) => e.toast);
++  let _cr = (0, G.useRef)(null), _ci = (0, G.useRef)(false), _dc = (0, G.useMemo)(() => {
++    let m = new Map;
++    for (let t of xm(ge, d))
++      t.status === `open` && t.date && m.set(t.date, (m.get(t.date) ?? 0) + 1);
++    return m;
++  }, [ge, d]);
++  (0, G.useEffect)(() => {
++    let el = _cr.current;
++    if (!el)
++      return;
++    let btn = el.querySelector(`[data-date="${s}"]`);
++    if (!btn)
++      return;
++    let left = Math.max(0, btn.offsetLeft - el.clientWidth / 2 + btn.offsetWidth / 2);
++    el.scrollTo({ left, behavior: _ci.current ? `smooth` : `auto` }), _ci.current = true;
++  }, [s, we.start]);
+   (0, G.useEffect)(() => {
+     let e = n.get(`date`), t = e && mt(e) ? e : V(), r = n.get(`goal`), a = Am(r, me, he), o = a.filter;
+     l(t), f(o), a.invalid ? m(true) : r !== null && m(false);
+@@ -5465,9 +5538,11 @@
+       await Promise.all(e.map((e) => Ee(e.id, V()))), je(N.plan.task.movedAll(e.length), { label: N.common.undo, run: () => Le(() => Promise.all(e.map((e) => De(e.id, { date: e.date })))) });
+     });
+   }, Ve = (e, n) => (0, K.jsx)(zm, { task: e, labels: ve, wide: n?.wide, overdue: n?.overdue, completedVariant: n?.history ? `history` : `strike`, onToggle: () => Re(e), onOpen: () => Pe(e), onGoalClick: ue, menuItems: [...e.practiceKey && N.plan.recovery.practice[e.practiceKey] ? [{ id: `practice`, icon: ie, label: N.plan.practiceTask(N.plan.recovery.practice[e.practiceKey].title), onSelect: () => t(mh(e.practiceKey)) }] : [], ...e.status === `done` ? [{ id: `reopen`, icon: ar, label: N.agenda.doneView.reopenAction, onSelect: () => Re(e) }] : [], ...e.status === `open` && e.date !== V() ? [{ id: `today`, icon: v, label: N.plan.task.rescheduleToday, onSelect: () => ze(e, V()) }] : [], ...e.status === `open` && e.date !== U(V(), 1) ? [{ id: `tomorrow`, icon: C, label: N.plan.task.rescheduleTomorrow, onSelect: () => ze(e, U(V(), 1)) }] : [], { id: `edit`, icon: Ae, label: N.today.actionEdit, onSelect: () => Pe(e) }, { id: `delete`, icon: ee, label: N.plan.task.delete, danger: true, dividerBefore: true, onSelect: () => pe(e) }] }, e.id), He = V(), Ue = N.weekdaysLong[ht(s) - 1], We = P(s, Number(s.slice(0, 4))), Ke = s === He ? N.plan.today : s === U(He, 1) ? N.plan.tomorrow : We, qe = me, Je = ye.openCount, Ye = Ce.forDate(s), Xe = _ === `all` ? Ce.totalDone : Ye.length, Ze = be.overdue.length > 0 || xe.length > 0, Qe = U(we.start, 6), et = `${P(we.start, Number(we.start.slice(0, 4)))} – ${P(Qe, Number(Qe.slice(0, 4)))}`, tt = U(He, -1), nt = (e) => e === He ? N.plan.today : e === tt ? N.agenda.doneView.yesterday : P(e, Number(e.slice(0, 4)));
+-  return (0, K.jsxs)(Se, { title: N.screens.plan, subtitle: `${Ke}, ${Ue}`, leading: (0, K.jsx)(Bp, {}), trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [(0, K.jsx)(Ip, {}), (0, K.jsx)(uh, { label: N.add.button, onClick: () => S({ date: s }) })] }), tabbed: true, children: [a && (0, K.jsx)(Ge, { text: N.screenHints.plan, onDismiss: () => {
+-    Jm(`plan`), o(false);
+-  } }), (0, K.jsxs)(O, { padding: 1, className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: e.pressIcon.whileTap, transition: e.spring, onClick: () => {
++  return (0, K.jsxs)(Se, { title: N.screens.plan, subtitle: ptb === `tasks` ? `${Ke}, ${Ue}` : N.pathLayout.hint, leading: (0, K.jsx)(Bp, {}), trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: e.pressIcon.whileTap, transition: e.spring, onClick: () => {
++    B(), t(`/progress`);
++  }, "aria-label": N.profile.rhythmOpen, className: `touch flex items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: an, size: 20 }) }), (0, K.jsx)(Ip, {}), (0, K.jsx)(uh, { label: N.add.button, onClick: () => S(ptb === `tasks` ? { date: s } : undefined) })] }), tabbed: true, children: [(0, K.jsx)(Fe, { value: ptb, onChange: (e) => {
++    B(), sptb(e);
++  }, label: N.screens.plan, options: [{ value: `tasks`, label: `Задачи` }, { value: `goals`, label: `Цели` }, { value: `habits`, label: `Привычки` }, { value: `skills`, label: `Навыки` }] }), ptb === `tasks` ? (0, K.jsxs)(K.Fragment, { children: [(0, K.jsxs)(O, { padding: 1, className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(r.button, { type: `button`, whileTap: e.pressIcon.whileTap, transition: e.spring, onClick: () => {
+     B(), Me(U(s, -7), d);
+   }, "aria-label": N.agenda.previousWeek, className: `touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: x, size: 20 }) }), (0, K.jsxs)(`div`, { className: `flex min-w-0 items-center gap-1`, children: [(0, K.jsxs)(`label`, { className: `touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-label`, children: [(0, K.jsx)(A, { icon: en, size: 14, className: `shrink-0 text-accent` }), (0, K.jsx)(`span`, { className: `truncate tabular-nums`, children: et }), (0, K.jsx)(`input`, { type: `date`, value: s, onChange: (e) => {
+     mt(e.target.value) && Me(e.target.value, d);
+@@ -5475,12 +5550,14 @@
+     B(), Me(He, d);
+   }, className: `touch shrink-0 rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent`, children: N.plan.today })] }), (0, K.jsx)(r.button, { type: `button`, whileTap: e.pressIcon.whileTap, transition: e.spring, onClick: () => {
+     B(), Me(U(s, 7), d);
+-  }, "aria-label": N.agenda.nextWeek, className: `touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: C, size: 20 }) })] }), (0, K.jsx)(`div`, { className: `grid grid-cols-7 gap-0.5 px-0.5`, children: we.days.map((t, n) => {
+-    let i = U(we.start, n), a = i === s;
+-    return (0, K.jsxs)(r.button, { type: `button`, whileTap: e.press.whileTap, transition: e.spring, onClick: () => {
++  }, "aria-label": N.agenda.nextWeek, className: `touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: C, size: 20 }) })] }), (0, K.jsx)(`div`, { ref: _cr, onWheel: (ev) => {
++    Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && (ev.currentTarget.scrollLeft += ev.deltaY);
++  }, style: { touchAction: `pan-x` }, className: `agenda-filter-scroll flex gap-1 overflow-x-auto px-0.5 py-0.5 snap-x`, children: Array.from({ length: 35 }, (_, n) => {
++    let i = U(we.start, n - 14), a = i === s, o = i === He, cnt = _dc.get(i) ?? 0;
++    return (0, K.jsxs)(r.button, { type: `button`, "data-date": i, whileTap: e.press.whileTap, transition: e.spring, onClick: () => {
+       B(), Me(i, d);
+-    }, "aria-pressed": a, className: [`touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-0.5 transition-colors`, a ? `bg-accent text-on-accent` : `text-label`].join(` `), children: [(0, K.jsx)(`span`, { className: [`text-tab-label font-medium`, a ? `` : `text-label-secondary`].join(` `), children: N.weekdaysShort[n] }), (0, K.jsx)(`span`, { className: `text-body font-semibold leading-tight tabular-nums`, children: Number(i.slice(-2)) }), (0, K.jsx)(`span`, { className: [`text-tab-label leading-none tabular-nums`, a ? `opacity-90` : `text-label-secondary`].join(` `), children: t.openCount || `·` })] }, i);
+-  }) }), (0, K.jsxs)(`div`, { className: `row-separator flex flex-col gap-1 px-1 pb-0.5 pt-1`, children: [(0, K.jsxs)(`div`, { className: `flex flex-wrap items-baseline justify-between gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-baseline gap-1`, children: [(0, K.jsx)(`strong`, { className: `text-title font-bold leading-none tabular-nums text-success`, children: Je }), (0, K.jsx)(`span`, { className: `text-body font-semibold`, children: N.agenda.dayTasks })] }), (0, K.jsx)(`span`, { className: `text-caption tabular-nums text-label-secondary`, children: N.agenda.weekMinutes(we.totalMinutes) })] }), (0, K.jsx)(`div`, { role: `progressbar`, "aria-label": N.agenda.dayTasks, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(ye.progressRatio * 100), className: `h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill`, children: (0, K.jsx)(`span`, { className: `block h-full rounded-full bg-success transition-[width] duration-300`, style: { width: `${ye.progressRatio * 100}%` } }) })] })] }), (0, K.jsxs)(`div`, { className: `flex flex-col gap-0.5`, children: [(0, K.jsxs)(`div`, { role: `group`, "aria-label": N.agenda.filter, className: `agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2`, children: [(0, K.jsx)(se, { selected: d === `all`, onClick: () => {
++    }, "aria-pressed": a, style: { flex: `0 0 calc((100% - 24px) / 7)` }, className: [`touch snap-center flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-1 transition-colors`, a ? `bg-accent text-on-accent` : o ? `bg-accent/10 text-accent` : `text-label`].join(` `), children: [(0, K.jsx)(`span`, { className: [`text-tab-label font-medium`, a ? `` : o ? `text-accent` : `text-label-secondary`].join(` `), children: N.weekdaysShort[ht(i) - 1] }), (0, K.jsx)(`span`, { className: `text-body font-semibold leading-tight tabular-nums`, children: Number(i.slice(-2)) }), cnt > 0 ? (0, K.jsx)(`span`, { className: [`inline-flex h-[16px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none tabular-nums`, a ? `bg-on-accent/25 text-on-accent` : `bg-accent/15 text-accent`].join(` `), children: cnt }) : (0, K.jsx)(`span`, { className: `h-[16px]`, "aria-hidden": `true` })] }, i);
++  }) })] }), (d !== `all` || p) && (0, K.jsxs)(`div`, { className: `flex flex-col gap-0.5`, children: [(0, K.jsxs)(`div`, { role: `group`, "aria-label": N.agenda.filter, className: `agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2`, children: [(0, K.jsx)(se, { selected: d === `all`, onClick: () => {
+     B(), Me(s, `all`);
+   }, className: `shrink-0 text-caption font-semibold`, children: N.agenda.all }), qe.map((e) => (0, K.jsx)(se, { selected: d === e.id, onClick: () => {
+     B(), Me(s, e.id);
+@@ -5488,11 +5565,11 @@
+     B(), Me(s, `unlinked`);
+   }, className: `shrink-0 text-caption font-semibold`, children: N.agenda.unlinked })] }), p && (0, K.jsx)(`p`, { className: `px-1 text-caption text-warning`, children: N.agenda.missingGoal })] }), (0, K.jsx)(Fe, { label: N.screens.plan, value: h, onChange: g, options: [{ value: `tasks`, label: N.agenda.doneView.tasksTab }, { value: `done`, label: Xe > 0 ? N.agenda.completed(Xe) : N.agenda.doneView.doneTab }] }), h === `tasks` ? (0, K.jsxs)(K.Fragment, { children: [(0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [be.overdue.length > 0 && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-center justify-between gap-1`, children: [(0, K.jsx)(dh, { children: N.plan.overdue }), ye.overdue.length > 1 && (0, K.jsxs)(r.button, { type: `button`, whileTap: e.press.whileTap, transition: e.spring, onClick: () => {
+     B(), Be();
+-  }, className: `touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent`, children: [(0, K.jsx)(A, { icon: v, size: 16 }), N.plan.task.rescheduleAllToday(ye.overdue.length)] })] }), (0, K.jsx)(`p`, { className: `px-1 text-caption text-label-secondary`, children: N.plan.task.overdueHint }), (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: be.overdue.map((e) => Ve(e, { wide: be.overdue.length === 1, overdue: true })) })] }), xe.map((e) => (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsx)(dh, { children: e.title }), (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: e.tasks.map((t) => Ve(t, { wide: e.tasks.length === 1 })) })] }, e.id)), !Ze && (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-6 items-center justify-center rounded-full bg-success/15 text-success`, children: (0, K.jsx)(A, { icon: re, size: 20 }) }), (0, K.jsx)(`strong`, { className: `text-body`, children: ye.done.length > 0 ? N.agenda.allDone : N.agenda.emptyTitle }), (0, K.jsx)(`span`, { className: `w-full text-caption text-label-secondary`, children: ye.done.length > 0 ? N.agenda.allDoneHint : d === `all` ? N.agenda.emptyHint : N.agenda.emptyFiltered }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => Ne(s, d === `all` || d === `unlinked` ? null : d), children: N.plan.emptyAction })] })] }), be.someday.length > 0 && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsx)(dh, { children: N.plan.someday }), (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: be.someday.map((e) => Ve(e, { wide: be.someday.length === 1 })) })] })] }) : (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(Fe, { label: N.agenda.doneView.scopeLabel, value: _, onChange: y, options: [{ value: `day`, label: N.agenda.doneView.selectedDay }, { value: `all`, label: N.agenda.doneView.allDays }] }), _ === `day` ? Ye.length > 0 ? (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: Ye.map((e) => Ve(e, { wide: Ye.length === 1, history: true })) }) : (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: v, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.agenda.doneView.emptyDay }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => {
++  }, className: `touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent`, children: [(0, K.jsx)(A, { icon: v, size: 16 }), N.plan.task.rescheduleAllToday(ye.overdue.length)] })] }), (0, K.jsx)(`div`, { className: `flex flex-col gap-1`, children: be.overdue.map((e) => Ve(e, { wide: true, overdue: true })) })] }), xe.map((e) => (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsx)(dh, { children: e.title }), (0, K.jsx)(`div`, { className: `flex flex-col gap-1`, children: e.tasks.map((t) => Ve(t, { wide: true })) })] }, e.id)), !Ze && (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-6 items-center justify-center rounded-full bg-success/15 text-success`, children: (0, K.jsx)(A, { icon: re, size: 20 }) }), (0, K.jsx)(`strong`, { className: `text-body`, children: ye.done.length > 0 ? N.agenda.allDone : N.agenda.emptyTitle }), (0, K.jsx)(`span`, { className: `w-full text-caption text-label-secondary`, children: ye.done.length > 0 ? N.agenda.allDoneHint : d === `all` ? N.agenda.emptyHint : N.agenda.emptyFiltered }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => Ne(s, d === `all` || d === `unlinked` ? null : d), children: N.plan.emptyAction })] })] }), be.someday.length > 0 && (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsx)(dh, { children: N.plan.someday }), (0, K.jsx)(`div`, { className: `flex flex-col gap-1`, children: be.someday.map((e) => Ve(e, { wide: true })) })] })] }) : (0, K.jsxs)(`section`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(Fe, { label: N.agenda.doneView.scopeLabel, value: _, onChange: y, options: [{ value: `day`, label: N.agenda.doneView.selectedDay }, { value: `all`, label: N.agenda.doneView.allDays }] }), _ === `day` ? Ye.length > 0 ? (0, K.jsx)(`div`, { className: `flex flex-col gap-1`, children: Ye.map((e) => Ve(e, { wide: true, history: true })) }) : (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: v, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.agenda.doneView.emptyDay }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => {
+     B(), g(`tasks`);
+-  }, children: N.agenda.doneView.backToTasks })] }) : Ce.groups.length > 0 ? Ce.groups.map((e) => (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-baseline justify-between gap-1 px-1`, children: [(0, K.jsx)(`span`, { className: `text-caption font-semibold uppercase text-label-secondary`, children: nt(e.date) }), (0, K.jsx)(`span`, { className: `text-caption tabular-nums text-label-secondary`, children: e.tasks.length })] }), (0, K.jsx)(`div`, { className: `grid grid-cols-2 gap-1`, children: e.tasks.map((t) => Ve(t, { wide: e.tasks.length === 1, history: true })) })] }, e.date)) : (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: v, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.agenda.doneView.emptyAll }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => {
++  }, children: N.agenda.doneView.backToTasks })] }) : Ce.groups.length > 0 ? Ce.groups.map((e) => (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, children: [(0, K.jsxs)(`div`, { className: `flex items-baseline justify-between gap-1 px-1`, children: [(0, K.jsx)(`span`, { className: `text-caption font-semibold uppercase text-label-secondary`, children: nt(e.date) }), (0, K.jsx)(`span`, { className: `text-caption tabular-nums text-label-secondary`, children: e.tasks.length })] }), (0, K.jsx)(`div`, { className: `flex flex-col gap-1`, children: e.tasks.map((t) => Ve(t, { wide: true, history: true })) })] }, e.date)) : (0, K.jsxs)(O, { padding: 2, className: `flex flex-col items-center gap-1 text-center`, children: [(0, K.jsx)(`span`, { className: `flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent`, children: (0, K.jsx)(A, { icon: v, size: 20 }) }), (0, K.jsx)(`p`, { className: `text-body text-label-secondary`, children: N.agenda.doneView.emptyAll }), (0, K.jsx)(j, { variant: `secondary`, onClick: () => {
+     B(), g(`tasks`);
+-  }, children: N.agenda.doneView.backToTasks })] })] }), (0, K.jsx)(Gd, { open: b, onClose: () => {
++  }, children: N.agenda.doneView.backToTasks })] })] })] }) : (0, K.jsx)(lh, { embeddedSection: ptb }), (0, K.jsx)(Gd, { open: b, onClose: () => {
+     w(false), fe(null);
+   }, onBack: de ? () => {
+     let e = de;
+@@ -5659,11 +5736,14 @@
+   } });
+ }
+ var Wh = gh.map((e) => ({ value: e, label: N.plan.recovery.groups[e] }));
+-function Gh({ practicesRef: e, group: t, onChangeGroup: n, supportName: r, supportPhone: i, thoughtPractice: a, otherPractices: o, copingCardCount: s, onOpenSos: c, onRecordUrge: l, onOpenSettings: u, onOpenPractice: d, onAddPractice: f, onOpenCopingHub: p, onCreateCopingCard: m, onOpenCognitiveDistortions: h, cognitiveDistortionRounds: g, onOpenCasinoDeconstructor: _, casinoDeconstructorRounds: v, motivationProgress: y, onOpenMotivationInterview: b, onOpenLogicTrainer: x, logicTrainerRounds: S }) {
+-  return (0, K.jsxs)(`section`, { ref: e, className: `flex flex-col gap-1 scroll-mt-2`, "aria-labelledby": `recovery-tools-heading`, children: [(0, K.jsx)(R, { children: (0, K.jsx)(`span`, { id: `recovery-tools-heading`, children: N.plan.recovery.tile.toolsTitle }) }), (0, K.jsx)(Fe, { options: Wh, value: t, onChange: n, label: N.plan.recovery.tile.toolsTitle }), (0, K.jsx)(`p`, { className: `px-1 text-caption text-label-secondary`, children: N.plan.recovery.groupHint[t] }), (0, K.jsxs)(`div`, { className: `grid grid-cols-2 gap-1`, children: [vh(`sos`) === t && (0, K.jsx)(kh, { size: `mini`, supportName: r, supportPhone: i, onOpenSos: c, onRecordUrge: l, onOpenSettings: u }), vh(`thought`) === t && a && (0, K.jsx)(Ph, { size: `compact`, summary: a, onOpen: () => d(a.key), onAddTask: () => f(a.key) }), vh(`cognitiveDistortions`) === t && (0, K.jsx)(Bh, { onOpen: h, completedRounds: g }), vh(`coping`) === t && (0, K.jsxs)(K.Fragment, { children: [(0, K.jsx)(Vh, { onOpen: _, completedRounds: v }), (0, K.jsx)(Hh, { progress: y, onOpen: b }), (0, K.jsx)(Uh, { onOpen: x, completedRounds: S }), (0, K.jsx)(Lh, { wide: true, size: `mini`, count: s, onOpenHub: p, onCreateNew: m })] }), bh(o, t).map((e) => (0, K.jsx)(Ph, { size: `compact`, summary: e, onOpen: () => d(e.key), onAddTask: () => f(e.key) }, e.key))] })] });
++function Gh({ practicesRef: e, supportName: r, supportPhone: i, thoughtPractice: a, otherPractices: o, copingCardCount: s, onOpenSos: c, onRecordUrge: l, onOpenSettings: u, onOpenPractice: d, onAddPractice: f, onOpenCopingHub: p, onCreateCopingCard: m, onOpenCognitiveDistortions: h, cognitiveDistortionRounds: g, onOpenCasinoDeconstructor: _, casinoDeconstructorRounds: v, motivationProgress: y, onOpenMotivationInterview: b, onOpenLogicTrainer: x, logicTrainerRounds: S }) {
++  let [C, w] = (0, G.useState)(false), T = 4 + o.length;
++  return (0, K.jsxs)(`section`, { ref: e, className: `flex flex-col gap-2 scroll-mt-2`, "aria-labelledby": `recovery-tools-heading`, children: [(0, K.jsx)(kh, { supportName: r, supportPhone: i, onOpenSos: c, onRecordUrge: l, onOpenSettings: u }), (0, K.jsxs)(`div`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(R, { children: (0, K.jsx)(`span`, { id: `recovery-tools-heading`, children: N.plan.recovery.tile.toolsTitle }) }), a && (0, K.jsx)(Ph, { size: `compact`, summary: a, onOpen: () => d(a.key), onAddTask: () => f(a.key) }), (0, K.jsx)(Lh, { wide: true, size: `mini`, count: s, onOpenHub: p, onCreateNew: m }), (0, K.jsxs)(`button`, { type: `button`, "aria-expanded": C, onClick: () => {
++    B(), w((e) => !e);
++  }, className: `touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1.5 text-left text-body font-semibold`, children: [(0, K.jsx)(`span`, { children: C ? `Скрыть тренажёры и протоколы` : `Тренажёры и протоколы (${T})` }), (0, K.jsx)(A, { icon: C ? ln : sn, size: 18, className: `shrink-0 text-label-secondary` })] }), C && (0, K.jsxs)(`div`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(Bh, { onOpen: h, completedRounds: g }), (0, K.jsx)(Uh, { onOpen: x, completedRounds: S }), (0, K.jsx)(Vh, { onOpen: _, completedRounds: v }), (0, K.jsx)(Hh, { progress: y, onOpen: b }), o.map((e) => (0, K.jsx)(Ph, { size: `compact`, summary: e, onOpen: () => d(e.key), onAddTask: () => f(e.key) }, e.key))] })] })] });
+ }
+ function Kh({ view: e, rhythmFlipped: t, pillarsFlipped: n, onToggleRhythm: r, onOpenMilestones: i, onOpenSettings: a, onRecommendationAction: o, onExplainRecommendation: s, onAddRecommendationTask: c, onTogglePillars: l, onOpenSupportPlan: u }) {
+-  return (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, "aria-labelledby": `recovery-rhythm-heading`, children: [(0, K.jsx)(R, { children: (0, K.jsx)(`span`, { id: `recovery-rhythm-heading`, children: N.plan.recovery.tile.rhythmPlanTitle }) }), (0, K.jsxs)(`div`, { className: `grid grid-cols-2 gap-1`, children: [(0, K.jsx)(Nh, { size: `compact`, view: e, flipped: t, onToggleFlip: r, onOpenMilestones: i, onOpenSettings: a }), (0, K.jsx)(jh, { size: `compact`, view: e, onAction: o, onExplain: s, onAddStepTask: c }), (0, K.jsx)(Fh, { wide: true, size: `compact`, view: e, flipped: n, onToggleFlip: l, onOpenFull: u, onOpenSettings: a })] }), e.plan.enabled && e.resilience.totalDays > 0 && (0, K.jsxs)(O, { padding: 1, className: `mt-0.5 flex items-center gap-1 text-caption text-on-surface-muted`, children: [(0, K.jsx)(A, { icon: ie, size: 14, className: `shrink-0 text-success` }), (0, K.jsx)(`span`, { children: N.coachAi.chat.therapy.resilienceLabel(e.resilience.cleanDays, e.resilience.totalDays, e.resilience.ratioPct) })] })] });
++  return (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, "aria-labelledby": `recovery-rhythm-heading`, children: [(0, K.jsx)(R, { children: (0, K.jsx)(`span`, { id: `recovery-rhythm-heading`, children: N.plan.recovery.tile.rhythmPlanTitle }) }), (0, K.jsxs)(`div`, { className: `flex flex-col gap-1.5`, children: [(0, K.jsx)(Nh, { size: `compact`, view: e, flipped: t, onToggleFlip: r, onOpenMilestones: i, onOpenSettings: a }), (0, K.jsx)(jh, { size: `compact`, view: e, onAction: o, onExplain: s, onAddStepTask: c }), (0, K.jsx)(Fh, { wide: true, size: `compact`, view: e, flipped: n, onToggleFlip: l, onOpenFull: u, onOpenSettings: a })] }), e.plan.enabled && e.resilience.totalDays > 0 && (0, K.jsxs)(O, { padding: 1, className: `mt-0.5 flex items-center gap-1 text-caption text-on-surface-muted`, children: [(0, K.jsx)(A, { icon: ie, size: 14, className: `shrink-0 text-success` }), (0, K.jsx)(`span`, { children: N.coachAi.chat.therapy.resilienceLabel(e.resilience.cleanDays, e.resilience.totalDays, e.resilience.ratioPct) })] })] });
+ }
+ function qh({ view: e, onOpenTab: t }) {
+   return (0, K.jsxs)(`section`, { className: `flex flex-col gap-1`, "aria-labelledby": `recovery-history-heading`, children: [(0, K.jsx)(R, { children: (0, K.jsx)(`span`, { id: `recovery-history-heading`, children: N.plan.recovery.historyTitle }) }), (0, K.jsx)(Ih, { view: e, onOpenTab: t })] });
+@@ -6104,16 +6184,14 @@
+   }, rt = a.practices[0], it = a.practices.slice(1);
+   return (0, K.jsxs)(K.Fragment, { children: [We.enabled ? (0, K.jsxs)(Se, { title: N.plan.recovery.title, subtitle: N.plan.recovery.subtitle, leading: (0, K.jsx)(Bp, {}), tabbed: true, trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [(0, K.jsx)(Ip, {}), (0, K.jsx)(Fp, {}), (0, K.jsx)(r.button, { type: `button`, whileTap: i.pressIcon.whileTap, transition: i.spring, onClick: () => {
+     B(), nt();
+-  }, "aria-label": N.plan.recovery.settingsTitle, className: `touch flex items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: hr, size: 22 }) })] }), children: [He && (0, K.jsx)(Ge, { text: N.screenHints.recovery, onDismiss: () => {
+-    Jm(`recovery`), Ue(false);
+-  } }), (0, K.jsx)(Gh, { practicesRef: ze, group: Be, onChangeGroup: Ve, supportName: We.supportContact?.name, supportPhone: We.supportContact?.phone, thoughtPractice: rt, otherPractices: it, copingCardCount: a.copingCards.length, onOpenSos: () => e(`/sos`), onRecordUrge: () => O(true), onOpenSettings: () => nt(), onOpenPractice: qe, onAddPractice: Ye, onOpenCopingHub: () => pe(true), onCreateCopingCard: () => {
++  }, "aria-label": N.plan.recovery.settingsTitle, className: `touch flex items-center justify-center text-accent`, children: (0, K.jsx)(A, { icon: hr, size: 22 }) })] }), children: [(0, K.jsx)(Gh, { practicesRef: ze, group: Be, onChangeGroup: Ve, supportName: We.supportContact?.name, supportPhone: We.supportContact?.phone, thoughtPractice: rt, otherPractices: it, copingCardCount: a.copingCards.length, onOpenSos: () => e(`/sos`), onRecordUrge: () => O(true), onOpenSettings: () => nt(), onOpenPractice: qe, onAddPractice: Ye, onOpenCopingHub: () => pe(true), onCreateCopingCard: () => {
+     he(true), ye(null), xe(true);
+   }, onOpenCognitiveDistortions: () => ae(true), cognitiveDistortionRounds: a.cognitiveDistortionRounds, onOpenCasinoDeconstructor: () => se(true), casinoDeconstructorRounds: a.casinoDeconstructorRounds, motivationProgress: a.motivationProgress, onOpenMotivationInterview: () => le(true), onOpenLogicTrainer: () => ue(true), logicTrainerRounds: a.logicTrainerRounds }), (0, K.jsx)(Oh, {}), (0, K.jsx)(Kh, { view: a, rhythmFlipped: R, pillarsFlipped: Ee, onToggleRhythm: () => Te((e) => !e), onOpenMilestones: () => ke(true), onOpenSettings: () => nt(), onRecommendationAction: Je, onExplainRecommendation: () => z(true), onAddRecommendationTask: a.recommendation.nextStep ? () => {
+     let e = a.recommendation.nextStep;
+     e && g({ title: e, date: V() }).then(() => _(N.plan.recovery.recommendation.taskAdded)).catch(() => _(N.common.saveError));
+   } : undefined, onTogglePillars: () => De((e) => !e), onOpenSupportPlan: () => je(true) }), (0, K.jsx)(qh, { view: a, onOpenTab: (e) => {
+     e === `thoughts` ? M(true) : Pe(e);
+-  } }), (0, K.jsx)(`p`, { className: `px-1 text-caption text-label-secondary`, children: N.plan.recovery.disclaimer })] }) : (0, K.jsx)(Pg, { plan: We, onOpenSos: () => e(`/sos`), onEnable: () => {
++  } })] }) : (0, K.jsx)(Pg, { plan: We, onOpenSos: () => e(`/sos`), onEnable: () => {
+     o(true).then(() => _(N.plan.recovery.enabledToast)).catch(() => _(N.common.saveError));
+   }, onOpenUrge: () => O(true) }), (0, K.jsx)(Ng, { state: { view: a, milestonesOpen: Oe, whyStepOpen: Me, supportPlanOpen: Ae, historyTab: Ne, safetyOpen: w, urgeOpen: D, lapseOpen: k, thoughtHubOpen: j, thoughtOpen: te, returnToThoughtHub: re, distortionsOpen: ie, casinoOpen: oe, motivationOpen: ce, logicOpen: I, copingHubOpen: L, returnToCopingHub: me, viewingCard: ge, editingCard: ve, cardEditorOpen: be, deletingCard: Ce, settingsOpen: S, settingsFocus: Le, safetyPracticeKey: Fe }, actions: { closeMilestones: () => ke(false), closeWhyStep: () => z(false), recommendationAction: Je, closeSupportPlan: () => je(false), editPlan: () => {
+     je(false), nt();
+@@ -6155,11 +6233,9 @@
+     y?.mode && h(y.mode);
+   }, [y?.mode, h]), (0, G.useEffect)(() => {
+     i && !o && a(i);
+-  }, [i, o, a]), (0, K.jsxs)(Se, { title: _ ? N.coachAi.chat.memoryTitle : N.screens.chat, subtitle: N.coachAi.chat.subtitle, back: _ ? () => v(false) : `/today`, trailing: (0, K.jsxs)(`div`, { className: `flex items-center gap-1`, children: [!_ && (0, K.jsx)(r.button, { type: `button`, whileTap: c.pressIcon.whileTap, transition: c.spring, onClick: () => {
++  }, [i, o, a]), (0, K.jsxs)(Se, { title: _ ? N.coachAi.chat.memoryTitle : N.screens.chat, subtitle: N.coachAi.chat.subtitle, back: _ ? () => v(false) : `/today`, trailing: (0, K.jsx)(r.button, { type: `button`, whileTap: c.pressIcon.whileTap, transition: c.spring, onClick: () => {
+     B(), m(g);
+-  }, "aria-label": N.coachAi.chat.therapy.newSession, className: `touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: ar, size: 17 }) }), (0, K.jsxs)(r.button, { type: `button`, whileTap: c.press.whileTap, transition: c.spring, onClick: () => {
+-    B(), v((e) => !e);
+-  }, "aria-pressed": _, className: [`touch flex items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors`, _ ? `bg-accent text-on-accent` : `bg-fill text-accent`].join(` `), children: [(0, K.jsx)(A, { icon: Me, size: 15 }), (0, K.jsx)(`span`, { children: N.coachAi.chat.memoryButton(p, 60) })] })] }), children: [o && (0, K.jsx)(`p`, { role: `status`, className: `text-caption text-label-secondary`, children: N.coachAi.sources.sessionMissing }), (0, K.jsx)(Rd, { active: true, variant: `page`, initialFormulationOpen: o || n.get(`open`) === `formulation`, memoryOpen: _, onToggleMemory: () => v((e) => !e), brief: l.brief, snapshot: l.chatSnapshot, clinicalContext: l.clinicalContext, inbox: l.smartBridge.inbox, chips: l.smartBridge.chips, canUseAi: S, initialPrompt: b, thoughtContext: x, onNavigate: (t) => e(t), onRecordBridgeEvent: l.recordBridgeEvent }, t.key)] });
++  }, "aria-label": N.coachAi.chat.therapy.newSession, className: `touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary`, children: (0, K.jsx)(A, { icon: ar, size: 17 }) }), children: [o && (0, K.jsx)(`p`, { role: `status`, className: `text-caption text-label-secondary`, children: N.coachAi.sources.sessionMissing }), (0, K.jsx)(Rd, { active: true, variant: `page`, initialFormulationOpen: o || n.get(`open`) === `formulation`, memoryOpen: _, onToggleMemory: () => v((e) => !e), brief: l.brief, snapshot: l.chatSnapshot, clinicalContext: l.clinicalContext, inbox: l.smartBridge.inbox, chips: [], canUseAi: S, initialPrompt: b, thoughtContext: x, onNavigate: (t) => e(t), onRecordBridgeEvent: l.recordBridgeEvent }, t.key)] });
+ }
+ var zg = { calm: `bg-accent`, warn: `bg-warning`, win: `bg-ring-green`, grow: `bg-ring-blue`, care: `bg-ring-red` };
+ function Bg() {
+@@ -6587,7 +6663,228 @@
+ async function k_() {
+   await jf(), await Promise.all([Z.getState().load(), lt.getState().load(), it.getState().load(), J.getState().load(), ka.getState().load(), q.getState().load(), Y.getState().load()]), ut.getState().adoptLegacyTheme();
+ }
+-var A_ = [`/`, `/today`, `/plan`, `/path`, `/recovery`];
++function StrideJournalScreen() {
++  const jx = (t, p, ...c) => (0, K.jsx)(t, c.length === 0 ? p || {} : { ...p || {}, children: c.length === 1 ? c[0] : c });
++  const jMotion = E(), jNav = u(), jToken = $((e) => e.session?.token ?? null), jToast = st((e) => e.toast), jGoals = ka((e) => e.goals), jTasks = J((e) => e.tasks);
++  const [jEntries, jSetEntries] = (0, G.useState)(() => {
++    try {
++      let r = localStorage.getItem(`stride:journal-cache`);
++      return r ? JSON.parse(r) : [];
++    } catch {
++      return [];
++    }
++  });
++  const [jLoading, jSetLoading] = (0, G.useState)(true);
++  const [jOpen, jSetOpen] = (0, G.useState)(false);
++  const [jEditId, jSetEditId] = (0, G.useState)(null);
++  const [jDate, jSetDate] = (0, G.useState)(() => V());
++  const [jTime, jSetTime] = (0, G.useState)(() => Nt());
++  const [jTitle, jSetTitle] = (0, G.useState)(``);
++  const [jBody, jSetBody] = (0, G.useState)(``);
++  const [jMood, jSetMood] = (0, G.useState)(null);
++  const [jEnergy, jSetEnergy] = (0, G.useState)(null);
++  const [jStress, jSetStress] = (0, G.useState)(null);
++  const [jTags, jSetTags] = (0, G.useState)([]);
++  const [jTagDraft, jSetTagDraft] = (0, G.useState)(``);
++  const [jSaving, jSetSaving] = (0, G.useState)(false);
++  const [jSearch, jSetSearch] = (0, G.useState)(``);
++  const [jSearchOpen, jSetSearchOpen] = (0, G.useState)(false);
++  const [jFilter, jSetFilter] = (0, G.useState)(`all`);
++  const [jDelete, jSetDelete] = (0, G.useState)(null);
++  const [jExpanded, jSetExpanded] = (0, G.useState)(null);
++  const [jMoreOpen, jSetMoreOpen] = (0, G.useState)(false);
++  const [jTemplate, jSetTemplate] = (0, G.useState)(null);
++  const jFaces = [`\uD83D\uDE23`, `\uD83D\uDE15`, `\uD83D\uDE10`, `\uD83D\uDE42`, `\uD83D\uDE04`];
++  const jMoodWords = [`Тяжело`, `Так себе`, `Норм`, `Хорошо`, `Отлично`];
++  const jPresetTags = [`мысли`, `работа`, `отношения`, `опора`, `идеи`, `итоги дня`, `триггер`, `благодарность`];
++  const jTemplates = [{ key: `thought`, title: `Мысль`, meta: `Записать, что в голове`, icon: `brain`, color: `purple`, tag: `мысли`, prefill: ``, hint: `Что крутится в голове? Запиши как есть, без оценок.` }, { key: `day`, title: `Итоги дня`, meta: `3 коротких вопроса`, icon: `sunset`, color: `orange`, tag: `итоги дня`, prefill: `Что получилось: 
++Что было трудно: 
++Завтра сделаю иначе: `, hint: `Пара строк о сегодняшнем дне` }, { key: `thanks`, title: `Благодарность`, meta: `3 хороших момента`, icon: `heart`, color: `red`, tag: `благодарность`, prefill: `Я благодарен за:
++1. 
++2. 
++3. `, hint: `За что сегодня спасибо?` }, { key: `trigger`, title: `Триггер`, meta: `Разобрать тягу или срыв`, icon: `zap`, color: `yellow`, tag: `триггер`, prefill: `Ситуация: 
++Что почувствовал: 
++Что сделал: 
++Что помогло: `, hint: `Что произошло и как ты справился?` }];
++  const jCache = (e) => {
++    try {
++      localStorage.setItem(`stride:journal-cache`, JSON.stringify(e.slice(0, 50)));
++    } catch {}
++  };
++  const jLoad = (0, G.useCallback)(async () => {
++    if (!jToken) {
++      jSetLoading(false);
++      return;
++    }
++    try {
++      let e = await fo(jToken, `journal`), t = Array.isArray(e?.entries) ? e.entries : [];
++      jSetEntries(t), jCache(t);
++    } catch {} finally {
++      jSetLoading(false);
++    }
++  }, [jToken]);
++  (0, G.useEffect)(() => {
++    jLoad();
++  }, [jLoad]);
++  const jReset = () => {
++    jSetEditId(null), jSetDate(V()), jSetTime(Nt()), jSetTitle(``), jSetBody(``), jSetMood(null), jSetEnergy(null), jSetStress(null), jSetTags([]), jSetTagDraft(``), jSetMoreOpen(false), jSetTemplate(null);
++  };
++  const jStart = (opts = {}) => {
++    jReset();
++    if (opts.template) {
++      jSetTemplate(opts.template.key), jSetBody(opts.template.prefill), jSetTags([opts.template.tag]);
++    }
++    opts.mood && jSetMood(opts.mood);
++    jSetOpen(true);
++  };
++  const jEdit = (e) => {
++    jReset(), jSetEditId(e.id), jSetDate(e.date || V()), jSetTime(e.time || Nt()), jSetTitle(e.title ?? ``), jSetBody(e.body ?? ``), jSetMood(e.mood ?? null), jSetEnergy(e.energy ?? null), jSetStress(e.stress ?? null), jSetTags(Array.isArray(e.tags) ? e.tags : []), jSetMoreOpen(!!(e.energy || e.stress || (e.tags ?? []).length)), jSetOpen(true);
++  };
++  const jToggleTag = (e) => {
++    jSetTags((t) => t.includes(e) ? t.filter((t) => t !== e) : t.length < 10 ? [...t, e] : t);
++  };
++  const jAddTag = () => {
++    let e = jTagDraft.replace(/[#,\r\n]/g, ` `).trim();
++    e && (jSetTags((t) => t.includes(e) || t.length >= 10 ? t : [...t, e]), jSetTagDraft(``));
++  };
++  const jSave = async () => {
++    let e = jBody.trim();
++    if (!e || jSaving)
++      return;
++    if (!jToken) {
++      jToast(`Нужен вход в аккаунт`);
++      return;
++    }
++    jSetSaving(true);
++    try {
++      let today = V(), goals = jGoals.filter((e) => e.status === `active`).map((e) => e.title).slice(0, 6), open = jTasks.filter((e) => e.status === `open` && e.date === today).length, done = jTasks.filter((e) => e.status === `done` && (e.completedAt?.slice(0, 10) === today || e.date === today)).length, draft = jTagDraft.replace(/[#,\r\n]/g, ` `).trim(), tags = draft && !jTags.includes(draft) && jTags.length < 10 ? [...jTags, draft] : jTags, res = await fo(jToken, `journal`, `POST`, { ...jEditId ? { id: jEditId } : {}, date: jDate, time: jTime, title: jTitle.trim(), body: e, mood: jMood, energy: jEnergy, stress: jStress, tags, context: { activeGoals: goals, openTasksToday: open, doneToday: done } });
++      if (res?.entry) {
++        jSetEntries((t) => {
++          let n = [res.entry, ...t.filter((e) => e.id !== res.entry.id)];
++          jCache(n);
++          return n;
++        }), jSetOpen(false), jReset(), jToast(res.synced ? `Запись сохранена` : `Сохранено, синхронизация с Obsidian позже`);
++      } else
++        jToast(`Не удалось сохранить`);
++    } catch {
++      jToast(N.common.saveError);
++    } finally {
++      jSetSaving(false);
++    }
++  };
++  const jRemove = async (e) => {
++    if (!jToken || !e)
++      return;
++    try {
++      await fo(jToken, `journal?id=${encodeURIComponent(e.id)}`, `DELETE`), jSetEntries((t) => {
++        let n = t.filter((t) => t.id !== e.id);
++        jCache(n);
++        return n;
++      }), jToast(`Запись удалена`);
++    } catch {
++      jToast(N.common.saveError);
++    }
++  };
++  const jDiscuss = (e) => {
++    let p = e.title ? `Разберём мою запись из дневника «${e.title}» (${e.date}):
++${e.body.slice(0, 900)}` : `Разберём мою запись из дневника от ${e.date}:
++${e.body.slice(0, 900)}`;
++    jNav(`/chat`, { state: { prompt: p } });
++  };
++  const jToday = V(), jYesterday = U(jToday, -1);
++  const jDayLabel = (d) => d === jToday ? `Сегодня` : d === jYesterday ? `Вчера` : P(d, Number(jToday.slice(0, 4)));
++  const jAllTags = (0, G.useMemo)(() => {
++    let e = new Map;
++    for (let t of jEntries)
++      for (let n of t.tags ?? [])
++        e.set(n, (e.get(n) ?? 0) + 1);
++    return [...e.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
++  }, [jEntries]);
++  const jFiltered = (0, G.useMemo)(() => {
++    let q = jSearch.trim().toLowerCase();
++    return jEntries.filter((t) => {
++      if (jFilter !== `all` && !(t.tags ?? []).includes(jFilter))
++        return false;
++      if (!q)
++        return true;
++      return `${t.title ?? ``} ${t.body ?? ``} ${(t.tags ?? []).join(` `)}`.toLowerCase().includes(q);
++    });
++  }, [jEntries, jSearch, jFilter]);
++  const jGroups = (0, G.useMemo)(() => {
++    let g = [], m = new Map;
++    for (let e of [...jFiltered].sort((a, b) => `${b.date} ${b.time ?? ``}`.localeCompare(`${a.date} ${a.time ?? ``}`))) {
++      let k = e.date || jToday;
++      m.has(k) || (m.set(k, []), g.push(k)), m.get(k).push(e);
++    }
++    return g.map((k) => ({ date: k, items: m.get(k) }));
++  }, [jFiltered, jToday]);
++  const jStreak = (0, G.useMemo)(() => {
++    let days = new Set(jEntries.map((e) => e.date)), d = days.has(jToday) ? jToday : jYesterday, n = 0;
++    for (;days.has(d) && n < 400; )
++      n++, d = U(d, -1);
++    return n;
++  }, [jEntries, jToday, jYesterday]);
++  const jTrend = (0, G.useMemo)(() => {
++    let out = [];
++    for (let i = 13;i >= 0; i--) {
++      let d = U(jToday, -i), xs = jEntries.filter((e) => e.date === d && e.mood), avg = xs.length ? xs.reduce((s, e) => s + e.mood, 0) / xs.length : null;
++      out.push({ date: d, avg });
++    }
++    return out;
++  }, [jEntries, jToday]);
++  const jAvg = (key) => {
++    let xs = jEntries.filter((e) => e.date >= U(jToday, -13) && e[key]);
++    return xs.length ? (xs.reduce((s, e) => s + e[key], 0) / xs.length).toFixed(1).replace(`.`, `,`) : null;
++  };
++  const jSearching = jSearchOpen || jFilter !== `all`;
++  const jHasTrend = jTrend.some((e) => e.avg !== null);
++  const jHour = new Date().getHours(), jGreeting = jHour < 5 ? `Доброй ночи` : jHour < 12 ? `Доброе утро` : jHour < 18 ? `Добрый день` : `Добрый вечер`;
++  const jSubtitle = jEntries.length === 0 ? `Мысли, итоги дня и разборы` : `${jEntries.length} ${jEntries.length % 10 === 1 && jEntries.length % 100 !== 11 ? `запись` : jEntries.length % 10 >= 2 && jEntries.length % 10 <= 4 && (jEntries.length % 100 < 10 || jEntries.length % 100 >= 20) ? `записи` : `записей`}${jStreak > 1 ? ` · ${jStreak} дн. подряд` : ``}`;
++  const jScale = (label, value, set, cls) => jx(`div`, { className: `flex items-center justify-between gap-2` }, jx(`span`, { className: `text-caption font-medium text-label-secondary` }, label), jx(`div`, { className: `flex items-center gap-1` }, ...[1, 2, 3, 4, 5].map((n) => jx(`button`, { key: n, type: `button`, onClick: () => {
++    B(), set(value === n ? null : n);
++  }, "aria-pressed": value === n, className: [`size-4 rounded-full text-caption font-semibold tabular-nums transition-colors`, value === n ? `${cls} text-on-accent` : `bg-fill text-label-secondary`].join(` `) }, n))));
++  const jMoodPicker = (value, onPick, big) => jx(`div`, { className: `flex items-center justify-between gap-1` }, ...jFaces.map((f, i) => jx(r.button, { key: i, type: `button`, whileTap: jMotion.press.whileTap, transition: jMotion.spring, onClick: () => {
++    B(), onPick(i + 1);
++  }, "aria-label": jMoodWords[i], "aria-pressed": value === i + 1, className: [`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button px-0.5 py-1 transition-colors`, value === i + 1 ? `bg-accent/15 ring-2 ring-accent` : `bg-fill/70`].join(` `) }, jx(`span`, { className: `leading-none`, style: { fontSize: big ? `26px` : `22px` } }, f), big && jx(`span`, { className: `w-full truncate text-center font-medium text-label-secondary`, style: { fontSize: `10px` } }, jMoodWords[i]))));
++  const jIconBtn = (icon, label, onClick, tone) => jx(r.button, { type: `button`, whileTap: jMotion.pressIcon.whileTap, transition: jMotion.spring, onClick: () => {
++    B(), onClick();
++  }, "aria-label": label, className: `flex size-4.5 shrink-0 items-center justify-center rounded-full bg-fill/70 ${tone ?? `text-label-secondary`}` }, jx(A, { icon, size: 16 }));
++  const jCard = (e) => {
++    let open = jExpanded === e.id, long = (e.body ?? ``).length > 180, heading = e.title || (e.body ?? ``).split(`
++`)[0].slice(0, 80), rest = e.title ? e.body : (e.body ?? ``).split(`
++`).slice(1).join(`
++`).trim();
++    return jx(O, { key: e.id, padding: 2, className: `flex flex-col gap-1.5` }, jx(`div`, { className: `flex items-start gap-1.5` }, e.mood ? jx(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/12 leading-none`, style: { fontSize: `22px` }, "aria-label": jMoodWords[e.mood - 1] }, jFaces[e.mood - 1]) : jx(`span`, { className: `flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent` }, jx(A, { icon: We, size: 18 })), jx(`div`, { className: `flex min-w-0 flex-1 flex-col` }, jx(`span`, { className: `text-caption tabular-nums text-label-secondary` }, `${e.time ?? ``}${e.syncedAt ? `` : ` · не в Obsidian`}`), jx(`h3`, { className: `text-body font-semibold leading-snug text-label` }, heading))), rest && jx(`p`, { className: `whitespace-pre-wrap text-body leading-relaxed text-label ${!open && long ? `line-clamp-3` : ``}` }, rest), long && jx(`button`, { type: `button`, onClick: () => jSetExpanded(open ? null : e.id), className: `self-start text-caption font-semibold text-accent` }, open ? `Свернуть` : `Читать полностью`), (e.energy || e.stress || (e.tags?.length ?? 0) > 0) && jx(`div`, { className: `flex flex-wrap gap-1` }, e.energy && jx(`span`, { className: `rounded-full bg-ring-green/15 px-1 py-0.5 text-caption font-medium text-ring-green-label` }, `Энергия ${e.energy}/5`), e.stress && jx(`span`, { className: `rounded-full bg-warning/15 px-1 py-0.5 text-caption font-medium text-warning` }, `Стресс ${e.stress}/5`), ...(e.tags ?? []).map((t) => jx(`button`, { key: t, type: `button`, onClick: () => {
++      B(), jSetFilter(t);
++    }, className: `rounded-full bg-fill px-1 py-0.5 text-caption text-label-secondary` }, `#${t}`))), jx(`div`, { className: `flex items-center gap-1 pt-0.5` }, jx(r.button, { type: `button`, whileTap: jMotion.press.whileTap, transition: jMotion.spring, onClick: () => {
++      B(), jDiscuss(e);
++    }, className: `inline-flex min-w-0 flex-1 items-center justify-center gap-0.5 rounded-full bg-accent/12 px-1.5 py-1 text-caption font-semibold text-accent` }, jx(A, { icon: xe, size: 14 }), `Обсудить с наставником`), jIconBtn(Ae, `Редактировать`, () => jEdit(e)), jIconBtn(ee, `Удалить`, () => jSetDelete(e), `text-danger`)));
++  };
++  const jComposer = jx(z, { open: jOpen, onClose: () => {
++    jSetOpen(false);
++  }, label: jEditId ? `Редактировать запись` : `Новая запись`, footer: jx(`div`, { className: `px-2 pb-2` }, jx(j, { onClick: jSave, disabled: !jBody.trim() || jSaving, className: `w-full` }, jx(A, { icon: re, size: 17 }), jSaving ? `Сохраняю…` : jEditId ? `Сохранить изменения` : `Сохранить запись`)) }, jx(`div`, { className: `flex flex-col gap-2 px-2 pb-2` }, jx(`h2`, { className: `text-title font-bold` }, jEditId ? `Редактировать запись` : jTemplates.find((t) => t.key === jTemplate)?.title ?? `Новая запись`), !jEditId && jx(`div`, { className: `agenda-filter-scroll -mx-0.5 flex gap-1 overflow-x-auto px-0.5 pb-0.5` }, ...jTemplates.map((t) => jx(se, { key: t.key, selected: jTemplate === t.key, onClick: () => {
++    let wasPrefill = jTemplates.some((tp) => tp.prefill && tp.prefill === jBody);
++    jSetTemplate(jTemplate === t.key ? null : t.key);
++    (!jBody.trim() || wasPrefill) && jSetBody(jTemplate === t.key ? `` : t.prefill);
++    jSetTags((cur) => jTemplate === t.key ? cur.filter((tg) => tg !== t.tag) : cur.includes(t.tag) ? cur : [...cur.filter((tg) => !jTemplates.some((tp) => tp.tag === tg)), t.tag]);
++  }, className: `text-caption font-semibold` }, t.title))), jx(`div`, { className: `flex flex-col gap-1` }, jx(`span`, { className: `text-caption font-semibold text-label-secondary` }, `Как ты сейчас?`), jMoodPicker(jMood, (n) => jSetMood(jMood === n ? null : n), false)), jx(`input`, { type: `text`, value: jTitle, onChange: (e) => jSetTitle(e.target.value), placeholder: `Заголовок (необязательно)`, maxLength: 120, className: `w-full rounded-button bg-fill px-1.5 text-body font-semibold text-label outline-none`, style: { minHeight: `44px`, fontSize: `16px` } }), jx(`textarea`, { value: jBody, onChange: (e) => jSetBody(e.target.value), placeholder: jTemplates.find((t) => t.key === jTemplate)?.hint ?? `О чём сейчас думаешь? Что произошло, что заметил?`, rows: 7, autoFocus: true, style: { fontSize: `16px` }, className: `w-full resize-y rounded-card bg-fill p-1.5 leading-relaxed text-label outline-none` }), jx(`button`, { type: `button`, onClick: () => jSetMoreOpen(!jMoreOpen), className: `flex items-center justify-between rounded-button bg-fill/60 px-1.5 py-1 text-caption font-semibold text-label-secondary` }, jx(`span`, null, `Энергия, стресс, теги и дата`), jx(A, { icon: jMoreOpen ? ln : sn, size: 16 })), jMoreOpen && jx(`div`, { className: `flex flex-col gap-2` }, jx(`div`, { className: `flex flex-col gap-1 rounded-card bg-fill/50 p-1.5` }, jScale(`Энергия`, jEnergy, jSetEnergy, `bg-ring-green`), jScale(`Стресс`, jStress, jSetStress, `bg-warning`)), jx(`div`, { className: `flex flex-wrap gap-1` }, ...[...new Set([...jPresetTags, ...jTags])].map((t) => jx(`button`, { key: t, type: `button`, onClick: () => {
++    B(), jToggleTag(t);
++  }, className: [`rounded-full px-1 py-0.5 text-caption font-medium transition-colors`, jTags.includes(t) ? `bg-accent text-on-accent` : `bg-fill text-label-secondary`].join(` `) }, `#${t}`))), jx(`div`, { className: `flex gap-1.5` }, jx(`input`, { type: `text`, value: jTagDraft, onChange: (e) => jSetTagDraft(e.target.value), onKeyDown: (e) => {
++    e.key === `Enter` && (e.preventDefault(), jAddTag());
++  }, placeholder: `Свой тег…`, maxLength: 32, className: `min-w-0 flex-1 rounded-button bg-fill px-1.5 text-label outline-none`, style: { minHeight: `40px`, fontSize: `16px` } }), jTagDraft.trim() && jx(j, { variant: `secondary`, onClick: jAddTag, className: `px-1.5 text-caption` }, `Добавить`)), jx(`div`, { className: `grid grid-cols-2 gap-1.5` }, jx(`input`, { type: `date`, value: jDate, onChange: (e) => jSetDate(e.target.value || V()), className: `rounded-button bg-fill px-1 font-medium text-label outline-none`, style: { minHeight: `40px`, fontSize: `16px` } }), jx(`input`, { type: `time`, value: jTime, onChange: (e) => jSetTime(e.target.value || Nt()), className: `rounded-button bg-fill px-1 font-medium text-label outline-none`, style: { minHeight: `40px`, fontSize: `16px` } })))));
++  return (0, K.jsxs)(Se, { title: `Дневник`, subtitle: jSubtitle, tabbed: true, leading: (0, K.jsx)(Bp, {}), trailing: (0, K.jsxs)(`div`, { className: `flex items-center`, children: [jEntries.length > 0 && jx(r.button, { type: `button`, whileTap: jMotion.pressIcon.whileTap, transition: jMotion.spring, onClick: () => {
++    B(), jSetSearchOpen(!jSearchOpen), jSearchOpen && jSetSearch(``);
++  }, "aria-label": `Поиск`, className: `touch flex size-[var(--stride-touch)] items-center justify-center text-accent` }, jx(A, { icon: jSearchOpen ? rt : lr, size: 20 })), (0, K.jsx)(Ip, {}), (0, K.jsx)(uh, { label: `Новая запись`, onClick: () => jStart() })] }), children: [(jSearchOpen || jFilter !== `all`) && jx(`div`, { key: `filters`, className: `flex flex-col gap-1` }, jSearchOpen && jx(`input`, { type: `search`, value: jSearch, autoFocus: true, onChange: (e) => jSetSearch(e.target.value), placeholder: `Поиск по записям и тегам…`, style: { fontSize: `16px` }, className: `w-full rounded-button surface px-1.5 text-label outline-none`, style: { minHeight: `44px` } })), !jSearching && jx(O, { key: `hero`, padding: 2, className: `flex flex-col gap-1.5` }, jx(`div`, { className: `flex items-baseline justify-between gap-1` }, jx(`span`, { className: `text-body font-semibold` }, `${jGreeting}! Как ты?`), jStreak > 0 && jx(`span`, { className: `inline-flex items-center gap-0.5 text-caption font-semibold text-warning` }, jx(A, { icon: ye, size: 14 }), `${jStreak} дн.`)), jMoodPicker(null, (n) => jStart({ mood: n }), true)), !jSearching && jx(`div`, { key: `tpl`, className: `grid grid-cols-2 gap-1` }, ...jTemplates.map((t) => jx(y, { key: t.key, size: `compact`, flipped: false, color: Re(t.color), label: t.title, leading: jx(ke, { name: t.icon, color: t.color, size: 36 }), title: t.title, meta: jx(`span`, { className: `truncate` }, t.meta), onPress: () => {
++    B(), jStart({ template: t });
++  } }))), !jSearching && jHasTrend && jx(O, { key: `trend`, padding: 2, className: `flex flex-col gap-1.5` }, jx(`div`, { className: `flex items-baseline justify-between gap-1` }, jx(`span`, { className: `shrink-0 text-caption font-semibold uppercase text-label-secondary` }, `2 недели`), jx(`span`, { className: `truncate text-caption tabular-nums text-label-secondary` }, [jAvg(`mood`) && `настр. ${jAvg(`mood`)}`, jAvg(`energy`) && `энерг. ${jAvg(`energy`)}`, jAvg(`stress`) && `стресс ${jAvg(`stress`)}`].filter(Boolean).join(` · `))), jx(`div`, { className: `flex h-8`, style: { alignItems: `flex-end`, gap: `3px` } }, ...jTrend.map((d) => jx(`div`, { key: d.date, className: `flex flex-1 flex-col items-center justify-end gap-0.5`, title: `${jDayLabel(d.date)}${d.avg ? `: ${d.avg.toFixed(1)}` : ``}` }, d.avg ? jx(`div`, { className: `w-full rounded-full ${d.avg >= 4 ? `bg-ring-green` : d.avg >= 3 ? `bg-accent` : `bg-warning`}`, style: { height: `${Math.round(d.avg / 5 * 52) + 8}px` } }) : jx(`div`, { className: `size-1 rounded-full bg-fill` })))), jx(`div`, { className: `flex justify-between tabular-nums text-label-secondary`, style: { fontSize: `11px` } }, jx(`span`, null, jDayLabel(jTrend[0].date)), jx(`span`, null, `Сегодня`))), jAllTags.length > 0 && jx(`div`, { key: `tags`, className: `agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2` }, jx(se, { selected: jFilter === `all`, onClick: () => jSetFilter(`all`), className: `text-caption font-semibold` }, `Все`), ...jAllTags.map((t) => jx(se, { key: t, selected: jFilter === t, onClick: () => jSetFilter(jFilter === t ? `all` : t), className: `text-caption font-semibold` }, `#${t}`))), jLoading && jEntries.length === 0 ? jx(O, { key: `loading`, padding: 2, className: `text-center text-body text-label-secondary` }, `Загружаю записи…`) : jEntries.length === 0 ? jx(O, { key: `empty`, padding: 3, className: `flex flex-col items-center gap-1.5 text-center` }, jx(ke, { name: `notebook-pen`, color: `blue`, size: 48 }), jx(`strong`, { className: `text-body` }, `Здесь будут твои записи`), jx(`p`, { className: `text-caption text-label-secondary` }, `Пиши как есть: мысли, итоги дня, что помогло. Наставник сможет разобрать любую запись вместе с тобой.`), jx(j, { onClick: () => jStart(), className: `mt-0.5` }, jx(A, { icon: tr, size: 17 }), `Написать первую запись`)) : jGroups.length === 0 ? jx(O, { key: `nothing`, padding: 2, className: `text-center text-body text-label-secondary` }, `Ничего не нашлось`) : jx(`div`, { key: `feed`, className: `flex flex-col gap-2` }, ...jGroups.map((g) => jx(`section`, { key: g.date, className: `flex flex-col gap-1` }, jx(`span`, { className: `px-1 text-caption font-semibold uppercase text-label-secondary` }, jDayLabel(g.date)), ...g.items.map(jCard)))), jComposer, (0, K.jsx)($e, { open: jDelete !== null, title: `Удалить запись?`, message: `Запись удалится из дневника и из Obsidian.`, confirmLabel: `Удалить`, danger: true, onClose: () => jSetDelete(null), onConfirm: () => jRemove(jDelete) })] });
++}
++function Ph_() {
++  let e = s();
++  if (e.search && (e.search.includes(`goal=`) || e.search.includes(`habit=`)))
++    return (0, K.jsx)(l, { to: `/plan${e.search}`, replace: true });
++  return (0, K.jsx)(l, { to: `/plan?tab=goals`, replace: true });
++}
++var A_ = [`/`, `/today`, `/plan`, `/path`, `/journal`, `/recovery`];
+ function j_(e) {
+   return A_.includes(e);
+ }
+@@ -6621,14 +6918,14 @@
+   }, []);
+ }
+ function P_() {
+-  return it((e) => e.profile.onboarded) ? (0, K.jsxs)(`div`, { className: `relative h-full overflow-hidden`, children: [(0, K.jsx)(`div`, { className: `h-full`, children: (0, K.jsx)(o, {}) }), (0, K.jsx)(tt, { tabs: ve }), (0, K.jsx)(Qd, {}), (0, K.jsx)(Vd, {})] }) : (0, K.jsx)(l, { to: `/onboarding`, replace: true });
++  return it((e) => e.profile.onboarded) ? (0, K.jsxs)(`div`, { className: `relative h-full overflow-hidden`, children: [(0, K.jsx)(`div`, { className: `h-full`, children: (0, K.jsx)(o, {}) }), (0, K.jsx)(tt, { tabs: [ve[0], ve[1], { to: `/chat`, label: N.screens.chat, icon: L }, { to: `/journal`, label: `Дневник`, icon: We }, ve[3]] }), (0, K.jsx)(Qd, {}), (0, K.jsx)(Vd, {})] }) : (0, K.jsx)(l, { to: `/onboarding`, replace: true });
+ }
+ function F_({ fallback: e, children: t }) {
+   return (0, K.jsx)(Be, { fallback: e, children: t });
+ }
+ function I_({ routeKey: e, location: t }) {
+   let n = e === `tabs`, [r] = (0, G.useState)(t), i = n || t.pathname === r.pathname ? t : r;
+-  return (0, K.jsx)(G.Suspense, { fallback: (0, K.jsx)(__, {}), children: (0, K.jsxs)(p, { location: i, children: [(0, K.jsxs)(d, { element: (0, K.jsx)(P_, {}), children: [(0, K.jsx)(d, { index: true, element: (0, K.jsx)(l, { to: `/today`, replace: true }) }), (0, K.jsx)(d, { path: `today`, element: (0, K.jsx)(Um, {}) }), (0, K.jsx)(d, { path: `plan`, element: (0, K.jsx)(hh, {}) }), (0, K.jsx)(d, { path: `path`, element: (0, K.jsx)(lh, {}) }), (0, K.jsx)(d, { path: `recovery`, element: (0, K.jsx)(Lg, {}) }), (0, K.jsx)(d, { path: `skills`, element: (0, K.jsx)(l, { to: `/path`, replace: true }) })] }), (0, K.jsx)(d, { path: `chat`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(Rg, {}) }) }), (0, K.jsx)(d, { path: `profile`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(h_, {}) }) }), (0, K.jsx)(d, { path: `progress`, element: (0, K.jsx)(F_, { fallback: `/profile`, children: (0, K.jsx)(Bg, {}) }) }), (0, K.jsx)(d, { path: `habit/new`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(x_, {}) }) }), (0, K.jsx)(d, { path: `skill/new`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(S_, {}) }) }), (0, K.jsx)(d, { path: `skill/:id`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(C_, {}) }) }), (0, K.jsx)(d, { path: `skill/:id/session`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(w_, {}) }) }), (0, K.jsx)(d, { path: `sos`, element: (0, K.jsx)(F_, { fallback: `/recovery`, children: (0, K.jsx)(E_, {}) }) }), (0, K.jsx)(d, { path: `plan/recovery`, element: (0, K.jsx)(l, { to: `/recovery`, replace: true }) }), (0, K.jsx)(d, { path: `onboarding`, element: (0, K.jsx)(F_, { fallback: `/onboarding`, children: (0, K.jsx)(T_, {}) }) }), (0, K.jsx)(d, { path: `*`, element: (0, K.jsx)(l, { to: `/today`, replace: true }) })] }) });
++  return (0, K.jsx)(G.Suspense, { fallback: (0, K.jsx)(__, {}), children: (0, K.jsxs)(p, { location: i, children: [(0, K.jsxs)(d, { element: (0, K.jsx)(P_, {}), children: [(0, K.jsx)(d, { index: true, element: (0, K.jsx)(l, { to: `/today`, replace: true }) }), (0, K.jsx)(d, { path: `today`, element: (0, K.jsx)(Um, {}) }), (0, K.jsx)(d, { path: `plan`, element: (0, K.jsx)(hh, {}) }), (0, K.jsx)(d, { path: `path`, element: (0, K.jsx)(Ph_, {}) }), (0, K.jsx)(d, { path: `journal`, element: (0, K.jsx)(StrideJournalScreen, {}) }), (0, K.jsx)(d, { path: `recovery`, element: (0, K.jsx)(Lg, {}) }), (0, K.jsx)(d, { path: `skills`, element: (0, K.jsx)(l, { to: `/path`, replace: true }) })] }), (0, K.jsx)(d, { path: `chat`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(Rg, {}) }) }), (0, K.jsx)(d, { path: `profile`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(h_, {}) }) }), (0, K.jsx)(d, { path: `progress`, element: (0, K.jsx)(F_, { fallback: `/profile`, children: (0, K.jsx)(Bg, {}) }) }), (0, K.jsx)(d, { path: `habit/new`, element: (0, K.jsx)(F_, { fallback: `/today`, children: (0, K.jsx)(x_, {}) }) }), (0, K.jsx)(d, { path: `skill/new`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(S_, {}) }) }), (0, K.jsx)(d, { path: `skill/:id`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(C_, {}) }) }), (0, K.jsx)(d, { path: `skill/:id/session`, element: (0, K.jsx)(F_, { fallback: `/path`, children: (0, K.jsx)(w_, {}) }) }), (0, K.jsx)(d, { path: `sos`, element: (0, K.jsx)(F_, { fallback: `/recovery`, children: (0, K.jsx)(E_, {}) }) }), (0, K.jsx)(d, { path: `plan/recovery`, element: (0, K.jsx)(l, { to: `/recovery`, replace: true }) }), (0, K.jsx)(d, { path: `onboarding`, element: (0, K.jsx)(F_, { fallback: `/onboarding`, children: (0, K.jsx)(T_, {}) }) }), (0, K.jsx)(d, { path: `*`, element: (0, K.jsx)(l, { to: `/today`, replace: true }) })] }) });
+ }
+ function L_() {
+   let e = s(), t = h(), n = E(), i = t === `POP` || e.state?.dir === `back` ? -1 : 1, o = j_(e.pathname) ? `tabs` : e.pathname, c = je() > 0;
