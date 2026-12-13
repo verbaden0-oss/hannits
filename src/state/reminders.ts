@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { apiUrl } from '../db/apiBase'
 import { currentTime, today, weekday } from '../engine/dates'
 import { ru } from '../content/ru'
 import { readJSON, readRaw, writeJSON } from './local'
@@ -9,6 +10,13 @@ import { useProfileStore } from './profile'
 import { useUiStore } from './ui'
 import { hasMatchingTaskNotification, taskNotificationTag } from './notificationTags'
 import { PUSH_SUBSCRIPTION_KEY, subscribeBrowser, syncPushSubscriptionToServer } from './pushSubscription'
+import {
+  enableNativeNotifications,
+  getNativeNotificationStatus,
+  isNativeRemindersPlatform,
+  showNativeInstantNotification,
+  useNativeReminderSync,
+} from './nativeReminders'
 
 /**
  * Напоминания, клиентская часть (PLAN §8, задача 44): разрешение, подписка, выбор времени.
@@ -34,6 +42,7 @@ export function isStandalone(): boolean {
 }
 
 export function notificationStatus(): NotificationStatus {
+  if (isNativeRemindersPlatform()) return getNativeNotificationStatus()
   // На iPhone уведомления веб-приложению доступны только после установки на экран «Домой».
   if (isIos() && !isStandalone()) return 'needs-install'
   if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported'
@@ -65,7 +74,7 @@ export async function sendTestPushNotification(): Promise<boolean> {
   const sessionData = readJSON<{ token?: string }>('stride:sync-session', (v): v is { token?: string } => typeof v === 'object' && v !== null)
   if (!sessionData?.token) return false
   try {
-    const res = await fetch('/api/telegram/test-push', {
+    const res = await fetch(apiUrl('/api/telegram/test-push'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${sessionData.token}`,
@@ -79,6 +88,7 @@ export async function sendTestPushNotification(): Promise<boolean> {
 
 /** Запросить разрешение (вызывать из обработчика касания). Совместимо со старыми версиями WebKit/Safari. */
 export async function enableNotifications(): Promise<NotificationStatus> {
+  if (isNativeRemindersPlatform()) return enableNativeNotifications()
   const status = notificationStatus()
   if (status === 'unsupported' || status === 'needs-install' || status === 'denied') return status
   let result: NotificationPermission = status
@@ -99,6 +109,10 @@ export async function enableNotifications(): Promise<NotificationStatus> {
 }
 
 export async function showNotification(title: string, body: string, tag: string): Promise<void> {
+  if (isNativeRemindersPlatform()) {
+    await showNativeInstantNotification(title, body, tag)
+    return
+  }
   if (notificationStatus() !== 'granted') return
   const options: NotificationOptions = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: '/today' } }
   try {
@@ -196,6 +210,7 @@ function checkReminders(): void {
 
 /** Пока приложение открыто или свёрнуто — раз в 30 секунд и при возвращении проверяем напоминания. */
 export function useReminderScheduler(ready: boolean): void {
+  useNativeReminderSync(ready)
   useEffect(() => {
     if (!ready) return
     const run = () => {

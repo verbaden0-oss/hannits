@@ -3,6 +3,7 @@
  * Токены авторизации и запросы передаются строго в PocketBase-сессии.
  */
 
+import { apiUrl } from './apiBase'
 import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { AiBridgeProposal, ChatWidgetSpec } from '../engine/coach/bridges'
 import type { CoachBriefV1 } from '../engine/coach/brief'
@@ -89,7 +90,7 @@ export async function coachRequest<T>(
 ): Promise<T | null> {
   let response: Response
   try {
-    response = await fetch(`/api/telegram/coach/${path}`, {
+    response = await fetch(apiUrl(`/api/telegram/coach/${path}`), {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
@@ -421,7 +422,7 @@ export async function streamCoachChatTurn(
 ): Promise<CoachChatResult | null> {
   let response: Response
   try {
-    response = await fetch('/api/telegram/coach/chat', {
+    response = await fetch(apiUrl('/api/telegram/coach/chat'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,

@@ -4,6 +4,8 @@
  * Сетевые сбои, 429 и 5xx повторяются с экспоненциальной задержкой и разбросом.
  */
 
+import { API_ORIGIN } from '../apiBase'
+
 export const RECORDS = 'stride_records'
 
 export interface Session {
@@ -97,7 +99,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
-export function createPocketBaseApi(base = '', fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
+export function createPocketBaseApi(base = API_ORIGIN, fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
   /** Запрос с повторами: сеть, 429 и 5xx — до 4 попыток, задержка 0,4 → 0,8 → 1,6 с ± 30%. */
   async function request(path: string, init: RequestInit, token?: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
     let lastError: unknown = null

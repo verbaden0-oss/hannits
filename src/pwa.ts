@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { registerSW } from 'virtual:pwa-register'
 
 /**
@@ -12,7 +13,11 @@ const UPDATE_CHECK_MS = 15 * 60 * 1000
 let pending = false
 let isSafe: () => boolean = () => false
 
-const applyUpdate = registerSW({
+const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform()
+
+const applyUpdate = isNative
+  ? () => Promise.resolve()
+  : registerSW({
   immediate: true,
   onNeedRefresh() {
     pending = true

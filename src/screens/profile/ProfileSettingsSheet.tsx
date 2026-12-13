@@ -34,6 +34,7 @@ import {
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { UserAvatar } from '../shell/UserAvatar'
+import { BiometricLockRow } from './BiometricLockRow'
 import { CoachSettings } from './CoachSettings'
 import { SyncPanel } from './SyncCard'
 import { TelegramPanel } from './TelegramPanel'
@@ -340,6 +341,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   value={ru.profile.settingsItems.dataShort}
                   onPress={() => setSection('data')}
                 />
+                <BiometricLockRow divider />
               </SettingsGroup>
             </motion.div>
           )}

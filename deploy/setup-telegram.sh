@@ -166,8 +166,10 @@ fi
 cat > "$snippet" <<'NGINX'
 location ^~ /api/telegram/ {
     include /etc/nginx/snippets/stride-security.conf;
+    include /etc/nginx/snippets/stride-capacitor-cors.conf;
     add_header Cache-Control "no-store" always;
     client_max_body_size 64k;
+    proxy_buffering off;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $http_x_real_ip;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

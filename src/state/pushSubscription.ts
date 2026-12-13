@@ -4,6 +4,8 @@
  * и сверяется с сервером, чтобы после выхода или смены аккаунта не приходили чужие напоминания.
  */
 
+import { Capacitor } from '@capacitor/core'
+import { apiUrl } from '../db/apiBase'
 import { db } from '../db/schema'
 import { readJSON, writeJSON } from './local'
 
@@ -81,6 +83,7 @@ function decodeKey(base64: string): Uint8Array<ArrayBuffer> {
 
 /** Создать подписку браузера; null — нет публичного ключа сервера. */
 export async function subscribeBrowser(registration: ServiceWorkerRegistration): Promise<PushSubscription | null> {
+  if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) return null
   const key = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
   if (!key) return null
   return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(key) })
@@ -91,6 +94,7 @@ export async function subscribeBrowser(registration: ServiceWorkerRegistration):
  * если браузер уже держит другую, ничего не отправляем.
  */
 export async function syncPushSubscriptionToServer(expected?: PushSubscription, retry = true): Promise<boolean> {
+  if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) return false
   const owner = currentOwner()
   if (!owner) return false
   const stillOwner = () => currentOwner()?.userId === owner.userId
@@ -117,7 +121,7 @@ export async function syncPushSubscriptionToServer(expected?: PushSubscription, 
     })
     if (!binding) return false
 
-    const response = await fetch('/api/telegram/push-subscription', {
+    const response = await fetch(apiUrl('/api/telegram/push-subscription'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
@@ -164,7 +168,7 @@ export async function releasePushSubscription(session: PushOwner | null): Promis
 
   const remove =
     session && subscription
-      ? fetch('/api/telegram/push-subscription', {
+      ? fetch(apiUrl('/api/telegram/push-subscription'), {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(REMOVE_TIMEOUT_MS),

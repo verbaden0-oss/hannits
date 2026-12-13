@@ -16,7 +16,7 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**', '**/.cache/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/ios/**', '**/.claude/**', '**/.cache/**'],
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -70,6 +70,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
+          if (id.includes('node_modules/@capacitor/') || id.includes('node_modules/@aparajita/')) return 'vendor-capacitor'
           if (id.includes('node_modules/framer-motion')) return 'vendor-framer'
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons'
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) return 'vendor-react'

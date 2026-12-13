@@ -1,3 +1,5 @@
+import { apiUrl } from './apiBase'
+
 /** Authenticated notification-service API. Bot credentials never enter the browser. */
 export interface TelegramSettings {
   habits: boolean
@@ -31,7 +33,7 @@ export class TelegramError extends Error {
 export async function telegramRequest<T>(token: string, path: string, method = 'GET', body?: TelegramSettings): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`/api/telegram/${path}`, {
+    response = await fetch(apiUrl(`/api/telegram/${path}`), {
       method, headers: { Authorization: token, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20_000), cache: 'no-store',
     })

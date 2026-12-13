@@ -13,8 +13,35 @@ if ! command -v nginx >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
 fi
 
-mkdir -p /srv/stride /etc/nginx/snippets
+mkdir -p /srv/stride /etc/nginx/snippets /etc/nginx/conf.d
 chmod 755 /srv/stride
+
+cat > /etc/nginx/conf.d/stride-cors-map.conf <<'CORSMAPEOF'
+map $http_origin $stride_cors_origin {
+    default "";
+    "capacitor://localhost" "capacitor://localhost";
+    "ionic://localhost" "ionic://localhost";
+}
+CORSMAPEOF
+
+cat > /etc/nginx/snippets/stride-capacitor-cors.conf <<'CORSEOF'
+if ($request_method = OPTIONS) {
+    add_header Access-Control-Allow-Origin $stride_cors_origin always;
+    add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+    add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
+    add_header Access-Control-Max-Age 86400 always;
+    add_header Content-Length 0;
+    add_header Content-Type text/plain;
+    return 204;
+}
+proxy_hide_header Access-Control-Allow-Origin;
+proxy_hide_header Access-Control-Allow-Methods;
+proxy_hide_header Access-Control-Allow-Headers;
+add_header Access-Control-Allow-Origin $stride_cors_origin always;
+add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
+add_header Vary Origin always;
+CORSEOF
 
 cat > /etc/nginx/snippets/stride-security.conf <<'SECEOF'
 add_header X-Content-Type-Options "nosniff" always;
@@ -67,6 +94,7 @@ server {
     # записи синхронизации, пакетная отправка, проверка здоровья. Админ-API и панель снаружи закрыты.
     location ~ ^/api/(collections/(users|stride_records)/|batch\$|health$) {
         include /etc/nginx/snippets/stride-security.conf;
+        include /etc/nginx/snippets/stride-capacitor-cors.conf;
         add_header Cache-Control "no-store" always;
         client_max_body_size 10m;
         proxy_set_header Host \$host;

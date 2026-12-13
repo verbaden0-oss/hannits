@@ -6,6 +6,7 @@ import { Confetti } from './screens/shell/Confetti'
 import { ChatHubSheet } from './screens/shell/ChatHubSheet'
 import { CreateHubSheet } from './screens/shell/CreateHubSheet'
 import { ToastHost } from './screens/shell/ToastHost'
+import { AppLockGate } from './screens/shell/AppLockGate'
 import { backdropScale, useMotion } from './design/motion'
 import { SheetDepthProvider, useSheetDepth } from './design/sheetDepth'
 import { maybeApplyUpdate, setUpdateGuard } from './pwa'
@@ -22,6 +23,7 @@ import { useReminderScheduler } from './state/reminders'
 import { useSyncScheduler } from './state/sync'
 import { useDeviceStore } from './state/device'
 import { useAppBadge } from './state/badge'
+import { useAppLockLifecycle } from './state/appLock'
 import { loadCatalog } from './state/catalog'
 import { currentHour } from './engine/dates'
 import { daypartOf } from './engine/daypart'
@@ -254,6 +256,7 @@ export function App() {
   useTheme()
   useDaypart()
   useAppBadge()
+  useAppLockLifecycle()
   useReminderScheduler(ready)
   useSyncScheduler(ready)
 
@@ -284,6 +287,7 @@ export function App() {
           </BrowserRouter>
         </AppErrorBoundary>
       ) : loadFailed ? <AppFailure startup onRetry={() => setAttempt((value) => value + 1)} /> : <AppLoading />}
+      <AppLockGate />
     </SheetDepthProvider>
   )
 }

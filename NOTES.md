@@ -11,6 +11,13 @@
 
 ## Журнал
 
+### 2026-12-13 · Antigravity — Поддержка сборки `.ipa` для iOS (Capacitor 8, Taptic Engine, локальные уведомления, Face ID и CORS)
+- Добавлены Capacitor 8 (`@capacitor/core`, `@capacitor/ios`, `@capacitor/app`, `@capacitor/haptics`, `@capacitor/local-notifications`, `@aparajita/capacitor-biometric-auth`) и конфигурация `capacitor.config.json`; папка `ios/` исключена из Git и генерируется в CI.
+- Добавлены префикс `VITE_API_ORIGIN` (`src/db/apiBase.ts`) для сетевых запросов и отключение Service Worker / Web Push внутри нативной оболочки (`src/pwa.ts`, `src/state/pushSubscription.ts`).
+- Подключены нативный Taptic Engine (`src/design/haptics.ts`), автономное расписание локальных уведомлений iOS (`src/state/nativeReminders.ts`, `src/state/reminders.ts`) и вход по Face ID / Touch ID (`src/state/appLock.ts`, `AppLockGate.tsx`, `BiometricLockRow.tsx`).
+- Добавлены скрипт ресурсов iOS (`scripts/prepare_ios_assets.mjs`), GitHub Actions workflow сборки неподписанного `.ipa` (`.github/workflows/ios-ipa.yml`) и поддержка CORS для `capacitor://localhost` (`deploy/setup-server.sh`, `deploy/setup-telegram.sh`, `deploy/apply-capacitor-cors.ps1` применён на сервере с бэкапом, сайт и `stride-telegram` не перезаписывались).
+- Проверено: `audit_stride.ts --summary` (340 файлов, 0 ошибок, 0 долга), `gen_agent_map.ts --check`, `bun run build` (iOS с `VITE_API_ORIGIN` и веб), 445/445 тестов (`vitest run src`), `OPTIONS`/`GET` CORS preflight на `https://hannits.duckdns.org`.
+
 ### 2026-12-13 · Claude — Остальные экраны перенесены из рабочей сборки
 - «Сегодня»: карточка «Сейчас», предложения Наставника. Чат: новый вид, ответ дописывается при закрытом чате, источники ответа. «Опора»: SOS сверху, тренажёры свёрнуты. Профиль — список разделов, «Мой ритм» убран, прогресс открывается из «Плана». Появление карточек, двухтоновые иконки, заставка.
 - Данные: схема 8, подкачка по ключу «updated + id», предупреждение о неотправленном при выходе.

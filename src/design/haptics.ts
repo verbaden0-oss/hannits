@@ -5,6 +5,8 @@
  * <input type="checkbox" switch> даёт ощутимый «щелчок». При prefers-reduced-motion — тихо.
  */
 
+import { Capacitor } from '@capacitor/core'
+
 let switchEl: HTMLInputElement | null = null
 
 /** Скрытый переключатель для тактильного отклика на iOS. Создаётся один раз при первом вызове (в жесте пользователя). */
@@ -22,8 +24,25 @@ function iosHapticSwitch(): HTMLInputElement | null {
   return el
 }
 
+function triggerNativeHaptic(pattern: number | number[]): void {
+  void import('@capacitor/haptics')
+    .then(({ Haptics, ImpactStyle, NotificationType }) => {
+      if (Array.isArray(pattern)) {
+        return Haptics.notification({ type: NotificationType.Success })
+      }
+      return Haptics.impact({
+        style: pattern >= 15 ? ImpactStyle.Medium : ImpactStyle.Light,
+      })
+    })
+    .catch(() => undefined)
+}
+
 export function haptic(pattern: number | number[] = 10): void {
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+    triggerNativeHaptic(pattern)
+    return
+  }
   // Android/Chrome
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
