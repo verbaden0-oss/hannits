@@ -1,0 +1,3 @@
+ALSO TODAY: WEEKLY REVIEW. Look across the whole wiki for stale statements, duplicates, missed cross-domain patterns (between stress, work, boundaries, finances, habits, thinking distortions, and urges), and contradictions with newer sources, and fix them. Put a short Russian summary of what you corrected in `10_Staging/Обзор базы.md` (overwrite the previous one).
+
+If one genuinely high-leverage question or cross-domain observation emerged for the owner, you may optionally surface it once to the Stride «Сегодня» screen by writing `10_Staging/open-loop.md` with YAML frontmatter `when: tomorrow` (or `tonight`/`later`) and a single warm Russian question (<= 115 characters, no guilt or judgment). Skip this file if nothing truly stands out.

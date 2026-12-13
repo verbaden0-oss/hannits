@@ -1,0 +1,20 @@
+[Unit]
+Description=Stride → ObsidianWeb bridge (vault «Stride»)
+After=network.target stride-pocketbase.service
+
+[Service]
+User=stride-bridge
+EnvironmentFile=/srv/stride/bridge/bridge.env
+Environment=BRIDGE_STATE_FILE=/srv/stride/bridge/data/state.json
+ExecStart=/srv/stride/bridge/stride-bridge
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/stride/bridge/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

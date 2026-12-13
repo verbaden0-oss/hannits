@@ -1,0 +1,9 @@
+[Unit]
+Description=Second brain autonomous update (04:00, 14:00, 21:00 Moscow time)
+
+[Timer]
+OnCalendar=*-*-* 04,14,21:00:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target

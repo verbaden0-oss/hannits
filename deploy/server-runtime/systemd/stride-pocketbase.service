@@ -1,0 +1,20 @@
+[Unit]
+Description=Stride sync (PocketBase)
+After=network.target
+
+[Service]
+User=stride-pb
+Group=stride-pb
+WorkingDirectory=/srv/stride/pocketbase
+ExecStart=/srv/stride/pocketbase/pocketbase serve --http=127.0.0.1:8090 --dir=/srv/stride/pocketbase/pb_data
+Restart=always
+RestartSec=3
+LimitNOFILE=4096
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/stride/pocketbase/pb_data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+[Unit]
+Description=Stride personal Telegram reminders
+After=network-online.target stride-pocketbase.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stride-telegram
+Group=stride-telegram
+WorkingDirectory=/srv/stride/telegram
+EnvironmentFile=/srv/stride/telegram/telegram.env
+EnvironmentFile=-/srv/stride/telegram/coach.env
+Environment=NODE_ENV=production
+Environment=POCKETBASE_URL=http://127.0.0.1:8090
+Environment=TELEGRAM_DATA_PATH=/srv/stride/telegram/data/notifications.sqlite
+Environment=TELEGRAM_PORT=8099
+ExecStart=/srv/stride/telegram/stride-telegram
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=384M
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,50 @@
+[Unit]
+Description=Stride second brain: autonomous wiki maintenance
+After=network-online.target obsidian.service
+Wants=network-online.target
+# Сбой чинит себя сам: до трёх попыток за ночь, дальше — следующей ночью.
+StartLimitIntervalSec=12h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartSec=20min
+User=stride-brain
+Group=stride-brain
+ExecStartPre=+/opt/stride-brain/prepare.sh
+ExecStart=/opt/stride-brain/run.sh
+ExecStartPost=+/opt/stride-brain/publish-loop.sh
+LoadCredential=deepseek:/etc/stride-brain/deepseek.key
+StateDirectory=stride-brain
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/stride-brain
+StandardInput=null
+TimeoutStartSec=5h
+UMask=0022
+
+# Писать можно только в свою зону вики и свой каталог состояния.
+ProtectSystem=strict
+ReadWritePaths=/opt/obsidian/vaults/мозг-наставника
+ReadOnlyPaths=/opt/obsidian/vaults/мозг-наставника/00_Raw /opt/obsidian/vaults/мозг-наставника/AGENTS.md /opt/obsidian/vaults/мозг-наставника/ai-docs
+InaccessiblePaths=/srv /root /opt/obsidian/.env /opt/obsidian/vaults/мозг-наставника/30_Private
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=true
+
+# Не мешает приложению: последний в очереди за процессором и диском.
+MemoryMax=400M
+TasksMax=128
+Nice=15
+CPUWeight=10
+IOSchedulingClass=idle
