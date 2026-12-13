@@ -4,8 +4,11 @@ import {
   LocalNotifications,
   Weekday as CapacitorWeekday,
   type LocalNotificationSchema,
+  type Schedule,
 } from '@capacitor/local-notifications'
 import type { Weekday } from '../db/types'
+import { today } from '../engine/dates'
+import { planReminders, type PlannedReminder, type ReminderTrigger } from '../engine/reminderPlan'
 import { ru } from '../content/ru'
 import { readRaw, writeRaw } from './local'
 import { useHabitStore } from './habits'
@@ -96,25 +99,34 @@ export async function showNativeInstantNotification(title: string, body: string,
         id: hashTag(tag),
         title,
         body,
+        sound: 'default',
         schedule: { at: new Date(Date.now() + 400) },
       },
     ],
   })
 }
 
-function parseClock(hhmm: string | null | undefined): { hour: number; minute: number } | null {
-  if (!hhmm) return null
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim())
-  if (!match) return null
-  return { hour: Number(match[1]), minute: Number(match[2]) }
+function toSchedule(trigger: ReminderTrigger): Schedule {
+  if (trigger.type === 'once') return { at: trigger.at, allowWhileIdle: true }
+  const { hour, minute } = trigger
+  return trigger.type === 'daily'
+    ? { on: { hour, minute }, allowWhileIdle: true }
+    : { on: { weekday: STRIDE_TO_CAP_WEEKDAY[trigger.weekday], hour, minute }, allowWhileIdle: true }
 }
 
-function parseTaskTrigger(dateStr: string | null, timeStr: string | null): Date | null {
-  if (!dateStr || !timeStr) return null
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr)
-  const clock = parseClock(timeStr)
-  if (!dateMatch || !clock) return null
-  return new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), clock.hour, clock.minute, 0, 0)
+function reminderText(item: PlannedReminder): { title: string; body: string } {
+  if (item.kind === 'daily') return { title: ru.reminders.dailyTitle, body: ru.reminders.dailyNativeBody }
+  if (item.kind === 'task') return { title: ru.reminders.taskTitle(item.task.time ?? ''), body: ru.reminders.taskBody(item.task.title) }
+  const { habit } = item
+  return {
+    title: ru.reminders.habitTitle(habit.title),
+    body: ru.reminders.habitBody(habit.progression[habit.level] ?? habit.mini, habit.anchor, habit.allowance),
+  }
+}
+
+/** Без поля sound iOS показывает напоминание беззвучно. */
+function toNotification(item: PlannedReminder, id: number): LocalNotificationSchema {
+  return { id, ...reminderText(item), sound: 'default', schedule: toSchedule(item.trigger) }
 }
 
 /** Пересобирает автономное расписание локальных уведомлений iOS (в пределах лимита 64 pending). */
@@ -130,58 +142,16 @@ export async function syncNativeReminderSchedule(): Promise<void> {
       await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) })
     }
 
-    const items: LocalNotificationSchema[] = []
-    let nextId = SCHEDULE_ID_MIN
-
-    const reminderClock = parseClock(useProfileStore.getState().profile.settings.reminderTime)
-    if (reminderClock) {
-      items.push({
-        id: nextId++,
-        title: ru.reminders.dailyTitle,
-        body: ru.profile.reminderNote,
-        schedule: { on: { hour: reminderClock.hour, minute: reminderClock.minute }, allowWhileIdle: true },
-      })
-    }
-
-    const habits = useHabitStore.getState().habits
-    for (const habit of habits) {
-      if (items.length >= MAX_PENDING_IOS) break
-      if (habit.archived) continue
-      const clock = parseClock(habit.time)
-      if (!clock) continue
-      const body = habit.progression[habit.level] ?? habit.mini
-      for (const wd of habit.days) {
-        if (items.length >= MAX_PENDING_IOS) break
-        items.push({
-          id: nextId++,
-          title: ru.reminders.habitTitle(habit.title),
-          body: ru.reminders.habitBody(body, habit.anchor, habit.allowance),
-          schedule: {
-            on: { weekday: STRIDE_TO_CAP_WEEKDAY[wd], hour: clock.hour, minute: clock.minute },
-            allowWhileIdle: true,
-          },
-        })
-      }
-    }
-
-    const nowMs = Date.now()
-    const tasks = useTaskStore.getState().tasks
-    const upcomingTasks = tasks
-      .filter((t) => t.status === 'open' && (t.remindConfigured === true ? t.remind : Boolean(t.time)))
-      .map((t) => ({ task: t, at: parseTaskTrigger(t.date, t.time) }))
-      .filter((item): item is { task: (typeof tasks)[number]; at: Date } => item.at !== null && item.at.getTime() > nowMs)
-      .sort((a, b) => a.at.getTime() - b.at.getTime())
-
-    for (const { task, at } of upcomingTasks) {
-      if (items.length >= MAX_PENDING_IOS) break
-      items.push({
-        id: nextId++,
-        title: ru.reminders.taskTitle(task.time ?? ''),
-        body: ru.reminders.taskBody(task.title),
-        schedule: { at, allowWhileIdle: true },
-      })
-    }
-
+    const { habits, checkins } = useHabitStore.getState()
+    const items = planReminders({
+      habits,
+      checkins,
+      tasks: useTaskStore.getState().tasks,
+      reminderTime: useProfileStore.getState().profile.settings.reminderTime,
+      date: today(),
+      nowMs: Date.now(),
+      limit: MAX_PENDING_IOS,
+    }).map((item, index) => toNotification(item, SCHEDULE_ID_MIN + index))
     if (items.length > 0) {
       await LocalNotifications.schedule({ notifications: items })
     }
@@ -192,6 +162,7 @@ export async function syncNativeReminderSchedule(): Promise<void> {
 
 export function useNativeReminderSync(ready: boolean): void {
   const habits = useHabitStore((s) => s.habits)
+  const checkins = useHabitStore((s) => s.checkins)
   const tasks = useTaskStore((s) => s.tasks)
   const reminderTime = useProfileStore((s) => s.profile.settings.reminderTime)
 
@@ -201,5 +172,15 @@ export function useNativeReminderSync(ready: boolean): void {
       void syncNativeReminderSchedule()
     }, 600)
     return () => clearTimeout(timer)
-  }, [ready, habits, tasks, reminderTime])
+  }, [ready, habits, checkins, tasks, reminderTime])
+
+  // Вернулись в приложение: мог начаться новый день или измениться разрешение в настройках iPhone.
+  useEffect(() => {
+    if (!ready || !isNativeRemindersPlatform()) return
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncNativeReminderSchedule()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [ready])
 }

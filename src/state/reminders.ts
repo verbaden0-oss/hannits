@@ -215,6 +215,8 @@ export function useReminderScheduler(ready: boolean): void {
     if (!ready) return
     const run = () => {
       const status = notificationStatus()
+      // В приложении для iPhone всё покажет системное расписание: второе напоминание не нужно.
+      if (isNativeRemindersPlatform() && status === 'granted') return
       // Тост в открытом приложении показываем всегда; системное уведомление — только с разрешением.
       if (document.visibilityState === 'visible' || status === 'granted') checkReminders()
     }

@@ -1,3 +1,4 @@
+import { RETRY_EFFORT } from './effort.js'
 import { parseBrief, allowedNumbers } from '../../src/engine/coach/brief.ts'
 import {
   validateAiProposals,
@@ -516,6 +517,7 @@ ${JSON.stringify(contextBlock)}` },
                   maxTokens: 1400,
                   temperature: 0.52,
                   timeoutMs: 90000,
+                  reasoningEffort: RETRY_EFFORT,
                   userId: session.id,
                   onDelta: handleDelta,
                   onThinking: handleThinking,
@@ -606,6 +608,7 @@ ${JSON.stringify(contextBlock)}` },
           maxTokens: isAppChannel ? 1600 : 950,
           temperature: isAppChannel ? 0.5 : 0.45,
           timeoutMs: attemptModel === models.deep ? 120000 : 90000,
+          ...attempt > 1 ? { reasoningEffort: RETRY_EFFORT } : {},
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)

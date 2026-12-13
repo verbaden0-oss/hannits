@@ -24,6 +24,7 @@ import { describeImportError, exportData, importData } from '../../state/backup'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useDeviceStore } from '../../state/device'
 import { useProfileStore } from '../../state/profile'
+import { isNativeRemindersPlatform, refreshNativeNotificationStatus } from '../../state/nativeReminders'
 import {
   enableNotifications,
   notificationStatus,
@@ -165,11 +166,18 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
     setIdentityDraft(profile.identity ?? '')
   }, [open, initialSection, profile.name, profile.identity])
 
-  // Вернулся из настроек браузера — статус уведомлений мог измениться.
+  // Вернулся из настроек браузера или iPhone — статус уведомлений мог измениться.
   useEffect(() => {
-    const refresh = () => setNotify(notificationStatus())
+    const refresh = () => {
+      if (isNativeRemindersPlatform()) void refreshNativeNotificationStatus().then(setNotify)
+      else setNotify(notificationStatus())
+    }
     window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
 
   const onImport = async (file: File | undefined, mode: 'replace' | 'merge') => {
@@ -529,7 +537,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   />
                 )}
                 <p className="text-caption text-label-secondary">{ru.profile.reminderNote}</p>
-                <p className="text-caption text-label-secondary">{ru.reminders.status[notify]}</p>
+                <p className="text-caption text-label-secondary">{isNativeRemindersPlatform() && notify === 'denied' ? ru.reminders.nativeDenied : ru.reminders.status[notify]}</p>
                 {notify === 'default' && (
                   <Button onClick={() => void enableNotifications().then(setNotify).catch(() => toast(ru.common.saveError))}>
                     <Icon icon={Bell} size={20} />
@@ -555,7 +563,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                     {ru.reminders.howEnable}
                   </Button>
                 )}
-                <p className="text-caption text-label-secondary">{ru.reminders.limits}</p>
+                <p className="text-caption text-label-secondary">{isNativeRemindersPlatform() ? ru.reminders.nativeLimits : ru.reminders.limits}</p>
               </Card>
             </motion.div>
           )}
@@ -610,7 +618,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   variant="secondary"
                   className="bg-card"
                   onClick={() => {
-                    void exportData().then(() => toast(ru.profile.exported)).catch(() => toast(ru.common.saveError))
+                    void exportData().then((saved) => { if (saved) toast(ru.profile.exported) }).catch(() => toast(ru.common.saveError))
                   }}
                 >
                   <Icon icon={Download} size={20} />
@@ -657,7 +665,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
       <HowSheet
         open={showHow}
         title={ru.reminders.howTitle}
-        steps={ru.reminders.howSteps}
+        steps={isNativeRemindersPlatform() ? ru.reminders.nativeHowSteps : ru.reminders.howSteps}
         onClose={() => {
           setShowHow(false)
           setNotify(notificationStatus())

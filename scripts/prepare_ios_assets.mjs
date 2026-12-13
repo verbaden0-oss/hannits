@@ -26,6 +26,8 @@ function setPlistValue(key, type, value) {
 setPlistValue('CFBundleDisplayName', 'string', 'Stride')
 setPlistValue('CFBundleDevelopmentRegion', 'string', 'ru')
 setPlistValue('NSFaceIDUsageDescription', 'string', 'Вход в Stride и защита личных записей с помощью Face ID')
+// Без этой строки iOS закрывает приложение, когда в выборе фото нажимают «Снять фото».
+setPlistValue('NSCameraUsageDescription', 'string', 'Камера нужна, чтобы снять фото профиля')
 setPlistValue('ITSAppUsesNonExemptEncryption', 'bool', 'false')
 
 execFileSync('plutil', ['-lint', plistPath], { stdio: 'inherit' })

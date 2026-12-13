@@ -9,17 +9,17 @@
 | --- | ---: | ---: |
 | `server/brain` | 4 | 247 |
 | `server/bridge` | 3 | 492 |
-| `server/coach` | 41 | 8244 |
+| `server/coach` | 42 | 8267 |
 | `server/mcp` | 4 | 1123 |
 | `server/shared` | 5 | 420 |
 | `server/telegram` | 15 | 2472 |
 | `src/` | 4 | 359 |
-| `src/content` | 16 | 4514 |
+| `src/content` | 16 | 4522 |
 | `src/db` | 15 | 2834 |
-| `src/design` | 32 | 3172 |
-| `src/engine` | 51 | 8388 |
-| `src/screens` | 109 | 21811 |
-| `src/state` | 44 | 9166 |
+| `src/design` | 32 | 3173 |
+| `src/engine` | 52 | 8474 |
+| `src/screens` | 109 | 21819 |
+| `src/state` | 44 | 9171 |
 
 ## Крупные модули
 
@@ -27,33 +27,33 @@
 
 | Файл | Строк | Размер | Экспорты |
 | --- | ---: | ---: | --- |
-| `server/bridge/layout.js` | 307 | 17.5 KB | buildMirror |
-| `server/coach/agent-core.js` | 772 | 36.2 KB | readRecentObsidianNotes, runAgentTick |
-| `server/coach/chat-snapshot-schema.js` | 310 | 12.5 KB | parseChatSnapshot, parseClinicalContext |
-| `server/coach/claims.js` | 330 | 14.1 KB | sweepClaims |
-| `server/coach/db.js` | 973 | 41.0 KB | openCoachDb |
-| `server/coach/deepseek.js` | 469 | 17.3 KB | createDeepSeek |
-| `server/coach/persona-map.js` | 332 | 14.1 KB | buildPersonaMap |
-| `server/coach/personal-context.js` | 357 | 15.0 KB | createPersonalContext |
-| `server/coach/prompts.js` | 307 | 50.6 KB | DISTORTION_EXERCISE_PROMPT_VERSION, KNOWLEDGE_PROMPT, MUNGER_EXERCISE_PROMPT_VERSION, PROMPT_VERSION, SYSTEM_PROMPTS, userFor |
-| `server/coach/routes.js` | 484 | 19.3 KB | createCoachRoutes |
-| `server/coach/routesP4-chat.js` | 650 | 27.8 KB | createCoachChatHandler |
-| `server/coach/weekly-brief.js` | 306 | 13.1 KB | maybeRunWeeklyBrief |
-| `server/mcp/stride-mcp.js` | 460 | 18.4 KB | STRIDE_MCP_TOOLS, createStrideMcp |
-| `server/mcp/vault-index.js` | 560 | 22.1 KB | openVaultIndex |
+| `server/bridge/layout.js` | 307 | 17.8 KB | buildMirror |
+| `server/coach/agent-core.js` | 772 | 36.9 KB | readRecentObsidianNotes, runAgentTick |
+| `server/coach/chat-snapshot-schema.js` | 310 | 12.8 KB | parseChatSnapshot, parseClinicalContext |
+| `server/coach/claims.js` | 330 | 14.4 KB | sweepClaims |
+| `server/coach/db.js` | 973 | 41.9 KB | openCoachDb |
+| `server/coach/deepseek.js` | 470 | 17.8 KB | createDeepSeek |
+| `server/coach/persona-map.js` | 332 | 14.5 KB | buildPersonaMap |
+| `server/coach/personal-context.js` | 357 | 15.3 KB | createPersonalContext |
+| `server/coach/prompts.js` | 307 | 50.9 KB | DISTORTION_EXERCISE_PROMPT_VERSION, KNOWLEDGE_PROMPT, MUNGER_EXERCISE_PROMPT_VERSION, PROMPT_VERSION, SYSTEM_PROMPTS, userFor |
+| `server/coach/routes.js` | 484 | 19.8 KB | createCoachRoutes |
+| `server/coach/routesP4-chat.js` | 653 | 28.6 KB | createCoachChatHandler |
+| `server/coach/weekly-brief.js` | 306 | 13.4 KB | maybeRunWeeklyBrief |
+| `server/mcp/stride-mcp.js` | 460 | 18.8 KB | STRIDE_MCP_TOOLS, createStrideMcp |
+| `server/mcp/vault-index.js` | 560 | 22.6 KB | openVaultIndex |
 | `server/telegram/assistant-actions.js` | 345 | 12.7 KB | applyTelegramCoachAction, undoTelegramCoachAction |
 | `src/content/ru/casino.ts` | 443 | 34.4 KB | CasinoBridgeStepCopy, CasinoDrillCopy, CasinoTrapCopy, ReframeBeliefCopy, TapeStageCopy, ruCasino |
-| `src/content/ru/coach-ai.ts` | 854 | 59.0 KB | ruCoachAi |
+| `src/content/ru/coach-ai.ts` | 854 | 59.9 KB | ruCoachAi |
 | `src/content/ru/logic.ts` | 614 | 47.2 KB | LogicConceptCopy, LogicDeductionCaseCopy, LogicFallacyDrillCopy, LogicRazorItemCopy, LogicSchemaCopy, LogicSchemaSideCopy, ruLogic |
 | `src/content/ru/munger.ts` | 456 | 35.3 KB | CbtReframeExerciseCopy, LollapaloozaCaseCopy, ruMunger |
-| `src/content/ru/recovery.ts` | 423 | 30.2 KB | recoveryStrings, ruRecovery |
+| `src/content/ru/recovery.ts` | 423 | 30.6 KB | recoveryStrings, ruRecovery |
 | `src/db/backup.ts` | 445 | 22.6 KB | Backup, BackupError, BackupErrorCode, exportBackup, importBackup, isValidRecord, persistStorage, validateBackup |
 | `src/db/coach.ts` | 609 | 21.0 KB | AgentDecisionInput, AgentFeedback, CoachChatMessage, CoachChatResult, CoachChatTurnParams, CoachClientEvent, CoachError, CoachFollowUp, CoachInsightsResult, CoachLapseInput, CoachLapseResult, CoachLineResult, CoachMonthlyResult, CoachSettings, CoachSettingsPatch, CoachSuggestHabitsResult, CoachThoughtPayload, CoachThoughtResult, SuggestedHabitDraft, chatPayload, coachRequest, defaultCoachSettings, deleteCoachSettings, fetchAgentState, fetchCoachDistortionExercise, fetchCoachInsights, fetchCoachLapseAnalysis, fetchCoachLine, fetchCoachMonthly, fetchCoachThought, fetchHabitSuggestions, getCoachSettings, saveAgentDecision, saveCoachSettings, sendAgentFeedback, sendCoachChatTurn, sendCoachEvent, streamCoachChatTurn, updateCoachState |
 | `src/db/types.ts` | 608 | 22.2 KB | BehavioralExperiment, CaseFormulation, CatalogItem, Category, CdMemoryEntry, Checkin, CheckinStatus, CoachMemoryRecord, CoachSource, CopingCard, CoreBeliefItem, GamblingPathwayId, Goal, GoalMilestone, GrcsDomainId, GsasEntry, Habit, HaltKey, IntermediateRuleItem, LapseReview, MotivationFollowUp, MotivationInterviewSession, MotivationNextStep, PersistedProposalStatus, PersonaClaim, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, SchemaModeId, Session, Skill, SkillKind, StageKey, StageOfChange, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, TherapySession, TherapySessionMode, TherapyTurnItem, ThoughtRecord, UrgeEntry, UrgeOutcome, UrgeRecord, UrgeTriggerCategory, Weekday |
 | `src/design/components/EntityTile.tsx` | 318 | 13.6 KB | EntityAdvice, EntityAdviceRequestResult, EntityTile, EntityTileProps |
 | `src/engine/coach/bridges/select.ts` | 426 | 13.6 KB | selectChatChips, selectDailyBridges |
 | `src/engine/coach/bridges/types.ts` | 444 | 9.9 KB | AiBridgeProposal, BarrierLayerKey, BridgeAction, BridgeCandidate, BridgeDomain, BridgeNavigateTarget, ChatChipKind, ChatWidgetSpec, DailyBridgesResult |
-| `src/engine/coach/bridges/validate.ts` | 847 | 36.1 KB | validateAiProposals, validateChatWidgets, validateMemoryNote, validateMemoryUpdates |
+| `src/engine/coach/bridges/validate.ts` | 847 | 37.0 KB | validateAiProposals, validateChatWidgets, validateMemoryNote, validateMemoryUpdates |
 | `src/engine/coach/chatContext.ts` | 654 | 21.8 KB | AutoMemoryFact, ChatSnapshotInput, ChatSnapshotV2, CoachMemoryAction, CoachMemoryCategory, CoachMemoryItem, CoachMemoryUpdate, RecoveryPhase, SnapshotGoal, SnapshotHabit, SnapshotSkill, SnapshotTask, buildChatSnapshot, deriveAutoMemoryFacts |
 | `src/engine/coach/clinicalContext.ts` | 368 | 11.6 KB | BuildClinicalContextInput, ClinicalContextV1, buildClinicalContext |
 | `src/engine/coach/psychology.ts` | 371 | 11.7 KB | PracticeCadence, PsychContradictionKind, PsychTacticKind, PsychologyDigest, PsychologyFactSeed, PsychologyInput, TherapyPracticeKey, analyzePsychology |
@@ -65,7 +65,7 @@
 | `src/screens/plan/GoalSheet.tsx` | 429 | 18.6 KB | GoalForm, GoalFormProps, GoalSheet, GoalSheetProps |
 | `src/screens/plan/TaskSheet.tsx` | 421 | 16.4 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
 | `src/screens/plan/index.tsx` | 729 | 30.4 KB | PlanScreen |
-| `src/screens/profile/ProfileSettingsSheet.tsx` | 688 | 26.4 KB | ProfileSettingsSheet, ProfileSettingsSheetProps, SettingsSectionId |
+| `src/screens/profile/ProfileSettingsSheet.tsx` | 696 | 27.0 KB | ProfileSettingsSheet, ProfileSettingsSheetProps, SettingsSectionId |
 | `src/screens/progress/index.tsx` | 408 | 19.2 KB | ProgressScreen |
 | `src/screens/recovery/CasinoDeconstructorSheet.tsx` | 1098 | 47.3 KB | CasinoDeconstructorSheet, CasinoDeconstructorSheetProps |
 | `src/screens/recovery/CognitiveDistortionsSheet.tsx` | 874 | 37.6 KB | CognitiveDistortionsSheet, CognitiveDistortionsSheetProps, GeneratedMungerExample, MungerQuizQuestion, MungerTendencyId, MungerTrainingItem |

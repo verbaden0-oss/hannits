@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { BackupError, exportBackup, importBackup, validateBackup } from '../db/backup'
 import { today } from '../engine/dates'
 import { ru } from '../content/ru'
@@ -6,18 +7,35 @@ import { useRecoveryStore } from './recovery'
 import { useTherapyStore } from './therapy'
 import { addMissingUrges, importUrges, urgeLog } from './urges'
 
-/** Скачать копию всех данных одним JSON-файлом. */
-export async function exportData(): Promise<void> {
+/**
+ * Сохранить копию всех данных одним JSON-файлом. false — человек закрыл окно «Поделиться».
+ * Приложение для iPhone не умеет скачивать файлы по ссылке, поэтому там открывается системное меню.
+ */
+export async function exportData(): Promise<boolean> {
   const backup = await createBackup()
+  const name = `stride-${today()}.json`
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+  if (Capacitor.isNativePlatform()) return shareFile(new File([blob], name, { type: blob.type }))
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `stride-${today()}.json`
+  a.download = name
   document.body.appendChild(a)
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return true
+}
+
+async function shareFile(file: File): Promise<boolean> {
+  if (!navigator.canShare?.({ files: [file] })) throw new Error('share-unavailable')
+  try {
+    await navigator.share({ files: [file] })
+    return true
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') return false
+    throw error
+  }
 }
 
 /** Полная копия: общие таблицы плюс личные записи, хранящиеся только на устройстве. */

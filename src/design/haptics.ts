@@ -34,7 +34,7 @@ function getAudioContext(): AudioContext | null {
 export function warmUpAudio(): void {
   try {
     const ctx = getAudioContext()
-    if (ctx && ctx.state === 'suspended') {
+    if (ctx && ctx.state !== 'running') {
       void ctx.resume().catch(() => undefined)
     }
   } catch {
@@ -166,7 +166,8 @@ export function playCompletionChime(): void {
         osc.stop(stopAt + 0.02)
       })
     }
-    if (ctx.state === 'suspended') {
+    // iOS после звонка или блокировки экрана ставит состояние interrupted, а не suspended.
+    if (ctx.state !== 'running') {
       void ctx.resume().then(play).catch(() => undefined)
       return
     }

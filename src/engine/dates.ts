@@ -55,6 +55,13 @@ export function diffDays(a: DateString, b: DateString): number {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000)
 }
 
+/** Местные дата и время как момент; plusDays сдвигает день. null — дата записана неверно. */
+export function localDateTime(date: DateString, hour: number, minute: number, plusDays = 0): Date | null {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!day) return null
+  return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]) + plusDays, hour, minute, 0, 0)
+}
+
 /** День недели: 1 = пн … 7 = вс. */
 export function weekday(date: DateString): Weekday {
   const [y, m, d] = toParts(date)

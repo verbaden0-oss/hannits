@@ -5,6 +5,7 @@
  */
 
 import { ServiceError } from '../telegram/transport.js'
+import { EFFORT_BY_KIND } from './effort.js'
 const ALLOWED_EFFORTS = new Set(["low", "high", "max"]);
 const THINKING_MIN_MAX_TOKENS = 32768;
 const SERVICE_MARKUP = "<｜";
@@ -66,7 +67,7 @@ export function createDeepSeek({ apiKey, baseUrl = "https://api.deepseek.com", f
       circuitOpenUntil = 0
     },
 
-    async complete({ kind = "line", model = "deepseek-flash", system, user, messages = null, maxTokens = 200, temperature = 0.7, timeoutMs = 45000, userId = "anonymous", enableThinking = true, reasoningEffort = defaultEffort, jsonMode = true }) {
+    async complete({ kind = "line", model = "deepseek-flash", system, user, messages = null, maxTokens = 200, temperature = 0.7, timeoutMs = 45000, userId = "anonymous", enableThinking = true, reasoningEffort = EFFORT_BY_KIND[kind] ?? defaultEffort, jsonMode = true }) {
       if (now() < circuitOpenUntil) {
         throw new ServiceError('coach-unavailable', 503)
       }
@@ -216,7 +217,7 @@ export function createDeepSeek({ apiKey, baseUrl = "https://api.deepseek.com", f
       }
     },
 
-    async streamChat({ kind = "chat", model = "deepseek-v4-pro", messages, maxTokens = 1600, temperature = 0.52, timeoutMs = 120000, userId = "anonymous", enableThinking = true, reasoningEffort = defaultEffort, onDelta, onThinking = null, tools = null, runTool = null, maxToolRounds = 5, onStep = null, signal = null }) {
+    async streamChat({ kind = "chat", model = "deepseek-v4-pro", messages, maxTokens = 1600, temperature = 0.52, timeoutMs = 120000, userId = "anonymous", enableThinking = true, reasoningEffort = EFFORT_BY_KIND[kind] ?? defaultEffort, onDelta, onThinking = null, tools = null, runTool = null, maxToolRounds = 5, onStep = null, signal = null }) {
       if (now() < circuitOpenUntil) {
         throw new ServiceError('coach-unavailable', 503)
       }

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { Capacitor } from '@capacitor/core'
 import { readRaw, writeRaw } from './local'
 import { isIos, isStandalone } from './reminders'
 
@@ -60,7 +61,7 @@ export function useInstallMode(): InstallMode {
   const deferred = useInstallStore((s) => s.deferred)
   const installed = useInstallStore((s) => s.installed)
   const dismissedAt = useInstallStore((s) => s.dismissedAt)
-  if (installed || isStandalone()) return null
+  if (installed || Capacitor.isNativePlatform() || isStandalone()) return null
   if (dismissedAt !== null && Date.now() - dismissedAt < DISMISS_DAYS * 86_400_000) return null
   if (deferred) return 'prompt'
   if (isIos()) return 'ios'

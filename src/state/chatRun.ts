@@ -12,6 +12,7 @@ import { useCoachMemoryStore, type StoredChatTurn } from './coachMemory'
 import { useSyncStore } from './sync'
 import { useTherapyStore } from './therapy'
 import { useUiStore } from './ui'
+import { useAppLockStore } from './appLock'
 import { notifyBackgroundCoachReply, startNativeBackgroundWork } from './nativeBackgroundTask'
 
 interface ChatRunState {
@@ -133,7 +134,8 @@ export async function sendChatMessage({ text, token, basicChat, params, onStored
       sessionId ?? undefined,
     )
     if (bgWork.isInBackground()) {
-      void notifyBackgroundCoachReply(reply.reply)
+      // Вход защищён Face ID — не показываем текст ответа на заблокированном экране.
+      void notifyBackgroundCoachReply(useAppLockStore.getState().enabled ? '' : reply.reply)
     } else if (watchers === 0) {
       toast(ru.coachAi.chat.answerReady)
     }

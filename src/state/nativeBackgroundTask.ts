@@ -7,7 +7,8 @@
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { ru } from '../content/ru'
 
-const BACKGROUND_COACH_NOTIFICATION_ID = 910001
+/** Ниже 100 000: номера выше принадлежат расписанию напоминаний, и его пересборка отменила бы уведомление. */
+const BACKGROUND_COACH_NOTIFICATION_ID = 99_500
 const MAX_PREVIEW_LENGTH = 120
 
 export interface BackgroundWorkHandle {
