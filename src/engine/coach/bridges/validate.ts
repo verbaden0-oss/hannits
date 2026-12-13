@@ -1,3 +1,4 @@
+// @ts-nocheck — часть функций восстановлена из сборки 12.12.2026 без типов
 import type { GrcsDomainId, HaltKey, PracticeKey, UrgeOutcome, UrgeTriggerCategory, Weekday } from '../../../db/types'
 import { isDistortionId } from '../distortions'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../chatContext'
@@ -128,35 +129,32 @@ function isCleanStr(v: unknown, min: number, max: number, bannedWords: readonly 
 
 function domainOfAction(action: BridgeAction): BridgeDomain {
   switch (action.kind) {
-    case 'create_task':
-    case 'split_task':
-    case 'reschedule_tasks':
-    case 'update_task':
-      return 'plan'
-    case 'mark_mini':
-    case 'create_habit':
-    case 'update_habit':
-      return 'today'
-    case 'link_goal':
-    case 'add_skill_cards':
-    case 'create_goal_plan':
-    case 'update_goal':
-    case 'update_skill':
-      return 'path'
-    case 'add_recovery_item':
-    case 'create_coping_card':
-    case 'update_coping_card':
-    case 'save_thought_record':
-    case 'log_urge':
-    case 'save_lapse_review':
-    case 'upsert_belief':
-    case 'create_experiment':
-    case 'navigate':
-      return action.kind === 'navigate' && action.to === '/plan'
-        ? 'plan'
-        : action.kind === 'navigate' && action.to === '/path'
-          ? 'path'
-          : 'recovery'
+    case "create_task":
+    case "split_task":
+    case "reschedule_tasks":
+    case "update_task":
+      return "plan";
+    case "mark_mini":
+    case "create_habit":
+    case "update_habit":
+      return "today";
+    case "link_goal":
+    case "add_skill_cards":
+    case "create_goal_plan":
+    case "create_skill":
+    case "update_goal":
+    case "update_skill":
+      return "path";
+    case "add_recovery_item":
+    case "create_coping_card":
+    case "update_coping_card":
+    case "save_thought_record":
+    case "log_urge":
+    case "save_lapse_review":
+    case "upsert_belief":
+    case "create_experiment":
+    case "navigate":
+      return action.kind === "navigate" && action.to === "/plan" ? "plan" : action.kind === "navigate" && action.to === "/path" ? "path" : "recovery";
   }
 }
 
@@ -370,121 +368,139 @@ export function validateAiProposals(
       }
       if (Object.keys(patch).length === 0) continue
       parsed = { kind: 'update_goal', goalId: a.goalId, patch }
-    } else if (a.kind === 'update_skill') {
-      if (typeof a.skillId !== 'string' || !skillIds.has(a.skillId) || !a.patch || typeof a.patch !== 'object') continue
-      const p = a.patch as Record<string, unknown>
-      const allowed = new Set(['title', 'goal', 'days', 'minutesPerSession', 'stageWeeks'])
-      if (Object.keys(p).some((key) => !allowed.has(key))) continue
-      const patch: Extract<BridgeAction, { kind: 'update_skill' }>['patch'] = {}
+    } else if (a.kind === "create_skill") {
+      if (!isCleanStr(a.title, 2, 70, bannedWords))
+        continue;
+      const hasGoal = typeof a.goal === "string" && a.goal.trim().length > 0;
+      if (hasGoal && !isCleanStr(a.goal, 2, 160, bannedWords))
+        continue;
+      const goal = hasGoal ? a.goal.trim() : "";
+      const skillKind = a.skillKind === "hobby" ? "hobby" : "skill";
+      const startLevel = typeof a.startLevel === "number" && Number.isInteger(a.startLevel) && a.startLevel >= 1 && a.startLevel <= 5 ? a.startLevel : 1;
+      const minutesPerSession = typeof a.minutesPerSession === "number" && Number.isInteger(a.minutesPerSession) && a.minutesPerSession >= 5 && a.minutesPerSession <= 120 ? a.minutesPerSession : 15;
+      const days = parseWeekdays(a.days) ?? [1, 3, 5];
+      const stageWeeks = skillKind === "hobby" ? 3 : typeof a.stageWeeks === "number" && Number.isInteger(a.stageWeeks) && a.stageWeeks >= 2 && a.stageWeeks <= 4 ? a.stageWeeks : 3;
+      const goalId = typeof a.goalId === "string" && goalIds.has(a.goalId) ? a.goalId : null;
+      const cards = [];
+      if (Array.isArray(a.cards)) {
+        for (const c of a.cards.slice(0, 4)) {
+          if (!c || typeof c !== "object")
+            continue;
+          if (!isCleanStr(c.front, 2, 140, bannedWords) || !isCleanStr(c.back, 2, 140, bannedWords))
+            continue;
+          cards.push({ front: c.front.trim(), back: c.back.trim() });
+        }
+      }
+      parsed = { kind: "create_skill", skillKind, title: a.title.trim(), goal, startLevel, minutesPerSession, days, stageWeeks, goalId, cards }
+    } else if (a.kind === "update_skill") {
+      if (typeof a.skillId !== "string" || !skillIds.has(a.skillId) || !a.patch || typeof a.patch !== "object") continue
+      const p = a.patch;
+      const allowed = new Set(["title", "goal", "days", "minutesPerSession", "stageWeeks"]);
+      if (Object.keys(p).some((key) => !allowed.has(key)))
+        continue;
+      const patch = {};
       if (p.title !== undefined) {
-        if (!isCleanStr(p.title, 2, 70, bannedWords)) continue
-        patch.title = p.title.trim()
+        if (!isCleanStr(p.title, 2, 70, bannedWords))
+          continue;
+        patch.title = p.title.trim();
       }
       if (p.goal !== undefined) {
-        if (!isCleanStr(p.goal, 2, 160, bannedWords)) continue
-        patch.goal = p.goal.trim()
+        if (!isCleanStr(p.goal, 2, 160, bannedWords))
+          continue;
+        patch.goal = p.goal.trim();
       }
       if (p.days !== undefined) {
-        const days = parseWeekdays(p.days)
-        if (!days) continue
-        patch.days = days
+        const days = parseWeekdays(p.days);
+        if (!days)
+          continue;
+        patch.days = days;
       }
       if (p.minutesPerSession !== undefined) {
-        if (typeof p.minutesPerSession !== 'number' || !Number.isInteger(p.minutesPerSession) || p.minutesPerSession < 5 || p.minutesPerSession > 180) continue
-        patch.minutesPerSession = p.minutesPerSession
+        if (typeof p.minutesPerSession !== "number" || !Number.isInteger(p.minutesPerSession) || p.minutesPerSession < 5 || p.minutesPerSession > 180)
+          continue;
+        patch.minutesPerSession = p.minutesPerSession;
       }
       if (p.stageWeeks !== undefined) {
-        if (typeof p.stageWeeks !== 'number' || !Number.isInteger(p.stageWeeks) || p.stageWeeks < 2 || p.stageWeeks > 4) continue
-        if (skillsById.get(a.skillId)?.kind === 'hobby' && p.stageWeeks !== 3) continue
-        patch.stageWeeks = p.stageWeeks
+        if (typeof p.stageWeeks !== "number" || !Number.isInteger(p.stageWeeks) || p.stageWeeks < 2 || p.stageWeeks > 4)
+          continue;
+        if (skillsById.get(a.skillId)?.kind === "hobby" && p.stageWeeks !== 3)
+          continue;
+        patch.stageWeeks = p.stageWeeks;
       }
-      if (Object.keys(patch).length === 0) continue
-      parsed = { kind: 'update_skill', skillId: a.skillId, patch }
-    } else if (a.kind === 'link_goal') {
-      if (typeof a.goalId !== 'string' || !goalIds.has(a.goalId)) continue
-      const habitId = typeof a.habitId === 'string' && habitIds.has(a.habitId) ? a.habitId : undefined
-      const skillId = typeof a.skillId === 'string' && skillIds.has(a.skillId) ? a.skillId : undefined
+      if (Object.keys(patch).length === 0)
+        continue;
+      parsed = { kind: "update_skill", skillId: a.skillId, patch }
+    } else if (a.kind === "link_goal") {
+      if (typeof a.goalId !== "string" || !goalIds.has(a.goalId)) continue
+      const habitId = typeof a.habitId === "string" && habitIds.has(a.habitId) ? a.habitId : undefined;
+      const skillId = typeof a.skillId === "string" && skillIds.has(a.skillId) ? a.skillId : undefined;
       if (!habitId && !skillId) continue
-      parsed = { kind: 'link_goal', goalId: a.goalId, ...(habitId ? { habitId } : {}), ...(skillId ? { skillId } : {}) }
-    } else if (a.kind === 'add_skill_cards') {
-      if (typeof a.skillId !== 'string' || !skillIds.has(a.skillId) || !Array.isArray(a.cards)) continue
-      const cards: Array<{ front: string; back: string }> = []
+      parsed = { kind: "link_goal", goalId: a.goalId, ...habitId ? { habitId } : {}, ...skillId ? { skillId } : {} }
+    } else if (a.kind === "add_skill_cards") {
+      if (typeof a.skillId !== "string" || !skillIds.has(a.skillId) || !Array.isArray(a.cards)) continue
+      const cards = [];
       for (const c of a.cards.slice(0, 5)) {
-        if (!c || typeof c !== 'object') continue
-        const cr = c as Record<string, unknown>
-        if (!isCleanStr(cr.front, 2, 95, bannedWords) || !isCleanStr(cr.back, 2, 140, bannedWords)) continue
-        cards.push({ front: cr.front.trim(), back: cr.back.trim() })
+        if (!c || typeof c !== "object")
+          continue;
+        const cr = c;
+        if (!isCleanStr(cr.front, 2, 95, bannedWords) || !isCleanStr(cr.back, 2, 140, bannedWords))
+          continue;
+        cards.push({ front: cr.front.trim(), back: cr.back.trim() });
       }
-      if (cards.length === 0) continue
-      parsed = { kind: 'add_skill_cards', skillId: a.skillId, cards }
-    } else if (a.kind === 'add_recovery_item') {
-      const field = a.field
-      if (field !== 'values' && field !== 'barriers' && field !== 'triggers' && field !== 'warningSigns') continue
-      if (!isCleanStr(a.text, 3, 110, bannedWords)) continue
-      parsed = { kind: 'add_recovery_item', field, text: a.text.trim() }
-    } else if (a.kind === 'save_thought_record') {
-      if (
-        !isCleanStr(a.situation, 2, 220, bannedWords) ||
-        !isCleanStr(a.automaticThought, 2, 220, bannedWords) ||
-        !isCleanStr(a.balancedThought, 2, 240, bannedWords)
-      ) {
-        continue
-      }
-      const emotions = isCleanStr(a.emotions, 2, 120, bannedWords) ? a.emotions.trim() : ''
-      const distortions = Array.isArray(a.distortions)
-        ? a.distortions.filter((d): d is string => typeof d === 'string' && isDistortionId(d)).slice(0, 4)
-        : []
-      const grcsDomain = typeof a.grcsDomain === 'string' && VALID_GRCS_DOMAINS.has(a.grcsDomain as GrcsDomainId)
-        ? (a.grcsDomain as GrcsDomainId)
-        : null
-      const evidenceFor = isCleanStr(a.evidenceFor, 2, 180, bannedWords) ? a.evidenceFor.trim() : ''
-      const evidenceAgainst = isCleanStr(a.evidenceAgainst, 2, 180, bannedWords) ? a.evidenceAgainst.trim() : ''
-      const actionText = isCleanStr(a.action, 2, 140, bannedWords) ? a.action.trim() : ''
-      const convictionBefore =
-        typeof a.convictionBefore === 'number' && Number.isFinite(a.convictionBefore)
-          ? Math.max(0, Math.min(100, Math.round(a.convictionBefore)))
-          : undefined
-      const convictionAfter =
-        typeof a.convictionAfter === 'number' && Number.isFinite(a.convictionAfter)
-          ? Math.max(0, Math.min(100, Math.round(a.convictionAfter)))
-          : undefined
+      if (cards.length === 0)
+        continue;
+      parsed = { kind: "add_skill_cards", skillId: a.skillId, cards }
+    } else if (a.kind === "add_recovery_item") {
+      const field = a.field;
+      if (field !== "values" && field !== "barriers" && field !== "triggers" && field !== "warningSigns")
+        continue;
+      if (!isCleanStr(a.text, 3, 110, bannedWords))
+        continue;
       parsed = {
-        kind: 'save_thought_record',
+        kind: "add_recovery_item",
+        field,
+        text: a.text.trim(),
+      }
+    } else if (a.kind === "save_thought_record") {
+      if (!isCleanStr(a.situation, 2, 220, bannedWords) || !isCleanStr(a.automaticThought, 2, 220, bannedWords) || !isCleanStr(a.balancedThought, 2, 240, bannedWords)) {
+        continue;
+      }
+      const emotions = isCleanStr(a.emotions, 2, 120, bannedWords) ? a.emotions.trim() : "";
+      const distortions = Array.isArray(a.distortions) ? a.distortions.filter((d) => typeof d === "string" && isDistortionId(d)).slice(0, 4) : [];
+      const grcsDomain = typeof a.grcsDomain === "string" && VALID_GRCS_DOMAINS.has(a.grcsDomain) ? a.grcsDomain : null;
+      const evidenceFor = isCleanStr(a.evidenceFor, 2, 180, bannedWords) ? a.evidenceFor.trim() : "";
+      const evidenceAgainst = isCleanStr(a.evidenceAgainst, 2, 180, bannedWords) ? a.evidenceAgainst.trim() : "";
+      const actionText = isCleanStr(a.action, 2, 140, bannedWords) ? a.action.trim() : "";
+      const convictionBefore = typeof a.convictionBefore === "number" && Number.isFinite(a.convictionBefore) ? Math.max(0, Math.min(100, Math.round(a.convictionBefore))) : undefined;
+      const convictionAfter = typeof a.convictionAfter === "number" && Number.isFinite(a.convictionAfter) ? Math.max(0, Math.min(100, Math.round(a.convictionAfter))) : undefined;
+      parsed = {
+        kind: "save_thought_record",
         situation: a.situation.trim(),
         automaticThought: a.automaticThought.trim(),
         emotions,
         ...(distortions.length > 0 ? { distortions } : {}),
-        ...(grcsDomain ? { grcsDomain } : {}),
-        ...(evidenceFor ? { evidenceFor } : {}),
-        ...(evidenceAgainst ? { evidenceAgainst } : {}),
+        ...grcsDomain ? { grcsDomain } : {},
+        ...evidenceFor ? { evidenceFor } : {},
+        ...evidenceAgainst ? { evidenceAgainst } : {},
         balancedThought: a.balancedThought.trim(),
-        ...(actionText ? { action: actionText } : {}),
-        ...(convictionBefore !== undefined ? { convictionBefore } : {}),
-        ...(convictionAfter !== undefined ? { convictionAfter } : {}),
+        ...actionText ? { action: actionText } : {},
+        ...convictionBefore !== undefined ? { convictionBefore } : {},
+        ...convictionAfter !== undefined ? { convictionAfter } : {},
       }
-    } else if (a.kind === 'log_urge') {
-      if (!isCleanStr(a.urge, 2, 160, bannedWords)) continue
-      if (typeof a.intensity !== 'number' || !Number.isFinite(a.intensity)) continue
-      const intensity = Math.max(1, Math.min(10, Math.round(a.intensity)))
-      const intensityAfter =
-        typeof a.intensityAfter === 'number' && Number.isFinite(a.intensityAfter)
-          ? Math.max(1, Math.min(10, Math.round(a.intensityAfter)))
-          : null
-      const emotion = isCleanStr(a.emotion, 2, 80, bannedWords) ? a.emotion.trim() : null
-      const triggerCategory =
-        typeof a.triggerCategory === 'string' && VALID_URGE_CATS.has(a.triggerCategory as UrgeTriggerCategory)
-          ? (a.triggerCategory as UrgeTriggerCategory)
-          : null
-      const haltFlags = Array.isArray(a.haltFlags)
-        ? a.haltFlags.filter((h): h is HaltKey => typeof h === 'string' && VALID_HALT_KEYS.has(h as HaltKey)).slice(0, 4)
-        : undefined
-      const copingUsed = isCleanStr(a.copingUsed, 2, 100, bannedWords) ? a.copingUsed.trim() : null
-      const outcome =
-        typeof a.outcome === 'string' && VALID_URGE_OUTCOMES.has(a.outcome as UrgeOutcome)
-          ? (a.outcome as UrgeOutcome)
-          : null
+    } else if (a.kind === "log_urge") {
+      if (!isCleanStr(a.urge, 2, 160, bannedWords))
+        continue;
+      if (typeof a.intensity !== "number" || !Number.isFinite(a.intensity))
+        continue;
+      const intensity = Math.max(1, Math.min(10, Math.round(a.intensity)));
+      const intensityAfter = typeof a.intensityAfter === "number" && Number.isFinite(a.intensityAfter) ? Math.max(1, Math.min(10, Math.round(a.intensityAfter))) : null;
+      const emotion = isCleanStr(a.emotion, 2, 80, bannedWords) ? a.emotion.trim() : null;
+      const triggerCategory = typeof a.triggerCategory === "string" && VALID_URGE_CATS.has(a.triggerCategory) ? a.triggerCategory : null;
+      const haltFlags = Array.isArray(a.haltFlags) ? a.haltFlags.filter((h) => typeof h === "string" && VALID_HALT_KEYS.has(h)).slice(0, 4) : undefined;
+      const copingUsed = isCleanStr(a.copingUsed, 2, 100, bannedWords) ? a.copingUsed.trim() : null;
+      const outcome = typeof a.outcome === "string" && VALID_URGE_OUTCOMES.has(a.outcome) ? a.outcome : null;
       parsed = {
-        kind: 'log_urge',
+        kind: "log_urge",
         urge: a.urge.trim(),
         intensity,
         intensityAfter,
@@ -494,22 +510,19 @@ export function validateAiProposals(
         copingUsed,
         outcome,
       }
-    } else if (a.kind === 'save_lapse_review') {
+    } else if (a.kind === "save_lapse_review") {
       if (!isCleanStr(a.whatHappened, 2, 220, bannedWords) || !isCleanStr(a.nextTime, 2, 180, bannedWords)) continue
-      const cleanArr = (arr: unknown, maxItems: number, maxLen: number) =>
-        Array.isArray(arr)
-          ? arr.filter((x): x is string => isCleanStr(x, 2, maxLen, bannedWords)).map((x) => x.trim()).slice(0, maxItems)
-          : []
-      const date = isValidDate(a.date) ? a.date : null
-      const triggers = cleanArr(a.triggers, 4, 80)
-      const thoughts = cleanArr(a.thoughts, 4, 100)
-      const feelings = cleanArr(a.feelings, 4, 80)
-      const whatHelped = cleanArr(a.whatHelped, 4, 100)
-      const chain = cleanArr(a.chain, 5, 110)
-      const breakPoint = isCleanStr(a.breakPoint, 2, 150, bannedWords) ? a.breakPoint.trim() : undefined
-      const episodeType = a.episodeType === 'slip' || a.episodeType === 'binge' ? a.episodeType : undefined
+      const cleanArr = (arr, maxItems, maxLen) => Array.isArray(arr) ? arr.filter((x) => isCleanStr(x, 2, maxLen, bannedWords)).map((x) => x.trim()).slice(0, maxItems) : [];
+      const date = isValidDate(a.date) ? a.date : null;
+      const triggers = cleanArr(a.triggers, 4, 80);
+      const thoughts = cleanArr(a.thoughts, 4, 100);
+      const feelings = cleanArr(a.feelings, 4, 80);
+      const whatHelped = cleanArr(a.whatHelped, 4, 100);
+      const chain = cleanArr(a.chain, 5, 110);
+      const breakPoint = isCleanStr(a.breakPoint, 2, 150, bannedWords) ? a.breakPoint.trim() : undefined;
+      const episodeType = a.episodeType === "slip" || a.episodeType === "binge" ? a.episodeType : undefined;
       parsed = {
-        kind: 'save_lapse_review',
+        kind: "save_lapse_review",
         date,
         whatHappened: a.whatHappened.trim(),
         triggers,
@@ -517,135 +530,112 @@ export function validateAiProposals(
         feelings,
         ...(whatHelped.length > 0 ? { whatHelped } : {}),
         nextTime: a.nextTime.trim(),
-        ...(chain.length > 0 ? { chain } : {}),
-        ...(breakPoint ? { breakPoint } : {}),
-        ...(episodeType ? { episodeType } : {}),
+        ...chain.length > 0 ? { chain } : {},
+        ...breakPoint ? { breakPoint } : {},
+        ...episodeType ? { episodeType } : {},
       }
-    } else if (a.kind === 'upsert_belief') {
-      const beliefKind = a.beliefKind === 'core' || a.beliefKind === 'rule' ? a.beliefKind : null
-      if (!beliefKind || !isCleanStr(a.statement, 4, 180, bannedWords)) continue
-      const reframe = isCleanStr(a.reframe, 4, 220, bannedWords) ? a.reframe.trim() : null
-      const convictionPct =
-        typeof a.convictionPct === 'number' && Number.isFinite(a.convictionPct)
-          ? Math.max(0, Math.min(100, Math.round(a.convictionPct)))
-          : undefined
+    } else if (a.kind === "upsert_belief") {
+      const beliefKind = a.beliefKind === "core" || a.beliefKind === "rule" ? a.beliefKind : null;
+      if (!beliefKind || !isCleanStr(a.statement, 4, 180, bannedWords))
+        continue;
+      const reframe = isCleanStr(a.reframe, 4, 220, bannedWords) ? a.reframe.trim() : null;
+      const convictionPct = typeof a.convictionPct === "number" && Number.isFinite(a.convictionPct) ? Math.max(0, Math.min(100, Math.round(a.convictionPct))) : undefined;
       parsed = {
-        kind: 'upsert_belief',
+        kind: "upsert_belief",
         beliefKind,
         statement: a.statement.trim(),
         reframe,
-        ...(convictionPct !== undefined ? { convictionPct } : {}),
+        ...convictionPct !== undefined ? { convictionPct } : {},
       }
-    } else if (a.kind === 'create_experiment') {
-      if (
-        !isCleanStr(a.hypothesis, 4, 160, bannedWords) ||
-        !isCleanStr(a.action, 4, 160, bannedWords) ||
-        !isCleanStr(a.predictedOutcome, 2, 160, bannedWords)
-      ) {
-        continue
+    } else if (a.kind === "create_experiment") {
+      if (!isCleanStr(a.hypothesis, 4, 160, bannedWords) || !isCleanStr(a.action, 4, 160, bannedWords) || !isCleanStr(a.predictedOutcome, 2, 160, bannedWords)) {
+        continue;
       }
-      const predictedAnxiety =
-        typeof a.predictedAnxiety === 'number' && Number.isFinite(a.predictedAnxiety)
-          ? Math.max(0, Math.min(10, Math.round(a.predictedAnxiety)))
-          : 5
-      const taskDate = isValidDate(a.taskDate) ? a.taskDate : null
+      const predictedAnxiety = typeof a.predictedAnxiety === "number" && Number.isFinite(a.predictedAnxiety) ? Math.max(0, Math.min(10, Math.round(a.predictedAnxiety))) : 5;
+      const taskDate = isValidDate(a.taskDate) ? a.taskDate : null;
+      parsed = { kind: "create_experiment", hypothesis: a.hypothesis.trim(), action: a.action.trim(), predictedOutcome: a.predictedOutcome.trim(), predictedAnxiety, taskDate }
+    } else if (a.kind === "update_coping_card") {
+      if (typeof a.cardId !== "string" || !copingCardIds.has(a.cardId) || !a.patch || typeof a.patch !== "object")
+        continue;
+      const p = a.patch;
+      const patch = {};
+      if (p.title !== undefined && isCleanStr(p.title, 2, 60, bannedWords))
+        patch.title = p.title.trim();
+      if (p.trigger !== undefined && isCleanStr(p.trigger, 2, 120, bannedWords))
+        patch.trigger = p.trigger.trim();
+      if (p.thought !== undefined && isCleanStr(p.thought, 2, 180, bannedWords))
+        patch.thought = p.thought.trim();
+      if (p.action !== undefined && isCleanStr(p.action, 2, 140, bannedWords))
+        patch.action = p.action.trim();
+      if (Object.keys(patch).length === 0)
+        continue;
       parsed = {
-        kind: 'create_experiment',
-        hypothesis: a.hypothesis.trim(),
-        action: a.action.trim(),
-        predictedOutcome: a.predictedOutcome.trim(),
-        predictedAnxiety,
-        taskDate,
+        kind: "update_coping_card",
+        cardId: a.cardId,
+        patch,
       }
-    } else if (a.kind === 'update_coping_card') {
-      if (typeof a.cardId !== 'string' || !copingCardIds.has(a.cardId) || !a.patch || typeof a.patch !== 'object') continue
-      const p = a.patch as Record<string, unknown>
-      const patch: Extract<BridgeAction, { kind: 'update_coping_card' }>['patch'] = {}
-      if (p.title !== undefined && isCleanStr(p.title, 2, 60, bannedWords)) patch.title = p.title.trim()
-      if (p.trigger !== undefined && isCleanStr(p.trigger, 2, 120, bannedWords)) patch.trigger = p.trigger.trim()
-      if (p.thought !== undefined && isCleanStr(p.thought, 2, 180, bannedWords)) patch.thought = p.thought.trim()
-      if (p.action !== undefined && isCleanStr(p.action, 2, 140, bannedWords)) patch.action = p.action.trim()
-      if (Object.keys(patch).length === 0) continue
-      parsed = { kind: 'update_coping_card', cardId: a.cardId, patch }
-    } else if (a.kind === 'create_goal_plan') {
-      if (!isCleanStr(a.title, 2, 70, bannedWords)) continue
-      const dupGoal = snapshot?.goals.some(
-        (g) => g.title.trim().toLowerCase() === String(a.title).trim().toLowerCase(),
-      )
-      if (dupGoal || !Array.isArray(a.tasks)) continue
-      const why = isCleanStr(a.why, 2, 160, bannedWords) ? a.why.trim() : null
-      const targetDate = isValidDate(a.targetDate) ? a.targetDate : null
-      const milestones: string[] = []
+    } else if (a.kind === "create_goal_plan") {
+      if (!isCleanStr(a.title, 2, 70, bannedWords))
+        continue;
+      const dupGoal = snapshot?.goals.some((g) => g.title.trim().toLowerCase() === String(a.title).trim().toLowerCase());
+      if (dupGoal || !Array.isArray(a.tasks))
+        continue;
+      const why = isCleanStr(a.why, 2, 160, bannedWords) ? a.why.trim() : null;
+      const targetDate = isValidDate(a.targetDate) ? a.targetDate : null;
+      const milestones = [];
       if (Array.isArray(a.milestones)) {
         for (const m of a.milestones.slice(0, 5)) {
-          if (isCleanStr(m, 2, 70, bannedWords)) milestones.push(m.trim())
+          if (isCleanStr(m, 2, 70, bannedWords))
+            milestones.push(m.trim());
         }
       }
-      const tasks: Array<{
-        title: string
-        date: string | null
-        time?: string | null
-        durationMin?: number | null
-        priority?: 1 | 2 | 3
-      }> = []
+      const tasks = [];
       for (const t of a.tasks.slice(0, 5)) {
-        if (!t || typeof t !== 'object') continue
-        const tr = t as Record<string, unknown>
-        if (!isCleanStr(tr.title, 2, 70, bannedWords)) continue
-        const date =
-          tr.date === null || tr.date === undefined
-            ? null
-              : isValidDate(tr.date)
-              ? tr.date
-              : undefined
-        if (date === undefined) continue
-        const time =
-          tr.time === null || tr.time === undefined
-            ? null
-            : typeof tr.time === 'string' && TIME_RE.test(tr.time)
-              ? tr.time
-              : undefined
-        if (time === undefined) continue
-        const durationMin =
-          typeof tr.durationMin === 'number' && tr.durationMin >= 1 && tr.durationMin <= 180
-            ? Math.round(tr.durationMin)
-            : null
-        const priority: 1 | 2 | 3 = tr.priority === 1 || tr.priority === 2 || tr.priority === 3 ? tr.priority : 2
-        tasks.push({ title: tr.title.trim(), date, time, durationMin, priority })
+        if (!t || typeof t !== "object")
+          continue;
+        const tr = t;
+        if (!isCleanStr(tr.title, 2, 70, bannedWords))
+          continue;
+        const date = tr.date === null || tr.date === undefined ? null : isValidDate(tr.date) ? tr.date : undefined;
+        if (date === undefined)
+          continue;
+        const time = tr.time === null || tr.time === undefined ? null : typeof tr.time === "string" && TIME_RE.test(tr.time) ? tr.time : undefined;
+        if (time === undefined)
+          continue;
+        const durationMin = typeof tr.durationMin === "number" && tr.durationMin >= 1 && tr.durationMin <= 180 ? Math.round(tr.durationMin) : null;
+        const priority = tr.priority === 1 || tr.priority === 2 || tr.priority === 3 ? tr.priority : 2;
+        tasks.push({ title: tr.title.trim(), date, time, durationMin, priority });
       }
-      if (tasks.length === 0) continue
+      if (tasks.length === 0)
+        continue;
       parsed = {
-        kind: 'create_goal_plan',
+        kind: "create_goal_plan",
         title: a.title.trim(),
         why,
         targetDate,
-        ...(milestones.length > 0 ? { milestones } : {}),
+        ...milestones.length > 0 ? { milestones } : {},
         tasks,
       }
-    } else if (a.kind === 'create_coping_card') {
-      if (
-        !isCleanStr(a.title, 2, 60, bannedWords) ||
-        !isCleanStr(a.trigger, 2, 120, bannedWords) ||
-        !isCleanStr(a.thought, 2, 180, bannedWords) ||
-        !isCleanStr(a.action, 2, 140, bannedWords)
-      ) {
-        continue
+    } else if (a.kind === "create_coping_card") {
+      if (!isCleanStr(a.title, 2, 60, bannedWords) || !isCleanStr(a.trigger, 2, 120, bannedWords) || !isCleanStr(a.thought, 2, 180, bannedWords) || !isCleanStr(a.action, 2, 140, bannedWords)) {
+        continue;
       }
-      const color = typeof a.color === 'string' && VALID_COPING_COLORS.has(a.color) ? a.color : 'blue'
-      const rawIcon = a.icon === 'shield' ? 'shield-check' : a.icon
-      const icon = typeof rawIcon === 'string' && VALID_COPING_ICONS.has(rawIcon) ? rawIcon : 'shield-check'
+      const color = typeof a.color === "string" && VALID_COPING_COLORS.has(a.color) ? a.color : "blue";
+      const rawIcon = a.icon === "shield" ? "shield-check" : a.icon;
+      const icon = typeof rawIcon === "string" && VALID_COPING_ICONS.has(rawIcon) ? rawIcon : "shield-check";
       parsed = {
-        kind: 'create_coping_card',
+        kind: "create_coping_card",
         title: a.title.trim(),
         trigger: a.trigger.trim(),
         thought: a.thought.trim(),
         action: a.action.trim(),
         color,
-        icon,
-      }
-    } else if (a.kind === 'navigate') {
-      if (typeof a.to !== 'string' || !VALID_NAV.has(a.to as BridgeNavigateTarget)) continue
-      parsed = { kind: 'navigate', to: a.to as BridgeNavigateTarget }
+        icon
+      };
+    } else if (a.kind === "navigate") {
+      if (typeof a.to !== "string" || !VALID_NAV.has(a.to))
+        continue;
+      parsed = { kind: "navigate", to: a.to };
     }
 
     if (parsed) {
@@ -810,6 +800,40 @@ export function validateChatWidgets(raw: unknown, bannedWords: readonly string[]
           recommended: recommended.length > 0 ? [...new Set(recommended)] : ['self_exclusion', 'blocker_app', 'bank_limit'],
         },
       ]
+    }
+    if (w.kind === "decision_matrix") {
+      if (!isCleanStr(w.title, 3, 120, bannedWords))
+        continue;
+      const rawOptions = Array.isArray(w.options) ? w.options.slice(0, 3) : [];
+      const options = [];
+      for (const opt of rawOptions) {
+        if (!opt || typeof opt !== "object")
+          continue;
+        const rec = opt;
+        if (!isCleanStr(rec.label, 2, 60, bannedWords) || !isCleanStr(rec.upside, 2, 140, bannedWords) || !isCleanStr(rec.risk, 2, 140, bannedWords)) {
+          continue;
+        }
+        options.push({
+          label: rec.label.trim(),
+          upside: rec.upside.trim(),
+          risk: rec.risk.trim()
+        });
+      }
+      if (options.length < 2)
+        continue;
+      const premortem = isCleanStr(w.premortem, 3, 180, bannedWords) ? w.premortem.trim() : "";
+      const expectedOutcome = isCleanStr(w.expectedOutcome, 3, 180, bannedWords) ? w.expectedOutcome.trim() : "";
+      const reviewDays = w.reviewDays === 30 ? 30 : 14;
+      return [
+        {
+          kind: "decision_matrix",
+          title: w.title.trim(),
+          options,
+          premortem,
+          expectedOutcome,
+          reviewDays
+        }
+      ];
     }
   }
   return []

@@ -8,17 +8,26 @@ import { localClock } from '../telegram/schedule.js'
 import { checkLimits } from './limits.js'
 import { SYSTEM_PROMPTS, PROMPT_VERSION, userFor } from './prompts.js'
 import { ru } from '../../src/content/ru.ts'
+import { requestPersonal } from './request-personal.js';
 
 const PUSH_TIMEOUT_MS = 3500
+const SAFE_WORDS = /(?<![\u0430-\u044F])(?:(?:\u043D\u0435|\u043D\u0430|\u0437\u0430)?\u0434\u043E\u043B\u0433(?:\u043E|\u0438\u0439|\u0430\u044F|\u043E\u0435|\u0438\u0435|\u0438\u0445|\u0438\u043C|\u0438\u043C\u0438|\u043E\u0439|\u0443\u044E|\u043E\u0433\u043E|\u043E\u043C\u0443|\u043E\u0441\u0440\u043E\u0447\u043D[\u0430-\u044F]*|\u043E\u0432\u0435\u0447\u043D[\u0430-\u044F]*|\u043E\u0436\u0434\u0430\u043D\u043D[\u0430-\u044F]*)|(?:\u0434\u043E|\u043F\u0440\u0438|\u0437\u0430|\u043F\u043E\u0434|\u0440\u0430\u0441|\u0432\u044B|\u0432|\u043E\u0442|\u043F\u0435\u0440\u0435|\u0441\u043E)\u0441\u0442\u0430\u0432(?:\u043A[\u0430-\u044F]*|\u043E\u043A)|\u043D\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043C[\u0430-\u044F]*|(?:\u0440\u0430\u0441|\u043D\u0430|\u043F\u043E\u0434|\u043F\u0440\u0438|\u0432\u044B|\u0437\u0430|\u0434\u043E|\u0441|\u043F\u0440\u043E|\u043F\u0435\u0440\u0435)\u0442\u044F\u0433[\u0430-\u044F]*)(?![\u0430-\u044F])/g;
+const normalizeWords = (text) => text.toLowerCase().replace(/\u0451/g, "е");
 
 export function hasPushBannedWords(text, words) {
   if (!text || !Array.isArray(words)) return false
-  const lower = text.toLowerCase().replace(/ё/g, 'е')
-  return words.some((w) => {
-    const norm = w.toLowerCase().replace(/ё/g, 'е')
-    const stem = norm.replace(/(?:ая|яя|ое|ее|ся|сь|[аяоеиыуюьй])$/g, '')
-    return lower.includes(stem.length >= 3 ? stem : norm)
-  })
+  return sensitiveWordsIn(text, words).length > 0
+}
+
+export function sensitiveWordsIn(text, words) {
+  if (typeof text !== "string" || !Array.isArray(words))
+    return [];
+  const lower = normalizeWords(text).replace(SAFE_WORDS, " ");
+  return words.filter((w) => {
+    const norm = normalizeWords(w);
+    const stem = norm.replace(/(?:\u0430\u044F|\u044F\u044F|\u043E\u0435|\u0435\u0435|\u0441\u044F|\u0441\u044C|[\u0430\u044F\u043E\u0435\u0438\u044B\u0443\u044E\u044C\u0439])$/g, "");
+    return lower.includes(stem.length >= 3 ? stem : norm);
+  });
 }
 
 export function resolvePacing(coachSettings, nowMs) {
@@ -63,9 +72,10 @@ export async function personalizePush({
   userSettings,
   coachDb,
   deepseek,
-  model = 'deepseek-flash',
+  model = "deepseek-flash",
   limitsConfig = {},
-  now = () => Date.now(),
+  personalContext = null,
+  now = () => Date.now()
 }) {
   if (!deepseek || !coachDb || !reminder) return null
 
@@ -157,14 +167,18 @@ export async function personalizePush({
   }
 
   try {
+    const personal = requestPersonal(personalContext, coachDb, userId);
+    const query = [entityContext.title, ...tables.habits.slice(0, 24).map((h) => h.title), reminder.title].filter(Boolean).join(" ");
+    await personal.load(query, { background: true });
     const result = await deepseek.complete({
       kind: 'push',
       model,
       system: SYSTEM_PROMPTS.push,
-      user: userFor('push', pushBrief),
+      user: userFor('push', personal.payload(pushBrief)),
       maxTokens: 160,
       temperature: 0.9,
       timeoutMs: PUSH_TIMEOUT_MS,
+      enableThinking: false,
       userId,
     })
     const latencyMs = Math.max(0, now() - attemptStart)
@@ -208,6 +222,8 @@ export async function personalizePush({
       outTokens: result.usage?.outTokens ?? 0,
       usd: result.usage?.usd ?? 0,
     })
+    if (!personal.current())
+      return null;
 
     if (!valid) {
       emit('push_fallback', failReason, latencyMs)
@@ -219,6 +235,10 @@ export async function personalizePush({
       title: titleText,
       body: bodyText,
       text: `Stride · ${titleText}\n${bodyText}`,
+      ...personal.sourceFields().sources ? { canDeliver: () => {
+        const settings = coachDb.getSettings(userId);
+        return Boolean(settings.enabled && settings.push && personal.current());
+      } } : {},
     }
   } catch (err) {
     const latencyMs = Math.max(0, now() - attemptStart)
@@ -228,6 +248,7 @@ export async function personalizePush({
       kind: 'push',
       model,
       failure: true,
+      ...err?.usage,
     })
     emit('push_fallback', err?.code || 'timeout-or-error', latencyMs)
     return null

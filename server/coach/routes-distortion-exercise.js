@@ -68,7 +68,7 @@ export function createCoachDistortionExerciseHandler({
         user,
         maxTokens: 220,
         temperature: 0.45,
-        timeoutMs: 15_000,
+        timeoutMs: 60000,
         userId: session.id,
       })
       const latencyMs = Math.max(0, now() - attemptStart)
@@ -97,7 +97,7 @@ export function createCoachDistortionExerciseHandler({
       })
       return exercise ? response(200, { exercise }) : response(204)
     } catch (error) {
-      db.recordUsage({ day, userId: session.id, kind: 'distortionExercise', model: models.fast, failure: true })
+      db.recordUsage({ day, userId: session.id, kind: 'distortionExercise', model: models.fast, failure: true, ...error.usage })
       checkAlertsAfterUsage(now(), day)
       throw error
     }

@@ -29,7 +29,7 @@ export function ThoughtConsentSheet({ open, onClose, onAccept, onManual }: Thoug
             </span>
             <div className="flex flex-col">
               <span className="text-body font-semibold">{ru.coachAi.consent.factsTitle}</span>
-              <span className="text-caption text-label-secondary">{ru.coachAi.thoughtConsent.privacy}</span>
+              <span className="text-caption text-label-secondary">{ru.coachAi.thoughtConsent.privacy(false)}</span>
             </div>
           </Card>
 

@@ -4,6 +4,10 @@ import { sendWebPush } from './webpush.js'
 import { PUBLIC_ERRORS } from './errors.js'
 import { ServiceError } from './transport.js'
 
+export function samePushSubscription(a, b) {
+  return Boolean(a?.endpoint && a.keys?.p256dh && a.keys?.auth && a.endpoint === b?.endpoint && a.keys.p256dh === b.keys?.p256dh && a.keys.auth === b.keys?.auth && (a.bindingId ?? null) === (b.bindingId ?? null));
+}
+
 export function createNotificationRunner({
   store,
   vault,
@@ -23,91 +27,112 @@ export function createNotificationRunner({
     try {
       store.clean(clock())
       for (const user of store.users()) {
+        const settingsMatch = (fresh) => fresh?.id === user.id && JSON.stringify(fresh.settings) === JSON.stringify(user.settings);
+        const chatBound = (fresh) => configured && user.state === "linked" && Boolean(user.chat) && fresh?.id === user.id && fresh.state === "linked" && fresh.chat === user.chat;
+        const pushMatches = (fresh) => vapid?.publicKey && vapid?.privateKey && user.push_subscription?.bindingId && fresh?.id === user.id && samePushSubscription(user.push_subscription, fresh.push_subscription);
+        const pushBound = (fresh) => pushMatches(fresh) && !store.users().some((other) => other.id !== user.id && other.push_subscription?.endpoint === user.push_subscription.endpoint);
+        let credential = user.credential;
         try {
           const session = await pocketbase.authenticate(vault.decrypt(user.credential))
           if (session.id !== user.id) throw new ServiceError('auth-required', 401)
           // Refresh only the credential, never overwrite settings/disconnection changed during await.
           const current = store.get(user.id)
-          if ((!current?.chat || current.state !== 'linked') && !current?.push_subscription) continue
-          store.put({ ...current, credential: vault.encrypt(session.token) })
+          if (!settingsMatch(current) || current.credential !== credential || !chatBound(current) && !pushMatches(current)) continue
+          credential = vault.encrypt(session.token)
+          store.put({ ...current, credential });
           const records = await pocketbase.records(session)
           const riskWindows = coach && typeof coach.getRiskWindows === 'function' ? coach.getRiskWindows(user.id) : []
           const reminders = selectReminders(records, current.settings, clock(), { riskWindows })
           store.skipRetries(user.id, reminders.map((reminder) => reminder.key), clock())
-          let sentAny = false
           for (const reminder of reminders) {
             const latest = store.get(user.id)
             if (
-              !latest ||
-              (latest.chat !== current.chat && latest.state !== 'linked' && !latest.push_subscription) ||
-              JSON.stringify(latest.settings) !== JSON.stringify(current.settings)
+              !settingsMatch(latest) ||
+              !chatBound(latest) && !pushBound(latest)
             ) break
             if (!store.claim(user.id, reminder.key, clock())) continue
             try {
               let deliveredTelegram = false
               let deliveredPush = false
-              let lastError = null
-
-              let effectiveReminder = reminder
-              if (coach && typeof coach.personalizePush === 'function') {
+              let telegramError = null;
+              let pushError = null;
+              let personalizedReminder = reminder;
+              let canDeliver = () => true;
+              const forChannel = () => {
                 try {
-                  const personalized = await coach.personalizePush(user.id, reminder, records, current.settings)
+                  return canDeliver() ? personalizedReminder : reminder;
+                } catch {
+                  return reminder;
+                }
+              };
+              if (coach && typeof coach.personalizePush === "function") {
+                try {
+                  const personalized = await coach.personalizePush(user.id, reminder, records, current.settings);
                   if (personalized) {
-                    effectiveReminder = {
+                    if (typeof personalized.canDeliver === "function")
+                      canDeliver = personalized.canDeliver;
+                    personalizedReminder = {
                       ...reminder,
                       title: personalized.title || reminder.title,
                       body: personalized.body || reminder.body,
-                      text: personalized.text || `${personalized.title}\n${personalized.body}`,
-                    }
+                      text: personalized.text || `${personalized.title}
+${personalized.body}`
+                    };
                   }
-                } catch {
-                  // При любой ошибке или таймауте используется шаблон
-                }
+                } catch {}
               }
-
-              if (latest.chat && latest.state === 'linked') {
+              const beforeChat = store.get(user.id);
+              if (settingsMatch(beforeChat) && chatBound(beforeChat)) {
                 try {
-                  const replyMarkup = buildReminderReplyMarkup(effectiveReminder, user.id, store, clock())
-                  await telegram('sendMessage', {
-                    chat_id: latest.chat,
+                  const effectiveReminder = forChannel();
+                  const replyMarkup = buildReminderReplyMarkup(effectiveReminder, user.id, store, clock());
+                  await telegram("sendMessage", {
+                    chat_id: beforeChat.chat,
                     text: effectiveReminder.text,
-                    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-                  })
-                  deliveredTelegram = true
+                    ...replyMarkup ? { reply_markup: replyMarkup } : {}
+                  });
+                  deliveredTelegram = true;
                 } catch (err) {
-                  lastError = err
+                  telegramError = err;
                 }
               }
-
-              if (latest.push_subscription && vapid?.publicKey && vapid?.privateKey) {
+              const beforePush = store.get(user.id);
+              if (settingsMatch(beforePush) && pushBound(beforePush)) {
                 try {
-                  await sendPush(latest.push_subscription, {
-                    title: effectiveReminder.title || 'Stride',
-                    body: effectiveReminder.body || effectiveReminder.text.replace(/^Stride · /, ''),
-                    url: effectiveReminder.url || '/today',
-                    tag: effectiveReminder.tag || effectiveReminder.key,
-                  }, vapid)
-                  deliveredPush = true
+                  const effectiveReminder = forChannel();
+                  await sendPush(beforePush.push_subscription, { ownerId: user.id, bindingId: beforePush.push_subscription.bindingId, notification: {
+                    title: effectiveReminder.title || "Stride",
+                    body: effectiveReminder.body || effectiveReminder.text.replace(/^Stride \u00B7 /, ""),
+                    url: effectiveReminder.url || "/today",
+                    tag: effectiveReminder.tag || effectiveReminder.key
+                  } }, vapid);
+                  deliveredPush = true;
                 } catch (err) {
-                  console.error('Web Push delivery error:', err.message)
-                  if (err.status === 404 || err.status === 410 || err.code === 'push-expired') {
-                    const fresh = store.get(user.id)
-                    if (fresh) store.put({ ...fresh, push_subscription: null })
-                    lastError = Object.assign(new Error('Push subscription expired'), {
-                      code: 'push-expired',
-                      status: err.status,
-                    })
-                  } else if (!lastError) {
-                    lastError = err
-                  }
+                  pushError = err;
+                }
+              }
+              const fresh = store.get(user.id);
+              const sameChat = chatBound(fresh);
+              const samePush = (pushError || deliveredPush) && pushBound(fresh);
+              let lastError = sameChat ? telegramError : null
+              if (samePush && pushError) {
+                if (pushError.status === 404 || pushError.status === 410 || pushError.code === "push-expired") {
+                  store.put({ ...fresh, push_subscription: null });
+                  lastError = new ServiceError("push-expired", 410);
+                } else {
+                  lastError ??= pushError;
                 }
               }
 
               if (deliveredTelegram || deliveredPush) {
-                store.finish(user.id, reminder.key, 'sent', clock())
-                sentAny = true
-              } else if (lastError) {
-                throw lastError
+                store.finish(user.id, reminder.key, "sent", clock());
+                if (fresh?.error && (deliveredTelegram && sameChat || deliveredPush && samePush)) {
+                  store.put({ ...store.get(user.id), error: null });
+                }
+              } else if (lastError && settingsMatch(fresh)) {
+                throw lastError;
+              } else {
+                store.finish(user.id, reminder.key, "skipped", clock());
               }
             } catch (error) {
               const resultCode = error?.code === 'push-expired'
@@ -126,18 +151,19 @@ export function createNotificationRunner({
               throw error
             }
           }
-          const refreshed = store.get(user.id)
-          if (refreshed && sentAny) store.put({ ...refreshed, error: null })
         } catch (error) {
           const current = store.get(user.id)
           // Also removes stored chat/credentials when the underlying account is deleted.
-          if (error?.code === 'auth-required') store.remove(user.id)
-          else if (current) {
+          if (current?.id !== user.id || current.credential !== credential)
+            continue;
+          if (error?.code === "auth-required")
+            store.remove(user.id);
+          else if (settingsMatch(current)) {
             store.put({
               ...current,
-              error: PUBLIC_ERRORS.has(error?.code) ? error.code : 'server-unavailable',
-              state: error?.code === 'bot-blocked' ? 'blocked' : current.state,
-            })
+              error: PUBLIC_ERRORS.has(error?.code) ? error.code : "server-unavailable",
+              state: error?.code === "bot-blocked" ? "blocked" : current.state
+            });
           }
         }
         if (Number(store.meta('backoff') ?? 0) > clock()) break

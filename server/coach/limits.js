@@ -14,6 +14,8 @@ export const USER_DAILY_LIMITS = {
   suggest: 50,
   chat: 200,
   monthly: 20,
+  agentTick: 24,
+  weeklyBrief: 3,
 }
 
 export function checkLimits({ db, userId, kind, day, budgetUsd = 30, dailyLimit = 5000 }) {

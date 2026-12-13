@@ -4,6 +4,11 @@ export const ruCommon = {
   appName: 'Stride',
 
   slogan: 'Маленькие шаги — большие перемены',
+  screenHints: {
+    plan: "Здесь задачи и привычки на каждый день: что сделать сегодня и что повторять.",
+    path: "Здесь долгое: цели, привычки и навыки. Смотри, как они растут неделя за неделей.",
+    recovery: "Здесь поддержка в трудную минуту: быстрые инструменты, разборы и то, что строишь заранее."
+  },
 
   telegram: {
     title: 'Telegram',
@@ -47,7 +52,7 @@ export const ruCommon = {
     dailyTime: 'Время сводки',
     timezone: 'Часовой пояс',
     timezoneHint: 'Часовой пояс в формате Europe/Kyiv. Время учитывает сезонный переход часов.',
-    privacy: 'Уведомления идут только в твой личный чат. При включённых командах запрос и краткая сводка дел передаются ИИ-Наставнику; личный дневник и записи восстановления не передаются автоматически.',
+    privacy: "Уведомления приходят в личный чат. При включённых командах Наставник получает запрос и сводку дел. Автоматический подбор заметок ObsidianWeb и приватных записей Stride, в том числе для фоновых подсказок, включается отдельно в настройках Наставника.",
     connect: 'Подключить Telegram',
     openBot: 'Открыть бота',
     confirm: 'Нажми «Запустить» в личном чате бота. Ссылка одноразовая, действует 10 минут. Затем вернись сюда.',
@@ -114,7 +119,7 @@ export const ruCommon = {
     today: 'Сегодня',
     path: 'Путь',
     plan: 'План',
-    recovery: 'Восстановление',
+    recovery: "Опора",
     chat: 'Наставник',
     progress: 'Прогресс',
     profile: 'Профиль',
@@ -127,6 +132,7 @@ export const ruCommon = {
   },
 
   common: {
+    gotIt: "Понятно",
     back: 'Назад',
     next: 'Далее',
     done: 'Готово',
@@ -223,7 +229,7 @@ export const ruCommon = {
     contractTitle: 'Контракт с собой',
     contractHint: 'Явное обещание удваивает шансы. Распишись пальцем.',
     contractText: (identity: string | null, mini: string, anchor: string | null) => {
-      const who = identity?.trim() ? `${identity.trim().replace(/[.…]+$/, '')}. ` : ''
+      const who = identity?.trim() ? `${identity.trim().replace(/[.\u2026]+$/, "")}. ` : ''
       const when = anchor?.trim() ? `: ${anchor.trim().toLowerCase()} —` : ':'
       return `${who}Я обещаю себе${when} ${mini.trim().toLowerCase()}. Даже в плохой день — хотя бы мини-версию.`
     },

@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "node ./node_modules/vite/bin/vite.js",
     "telegram": "bun server/telegram/index.js",
+    "bridge": "bun server/bridge/index.js",
+    "build:bridge": "bun build --compile --target=bun-linux-x64 --env=disable --no-compile-autoload-dotenv --no-compile-autoload-bunfig server/bridge/index.js --outfile artifacts/stride-bridge",
+    "build:mcp": "bun build --target=bun --env=disable server/mcp/index.js --outfile .local/deploy/stride-mcp.js",
+    "build:brain": "bun build --target=bun --env=disable server/brain/index.js --outfile .local/deploy/stride-brain.js && bun build --target=bun --env=disable server/brain/timing-report.js --outfile .local/deploy/timing-report.js",
     "build": "bun ./node_modules/typescript/bin/tsc -b && bun ./node_modules/vite/bin/vite.js build",
     "preview": "bun ./node_modules/vite/bin/vite.js preview",
     "test": "bunx vitest run",

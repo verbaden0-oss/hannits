@@ -1,8 +1,18 @@
 import { plural } from './shared'
 
 export const recoveryStrings = {
-      title: 'Восстановление',
-      subtitle: 'Личный план восстановления хранится на устройстве',
+      title: "Опора",
+      subtitle: "Личный план восстановления — на всех твоих устройствах",
+      groups: {
+        hard: "Трудно сейчас",
+        understand: "Разобраться",
+        strengthen: "Укрепиться"
+      },
+      groupHint: {
+        hard: "Сейчас подойдёт: пережить момент — SOS, волна тяги, HALT.",
+        understand: "Сейчас подойдёт: разобрать, что случилось — мысли, срыв, искажения.",
+        strengthen: "Сейчас подойдёт: собрать опору заранее — карточки, план, тренажёры."
+      },
       moodTracker: {
         title: 'Самочувствие',
         hint: 'Отмечай, как меняется состояние по дням.',
@@ -42,7 +52,7 @@ export const recoveryStrings = {
       intro:
         'Здесь можно собрать личные опоры и выбрать практику для непростого момента. Используй только то, что подходит тебе.',
       enableTitle: 'Мой план поддержки',
-      enableHint: 'Это необязательно. Записи хранятся на этом устройстве и не синхронизируются.',
+      enableHint: "Это необязательно. После входа в аккаунт записи сохраняются на сервере и доступны на всех твоих устройствах.",
       enable: 'Создать личный план',
       disable: 'Выключить',
       editPlan: 'Настроить',
@@ -200,7 +210,7 @@ export const recoveryStrings = {
         discussWithCoach: 'Разобрать с Наставником',
         deleteAction: 'Удалить запись',
         deleteConfirmTitle: 'Удалить эту запись о мысли?',
-        deleteConfirmHint: 'Запись исчезнет только с этого устройства.',
+        deleteConfirmHint: "Запись исчезнет со всех твоих устройств.",
         deletedToast: 'Запись удалена',
         countMeta: (n: number) => `${n} ${plural(n, 'запись', 'записи', 'записей')}`,
         promptFromThought: (dateLabel: string, thought: string) =>
@@ -223,7 +233,7 @@ export const recoveryStrings = {
         editAction: 'Изменить',
         deleteAction: 'Удалить',
         deleteConfirmTitle: (title: string) => `Удалить Coping-карту «${title}»?`,
-        deleteConfirmHint: 'Карточка будет удалена с этого устройства.',
+        deleteConfirmHint: "Карточка будет удалена со всех твоих устройств.",
         deletedToast: 'Coping-карта удалена',
         savedToast: 'Coping-карта сохранена',
         newTitle: 'Новая Coping-карта',
@@ -294,14 +304,14 @@ export const recoveryStrings = {
         riskSheetCount: (n: number, avg: string | null) =>
           avg ? `${n} ${plural(n, 'запись', 'записи', 'записей')} · ср. ${avg}/10` : `${n} ${plural(n, 'запись', 'записи', 'записей')}`,
         riskSheetPrepare: 'Открыть план на трудный момент',
-        enableTileMeta: 'Личный план · только на устройстве',
+        enableTileMeta: "План и личный дневник",
         openHistory: 'Открыть записи',
         thoughtFallbackTitle: 'Запись о мысли',
       },
       settingsTitle: 'Настройки восстановления',
       deleteData: 'Удалить данные восстановления',
       deleteTitle: 'Удалить данные восстановления?',
-      deleteHint: 'План, разборы и журнал тяги удалятся с этого устройства. Привычки и задачи останутся.',
+      deleteHint: "План, разборы и журнал тяги удалятся со всех твоих устройств. Привычки и задачи останутся.",
       deleteAction: 'Удалить',
       deleted: 'Данные восстановления удалены',
       halt: {
@@ -318,7 +328,7 @@ export const recoveryStrings = {
       },
       urge: {
         title: 'Замерить тягу',
-        hint: 'Назови силу и что под этим. Запись останется только на устройстве.',
+        hint: "Назови силу тяги и что за ней стоит. Запись сохранится в личном журнале.",
         intensity: 'Сила тяги',
         value: (n: number) => `${n} из 10`,
         whatLabel: 'Что тянет',

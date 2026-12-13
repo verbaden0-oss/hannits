@@ -24,7 +24,7 @@ export function CoachConsentSheet({ open, onClose, onAccept }: CoachConsentSheet
             </span>
             <div className="flex flex-col">
               <span className="text-body font-semibold">{ru.coachAi.consent.factsTitle}</span>
-              <span className="text-caption text-label-secondary">{ru.coachAi.consent.facts}</span>
+              <span className="text-caption text-label-secondary">{ru.coachAi.consent.facts(false)}</span>
             </div>
           </Card>
 

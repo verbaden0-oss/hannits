@@ -4,6 +4,7 @@ import { ru } from '../../src/content/ru.ts'
 import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { requestPersonal } from './request-personal.js';
 
 export function createCoachThoughtHandler({
   db,
@@ -11,11 +12,12 @@ export function createCoachThoughtHandler({
   enabled,
   models,
   limitsConfig,
+  personalContext = null,
   now,
   response,
   safeRecordEvent,
   checkAlertsAfterUsage,
-  hasGamblingWords,
+  hasGamblingWords
 }) {
   return async function handleThought(request, session) {
     if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
@@ -33,7 +35,8 @@ export function createCoachThoughtHandler({
 
     const scrubbedThought = scrub(rawThought)
     const system = SYSTEM_PROMPTS.thought
-    const user = userFor('thought', { thought: scrubbedThought })
+    const personal = requestPersonal(personalContext, db, session.id);
+    await personal.load(scrubbedThought);
     let successResult = null
     let lastFailReason = 'invalid-thought-shape'
 
@@ -44,10 +47,10 @@ export function createCoachThoughtHandler({
           kind: 'thought',
           model: models.fast,
           system,
-          user,
+          user: userFor("thought", personal.payload({ thought: scrubbedThought })),
           maxTokens: 500,
           temperature: 0.3,
-          timeoutMs: 20_000,
+          timeoutMs: 60000,
           userId: session.id,
         })
         const latencyMs = Math.max(0, now() - attemptStart)
@@ -115,13 +118,15 @@ export function createCoachThoughtHandler({
         })
       } catch (err) {
         lastFailReason = err.code || 'upstream-error'
-        db.recordUsage({ day, userId: session.id, kind: 'thought', model: models.fast, failure: true })
+        db.recordUsage({ day, userId: session.id, kind: 'thought', model: models.fast, failure: true, ...err.usage })
         checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') throw err
       }
     }
 
     checkAlertsAfterUsage(now(), day)
+    if (!personal.current())
+      return response(204);
     if (!successResult) {
       safeRecordEvent({
         ts: now(),

@@ -25,68 +25,83 @@ export function createLinkedMessageHandler({
   return async function handleLinkedMessage(message, initialUser, updateId) {
     const chatId = String(message.chat.id)
     const command = parseTelegramCommand(message.text)
-    const current = store.get(initialUser.id)
-    if (!current || current.state !== 'linked' || current.chat !== chatId) return
+    const linked = () => {
+      const user = store.get(initialUser.id);
+      return user?.id === initialUser.id && user.state === "linked" && user.chat === chatId ? user : null;
+    };
+    const current = linked()
+    if (!current)
+      return;
+    const send = async (...args) => {
+      if (linked())
+        return sendBotMessage(chatId, ...args);
+    };
 
     if (message.voice) {
-      await sendBotMessage(chatId, telegramCommandText.voiceUnsupported)
+      await send(telegramCommandText.voiceUnsupported)
       return
     }
 
     if (command === 'help') {
-      await sendBotMessage(chatId, telegramCommandText.help)
+      await send(telegramCommandText.help)
       return
     }
     if (command === 'ai_on') {
       store.put({ ...current, settings: { ...current.settings, commands: true } })
-      await sendBotMessage(chatId, telegramCommandText.enabled)
+      await send(telegramCommandText.enabled)
       return
     }
     if (command === 'ai_off') {
       store.put({ ...current, settings: { ...current.settings, commands: false } })
-      await sendBotMessage(chatId, telegramCommandText.disabled)
+      await send(telegramCommandText.disabled)
       return
     }
     if (command === 'today') {
       try {
         const session = await authenticateLinkedUser(current)
+        if (!linked())
+          return;
         const records = await pocketbase.records(session)
-        await sendBotMessage(chatId, formatTelegramToday(records, current.settings, clock()))
+        await send(formatTelegramToday(records, current.settings, clock()))
       } catch {
-        await sendBotMessage(chatId, telegramCommandText.unavailable)
+        await send(telegramCommandText.unavailable)
       }
       return
     }
     if (command) {
-      await sendBotMessage(chatId, telegramCommandText.help)
+      await send(telegramCommandText.help)
       return
     }
 
     const text = typeof message.text === 'string' ? message.text.trim() : ''
     if (!text) return
     if (!current.settings?.commands) {
-      await sendBotMessage(chatId, telegramCommandText.off)
+      await send(telegramCommandText.off)
       return
     }
     if (text.length > 400) {
-      await sendBotMessage(chatId, telegramCommandText.tooLong)
+      await send(telegramCommandText.tooLong)
       return
     }
     if (!coach || typeof coach.dispatch !== 'function') {
-      await sendBotMessage(chatId, telegramCommandText.unavailable)
+      await send(telegramCommandText.unavailable)
       return
     }
 
     const previousRequest = assistantLastRequest.get(current.id) ?? 0
     if (clock() - previousRequest < 2_500) {
-      await sendBotMessage(chatId, telegramCommandText.wait)
+      await send(telegramCommandText.wait)
       return
     }
     assistantLastRequest.set(current.id, clock())
 
     try {
       const session = await authenticateLinkedUser(current)
+      if (!linked()?.settings?.commands)
+        return;
       const records = await pocketbase.records(session)
+      if (!linked()?.settings?.commands)
+        return;
       const snapshot = buildTelegramSnapshot(records, current.settings, clock())
       const request = new Request('http://stride.internal/api/telegram/coach/chat', {
         method: 'POST',
@@ -96,40 +111,30 @@ export function createLinkedMessageHandler({
       const coachResponse = await coach.dispatch(request, 'coach/chat', session)
       const body = await coachResponse.json().catch(() => ({}))
 
+      if (!linked()?.settings?.commands)
+        return;
       if (!coachResponse.ok) {
-        await sendBotMessage(
-          chatId,
-          body?.error === 'coach-consent-required'
-            ? telegramCommandText.needConsent
-            : telegramCommandText.unavailable,
-        )
-        return
+        await send(body?.error === "coach-consent-required" ? telegramCommandText.needConsent : telegramCommandText.unavailable);
+        return;
       }
       if (body?.crisis) {
-        await sendBotMessage(chatId, telegramCommandText.crisis)
-        return
+        await send(telegramCommandText.crisis);
+        return;
       }
 
       const proposals = Array.isArray(body?.proposals) ? body.proposals : []
       const supported = proposals.filter((proposal) => supportsTelegramAction(proposal?.action))
       const directRequest = isExplicitTelegramAction(text)
       if (directRequest && proposals.length > 0 && supported.length === proposals.length) {
-        const latestUser = store.get(current.id)
-        if (
-          !latestUser ||
-          latestUser.state !== 'linked' ||
-          latestUser.chat !== chatId ||
-          !latestUser.settings?.commands
-        ) {
-          await sendBotMessage(chatId, telegramCommandText.disabled)
-          return
-        }
 
         const completed = []
         const failed = []
         const undoRows = []
         let currentRecords = records
         for (const [index, proposal] of supported.entries()) {
+          const latestUser = linked();
+          if (!latestUser?.settings?.commands)
+            return;
           try {
             const result = await applyTelegramCoachAction({
               rawAction: proposal.action,
@@ -140,6 +145,8 @@ export function createLinkedMessageHandler({
               clock,
               timezone: latestUser.settings?.timezone,
             })
+            if (!linked()?.settings?.commands)
+              return;
             if (!result.ok) {
               failed.push(String(proposal.title ?? '').slice(0, 60))
               continue
@@ -157,17 +164,19 @@ export function createLinkedMessageHandler({
           }
         }
 
+        if (!linked()?.settings?.commands)
+          return;
         if (completed.length > 0) {
-          const lines = completed.map((title) => `• ${title}`).join('\n')
-          const suffix = failed.length ? `\n\n${telegramCommandText.autoPartial}` : ''
-          await sendBotMessage(
-            chatId,
-            `${telegramCommandText.autoApplied}\n${lines}${suffix}`,
-            undoRows.length ? { inline_keyboard: undoRows } : null,
-          )
-          return
+          const lines = completed.map((title) => `• ${title}`).join(`
+`);
+          const suffix = failed.length ? `
+
+${telegramCommandText.autoPartial}` : "";
+          await send(`${telegramCommandText.autoApplied}
+${lines}${suffix}`, undoRows.length ? { inline_keyboard: undoRows } : null);
+          return;
         }
-        await sendBotMessage(chatId, failed.length ? telegramCommandText.stale : telegramCommandText.noAction)
+        await send(failed.length ? telegramCommandText.stale : telegramCommandText.noAction)
         return
       }
 
@@ -181,9 +190,9 @@ export function createLinkedMessageHandler({
       } else if (directRequest || supported.length > 0) {
         reply += `\n\n${telegramCommandText.noAction}`
       }
-      await sendBotMessage(chatId, reply)
+      await send(reply)
     } catch {
-      await sendBotMessage(chatId, telegramCommandText.unavailable).catch(() => {})
+      await send(telegramCommandText.unavailable).catch(() => {})
     }
   }
 }

@@ -36,6 +36,8 @@ export function telegramApi(token, fetcher = fetch) {
     return data.result
   }
 }
+const WORK_TABLES = new Set(["habits", "tasks", "checkins", "goals", "skills", "sessions", "cards", "profile"]);
+const WORK_FILTER = [...WORK_TABLES].map((table) => `tbl = "${table}"`).join(" || ");
 
 export function pocketbaseApi(baseUrl, fetcher = fetch) {
   const base = new URL(baseUrl)
@@ -79,12 +81,12 @@ export function pocketbaseApi(baseUrl, fetcher = fetch) {
       for (let page = 1; ; page++) {
         const params = new URLSearchParams({
           page: String(page), perPage: '500', sort: 'id', skipTotal: '1',
-          filter: `user = ${JSON.stringify(user.id)} && deleted = false`,
+          filter: `user = ${JSON.stringify(user.id)} && deleted = false && (${WORK_FILTER})`,
         })
         const body = await request(`/collections/stride_records/records?${params}`, user.token)
         if (!Array.isArray(body.items)) throw new ServiceError('server-unavailable')
         for (const row of body.items) {
-          if (row.user !== user.id) throw new ServiceError('server-unavailable')
+          if (row?.user !== user.id || row.deleted !== false || !WORK_TABLES.has(row.tbl)) throw new ServiceError('server-unavailable')
           records.push(row)
         }
         if (body.items.length < 500) return records
@@ -107,16 +109,32 @@ export function pocketbaseApi(baseUrl, fetcher = fetch) {
       if (create.status === 400) {
         // Record already exists (e.g. soft-deleted or newer clock on server): read server LWW timestamp and retry PATCH once.
         const existing = await rawRequest(`/collections/stride_records/records/${id}`, user.token, 'GET')
-        if (existing.status === 200 && existing.body && existing.body.user === user.id) {
-          const prevTs = typeof existing.body.clientUpdatedAt === 'number' ? existing.body.clientUpdatedAt : 0
-          const nextTs = Math.max(clientUpdatedAt, prevTs + 1)
-          const bumpedData = data && typeof data === 'object' ? { ...data, updatedAt: nextTs } : data
-          const retry = await rawRequest(`/collections/stride_records/records/${id}`, user.token, 'PATCH', {
-            data: bumpedData, deleted, clientUpdatedAt: nextTs,
-          })
-          if (retry.status === 200) return { ok: true, id, clientUpdatedAt: nextTs }
-          if (retry.status === 401 || retry.status === 403) throw new ServiceError('auth-required', 401)
+        if (existing.status === 401 || existing.status === 403)
+          throw new ServiceError("auth-required", 401);
+        const row = existing.body;
+        if (existing.status !== 200 || row?.id !== id || row.user !== user.id || row.tbl !== tbl || row.rid !== rid) {
+          throw new ServiceError("server-unavailable");
         }
+        const fresh = row.data;
+        if (tbl !== "checkins" || deleted !== false || row.deleted !== false || fresh?.id !== rid || data?.id !== rid || typeof data.habitId !== "string" || !data.habitId || data.habitId !== fresh.habitId || typeof data.date !== "string" || !data.date || data.date !== fresh.date || !["done", "mini", "miss"].includes(data.status) || data.status === "done" && data.count !== undefined && data.count !== fresh.count || !Number.isSafeInteger(row.clientUpdatedAt) || row.clientUpdatedAt < 0 || !Number.isSafeInteger(clientUpdatedAt)) {
+          throw new ServiceError("stale", 409);
+        }
+        if (fresh.status === data.status)
+          return { ok: true, id, clientUpdatedAt: row.clientUpdatedAt };
+        const nextTs = Math.max(clientUpdatedAt, row.clientUpdatedAt + 1);
+        if (!Number.isSafeInteger(nextTs))
+          throw new ServiceError("stale", 409);
+        const retry = await rawRequest(`/collections/stride_records/records/${id}`, user.token, "PATCH", {
+          data: { ...fresh, status: data.status, updatedAt: nextTs },
+          deleted: false,
+          clientUpdatedAt: nextTs
+        });
+        if (retry.status === 200)
+          return { ok: true, id, clientUpdatedAt: nextTs };
+        if (retry.status === 401 || retry.status === 403)
+          throw new ServiceError("auth-required", 401);
+        if (retry.status === 404)
+          throw new ServiceError("stale", 409);
       }
       throw new ServiceError('server-unavailable')
     },

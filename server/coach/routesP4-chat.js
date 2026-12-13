@@ -10,9 +10,16 @@ import { validateCoachText, validateTherapistReply } from '../../src/engine/coac
 import { ru } from '../../src/content/ru.ts'
 import { scrub, scrubValue } from './scrub.js'
 import { checkLimits } from './limits.js'
-import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor, KNOWLEDGE_PROMPT } from './prompts.js';
 import { compactChatSnapshot, MAX_CHAT_USER_BYTES, readBoundedJsonBody } from './chat-context.js'
 import { parseChatSnapshot, parseClinicalContext } from './chat-snapshot-schema.js'
+import { randomUUID } from 'crypto';
+import { requestPersonal } from './request-personal.js';
+import { readPersonaForChat } from './persona-chat.js';
+import { parseOpenLoop, validateFollowUp, computeNotBefore, LOOP_TTL_MS } from './open-loop.js';
+import { recordChatClaims } from './claims-chat.js';
+import { parseSessionRecap } from './session-recap.js';
+import { createTiming } from '../shared/timing.js';
 
 const STREAM_META_MARKER = '---STRIDE_META---'
 
@@ -40,6 +47,7 @@ function parseMetaTrailer(rawTail) {
     return {}
   }
 }
+const errorCode = (err) => typeof err?.code === "string" ? err.code : "upstream-error";
 
 function sseFrame(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
@@ -72,14 +80,18 @@ export function createCoachChatHandler({
   enabled,
   models,
   limitsConfig,
+  personalContext = null,
   now,
   response,
   safeRecordEvent,
   checkAlertsAfterUsage,
+  onPersonaChange = () => {},
+  log = console.log
 }) {
   return async function handleChat(request, session) {
     if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
     if (!enabled || !deepseek) return response(503, { error: 'coach-disabled' })
+    const timing = createTiming();
 
     const settings = db.getSettings(session.id)
     if (!settings.enabled) return response(403, { error: 'coach-consent-required' })
@@ -112,7 +124,7 @@ export function createCoachChatHandler({
         )
       : []
     const crisisHistory = validHistoryEntries.filter((message) => message.role === 'user').map((message) => message.text)
-    const historyEntries = validHistoryEntries.slice(-historyLimit)
+    const historyEntries = body?.historyScope === "standard" ? validHistoryEntries.slice(-historyLimit) : []
     const history = historyEntries.map((message) => ({
       role: message.role,
       text: message.text.trim().slice(0, historyItemCap),
@@ -185,14 +197,7 @@ export function createCoachChatHandler({
       if (!compacted.ok) return response(400, { error: compacted.error })
       snapshot = compacted.snapshot
     }
-
-    const parsedClinical = isAppChannel && body?.clinicalContext ? parseClinicalContext(body.clinicalContext) : null
-    const cleanClinical = parsedClinical ? scrubValue(parsedClinical) : null
-    const copingCardIds = new Set(
-      Array.isArray(cleanClinical?.recoveryPillars?.copingCards)
-        ? cleanClinical.recoveryPillars.copingCards.map((c) => c.id).filter(Boolean)
-        : [],
-    )
+    const cleanClinical = isAppChannel ? parseClinicalContext(body?.clinicalContext) : null
 
     const allowedNums = brief ? allowedNumbers(brief) : new Set([1, 2, 3, 4, 5, 7, 10, 15, 20, 30])
     for (const number of [1, 2, 3, 4, 5, 7, 10, 15, 20, 30]) allowedNums.add(number)
@@ -214,6 +219,13 @@ export function createCoachChatHandler({
         }
       : null
     const cleanSnapshot = snapshot ? scrubValue(snapshot) : null
+    const persona = scrubValue(readPersonaForChat(db, session.id, rawMsg));
+    const recapInput = parseSessionRecap(body?.previousSession);
+    const previousSession = recapInput ? { daysAgo: recapInput.daysAgo, text: scrub(recapInput.text) } : null;
+    const openLoopInput = isAppChannel ? parseOpenLoop(body?.openLoop) : null;
+    const openLoop = openLoopInput ? { daysAgo: openLoopInput.daysAgo, question: scrub(openLoopInput.question) } : null;
+    const agentSummaryRaw = isAppChannel && typeof db.getAgentState === "function" ? db.getAgentState(session.id)?.situationSummary : "";
+    const agentSummary = typeof agentSummaryRaw === "string" && agentSummaryRaw.trim() ? scrub(agentSummaryRaw.trim()).slice(0, 260) : null;
     const cleanMsg = scrub(rawMsg)
     const cleanHistory = history.map((message) => ({ role: message.role, text: scrub(message.text) }))
     const cleanPayload = {
@@ -223,11 +235,19 @@ export function createCoachChatHandler({
       ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
       ...(brief ? { brief } : {}),
       ...(cleanSnapshot ? { snapshot: cleanSnapshot } : {}),
+      ...persona ? { persona } : {},
+      ...previousSession ? { previousSession } : {},
+      ...openLoop ? { openLoop } : {},
+      ...agentSummary ? { agentSummary } : {},
       ...(cleanClinical ? { clinicalContext: cleanClinical } : {}),
     }
     if (new TextEncoder().encode(JSON.stringify(cleanPayload)).byteLength > MAX_CHAT_USER_BYTES) {
       return response(413, { error: 'context-too-large' })
     }
+    const personal = requestPersonal(personalContext, db, session.id);
+    await timing.stage("personalMs", () => personal.load(cleanMsg));
+    if (new TextEncoder().encode(JSON.stringify(personal.payload(cleanPayload))).byteLength > MAX_CHAT_USER_BYTES)
+      personal.omit();
 
     const allBanned = [
       ...ru.coachAi.lexicon.banned,
@@ -245,26 +265,35 @@ export function createCoachChatHandler({
     const useDeepModel = Boolean(isAppChannel && (cleanClinical || cleanThoughtContext || history.length >= 2) && models.deep)
     const primaryModel = useDeepModel ? models.deep : models.fast
 
-    const buildChatMessages = (systemPrompt) => {
+    const buildChatMessages = (systemPrompt, knowledgeMap = null) => {
       if (!isAppChannel) {
         return [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userFor('chat', cleanPayload) },
-        ]
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userFor("chat", personal.payload(cleanPayload)) }
+        ];
       }
       const contextBlock = {
         channel,
-        ...(cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {}),
-        ...(brief ? { brief } : {}),
-        ...(cleanSnapshot ? { snapshot: cleanSnapshot } : {}),
-        ...(cleanClinical ? { clinicalContext: cleanClinical } : {}),
-      }
+        ...cleanThoughtContext ? { thoughtContext: cleanThoughtContext } : {},
+        ...brief ? { brief } : {},
+        ...cleanSnapshot ? { snapshot: cleanSnapshot } : {},
+        ...persona ? { persona } : {},
+        ...previousSession ? { previousSession } : {},
+        ...openLoop ? { openLoop } : {},
+        ...agentSummary ? { agentSummary } : {},
+        ...cleanClinical ? { clinicalContext: cleanClinical } : {}
+      };
+      const extra = personal.payload({});
       return [
-        { role: 'system', content: systemPrompt },
-        { role: 'system', content: `Контекст пользователя Stride (JSON):\n${JSON.stringify(contextBlock)}` },
+        { role: "system", content: systemPrompt },
+        ...knowledgeMap !== null ? [{ role: "system", content: KNOWLEDGE_PROMPT }] : [],
+        { role: "system", content: `Контекст пользователя Stride (JSON):
+${JSON.stringify(contextBlock)}` },
+        ...extra.personal ? [{ role: "user", content: JSON.stringify(extra) }] : [],
+        ...knowledgeMap && personal.current() ? [{ role: "user", content: JSON.stringify({ knowledgeMap }) }] : [],
         ...cleanHistory.map((m) => ({ role: m.role, content: m.text })),
-        { role: 'user', content: cleanMsg },
-      ]
+        { role: "user", content: cleanMsg }
+      ];
     }
 
     const buildFallback = (reason) => {
@@ -294,90 +323,153 @@ export function createCoachChatHandler({
         widgets: [],
         memoryNote: null,
         memoryUpdates: [],
+        followUp: null,
       }
     }
+    const isAfterLapse = brief?.pacing === "afterLapse" || parsedFullSnapshot?.now?.pacing === "afterLapse" || snapshot?.now?.pacing === "afterLapse" || settings.pacing === "afterLapse" || body?.clinicalContext?.afterLapse === true;
 
-    const finalizeOutputs = (rawReply, rawProposals, rawWidgets, rawUpdates, rawNote, modelUsed, latencyMs) => {
-      const text = isAppChannel
-        ? sanitizeTherapistProse(rawReply)
-        : rawReply.replace(/[*_`#]+/g, '').replace(/\s{2,}/g, ' ').trim()
-      const validation = isAppChannel
-        ? validateTherapistReply(text, {
-            maxChars: 2400,
-            maxSentences: 28,
-            bannedPhrases: therapistBanned,
-          })
-        : validateCoachText(text, {
-            maxChars: 680,
-            maxSentences: 6,
-            allowedNumbers: allowedNums,
-            bannedWords: allBanned,
-          })
-      if (!validation.ok) return { ok: false, reason: validation.reason }
-
-      const proposals = validateAiProposals(rawProposals, snapshot, allBanned, { copingCardIds })
-      const widgets = isAppChannel ? validateChatWidgets(rawWidgets, therapistBanned) : []
-      const rawUpdatesList = Array.isArray(rawUpdates)
-        ? rawUpdates
-            .filter((update) => update && typeof update === 'object' && typeof update.text === 'string')
-            .map((update) => ({
-              ...update,
-              text: scrub(update.text),
-              ...(typeof update.reasoning === 'string' ? { reasoning: scrub(update.reasoning) } : {}),
-            }))
-            .filter((update) =>
-              !update.text.includes('[скрыто]') &&
-              !(typeof update.reasoning === 'string' && update.reasoning.includes('[скрыто]')))
-        : []
-      const memoryUpdates = validateMemoryUpdates(
-        rawUpdatesList,
-        existingMemoryIds,
-        existingMemoryTexts,
-        memoryBanned,
-      )
-      const scrubbedNote = rawNote && typeof rawNote === 'object' && typeof rawNote.text === 'string'
-        ? { category: rawNote.category, text: scrub(rawNote.text) }
-        : null
-      let memoryNote = scrubbedNote && !scrubbedNote.text.includes('[скрыто]')
-        ? validateMemoryNote(scrubbedNote, existingMemoryTexts, memoryBanned)
-        : null
-      if (!memoryNote && memoryUpdates.length > 0 && memoryUpdates[0].op === 'add') {
-        memoryNote = { category: memoryUpdates[0].category, text: memoryUpdates[0].text }
+    const finalizeOutputs = (rawReply, rawProposals, rawWidgets, rawUpdates, rawNote, modelUsed, latencyMs, rawFollowUp = null) => {
+      if (!personal.current())
+        return { ok: false, reason: "consent-changed" };
+      const text = isAppChannel ? sanitizeTherapistProse(rawReply) : rawReply.replace(/[*_`#]+/g, "").replace(/\s{2,}/g, " ").trim();
+      const validation = isAppChannel ? validateTherapistReply(text, {
+        maxChars: 2400,
+        maxSentences: 28,
+        bannedPhrases: therapistBanned
+      }) : validateCoachText(text, {
+        maxChars: 680,
+        maxSentences: 6,
+        allowedNumbers: allowedNums,
+        bannedWords: allBanned
+      });
+      if (!validation.ok)
+        return { ok: false, reason: validation.reason };
+      const proposals = validateAiProposals(rawProposals, snapshot, allBanned);
+      const widgets = isAppChannel ? validateChatWidgets(rawWidgets, therapistBanned) : [];
+      const rawUpdatesList = Array.isArray(rawUpdates) ? rawUpdates.filter((update) => update && typeof update === "object" && typeof update.text === "string").map((update) => ({
+        ...update,
+        text: scrub(update.text),
+        ...typeof update.reasoning === "string" ? { reasoning: scrub(update.reasoning) } : {}
+      })).filter((update) => !update.text.includes("[скрыто]") && !(typeof update.reasoning === "string" && update.reasoning.includes("[скрыто]"))) : [];
+      const memoryUpdates = validateMemoryUpdates(rawUpdatesList, existingMemoryIds, existingMemoryTexts, memoryBanned);
+      const scrubbedNote = rawNote && typeof rawNote === "object" && typeof rawNote.text === "string" ? { category: rawNote.category, text: scrub(rawNote.text) } : null;
+      let memoryNote = scrubbedNote && !scrubbedNote.text.includes("[скрыто]") ? validateMemoryNote(scrubbedNote, existingMemoryTexts, memoryBanned) : null;
+      if (!memoryNote && memoryUpdates.length > 0 && memoryUpdates[0].op === "add") {
+        memoryNote = { category: memoryUpdates[0].category, text: memoryUpdates[0].text };
       }
-
+      if (memoryUpdates.length > 0) {
+        try {
+          const settings = db.getSettings(session.id);
+          const changed = recordChatClaims({
+            db,
+            userId: session.id,
+            updates: memoryUpdates,
+            userMessage: rawMsg,
+            nowIso: new Date(now()).toISOString(),
+            isOwner: personalContext?.isAvailable?.(session.id) === true,
+            consented: settings.enabled === true && Boolean(settings.notes_consent_at)
+          });
+          if (changed.created || changed.reinforced)
+            onPersonaChange();
+        } catch {}
+      }
+      const followUp = isAppChannel && !isAfterLapse ? validateFollowUp(rawFollowUp, { allowedNums, banned: memoryBanned }) : null;
+      try {
+        if (openLoop && typeof db.getOpenLoop === "function" && typeof db.closeAgentLoop === "function") {
+          const activeLoop = db.getOpenLoop(session.id);
+          if (activeLoop)
+            db.closeAgentLoop(session.id, activeLoop.id, "answered", now());
+        }
+        if (followUp && typeof db.upsertAgentLoop === "function") {
+          const loopNow = now();
+          const sourceFields = personal.sourceFields();
+          const isPrivateLoop = Boolean(Array.isArray(sourceFields.sources) && sourceFields.sources.length > 0 || cleanClinical || cleanThoughtContext);
+          db.upsertAgentLoop(session.id, {
+            id: `chat:${randomUUID().slice(0, 10)}`,
+            question: followUp.question,
+            source: "chat",
+            experimentId: null,
+            whenKind: followUp.when,
+            notBefore: computeNotBefore(followUp.when, loopNow),
+            firstShownAt: null,
+            expiresAt: loopNow + LOOP_TTL_MS,
+            status: "open",
+            private: isPrivateLoop,
+            createdAt: loopNow,
+            closedAt: null
+          });
+          safeRecordEvent({
+            ts: loopNow,
+            userId: session.id,
+            event: "loop_created",
+            kind: "agent",
+            source: "ai",
+            outcome: followUp.when
+          });
+        }
+      } catch {}
       safeRecordEvent({
         ts: now(),
         userId: session.id,
-        event: 'chat_served',
-        kind: 'chat',
-        source: 'ai',
+        event: "chat_served",
+        kind: "chat",
+        source: "ai",
         model: modelUsed,
         promptVersion: PROMPT_VERSION,
-        latencyMs,
-      })
-      return { ok: true, data: { reply: text, proposals, widgets, memoryNote, memoryUpdates } }
+        latencyMs
+      });
+      return { ok: true, data: { reply: text, proposals, widgets, memoryNote, memoryUpdates, followUp, ...personal.sourceFields() } };
     }
 
     if (wantsStream && typeof deepseek.streamChat === 'function') {
       const encoder = new TextEncoder()
+      const hangUp = new AbortController;
+      const closed = () => hangUp.signal.aborted;
       const streamBody = new ReadableStream({
+        cancel() {
+          hangUp.abort();
+        },
         async start(controller) {
-          const emit = (event, payload) => {
-            controller.enqueue(encoder.encode(sseFrame(event, payload)))
-          }
+          const send = (frame) => {
+            if (closed())
+              return;
+            try {
+              controller.enqueue(encoder.encode(frame));
+            } catch {
+              hangUp.abort();
+            }
+          };
+          const emit = (event, payload) => send(sseFrame(event, payload))
+          const emitText = (text) => {
+            timing.mark("firstTextMs");
+            emit("delta", { delta: sanitizeStreamChunk(text) });
+          };
           const startMs = performance.now()
           let modelUsed = primaryModel
+          let outcome = "ok";
+          let fallback = null;
           let pendingHold = ''
           let metaStarted = false
+          let lastThinkingPing = 0;
           const markerLen = STREAM_META_MARKER.length
+          const handleThinking = () => {
+            const nowMs = Date.now();
+            if (nowMs - lastThinkingPing < 5000)
+              return;
+            lastThinkingPing = nowMs;
+            send(`: thinking
+
+`);
+          };
 
           const handleDelta = (delta) => {
-            if (metaStarted) return
+            if (metaStarted || !personal.current())
+              return;
             pendingHold += delta
             const idx = pendingHold.indexOf(STREAM_META_MARKER)
             if (idx !== -1) {
               const before = pendingHold.slice(0, idx)
-              if (before) emit('delta', { delta: sanitizeStreamChunk(before) })
+              if (before) emitText(before)
               metaStarted = true
               pendingHold = ''
               return
@@ -385,29 +477,37 @@ export function createCoachChatHandler({
             if (pendingHold.length > markerLen) {
               const safeChunk = pendingHold.slice(0, pendingHold.length - markerLen)
               pendingHold = pendingHold.slice(pendingHold.length - markerLen)
-              if (safeChunk) emit('delta', { delta: sanitizeStreamChunk(safeChunk) })
+              if (safeChunk) emitText(safeChunk)
             }
           }
 
           try {
             let streamed
+            const knowledge = personal.knowledge();
+            const knowledgeMap = knowledge ? await timing.stage("mapMs", () => knowledge.map()) : null;
             try {
               streamed = await deepseek.streamChat({
                 kind: 'chat',
                 model: primaryModel,
-                messages: buildChatMessages(SYSTEM_PROMPTS.therapistStream),
+                messages: buildChatMessages(SYSTEM_PROMPTS.therapistStream, knowledgeMap),
+                ...knowledge ? { tools: knowledge.tools, runTool: knowledge.run } : {},
                 maxTokens: 1600,
                 temperature: 0.52,
-                timeoutMs: 32_000,
+                timeoutMs: 120000,
                 userId: session.id,
                 onDelta: handleDelta,
+                onThinking: handleThinking,
+                onStep: timing.step,
+                signal: hangUp.signal,
               })
             } catch (primaryErr) {
-              if (primaryErr.status === 429 || primaryErr.code === 'coach-unavailable' || primaryErr.code === 'coach-blocked') {
+              if (closed() || primaryErr.status === 429 || primaryErr.code === 'coach-unavailable' || primaryErr.code === 'coach-blocked') {
                 throw primaryErr
               }
-              if (primaryModel !== models.fast && !metaStarted) {
+              if ((primaryModel !== models.fast || knowledge) && !metaStarted) {
+                db.recordUsage({ day, userId: session.id, kind: "chat", model: primaryModel, failure: true, ...primaryErr.usage });
                 modelUsed = models.fast
+                fallback = errorCode(primaryErr);
                 pendingHold = ''
                 streamed = await deepseek.streamChat({
                   kind: 'chat',
@@ -415,18 +515,24 @@ export function createCoachChatHandler({
                   messages: buildChatMessages(SYSTEM_PROMPTS.therapistStream),
                   maxTokens: 1400,
                   temperature: 0.52,
-                  timeoutMs: 22_000,
+                  timeoutMs: 90000,
                   userId: session.id,
                   onDelta: handleDelta,
+                  onThinking: handleThinking,
+                  onStep: timing.step,
+                  signal: hangUp.signal,
                 })
               } else {
                 throw primaryErr
               }
             }
 
-            if (!metaStarted && pendingHold) {
-              const cleanLeftover = pendingHold.replace(STREAM_META_MARKER, '')
-              if (cleanLeftover) emit('delta', { delta: sanitizeStreamChunk(cleanLeftover) })
+            if (closed())
+              throw Object.assign(new Error("client-closed"), { usage: streamed.usage });
+            if (personal.current() && !metaStarted && pendingHold) {
+              const cleanLeftover = pendingHold.replace(STREAM_META_MARKER, "");
+              if (cleanLeftover)
+                emitText(cleanLeftover);
             }
 
             const markerIdx = streamed.text.indexOf(STREAM_META_MARKER)
@@ -435,15 +541,7 @@ export function createCoachChatHandler({
             const meta = parseMetaTrailer(rawMeta)
             const latencyMs = Math.round(performance.now() - startMs)
 
-            const finalized = finalizeOutputs(
-              rawProse,
-              meta.proposals,
-              meta.widgets,
-              meta.memoryUpdates,
-              meta.memoryNote,
-              modelUsed,
-              latencyMs,
-            )
+            const finalized = finalizeOutputs(rawProse, meta.proposals, meta.widgets, meta.memoryUpdates, meta.memoryNote, modelUsed, latencyMs, meta.followUp)
 
             db.recordUsage({
               day,
@@ -461,18 +559,25 @@ export function createCoachChatHandler({
             if (finalized.ok) {
               emit('done', { crisis: false, ...finalized.data })
             } else {
+              outcome = finalized.reason;
               emit('done', buildFallback(finalized.reason))
             }
           } catch (err) {
-            db.recordUsage({ day, userId: session.id, kind: 'chat', model: modelUsed, failure: true })
+            outcome = closed() ? "client-closed" : errorCode(err)
+            db.recordUsage({ day, userId: session.id, kind: "chat", model: modelUsed, failure: !closed(), ...err.usage });
+            if (closed())
+              return;
             checkAlertsAfterUsage(now(), day)
             if (err.status === 429 || err.code === 'coach-unavailable') {
               emit('error', { error: err.code || 'coach-unavailable', status: err.status || 503 })
             } else {
-              emit('done', buildFallback(err.code || 'upstream-error'))
+              emit('done', buildFallback(outcome))
             }
           } finally {
-            controller.close()
+            log(timing.line({ kind: "chat", model: modelUsed, outcome: outcome.replace(/^(banned).*/s, "$1"), ...fallback ? { fallback } : {} }))
+            try {
+              controller.close();
+            } catch {}
           }
         },
       })
@@ -500,20 +605,12 @@ export function createCoachChatHandler({
           messages: buildChatMessages(isAppChannel ? SYSTEM_PROMPTS.therapistChat : SYSTEM_PROMPTS.chat),
           maxTokens: isAppChannel ? 1600 : 950,
           temperature: isAppChannel ? 0.5 : 0.45,
-          timeoutMs: attemptModel === models.deep ? 32_000 : 18_000,
+          timeoutMs: attemptModel === models.deep ? 120000 : 90000,
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
         const rawText = typeof res.json?.reply === 'string' ? res.json.reply.trim() : ''
-        const finalized = finalizeOutputs(
-          rawText,
-          res.json?.proposals,
-          res.json?.widgets,
-          res.json?.memoryUpdates,
-          res.json?.memoryNote,
-          attemptModel,
-          latencyMs,
-        )
+        const finalized = finalizeOutputs(rawText, res.json?.proposals, res.json?.widgets, res.json?.memoryUpdates, res.json?.memoryNote, attemptModel, latencyMs, res.json?.followUp)
         if (!finalized.ok) lastFailReason = finalized.reason
 
         db.recordUsage({
@@ -527,13 +624,15 @@ export function createCoachChatHandler({
           outTokens: res.usage?.outTokens ?? 0,
           usd: res.usage?.usd ?? 0,
         })
+        if (!personal.current())
+          break;
         if (finalized.ok) {
           chatOutput = finalized.data
           break
         }
       } catch (err) {
-        lastFailReason = err.code || 'upstream-error'
-        db.recordUsage({ day, userId: session.id, kind: 'chat', model: attemptModel, failure: true })
+        lastFailReason = errorCode(err)
+        db.recordUsage({ day, userId: session.id, kind: 'chat', model: attemptModel, failure: true, ...err.usage })
         checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') throw err
       }
@@ -545,11 +644,7 @@ export function createCoachChatHandler({
     }
     return response(200, {
       crisis: false,
-      reply: chatOutput.reply,
-      proposals: chatOutput.proposals,
-      widgets: chatOutput.widgets,
-      memoryNote: chatOutput.memoryNote,
-      memoryUpdates: chatOutput.memoryUpdates,
+      ...chatOutput,
     })
   }
 }

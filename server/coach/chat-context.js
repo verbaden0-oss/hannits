@@ -11,14 +11,14 @@ const STOP_WORDS = new Set([
   'цель', 'цели', 'навык', 'навыки', 'план', 'планы', 'дело', 'дела',
 ])
 
-function terms(text) {
+export function terms(text) {
   return new Set(
     (String(text ?? '').toLocaleLowerCase('ru').match(/[\p{L}\p{N}]{3,}/gu) ?? [])
       .filter((word) => !STOP_WORDS.has(word)),
   )
 }
 
-function relevance(text, queryTerms) {
+export function relevance(text, queryTerms) {
   const candidateTerms = terms(text)
   let score = 0
   for (const query of queryTerms) {
@@ -59,14 +59,14 @@ export function compactChatSnapshot(input, queryText) {
 
   const query = String(queryText ?? '')
   const queryTerms = terms(query)
-  const taskIntent = /задач|дела|план|расплан|перенес|расписан|срок|приоритет|времени/i.test(query)
-  const habitIntent = /привыч|ритуал|режим|мини[- ]?верси|отмети/i.test(query)
-  const goalIntent = /цел[а-яё]*|развит|прогресс|приоритет/i.test(query)
-  const skillIntent = /навык|обуч|практик|хобби|учить/i.test(query)
-  const memoryIntent = /помн|предпоч|обычно|раньше|досье|учти|запом|памят|заметк|обо мне/i.test(query)
-  const progressIntent = /прогресс|сколько сделал|что получилось|итог|динамик/i.test(query)
-  const moodIntent = /настроен|энерг|стресс|устал|тревож|эмоц|самочувств|спит|сплю/i.test(query)
-  const cbtOrRecoveryIntent = /тяг|срыв|игр|ставк|казин|слот|депозит|мысл|искажен|убежден|стыд|вин|злост|одиноч|скук|боюсь|страх|плохо|тяжел|накрыв|сорва|держит|опор|копинг|психолог|терап|разбер|поговор|чувств|отыгр/i.test(query)
+  const taskIntent = /\u0437\u0430\u0434\u0430\u0447|\u0434\u0435\u043B\u0430|\u043F\u043B\u0430\u043D|\u0440\u0430\u0441\u043F\u043B\u0430\u043D|\u043F\u0435\u0440\u0435\u043D\u0435\u0441|\u0440\u0430\u0441\u043F\u0438\u0441\u0430\u043D|\u0441\u0440\u043E\u043A|\u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442|\u0432\u0440\u0435\u043C\u0435\u043D\u0438/i.test(query)
+  const habitIntent = /\u043F\u0440\u0438\u0432\u044B\u0447|\u0440\u0438\u0442\u0443\u0430\u043B|\u0440\u0435\u0436\u0438\u043C|\u043C\u0438\u043D\u0438[- ]?\u0432\u0435\u0440\u0441\u0438|\u043E\u0442\u043C\u0435\u0442\u0438/i.test(query)
+  const goalIntent = /\u0446\u0435\u043B[\u0430-\u044F\u0451]*|\u0440\u0430\u0437\u0432\u0438\u0442|\u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441|\u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442/i.test(query)
+  const skillIntent = /\u043D\u0430\u0432\u044B\u043A|\u043E\u0431\u0443\u0447|\u043F\u0440\u0430\u043A\u0442\u0438\u043A|\u0445\u043E\u0431\u0431\u0438|\u0443\u0447\u0438\u0442\u044C/i.test(query)
+  const memoryIntent = /\u043F\u043E\u043C\u043D|\u043F\u0440\u0435\u0434\u043F\u043E\u0447|\u043E\u0431\u044B\u0447\u043D\u043E|\u0440\u0430\u043D\u044C\u0448\u0435|\u0434\u043E\u0441\u044C\u0435|\u0443\u0447\u0442\u0438|\u0437\u0430\u043F\u043E\u043C|\u043F\u0430\u043C\u044F\u0442|\u0437\u0430\u043C\u0435\u0442\u043A|\u043E\u0431\u043E \u043C\u043D\u0435/i.test(query)
+  const progressIntent = /\u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441|\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0441\u0434\u0435\u043B\u0430\u043B|\u0447\u0442\u043E \u043F\u043E\u043B\u0443\u0447\u0438\u043B\u043E\u0441\u044C|\u0438\u0442\u043E\u0433|\u0434\u0438\u043D\u0430\u043C\u0438\u043A/i.test(query)
+  const moodIntent = /\u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D|\u044D\u043D\u0435\u0440\u0433|\u0441\u0442\u0440\u0435\u0441\u0441|\u0443\u0441\u0442\u0430\u043B|\u0442\u0440\u0435\u0432\u043E\u0436|\u044D\u043C\u043E\u0446|\u0441\u0430\u043C\u043E\u0447\u0443\u0432\u0441\u0442\u0432|\u0441\u043F\u0438\u0442|\u0441\u043F\u043B\u044E/i.test(query)
+  const cbtOrRecoveryIntent = /\u0442\u044F\u0433|\u0441\u0440\u044B\u0432|\u0438\u0433\u0440|\u0441\u0442\u0430\u0432\u043A|\u043A\u0430\u0437\u0438\u043D|\u0441\u043B\u043E\u0442|\u0434\u0435\u043F\u043E\u0437\u0438\u0442|\u043C\u044B\u0441\u043B|\u0438\u0441\u043A\u0430\u0436\u0435\u043D|\u0443\u0431\u0435\u0436\u0434\u0435\u043D|\u0441\u0442\u044B\u0434|\u0432\u0438\u043D|\u0437\u043B\u043E\u0441\u0442|\u043E\u0434\u0438\u043D\u043E\u0447|\u0441\u043A\u0443\u043A|\u0431\u043E\u044E\u0441\u044C|\u0441\u0442\u0440\u0430\u0445|\u043F\u043B\u043E\u0445\u043E|\u0442\u044F\u0436\u0435\u043B|\u043D\u0430\u043A\u0440\u044B\u0432|\u0441\u043E\u0440\u0432\u0430|\u0434\u0435\u0440\u0436\u0438\u0442|\u043E\u043F\u043E\u0440|\u043A\u043E\u043F\u0438\u043D\u0433|\u043F\u0441\u0438\u0445\u043E\u043B\u043E\u0433|\u0442\u0435\u0440\u0430\u043F|\u0440\u0430\u0437\u0431\u0435\u0440|\u043F\u043E\u0433\u043E\u0432\u043E\u0440|\u0447\u0443\u0432\u0441\u0442\u0432|\u043E\u0442\u044B\u0433\u0440/i.test(query)
 
   const tasks = choose(
     snapshot.tasks,

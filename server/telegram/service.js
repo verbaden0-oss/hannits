@@ -5,7 +5,7 @@ import { sendWebPush } from './webpush.js'
 import { createLinkedMessageHandler } from './linked-message.js'
 import { createCallbackQueryHandler } from './callback-handler.js'
 import { createTelegramPoller } from './polling.js'
-import { createNotificationRunner } from './reminders.js'
+import { createNotificationRunner, samePushSubscription } from './reminders.js';
 import { PUBLIC_ERRORS } from './errors.js'
 
 function isValidPushEndpoint(endpoint) {
@@ -122,28 +122,47 @@ export function createService({ store, vault, pocketbase, telegram, configured, 
         const current = store.get(session.id) ?? userWithSession(session)
         const tz = typeof body?.timezone === 'string' && body.timezone ? body.timezone : current.settings?.timezone
         const settings = tz ? { ...current.settings, timezone: tz } : current.settings
-        const user = { ...current, push_subscription: sub, settings }
+        const bindingId = body?.bindingId;
+        if (bindingId && store.users().some((other) => other.id !== session.id && other.push_subscription?.endpoint === sub.endpoint)) {
+          return response(409, { error: "push-binding-conflict" });
+        }
+        if (bindingId != null && (typeof bindingId !== "string" || !/^[a-f0-9-]{36}$/i.test(bindingId)))
+          throw new ServiceError("invalid-settings", 400);
+        const user = { ...current, push_subscription: { endpoint: sub.endpoint, keys: { auth: sub.keys.auth, p256dh: sub.keys.p256dh }, bindingId: bindingId ?? null }, settings }
         store.put(user)
-        return response(200, { ok: true })
+        return response(200, { ok: true, ownerId: session.id, bindingId: bindingId ?? null })
       }
-      if (action === 'test-push' && request.method === 'POST') {
+      if (action === "push-subscription" && request.method === "DELETE") {
+        const body = await request.json().catch(() => null);
         const current = store.get(session.id)
-        if (!current?.push_subscription) throw new ServiceError('not-connected', 409)
-        if (!vapid?.publicKey || !vapid?.privateKey) throw new ServiceError('server-unavailable', 503)
+        if (samePushSubscription(current?.push_subscription, { ...body?.subscription, bindingId: body?.bindingId ?? null }))
+          store.put({ ...current, push_subscription: null });
+        return response(200, { ok: true });
+      }
+      if (action === "test-push" && request.method === "POST") {
+        const current = store.get(session.id);
+        if (!current?.push_subscription)
+          throw new ServiceError("not-connected", 409);
+        if (!vapid?.publicKey || !vapid?.privateKey)
+          throw new ServiceError("server-unavailable", 503);
         try {
-          await sendPush(current.push_subscription, {
-            title: 'Stride',
-            body: '🔔 Тестовое уведомление с сервера Stride доставлено!',
-            url: '/today'
-          }, vapid)
-          return response(200, { ok: true })
+          if (!current.push_subscription.bindingId)
+            throw new ServiceError("not-connected", 409);
+          await sendPush(current.push_subscription, { ownerId: session.id, bindingId: current.push_subscription.bindingId, notification: {
+            title: "Stride",
+            body: "🔔 Тестовое уведомление с сервера Stride доставлено!",
+            url: "/today"
+          } }, vapid);
+          return response(200, { ok: true });
         } catch (err) {
-          if (err.status === 404 || err.status === 410 || err.code === 'push-expired') {
-            const fresh = store.get(session.id)
-            if (fresh) store.put({ ...fresh, push_subscription: null })
-            throw new ServiceError('push-expired', 410)
+          if (err.status === 404 || err.status === 410 || err.code === "push-expired") {
+            const fresh = store.get(session.id);
+            if (samePushSubscription(current.push_subscription, fresh?.push_subscription)) {
+              store.put({ ...fresh, push_subscription: null });
+            }
+            throw new ServiceError("push-expired", 410);
           }
-          throw err
+          throw err;
         }
       }
       // History stays readable if sending is temporarily disabled. Identity comes only from the verified session.

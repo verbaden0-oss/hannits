@@ -138,7 +138,6 @@ function canonicalJson(val: unknown): string {
 export function briefKey(brief: CoachBriefV1): string {
   // Исключаем hour, так как временное окно уже закодировано в slot (morning/day/evening).
   const { hour: _ignoredHour, ...slotScoped } = brief
-  void _ignoredHour
   return fnv1a(canonicalJson(slotScoped))
 }
 

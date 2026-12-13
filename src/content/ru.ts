@@ -25,6 +25,7 @@ export const ru = {
   add: ruCommon.add,
   screens: ruCommon.screens,
   common: ruCommon.common,
+  screenHints: ruCommon.screenHints,
   weekdaysShort: ruCommon.weekdaysShort,
   weekdaysPresets: ruCommon.weekdaysPresets,
   months: ruCommon.months,

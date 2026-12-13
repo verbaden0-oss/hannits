@@ -3,6 +3,7 @@ import { ru } from '../../src/content/ru.ts'
 import { scrub } from './scrub.js'
 import { checkLimits } from './limits.js'
 import { PROMPT_VERSION, SYSTEM_PROMPTS, userFor } from './prompts.js'
+import { requestPersonal } from './request-personal.js';
 
 const CJK_OR_MD_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]|[*#_`]/
 const str = (value, maxLen) =>
@@ -14,11 +15,12 @@ export function createCoachRecoveryHandlers({
   enabled,
   models,
   limitsConfig,
+  personalContext = null,
   now,
   response,
   safeRecordEvent,
   checkAlertsAfterUsage,
-  hasGamblingWords,
+  hasGamblingWords
 }) {
   async function handleLapse(request, session) {
     if (request.method !== 'POST') return response(405, { error: 'method-not-allowed' })
@@ -50,6 +52,8 @@ export function createCoachRecoveryHandlers({
       feelings: typeof body?.feelings === 'string' ? scrub(body.feelings.trim().slice(0, 150)) : '',
       whatHelped: typeof body?.whatHelped === 'string' ? scrub(body.whatHelped.trim().slice(0, 200)) : '',
     }
+    const personal = requestPersonal(personalContext, db, session.id);
+    await personal.load(parts.join(" "));
     let successResult = null
     let lastFailReason = 'unknown'
 
@@ -60,9 +64,10 @@ export function createCoachRecoveryHandlers({
           kind: 'lapse',
           model: models.fast,
           system: SYSTEM_PROMPTS.lapse,
-          user: userFor('lapse', payload),
+          user: userFor('lapse', personal.payload(payload)),
           maxTokens: 280,
           temperature: 0.4,
+          timeoutMs: 60000,
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
@@ -110,13 +115,15 @@ export function createCoachRecoveryHandlers({
         }
       } catch (err) {
         lastFailReason = err.code || 'upstream-error'
-        db.recordUsage({ day, userId: session.id, kind: 'lapse', model: models.fast, failure: true })
+        db.recordUsage({ day, userId: session.id, kind: 'lapse', model: models.fast, failure: true, ...err.usage })
         checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') throw err
       }
     }
 
     checkAlertsAfterUsage(now(), day)
+    if (!personal.current())
+      return response(204);
     if (!successResult) {
       safeRecordEvent({
         ts: now(),
@@ -150,6 +157,8 @@ export function createCoachRecoveryHandlers({
     if (detectCrisis(goalTitle, ru.coachAi.lexicon.crisis)) return response(200, { crisis: true, habits: [] })
 
     const cleanGoal = scrub(goalTitle)
+    const personal = requestPersonal(personalContext, db, session.id);
+    await personal.load(cleanGoal);
     let successHabits = null
     let lastFailReason = 'unknown'
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -159,9 +168,10 @@ export function createCoachRecoveryHandlers({
           kind: 'suggest',
           model: models.fast,
           system: SYSTEM_PROMPTS.suggestHabits,
-          user: userFor('suggestHabits', { goal: cleanGoal }),
+          user: userFor('suggestHabits', personal.payload({ goal: cleanGoal })),
           maxTokens: 420,
           temperature: 0.6,
+          timeoutMs: 60000,
           userId: session.id,
         })
         const latencyMs = Math.round(performance.now() - startMs)
@@ -211,13 +221,15 @@ export function createCoachRecoveryHandlers({
         }
       } catch (err) {
         lastFailReason = err.code || 'upstream-error'
-        db.recordUsage({ day, userId: session.id, kind: 'suggest', model: models.fast, failure: true })
+        db.recordUsage({ day, userId: session.id, kind: 'suggest', model: models.fast, failure: true, ...err.usage })
         checkAlertsAfterUsage(now(), day)
         if (err.status === 429 || err.code === 'coach-unavailable') throw err
       }
     }
 
     checkAlertsAfterUsage(now(), day)
+    if (!personal.current())
+      return response(204);
     if (!successHabits) {
       safeRecordEvent({
         ts: now(),
