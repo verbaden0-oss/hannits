@@ -26,10 +26,11 @@ export class VaultWatcher {
         if (!filename) return;
         this.handleRawEvent(String(filename));
       });
-      this.watcher.on('error', () => {
-        // Non-fatal on platforms/filesystems without recursive watch support
+      this.watcher.on('error', (err) => {
+        console.warn('[VaultWatcher]', err);
       });
-    } catch {
+    } catch (err) {
+      console.warn('[VaultWatcher] Failed to start:', err);
       this.watcher = null;
     }
   }

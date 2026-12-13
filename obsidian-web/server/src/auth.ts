@@ -2,9 +2,16 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { Request, Response, NextFunction } from 'express';
+import { isServiceRequestAllowed, parseServiceTokens, resolveServiceToken, type ServiceScope } from './serviceTokens';
 
 const COOKIE_NAME = 'obsidian_web_session';
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+const KNOWN_PLACEHOLDER_SECRETS = new Set([
+  '',
+  'obsidian-web-local-secret-change-in-prod',
+  'replace-with-random-64-char-secret',
+  'change-this-to-a-long-random-secret',
+]);
 
 interface AuthConfigFile {
   passwordHash: string; // salt:hash (scrypt)
@@ -15,11 +22,43 @@ export class AuthManager {
   private vaultsDir: string;
   private secret: string;
   private envPassword: string;
+  private envPasswordSalt: string;
+  private envPasswordDerived: Buffer | null;
+  private serviceTokens: ReturnType<typeof parseServiceTokens>;
 
-  constructor(vaultsDir: string, secret: string, envPassword = '') {
+  constructor(vaultsDir: string, secret: string, envPassword = '', serviceTokensRaw = '') {
+    if (serviceTokensRaw.trim() && !/^\[\s*\]$/.test(serviceTokensRaw.trim()) && !envPassword.trim()) {
+      throw new Error('Для SERVICE_TOKENS требуется APP_PASSWORD');
+    }
+    this.serviceTokens = parseServiceTokens(serviceTokensRaw);
     this.vaultsDir = vaultsDir;
-    this.secret = secret || crypto.randomBytes(32).toString('hex');
+    this.secret = this.resolveSecret(secret);
     this.envPassword = envPassword.trim();
+    this.envPasswordSalt = crypto.randomBytes(16).toString('hex');
+    this.envPasswordDerived =
+      this.envPassword.length > 0
+        ? crypto.scryptSync(this.envPassword, this.envPasswordSalt, 64)
+        : null;
+  }
+
+  private resolveSecret(rawSecret: string): string {
+    const trimmed = (rawSecret || '').trim();
+    if (trimmed && !KNOWN_PLACEHOLDER_SECRETS.has(trimmed)) {
+      return trimmed;
+    }
+    const secretPath = path.join(this.vaultsDir, '.auth-secret');
+    try {
+      if (fs.existsSync(secretPath)) {
+        const persisted = fs.readFileSync(secretPath, 'utf-8').trim();
+        if (persisted.length >= 32) return persisted;
+      }
+      fs.mkdirSync(this.vaultsDir, { recursive: true });
+      const generated = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(secretPath, generated, { encoding: 'utf-8', mode: 0o600 });
+      return generated;
+    } catch {
+      return crypto.randomBytes(32).toString('hex');
+    }
   }
 
   private get authFilePath(): string {
@@ -54,10 +93,12 @@ export class AuthManager {
 
   public verifyPassword(password: string): boolean {
     if (!this.isAuthEnabled()) return true;
-    if (this.envPassword.length > 0) {
-      const a = Buffer.from(password);
-      const b = Buffer.from(this.envPassword);
-      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (this.envPasswordDerived) {
+      const actual = crypto.scryptSync(password, this.envPasswordSalt, 64);
+      return (
+        actual.length === this.envPasswordDerived.length &&
+        crypto.timingSafeEqual(actual, this.envPasswordDerived)
+      );
     }
     const file = this.readAuthFile();
     if (!file?.passwordHash) return true;
@@ -91,6 +132,18 @@ export class AuthManager {
     return crypto.createHash('sha256').update(source).digest('hex').slice(0, 16);
   }
 
+  /** Права сервисного токена (мост, коуч) или null, если это не сервисный токен. */
+  public resolveServiceScope(token: string | undefined): ServiceScope | null {
+    return resolveServiceToken(this.serviceTokens, token);
+  }
+
+  /** Сервисный токен приходит только заголовком `Authorization: Bearer`. */
+  public serviceScopeFromRequest(req: Request): ServiceScope | null {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) return null;
+    return this.resolveServiceScope(header.slice(7).trim());
+  }
+
   public issueToken(): string {
     const payload = Buffer.from(
       JSON.stringify({
@@ -118,7 +171,9 @@ export class AuthManager {
         pwv?: string;
       };
       if (typeof data.exp !== 'number' || data.exp <= Date.now()) return false;
-      if (data.pwv && data.pwv !== this.getPasswordFingerprint()) return false;
+      const expectedPwv = this.getPasswordFingerprint();
+      if (typeof data.pwv !== 'string' || data.pwv.length !== expectedPwv.length) return false;
+      if (!crypto.timingSafeEqual(Buffer.from(data.pwv), Buffer.from(expectedPwv))) return false;
       return true;
     } catch {
       return false;
@@ -180,10 +235,29 @@ export class AuthManager {
       return;
     }
     const token = this.extractTokenFromRequest(req);
-    if (!this.verifyToken(token)) {
-      res.status(401).json({ error: 'Unauthorized', authRequired: true });
+    if (this.verifyToken(token)) {
+      next();
       return;
     }
-    next();
+    const scope = this.serviceScopeFromRequest(req);
+    if (scope) {
+      // Права проверяются здесь, а не отдельным middleware: requireAuth стоит и на маршрутах,
+      // объявленных раньше общего `app.use('/api', …)` (например, смена пароля).
+      const apiPath = String(req.originalUrl || req.url || '').split('?')[0].replace(/^\/api(?=\/|$)/, '') || '/';
+      const match = /^\/vaults\/([^/]+)(?:\/|$)/.exec(apiPath);
+      let vaultId: string | null = null;
+      try { vaultId = match ? decodeURIComponent(match[1]) : null; }
+      catch { res.status(400).json({ error: 'Некорректный путь vault' }); return; }
+      const allowed = isServiceRequestAllowed(scope, { method: req.method, path: apiPath, vaultId, body: req.body, filePath: req.query?.path });
+      console.log(`[service] ${scope.name} ${req.method} /api${apiPath} ${allowed ? 'ok' : 'denied'}`);
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden for service token' });
+        return;
+      }
+      res.locals.serviceScope = scope;
+      next();
+      return;
+    }
+    res.status(401).json({ error: 'Unauthorized', authRequired: true });
   };
 }

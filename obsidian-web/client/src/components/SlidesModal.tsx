@@ -138,8 +138,11 @@ export const SlidesModal: React.FC = () => {
       </div>
 
       {/* Progress & Controls */}
-      <div className="h-1 bg-white/10">
-        <div className="h-full bg-violet-500 transition-all duration-200" style={{ width: `${progress}%` }} />
+      <div className="h-1 bg-white/10 overflow-hidden">
+        <div
+          className="h-full w-full origin-left bg-violet-500 transition-transform duration-200 ease-spring"
+          style={{ transform: `scaleX(${progress / 100})` }}
+        />
       </div>
       <div className="flex items-center justify-between px-6 py-3 bg-black/40 border-t border-white/10 text-xs text-zinc-400">
         <span>← / → или Пробел для переключения · Esc — выход</span>

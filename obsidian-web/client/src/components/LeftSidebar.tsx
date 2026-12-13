@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowUpDown,
   Bookmark,
@@ -8,10 +9,12 @@ import {
   ChevronsUpDown,
   Copy,
   Database,
+  ExternalLink,
   FilePlus2,
   FileText,
   Film,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
@@ -25,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { haptic } from '../lib/mobileNative';
 import { useAppStore } from '../store/useAppStore';
 import type { BookmarkItem, FileTreeNode } from '../types';
 
@@ -81,11 +85,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
   const [creatingType, setCreatingType] = useState<null | 'note' | 'folder'>(null);
   const [creatingName, setCreatingName] = useState('');
   const [dragPath, setDragPath] = useState<string | null>(null);
+  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<string>('');
+  const [createTargetFolder, setCreateTargetFolder] = useState<string>('');
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const [moveNodePath, setMoveNodePath] = useState<string | null>(null);
+  const [confirmDeleteNode, setConfirmDeleteNode] = useState<FileTreeNode | null>(null);
+  const [confirmReplaceInfo, setConfirmReplaceInfo] = useState<{ count: number; files: number } | null>(null);
   const [menuNode, setMenuNode] = useState<{ node: FileTreeNode; x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
   const renameCommittedRef = useRef(false);
+  const searchDebounceRef = useRef<number | null>(null);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -102,7 +114,74 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
     [vaults, activeVaultId]
   );
 
-  if (!embedded && !leftSidebarOpen) return null;
+  // Sync local search input when global searchQuery changes externally (e.g. tag click)
+  useEffect(() => {
+    setSearchInput(searchQuery);
+  }, [searchQuery]);
+
+  // Auto-switch away from bookmarks if bookmarks plugin is disabled
+  useEffect(() => {
+    if (leftTab === 'bookmarks' && config?.corePlugins?.bookmarks === false) {
+      setLeftSidebar(leftSidebarOpen, 'files');
+    }
+  }, [leftTab, leftSidebarOpen, config?.corePlugins?.bookmarks, setLeftSidebar]);
+
+  // Auto-reveal parent folders when active file changes
+  useEffect(() => {
+    if (!activePath || !activePath.includes('/')) return;
+    const parts = activePath.split('/');
+    parts.pop();
+    setExpanded((prev) => {
+      const next = { ...prev };
+      let acc = '';
+      let changed = false;
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        if (!next[acc]) {
+          next[acc] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [activePath]);
+
+  // Close context menu on outside click or Escape
+  useEffect(() => {
+    if (!menuNode) return;
+    const onWinClick = () => setMenuNode(null);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuNode(null);
+    };
+    window.addEventListener('click', onWinClick);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('click', onWinClick);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [menuNode]);
+
+  const allFolders = useMemo(() => {
+    const out: string[] = [''];
+    const walk = (nodes: FileTreeNode[]) => {
+      for (const n of nodes) {
+        if (n.type === 'folder') {
+          out.push(n.path);
+          if (n.children) walk(n.children);
+        }
+      }
+    };
+    walk(tree);
+    return out;
+  }, [tree]);
+
+  const activeContextFolder = useMemo(() => {
+    if (selectedFolder) return selectedFolder;
+    if (activePath && activePath.includes('/')) {
+      return activePath.slice(0, activePath.lastIndexOf('/'));
+    }
+    return '';
+  }, [selectedFolder, activePath]);
 
   const toggleFolder = (p: string) =>
     setExpanded((s) => ({ ...s, [p]: !(s[p] ?? false) }));
@@ -131,19 +210,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
     e.preventDefault();
     const val = creatingName.trim();
     const kind = creatingType;
+    const folder = createTargetFolder;
     setCreatingType(null);
     setCreatingName('');
+    setCreateTargetFolder('');
     if (!val) return;
+    const targetPath = folder ? `${folder}/${val}` : val;
     if (kind === 'folder') {
-      await createFolder(val);
-      setExpanded((s) => ({ ...s, [val]: true }));
+      await createFolder(targetPath);
+      setExpanded((s) => ({ ...s, [targetPath]: true }));
     } else if (kind === 'note') {
-      await createNewNote('', val);
+      await createNewNote(folder, val);
     }
   };
 
   const handleDropOnFolder = async (targetFolder: string) => {
-    if (!dragPath || dragPath === targetFolder || dragPath.startsWith(`${targetFolder}/`)) return;
+    setDragOverFolder(null);
+    if (!dragPath || dragPath === targetFolder || dragPath.startsWith(`${targetFolder}/`)) {
+      setDragPath(null);
+      return;
+    }
     const base = dragPath.split('/').pop() || dragPath;
     const dest = targetFolder ? `${targetFolder}/${base}` : base;
     if (dest !== dragPath) {
@@ -233,13 +319,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
         toast('Совпадений для замены не найдено', 'info');
         return;
       }
-      if (
-        !window.confirm(
-          `Заменить ${preview.totalReplacements} совпадений в ${preview.filesChanged} файлах на «${replaceText}»? (Снапшоты File Recovery сохранятся автоматически)`
-        )
-      ) {
-        return;
-      }
+      setConfirmReplaceInfo({ count: preview.totalReplacements, files: preview.filesChanged });
+    } catch (err) {
+      toast(`Ошибка замены: ${(err as Error).message}`, 'error');
+    } finally {
+      setReplaceBusy(false);
+    }
+  };
+
+  const executeConfirmedReplace = async () => {
+    setConfirmReplaceInfo(null);
+    setReplaceBusy(true);
+    try {
       const res = await api.replaceInVault(activeVaultId, {
         query: searchQuery,
         replacement: replaceText,
@@ -269,23 +360,43 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
           <div
             draggable={!isRenaming}
             onDragStart={() => setDragPath(node.path)}
+            onDragEnd={() => {
+              setDragPath(null);
+              setDragOverFolder(null);
+            }}
             onDragOver={(e) => {
-              if (isFolder) e.preventDefault();
+              e.preventDefault();
+              const target = isFolder
+                ? node.path
+                : node.path.includes('/')
+                ? node.path.slice(0, node.path.lastIndexOf('/'))
+                : '';
+              setDragOverFolder(target);
             }}
             onDrop={(e) => {
-              if (isFolder) {
-                e.preventDefault();
-                void handleDropOnFolder(node.path);
-              }
+              e.preventDefault();
+              e.stopPropagation();
+              const target = isFolder
+                ? node.path
+                : node.path.includes('/')
+                ? node.path.slice(0, node.path.lastIndexOf('/'))
+                : '';
+              void handleDropOnFolder(target);
             }}
-            onClick={() => {
+            onClick={(e) => {
               if (longPressTriggeredRef.current) {
                 longPressTriggeredRef.current = false;
                 return;
               }
               if (isRenaming) return;
-              if (isFolder) toggleFolder(node.path);
-              else void openFile(node.path);
+              if (isFolder) {
+                setSelectedFolder(node.path);
+                toggleFolder(node.path);
+              } else {
+                const parent = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : '';
+                setSelectedFolder(parent);
+                void openFile(node.path, { newTab: e.ctrlKey || e.metaKey });
+              }
             }}
             onPointerDown={(e) => {
               if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
@@ -296,6 +407,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
               longPressOriginRef.current = { x: cx, y: cy };
               longPressTimerRef.current = window.setTimeout(() => {
                 longPressTriggeredRef.current = true;
+                haptic('medium');
                 setMenuNode({ node, x: cx, y: cy });
               }, 500);
             }}
@@ -312,19 +424,25 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
               setMenuNode({ node, x: e.clientX, y: e.clientY });
             }}
             style={{ paddingLeft: `${depth * 14 + 8}px` }}
-            className={`group flex items-center gap-1.5 pr-2 py-1 rounded-lg text-[13px] cursor-pointer transition select-none ${
-              isSelected
+            className={`group flex items-center gap-1.5 pr-2 rounded-lg cursor-pointer transition-colors select-none ${
+              embedded ? 'py-2.5 text-sm min-h-[42px]' : 'py-1 text-[13px]'
+            } ${
+              isFolder && dragOverFolder === node.path
+                ? 'bg-violet-500/30 ring-1 ring-violet-400 text-white'
+                : isSelected
                 ? 'bg-violet-500/20 text-violet-200 font-medium'
+                : isFolder && selectedFolder === node.path
+                ? 'bg-white/5 text-zinc-100'
                 : 'text-zinc-300 hover:bg-white/5'
             }`}
           >
             {isFolder ? (
               <>
-                {isOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                )}
+                <ChevronRight
+                  className={`w-3.5 h-3.5 text-zinc-500 shrink-0 transition-transform duration-150 ${
+                    isOpen ? 'rotate-90' : ''
+                  }`}
+                />
                 {isOpen ? (
                   <FolderOpen className="w-3.5 h-3.5 text-violet-400 shrink-0" />
                 ) : (
@@ -374,6 +492,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
         </div>
       );
     });
+
+  // После всех хуков: ранний выход выше менял их число и ронял React (#300) при сворачивании панели.
+  if (!embedded && !leftSidebarOpen) return null;
 
   return (
     <aside
@@ -446,8 +567,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
             )}
             <div className="flex items-center gap-1">
               <button
-                title="Новая заметка"
+                title={`Новая заметка${activeContextFolder ? ` в ${activeContextFolder}` : ''}`}
                 onClick={() => {
+                  setCreateTargetFolder(activeContextFolder);
                   setCreatingType('note');
                   setCreatingName('');
                 }}
@@ -456,8 +578,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
                 <FilePlus2 className="w-3.5 h-3.5" />
               </button>
               <button
-                title="Новая папка"
+                title={`Новая папка${activeContextFolder ? ` в ${activeContextFolder}` : ''}`}
                 onClick={() => {
+                  setCreateTargetFolder(activeContextFolder);
                   setCreatingType('folder');
                   setCreatingName('');
                 }}
@@ -465,20 +588,24 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
               >
                 <FolderPlus className="w-3.5 h-3.5" />
               </button>
-              <button
-                title="Новый Canvas"
-                onClick={() => void createNewCanvas()}
-                className="p-1 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" />
-              </button>
-              <button
-                title="Новая База (.base)"
-                onClick={() => void createNewBase()}
-                className="p-1 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <Database className="w-3.5 h-3.5" />
-              </button>
+              {config?.corePlugins?.canvas !== false && (
+                <button
+                  title="Новый Canvas"
+                  onClick={() => void createNewCanvas(activeContextFolder)}
+                  className="p-1 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {config?.corePlugins?.bases !== false && (
+                <button
+                  title="Новая База (.base)"
+                  onClick={() => void createNewBase(activeContextFolder)}
+                  className="p-1 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 title="Изменить сортировку"
                 onClick={cycleSortMode}
@@ -517,8 +644,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
           )}
 
           <div
-            className="flex-1 overflow-y-auto px-1.5 py-2 space-y-0.5"
-            onDragOver={(e) => e.preventDefault()}
+            className={`flex-1 overflow-y-auto px-1.5 py-2 space-y-0.5 ${
+              dragOverFolder === '' ? 'ring-1 ring-inset ring-violet-500/40 bg-violet-500/5' : ''
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (e.target === e.currentTarget) setDragOverFolder('');
+            }}
+            onDragLeave={(e) => {
+              if (e.target === e.currentTarget) setDragOverFolder(null);
+            }}
             onDrop={(e) => {
               if (e.target === e.currentTarget) void handleDropOnFolder('');
             }}
@@ -535,14 +670,25 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
-                value={searchQuery}
-                onChange={(e) => void runSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchInput(val);
+                  if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+                  searchDebounceRef.current = window.setTimeout(() => {
+                    void runSearch(val);
+                  }, 200);
+                }}
                 placeholder="Поиск (tag:#тег, path:папка, [prop:val], task:, -слово)..."
                 className="w-full rounded-lg bg-black/40 border border-white/10 pl-8 pr-7 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-violet-500"
               />
-              {searchQuery && (
+              {searchInput && (
                 <button
-                  onClick={() => void runSearch('')}
+                  onClick={() => {
+                    setSearchInput('');
+                    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+                    void runSearch('');
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -819,108 +965,370 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false }) =>
         </div>
       )}
 
-      {/* Context Menu */}
-      {menuNode && (
-        <div
-          style={{ left: Math.min(menuNode.x, window.innerWidth - 200), top: Math.min(menuNode.y, window.innerHeight - 240) }}
-          className="fixed z-50 w-48 rounded-xl border border-white/10 bg-[#1a1c24]/95 backdrop-blur-xl shadow-2xl p-1 text-xs"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {menuNode.node.type === 'folder' ? (
+      {/* Context Menu (Mobile Action Sheet via Portal when embedded, floating menu on Desktop) */}
+      {menuNode &&
+        (() => {
+          const itemCls = embedded
+            ? 'w-full min-h-[48px] flex items-center gap-3 px-4 rounded-xl hover:bg-white/10 active:bg-white/15 text-sm text-zinc-100 text-left cursor-pointer'
+            : 'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer';
+          const dangerCls = embedded
+            ? 'w-full min-h-[48px] flex items-center gap-3 px-4 rounded-xl hover:bg-red-500/20 text-red-400 text-sm text-left cursor-pointer'
+            : 'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20 text-red-400 text-left cursor-pointer';
+          const iconCls = embedded ? 'w-4 h-4 shrink-0 text-zinc-400' : 'w-3.5 h-3.5';
+
+          const menuButtons =
+            menuNode.node.type === 'folder' ? (
+              <>
+                <button
+                  onClick={() => {
+                    haptic('selection');
+                    const p = menuNode.node.path;
+                    setExpanded((s) => ({ ...s, [p]: true }));
+                    setMenuNode(null);
+                    void createNewNote(p);
+                  }}
+                  className={itemCls}
+                >
+                  <FilePlus2 className={iconCls} /> Новая заметка здесь
+                </button>
+                <button
+                  onClick={() => {
+                    haptic('selection');
+                    const p = menuNode.node.path;
+                    setExpanded((s) => ({ ...s, [p]: true }));
+                    setCreateTargetFolder(p);
+                    setCreatingType('folder');
+                    setCreatingName('');
+                    setMenuNode(null);
+                  }}
+                  className={itemCls}
+                >
+                  <FolderPlus className={iconCls} /> Новая папка здесь
+                </button>
+                {config?.corePlugins?.canvas !== false && (
+                  <button
+                    onClick={() => {
+                      haptic('selection');
+                      const p = menuNode.node.path;
+                      setExpanded((s) => ({ ...s, [p]: true }));
+                      setMenuNode(null);
+                      void createNewCanvas(p);
+                    }}
+                    className={itemCls}
+                  >
+                    <LayoutDashboard className={iconCls} /> Новый Canvas здесь
+                  </button>
+                )}
+                {config?.corePlugins?.bases !== false && (
+                  <button
+                    onClick={() => {
+                      haptic('selection');
+                      const p = menuNode.node.path;
+                      setExpanded((s) => ({ ...s, [p]: true }));
+                      setMenuNode(null);
+                      void createNewBase(p);
+                    }}
+                    className={itemCls}
+                  >
+                    <Database className={iconCls} /> Новая база (.base) здесь
+                  </button>
+                )}
+                {config?.corePlugins?.bookmarks !== false && (
+                  <button
+                    onClick={() => {
+                      haptic('selection');
+                      const p = menuNode.node.path;
+                      const name = menuNode.node.name;
+                      setMenuNode(null);
+                      void toggleBookmark({ type: 'folder', path: p, title: name });
+                    }}
+                    className={itemCls}
+                  >
+                    <Bookmark className={iconCls} /> Папку в закладки
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => {
+                    haptic('selection');
+                    const p = menuNode.node.path;
+                    setMenuNode(null);
+                    void openFile(p, { newTab: true });
+                  }}
+                  className={itemCls}
+                >
+                  <ExternalLink className={iconCls} /> Открыть в новой вкладке
+                </button>
+                {config?.corePlugins?.bookmarks !== false && (
+                  <button
+                    onClick={() => {
+                      haptic('selection');
+                      const p = menuNode.node.path;
+                      setMenuNode(null);
+                      void toggleBookmark({
+                        type: 'file',
+                        path: p,
+                        title: p.split('/').pop()?.replace(/\.md$/i, '') || p,
+                      });
+                    }}
+                    className={itemCls}
+                  >
+                    <Bookmark className={iconCls} /> В закладки / Убрать
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    haptic('selection');
+                    const base = menuNode.node.name.replace(/\.md$/i, '');
+                    void navigator.clipboard?.writeText(`[[${base}]]`);
+                    toast(`Скопировано [[${base}]]`, 'success');
+                    setMenuNode(null);
+                  }}
+                  className={itemCls}
+                >
+                  <Copy className={iconCls} /> Копировать [[ссылку]]
+                </button>
+                <button
+                  onClick={() => {
+                    haptic('selection');
+                    const p = menuNode.node.path;
+                    setMenuNode(null);
+                    void duplicateItem(p);
+                  }}
+                  className={itemCls}
+                >
+                  <Copy className={iconCls} /> Дублировать
+                </button>
+              </>
+            );
+
+          const commonButtons = (
             <>
               <button
                 onClick={() => {
+                  haptic('selection');
+                  setMoveNodePath(menuNode.node.path);
                   setMenuNode(null);
-                  void createNewNote(menuNode.node.path);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+                className={itemCls}
               >
-                <FilePlus2 className="w-3.5 h-3.5" /> Новая заметка здесь
+                <FolderInput className={iconCls} /> Переместить в папку…
               </button>
               <button
                 onClick={() => {
+                  haptic('selection');
+                  renameCommittedRef.current = false;
+                  setRenamingPath(menuNode.node.path);
+                  setRenameValue(menuNode.node.name);
                   setMenuNode(null);
-                  void createNewCanvas(menuNode.node.path);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+                className={itemCls}
               >
-                <LayoutDashboard className="w-3.5 h-3.5" /> Новый Canvas здесь
+                <Pencil className={iconCls} /> Переименовать
               </button>
+              <div className="h-px bg-white/10 my-1" />
               <button
                 onClick={() => {
-                  const p = menuNode.node.path;
-                  const name = menuNode.node.name;
+                  haptic('warning');
+                  const targetNode = menuNode.node;
                   setMenuNode(null);
-                  void toggleBookmark({ type: 'folder', path: p, title: name });
+                  if (targetNode.type === 'folder') {
+                    setConfirmDeleteNode(targetNode);
+                  } else {
+                    void deleteItem(targetNode.path);
+                  }
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+                className={dangerCls}
               >
-                <Bookmark className="w-3.5 h-3.5" /> Папку в закладки
+                <Trash2 className={embedded ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5'} /> Удалить
               </button>
             </>
-          ) : (
-            <>
-              <button
-                onClick={() => {
-                  const p = menuNode.node.path;
-                  setMenuNode(null);
-                  void toggleBookmark({
-                    type: 'file',
-                    path: p,
-                    title: p.split('/').pop()?.replace(/\.md$/i, '') || p,
-                  });
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+          );
+
+          if (embedded) {
+            return createPortal(
+              <div
+                onClick={() => setMenuNode(null)}
+                className="no-print fixed inset-0 z-50 bg-black/60 anim-backdrop-in flex flex-col justify-end"
               >
-                <Bookmark className="w-3.5 h-3.5" /> В закладки / Убрать
-              </button>
-              <button
-                onClick={() => {
-                  const base = menuNode.node.name.replace(/\.md$/i, '');
-                  void navigator.clipboard?.writeText(`[[${base}]]`);
-                  toast(`Скопировано [[${base}]]`, 'success');
-                  setMenuNode(null);
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="rounded-t-3xl border-t border-white/10 bg-[var(--bg-secondary)] shadow-2xl safe-bottom anim-modal-in overflow-hidden"
+                >
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {menuNode.node.type === 'folder' ? (
+                        <Folder className="w-4 h-4 text-violet-400 shrink-0" />
+                      ) : (
+                        <FileText className="w-4 h-4 text-zinc-400 shrink-0" />
+                      )}
+                      <span className="text-sm font-semibold text-white truncate">
+                        {menuNode.node.name}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMenuNode(null)}
+                      aria-label="Закрыть"
+                      className="w-8 h-8 flex items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="p-2 max-h-[65dvh] overflow-y-auto space-y-0.5">
+                    {menuButtons}
+                    {commonButtons}
+                  </div>
+                </div>
+              </div>,
+              document.body
+            );
+          }
+
+          return (
+            <div
+              style={{ left: Math.min(menuNode.x, window.innerWidth - 210), top: Math.min(menuNode.y, window.innerHeight - 300) }}
+              className="fixed z-50 w-52 rounded-xl border border-white/10 bg-[#1a1c24]/95 backdrop-blur-xl shadow-2xl p-1 text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {menuButtons}
+              {commonButtons}
+            </div>
+          );
+        })()}
+
+      {/* Move to Folder Modal */}
+      {moveNodePath &&
+        (() => {
+          const el = (
+            <div
+              onClick={() => setMoveNodePath(null)}
+              className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#181922] shadow-2xl overflow-hidden anim-modal-in"
               >
-                <Copy className="w-3.5 h-3.5" /> Копировать [[ссылку]]
-              </button>
-              <button
-                onClick={() => {
-                  const p = menuNode.node.path;
-                  setMenuNode(null);
-                  void duplicateItem(p);
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
+                <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+                  <div className="text-xs font-semibold text-white truncate">
+                    Переместить: {moveNodePath.split('/').pop()}
+                  </div>
+                  <button
+                    onClick={() => setMoveNodePath(null)}
+                    className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="max-h-72 overflow-y-auto p-2 space-y-1 text-xs">
+                  {allFolders
+                    .filter((f) => f !== moveNodePath && !f.startsWith(`${moveNodePath}/`))
+                    .map((folder) => {
+                      const base = moveNodePath.split('/').pop() || moveNodePath;
+                      const dest = folder ? `${folder}/${base}` : base;
+                      const isCurrent = dest === moveNodePath;
+                      return (
+                        <button
+                          key={folder || '__root__'}
+                          disabled={isCurrent}
+                          onClick={() => {
+                            const src = moveNodePath;
+                            setMoveNodePath(null);
+                            void renameItem(src, dest);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl hover:bg-violet-500/20 disabled:opacity-40 text-left text-zinc-200 cursor-pointer"
+                        >
+                          <Folder className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                          <span className="truncate">{folder || 'Корень хранилища (/)'}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+          );
+          return embedded ? createPortal(el, document.body) : el;
+        })()}
+
+      {/* Confirm Folder Delete Modal */}
+      {confirmDeleteNode &&
+        (() => {
+          const el = (
+            <div
+              onClick={() => setConfirmDeleteNode(null)}
+              className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#181922] shadow-2xl p-4 space-y-3 text-xs anim-modal-in"
               >
-                <Copy className="w-3.5 h-3.5" /> Дублировать
-              </button>
-            </>
-          )}
-          <button
-            onClick={() => {
-              renameCommittedRef.current = false;
-              setRenamingPath(menuNode.node.path);
-              setRenameValue(menuNode.node.name);
-              setMenuNode(null);
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" /> Переименовать
-          </button>
-          <div className="h-px bg-white/10 my-1" />
-          <button
-            onClick={() => {
-              const p = menuNode.node.path;
-              setMenuNode(null);
-              void deleteItem(p);
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20 text-red-400 text-left cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Удалить
-          </button>
-        </div>
-      )}
+                <div className="text-sm font-bold text-white">Удалить папку «{confirmDeleteNode.name}»?</div>
+                <p className="text-zinc-400">
+                  Папка и все вложенные заметки будут перемещены в Корзину (.trash).
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => setConfirmDeleteNode(null)}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 hover:bg-white/15 cursor-pointer"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    onClick={() => {
+                      const p = confirmDeleteNode.path;
+                      setConfirmDeleteNode(null);
+                      void deleteItem(p);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-red-600 text-white hover:bg-red-500 cursor-pointer"
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+          return embedded ? createPortal(el, document.body) : el;
+        })()}
+
+      {/* Confirm Global Replace Modal */}
+      {confirmReplaceInfo &&
+        (() => {
+          const el = (
+            <div
+              onClick={() => setConfirmReplaceInfo(null)}
+              className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#181922] shadow-2xl p-4 space-y-3 text-xs anim-modal-in"
+              >
+                <div className="text-sm font-bold text-white">Подтвердить глобальную замену</div>
+                <p className="text-zinc-300">
+                  Заменить <span className="font-semibold text-violet-300">{confirmReplaceInfo.count}</span> совпадений в{' '}
+                  <span className="font-semibold text-violet-300">{confirmReplaceInfo.files}</span> файлах на «{replaceText}»?
+                  Снапшоты File Recovery сохранятся автоматически.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => setConfirmReplaceInfo(null)}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 hover:bg-white/15 cursor-pointer"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    onClick={() => void executeConfirmedReplace()}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 text-white hover:bg-amber-500 cursor-pointer"
+                  >
+                    Заменить всё
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+          return embedded ? createPortal(el, document.body) : el;
+        })()}
     </aside>
   );
 };

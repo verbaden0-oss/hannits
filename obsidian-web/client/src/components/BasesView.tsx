@@ -137,6 +137,24 @@ export const BasesView: React.FC<BasesViewProps> = ({ content, onChange }) => {
     setNewFilterExpr('');
   };
 
+  const handleRemoveFilter = (idx: number) => {
+    mutateBaseYaml((parsed) => {
+      const cur = parsed.filters as Record<string, unknown> | undefined;
+      if (cur && Array.isArray(cur.and)) {
+        cur.and = cur.and.filter((_, i) => i !== idx);
+      }
+    });
+  };
+
+  const handleRemoveColumn = (col: string) => {
+    mutateBaseYaml((parsed) => {
+      const views = parsed.views as Array<Record<string, unknown>>;
+      const v = views.find((x) => x.name === activeView?.name) || views[0];
+      const curOrder = Array.isArray(v.order) ? (v.order as string[]) : [...columns];
+      v.order = curOrder.filter((c) => c !== col);
+    });
+  };
+
   const handleAddColumn = () => {
     const col = newColName.trim();
     if (!col) return;
@@ -294,12 +312,22 @@ export const BasesView: React.FC<BasesViewProps> = ({ content, onChange }) => {
       <input
         key={`${note.path}-${propName}-${String(rawVal ?? '')}`}
         defaultValue={formatCellValue(rawVal)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        }}
         onBlur={(e) => {
           const v = e.target.value.trim();
           const prevStr = formatCellValue(rawVal);
           if (v === prevStr) return;
-          const parsed: unknown =
-            v === '' ? '' : !Number.isNaN(Number(v)) && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+          let parsed: unknown;
+          if (Array.isArray(rawVal)) {
+            parsed = v
+              .split(',')
+              .map((item) => item.trim())
+              .filter(Boolean);
+          } else {
+            parsed = v === '' ? '' : !Number.isNaN(Number(v)) && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+          }
           void handlePatchCell(note.path, propName, parsed);
         }}
         className="w-full min-w-[70px] bg-transparent hover:bg-white/5 focus:bg-black/40 border border-transparent focus:border-violet-500/50 rounded px-1.5 py-0.5 text-xs text-zinc-200 outline-none"
@@ -527,6 +555,46 @@ export const BasesView: React.FC<BasesViewProps> = ({ content, onChange }) => {
                 ƒ
               </button>
             </div>
+          </div>
+
+          {/* Active Filters & Columns chips for easy removal */}
+          <div className="md:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/5">
+            {(() => {
+              const fObj = doc?.filters as { and?: unknown[] } | undefined;
+              const andList = Array.isArray(fObj?.and) ? fObj!.and : [];
+              return andList.map((rule, idx) => (
+                <span
+                  key={`f-${idx}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px]"
+                >
+                  <span>Фильтр: {typeof rule === 'string' ? rule : JSON.stringify(rule)}</span>
+                  <button
+                    onClick={() => handleRemoveFilter(idx)}
+                    className="hover:text-white cursor-pointer leading-none"
+                    title="Удалить фильтр"
+                  >
+                    ×
+                  </button>
+                </span>
+              ));
+            })()}
+            {columns.map((col) => (
+              <span
+                key={`c-${col}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-200 text-[11px]"
+              >
+                <span>{getColumnLabel(col, doc?.properties)}</span>
+                {columns.length > 1 && (
+                  <button
+                    onClick={() => handleRemoveColumn(col)}
+                    className="hover:text-white cursor-pointer leading-none"
+                    title="Скрыть колонку"
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
           </div>
         </div>
       )}

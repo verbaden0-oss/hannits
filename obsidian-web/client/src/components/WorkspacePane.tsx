@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,19 +19,22 @@ import {
   Pin,
   Plus,
   Printer,
+  Share2,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { appUrl } from '../lib/api';
+import { openSearchInEditor } from '../lib/editorBridge';
 import type { ViewMode, WorkspacePaneState } from '../types';
-import { getFrontmatterLineCount, parseFrontmatter, serializeFrontmatter } from '../lib/markdown';
-import { BasesView } from './BasesView';
-import { CanvasEditor } from './CanvasEditor';
-import { GraphView } from './GraphView';
+import { getFrontmatterLineCount, parseFrontmatter } from '../lib/markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
 import { PropertiesPanel } from './PropertiesPanel';
+
+const GraphView = lazy(() => import('./GraphView').then((m) => ({ default: m.GraphView })));
+const CanvasEditor = lazy(() => import('./CanvasEditor').then((m) => ({ default: m.CanvasEditor })));
+const BasesView = lazy(() => import('./BasesView').then((m) => ({ default: m.BasesView })));
 
 interface WorkspacePaneProps {
   pane: WorkspacePaneState;
@@ -44,6 +47,7 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
   const activeVaultId = useAppStore((s) => s.activeVaultId);
   const panesCount = useAppStore((s) => s.panes.length);
   const fileCache = useAppStore((s) => s.fileCache);
+  const dirtyPaths = useAppStore((s) => s.dirtyPaths);
   const backlinksCache = useAppStore((s) => s.backlinksCache);
   const offlinePendingCount = useAppStore((s) => s.offlinePendingCount);
   const config = useAppStore((s) => s.config);
@@ -52,6 +56,8 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
   const setActivePane = useAppStore((s) => s.setActivePane);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const closeTab = useAppStore((s) => s.closeTab);
+  const closeOtherTabs = useAppStore((s) => s.closeOtherTabs);
+  const closeAllTabs = useAppStore((s) => s.closeAllTabs);
   const togglePinTab = useAppStore((s) => s.togglePinTab);
   const setTabViewMode = useAppStore((s) => s.setTabViewMode);
   const navigateHistory = useAppStore((s) => s.navigateHistory);
@@ -66,10 +72,144 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+  const [readingFindOpen, setReadingFindOpen] = useState(false);
+  const [readingFindQuery, setReadingFindQuery] = useState('');
+  const [readingMatchCount, setReadingMatchCount] = useState(0);
+  const [readingMatchIdx, setReadingMatchIdx] = useState(0);
+  const readingFindInputRef = useRef<HTMLInputElement>(null);
   const scrollHostRef = useRef<HTMLDivElement>(null);
   const syncingScrollRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
+  const chromeHiddenRef = useRef(false);
 
   const activeTab = pane.tabs.find((t) => t.id === pane.activeTabId) || null;
+
+  // Reset reading search & mobile chrome when switching tabs or view mode
+  useEffect(() => {
+    setReadingFindOpen(false);
+    setReadingFindQuery('');
+    lastScrollTopRef.current = 0;
+    if (chromeHiddenRef.current) {
+      chromeHiddenRef.current = false;
+      window.dispatchEvent(new CustomEvent('obsidian-mobile-chrome', { detail: { hidden: false } }));
+    }
+  }, [activeTab?.id, activeTab?.viewMode]);
+
+  // Handle "Find in Note" dispatch (from mobile menu or shortcuts)
+  useEffect(() => {
+    const onFindInNote = () => {
+      if (useAppStore.getState().activePaneId !== pane.id) return;
+      if (!activeTab || activeTab.kind !== 'note') return;
+      if (activeTab.viewMode === 'reading') {
+        setReadingFindOpen(true);
+        window.setTimeout(() => readingFindInputRef.current?.focus(), 20);
+      } else {
+        openSearchInEditor();
+      }
+    };
+    window.addEventListener('obsidian-find-in-note', onFindInNote);
+    return () => window.removeEventListener('obsidian-find-in-note', onFindInNote);
+  }, [pane.id, activeTab]);
+
+  // Highlight and track matches in Reading View DOM
+  useEffect(() => {
+    const host = scrollHostRef.current;
+    const prose = host?.querySelector('.pz-prose') as HTMLElement | null;
+    const clearHighlights = (root: HTMLElement | null) => {
+      if (!root) return;
+      const marks = root.querySelectorAll('mark.pz-find-match');
+      marks.forEach((m) => {
+        m.parentNode?.replaceChild(document.createTextNode(m.textContent || ''), m);
+      });
+      root.normalize();
+    };
+
+    clearHighlights(prose);
+    const q = readingFindQuery.trim();
+    if (!prose || !readingFindOpen || activeTab?.viewMode !== 'reading' || !q) {
+      setReadingMatchCount(0);
+      setReadingMatchIdx(0);
+      return;
+    }
+
+    const qLower = q.toLowerCase();
+    const walker = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const parentEl = node.parentElement;
+      if (!parentEl || parentEl.closest('.mermaid-container, script, style')) continue;
+      if ((node.nodeValue || '').toLowerCase().includes(qLower)) {
+        textNodes.push(node as Text);
+      }
+    }
+
+    const createdMarks: HTMLElement[] = [];
+    for (const tn of textNodes) {
+      const val = tn.nodeValue || '';
+      const lower = val.toLowerCase();
+      let pos = 0;
+      const frag = document.createDocumentFragment();
+      while (pos < val.length) {
+        const hit = lower.indexOf(qLower, pos);
+        if (hit === -1) {
+          frag.appendChild(document.createTextNode(val.slice(pos)));
+          break;
+        }
+        if (hit > pos) {
+          frag.appendChild(document.createTextNode(val.slice(pos, hit)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'pz-find-match';
+        mark.textContent = val.slice(hit, hit + q.length);
+        createdMarks.push(mark);
+        frag.appendChild(mark);
+        pos = hit + q.length;
+      }
+      tn.parentNode?.replaceChild(frag, tn);
+    }
+
+    setReadingMatchCount(createdMarks.length);
+    setReadingMatchIdx(0);
+    if (createdMarks[0]) {
+      createdMarks[0].classList.add('pz-find-match-active');
+      createdMarks[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    return () => clearHighlights(prose);
+  }, [readingFindOpen, readingFindQuery, activeTab?.id, activeTab?.viewMode, fileCache]);
+
+  const stepReadingMatch = (delta: number) => {
+    const prose = scrollHostRef.current?.querySelector('.pz-prose') as HTMLElement | null;
+    if (!prose) return;
+    const marks = Array.from(prose.querySelectorAll<HTMLElement>('mark.pz-find-match'));
+    if (marks.length === 0) return;
+    const nextIdx = (readingMatchIdx + delta + marks.length) % marks.length;
+    marks.forEach((m, i) => m.classList.toggle('pz-find-match-active', i === nextIdx));
+    marks[nextIdx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setReadingMatchIdx(nextIdx);
+  };
+
+  const handleMobileChromeScroll = (st: number) => {
+    if (!mobile || !activeTab || activeTab.kind !== 'note' || activeTab.viewMode !== 'reading') return;
+    const prev = lastScrollTopRef.current;
+    lastScrollTopRef.current = st;
+    if (st <= 32) {
+      if (chromeHiddenRef.current) {
+        chromeHiddenRef.current = false;
+        window.dispatchEvent(new CustomEvent('obsidian-mobile-chrome', { detail: { hidden: false } }));
+      }
+      return;
+    }
+    const delta = st - prev;
+    if (delta > 28 && st > 72 && !chromeHiddenRef.current) {
+      chromeHiddenRef.current = true;
+      window.dispatchEvent(new CustomEvent('obsidian-mobile-chrome', { detail: { hidden: true } }));
+    } else if (delta < -16 && chromeHiddenRef.current) {
+      chromeHiddenRef.current = false;
+      window.dispatchEvent(new CustomEvent('obsidian-mobile-chrome', { detail: { hidden: false } }));
+    }
+  };
 
   // Proportional split-view scroll sync across panes showing the same note
   useEffect(() => {
@@ -77,7 +217,8 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
     const onSync = (ev: Event) => {
       const detail = (ev as CustomEvent<{ paneId: string; path: string; ratio: number }>).detail;
       if (!detail || detail.paneId === pane.id || detail.path !== activeTab.path) return;
-      const el = scrollHostRef.current;
+      const editorScroller = scrollHostRef.current?.querySelector('.cm-scroller') as HTMLElement | null;
+      const el = editorScroller || scrollHostRef.current;
       if (!el) return;
       const maxScroll = el.scrollHeight - el.clientHeight;
       if (maxScroll <= 0) return;
@@ -89,7 +230,7 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
     };
     window.addEventListener('obsidian-scroll-sync', onSync);
     return () => window.removeEventListener('obsidian-scroll-sync', onSync);
-  }, [pane.id, activeTab?.path, activeTab?.kind]);
+  }, [pane.id, activeTab?.path, activeTab?.kind, activeTab?.viewMode]);
   const isBinaryTab =
     activeTab?.kind === 'graph' ||
     activeTab?.kind === 'image' ||
@@ -103,7 +244,12 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
   );
   const activeBacklinks = activeTab ? backlinksCache[activeTab.path] : undefined;
   const rawFileUrl = activeTab
-    ? appUrl(`/api/vaults/${encodeURIComponent(activeVaultId)}/raw/${activeTab.path}`)
+    ? appUrl(
+        `/api/vaults/${encodeURIComponent(activeVaultId)}/raw/${activeTab.path
+          .split('/')
+          .map((s) => encodeURIComponent(s))
+          .join('/')}`
+      )
     : '';
 
   const isActivePane = activePaneId === pane.id;
@@ -132,10 +278,17 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
         <div className="no-print flex items-center gap-1 px-2 pt-1.5 border-b border-white/10 bg-[var(--bg-secondary)] overflow-x-auto shrink-0">
         {pane.tabs.map((tab) => {
           const active = tab.id === pane.activeTabId;
+          const isDirty = Boolean(dirtyPaths[tab.path]);
           return (
             <div
               key={tab.id}
               onClick={() => setActiveTab(pane.id, tab.id)}
+              onAuxClick={(e) => {
+                if (e.button === 1 && !tab.pinned) {
+                  e.preventDefault();
+                  closeTab(pane.id, tab.id);
+                }
+              }}
               className={`group flex items-center gap-2 px-3 py-1.5 rounded-t-xl text-xs max-w-48 shrink-0 cursor-pointer border-t border-x transition ${
                 active
                   ? 'bg-[var(--bg-primary)] border-white/10 text-white font-medium'
@@ -143,6 +296,7 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
               }`}
             >
               {tab.pinned && <Pin className="w-3 h-3 text-violet-400 shrink-0" />}
+              {isDirty && <span title="Сохраняется..." className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
               <span className="truncate">{tab.title}</span>
               {!tab.pinned && (
                 <button
@@ -231,6 +385,16 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
               </div>
             )}
 
+            {activeTab.kind === 'note' && (
+              <button
+                onClick={() => setModal('share-note')}
+                title="Поделиться заметкой (публичная ссылка)"
+                className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-violet-300 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+
             {panesCount < 2 && (
               <button
                 onClick={splitPane}
@@ -263,21 +427,41 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
                 >
                   <Pin className="w-3.5 h-3.5" /> {activeTab.pinned ? 'Открепить' : 'Закрепить вкладку'}
                 </button>
+                <button
+                  onClick={() => {
+                    closeOtherTabs(pane.id, activeTab.id);
+                    setMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" /> Закрыть остальные
+                </button>
+                <button
+                  onClick={() => {
+                    closeAllTabs(pane.id);
+                    setMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" /> Закрыть все вкладки
+                </button>
                 {activeTab.kind !== 'graph' && (
                   <>
-                    <button
-                      onClick={() => {
-                        void toggleBookmark({
-                          type: 'file',
-                          path: activeTab.path,
-                          title: activeTab.title,
-                        });
-                        setMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
-                    >
-                      <Bookmark className="w-3.5 h-3.5" /> В закладки
-                    </button>
+                    {config?.corePlugins?.bookmarks !== false && (
+                      <button
+                        onClick={() => {
+                          void toggleBookmark({
+                            type: 'file',
+                            path: activeTab.path,
+                            title: activeTab.title,
+                          });
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                      >
+                        <Bookmark className="w-3.5 h-3.5" /> В закладки
+                      </button>
+                    )}
                     <button
                       onClick={handleExportMd}
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
@@ -293,7 +477,7 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
                     >
                       <Printer className="w-3.5 h-3.5" /> Печать / PDF
                     </button>
-                    {activeTab.kind === 'note' && (
+                    {activeTab.kind === 'note' && config?.corePlugins?.noteComposer !== false && (
                       <button
                         onClick={() => {
                           setMenuOpen(false);
@@ -304,17 +488,18 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
                         <GitMerge className="w-3.5 h-3.5" /> Note Composer
                       </button>
                     )}
-                    {(activeTab.kind === 'note' || activeTab.kind === 'canvas' || activeTab.kind === 'base') && (
-                      <button
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setModal('file-recovery');
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
-                      >
-                        <History className="w-3.5 h-3.5" /> История версий
-                      </button>
-                    )}
+                    {(activeTab.kind === 'note' || activeTab.kind === 'canvas' || activeTab.kind === 'base') &&
+                      config?.corePlugins?.fileRecovery !== false && (
+                        <button
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setModal('file-recovery');
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5" /> История версий
+                        </button>
+                      )}
                     <div className="h-px bg-white/10 my-1" />
                     <button
                       onClick={() => {
@@ -334,7 +519,7 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
       )}
 
       {/* Main Content Body */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div key={activeTab?.id || 'empty'} className="flex-1 min-h-0 overflow-hidden anim-note-enter">
         {!activeTab ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-zinc-400">
             <FileText className="w-12 h-12 text-violet-500/40 mb-3" />
@@ -358,19 +543,25 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
             </div>
           </div>
         ) : activeTab.kind === 'graph' ? (
-          <GraphView />
+          <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-zinc-400">Загрузка графа…</div>}>
+            <GraphView />
+          </Suspense>
         ) : activeTab.kind === 'canvas' ? (
-          <CanvasEditor
-            filePath={activeTab.path}
-            content={content}
-            onChange={(next) => void saveFileContent(activeTab.path, next)}
-          />
+          <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-zinc-400">Загрузка Canvas…</div>}>
+            <CanvasEditor
+              filePath={activeTab.path}
+              content={content}
+              onChange={(next) => void saveFileContent(activeTab.path, next)}
+            />
+          </Suspense>
         ) : activeTab.kind === 'base' ? (
-          <BasesView
-            filePath={activeTab.path}
-            content={content}
-            onChange={(next) => void saveFileContent(activeTab.path, next)}
-          />
+          <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-zinc-400">Загрузка базы…</div>}>
+            <BasesView
+              filePath={activeTab.path}
+              content={content}
+              onChange={(next) => void saveFileContent(activeTab.path, next)}
+            />
+          </Suspense>
         ) : activeTab.kind === 'image' ? (
           <div className="h-full flex items-center justify-center p-6 overflow-auto">
             <img
@@ -427,41 +618,116 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
               <span>{activeTab.title}</span>
             </div>
           </div>
+        ) : activeTab.kind === 'note' && fileCache[activeTab.path] === undefined ? (
+          <div className="h-full p-6 md:p-10 max-w-4xl mx-auto space-y-4">
+            <div className="h-7 w-48 rounded-lg anim-skeleton" />
+            <div className="h-4 w-full rounded anim-skeleton" />
+            <div className="h-4 w-5/6 rounded anim-skeleton" />
+            <div className="h-4 w-4/6 rounded anim-skeleton" />
+          </div>
         ) : (
           <div className="h-full flex flex-col overflow-hidden">
-            <div
-              ref={scrollHostRef}
-              onScroll={(e) => {
-                if (syncingScrollRef.current || panesCount < 2 || !activeTab) return;
-                const el = e.currentTarget;
-                const maxScroll = el.scrollHeight - el.clientHeight;
-                if (maxScroll <= 0) return;
-                window.dispatchEvent(
-                  new CustomEvent('obsidian-scroll-sync', {
-                    detail: { paneId: pane.id, path: activeTab.path, ratio: el.scrollTop / maxScroll },
-                  })
-                );
-              }}
-              className={`flex-1 overflow-y-auto px-4 md:px-8 pt-5 ${
-                config?.readableLineLength !== false ? 'max-w-4xl mx-auto w-full' : 'w-full'
-              }`}
-            >
-              {config?.corePlugins?.properties !== false && (
-                <PropertiesPanel
-                  content={content}
-                  onChange={(next) => void saveFileContent(activeTab.path, next)}
+            {readingFindOpen && activeTab.viewMode === 'reading' && (
+              <div className="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-[var(--bg-secondary)] text-xs anim-modal-top-in">
+                <input
+                  ref={readingFindInputRef}
+                  type="text"
+                  value={readingFindQuery}
+                  onChange={(e) => setReadingFindQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      stepReadingMatch(e.shiftKey ? -1 : 1);
+                    } else if (e.key === 'Escape') {
+                      setReadingFindOpen(false);
+                    }
+                  }}
+                  placeholder="Найти в заметке..."
+                  className="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
                 />
-              )}
-              {activeTab.viewMode === 'reading' ? (
+                <span className="text-[11px] text-zinc-400 tabular-nums shrink-0 px-1">
+                  {readingMatchCount > 0 ? `${readingMatchIdx + 1}/${readingMatchCount}` : '0'}
+                </span>
+                <button
+                  type="button"
+                  disabled={readingMatchCount === 0}
+                  onClick={() => stepReadingMatch(-1)}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-30 text-zinc-200 cursor-pointer"
+                  aria-label="Предыдущее совпадение"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={readingMatchCount === 0}
+                  onClick={() => stepReadingMatch(1)}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-30 text-zinc-200 cursor-pointer"
+                  aria-label="Следующее совпадение"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReadingFindOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  aria-label="Закрыть поиск"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            {activeTab.viewMode === 'reading' ? (
+              <div
+                ref={scrollHostRef}
+                onScroll={(e) => {
+                  handleMobileChromeScroll(e.currentTarget.scrollTop);
+                  if (syncingScrollRef.current || panesCount < 2 || !activeTab) return;
+                  const el = e.currentTarget;
+                  const maxScroll = el.scrollHeight - el.clientHeight;
+                  if (maxScroll <= 0) return;
+                  window.dispatchEvent(
+                    new CustomEvent('obsidian-scroll-sync', {
+                      detail: { paneId: pane.id, path: activeTab.path, ratio: el.scrollTop / maxScroll },
+                    })
+                  );
+                }}
+                className={`flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-5 ${
+                  config?.readableLineLength !== false ? 'max-w-4xl mx-auto w-full' : 'w-full'
+                }`}
+              >
+                {config?.corePlugins?.properties !== false && (
+                  <PropertiesPanel
+                    content={content}
+                    onChange={(next) => void saveFileContent(activeTab.path, next)}
+                  />
+                )}
                 <MarkdownPreview
                   content={content}
+                  activeFilePath={activeTab.path}
+                  scrollToLine={activeTab.scrollToLine}
+                  scrollNonce={activeTab.scrollNonce}
                   onChangeContent={(next) => void saveFileContent(activeTab.path, next)}
                   onOpenWikilink={(target) => void openOrCreateByWikilink(target, pane.id)}
                 />
-              ) : (
-                <div className="h-[calc(100%-3rem)] min-h-[360px]">
+              </div>
+            ) : (
+              <div
+                ref={scrollHostRef}
+                className={`flex-1 min-h-0 flex flex-col overflow-hidden px-4 md:px-8 pt-2 md:pt-4 ${
+                  config?.readableLineLength !== false ? 'max-w-4xl mx-auto w-full' : 'w-full'
+                }`}
+              >
+                {config?.corePlugins?.properties !== false && (
+                  <div className="shrink-0 max-h-28 md:max-h-48 overflow-y-auto">
+                    <PropertiesPanel
+                      content={content}
+                      onChange={(next) => void saveFileContent(activeTab.path, next)}
+                    />
+                  </div>
+                )}
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   <MarkdownEditor
-                    filePath={`${activeTab.path}:${activeTab.viewMode}`}
+                    filePath={activeTab.path}
                     content={
                       activeTab.viewMode === 'live'
                         ? parseFrontmatter(content).body.replace(/^\r?\n/, '')
@@ -475,20 +741,34 @@ export const WorkspacePane: React.FC<WorkspacePaneProps> = ({ pane, canClosePane
                           : activeTab.scrollToLine
                         : undefined
                     }
+                    scrollNonce={activeTab.scrollNonce}
                     onChange={(next) => {
                       if (activeTab.viewMode === 'live') {
-                        const { properties } = parseFrontmatter(content);
-                        void saveFileContent(activeTab.path, serializeFrontmatter(properties, next));
+                        const fmMatch = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(content);
+                        if (fmMatch) {
+                          const rawPrefix = fmMatch[0].endsWith('\n') ? fmMatch[0] : `${fmMatch[0]}\n`;
+                          void saveFileContent(activeTab.path, `${rawPrefix}\n${next}`);
+                        } else {
+                          void saveFileContent(activeTab.path, next);
+                        }
                       } else {
                         void saveFileContent(activeTab.path, next);
                       }
                     }}
                     onOpenWikilink={(target) => void openOrCreateByWikilink(target, pane.id)}
                     onCursorChange={setCursorPos}
+                    onScrollRatio={(ratio) => {
+                      if (syncingScrollRef.current || panesCount < 2 || !activeTab) return;
+                      window.dispatchEvent(
+                        new CustomEvent('obsidian-scroll-sync', {
+                          detail: { paneId: pane.id, path: activeTab.path, ratio },
+                        })
+                      );
+                    }}
                   />
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>

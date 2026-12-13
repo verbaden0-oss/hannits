@@ -33,6 +33,7 @@ const TRACKED_EXTS = new Set(['.md', '.canvas', '.base']);
 export class ServerFileRecovery {
   private readonly minIntervalMs: number;
   private readonly historyDays: number;
+  private readonly metaCache = new Map<string, { lastTs: number; lastSha256: string }>();
 
   constructor(options?: { minIntervalMs?: number; historyDays?: number }) {
     this.minIntervalMs = options?.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
@@ -79,11 +80,21 @@ export class ServerFileRecovery {
 
     const now = options?.now ?? Date.now();
     const recordPath = this.getRecordPath(vaultRoot, relPath);
-    const existing = this.readRecord(recordPath) ?? { path: relPath, snapshots: [] };
     const sha256 = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+
+    // Fast path: skip synchronous disk read/JSON.parse during 2-minute cooldown when cached
+    if (!options?.force) {
+      const cached = this.metaCache.get(recordPath);
+      if (cached && (cached.lastSha256 === sha256 || now - cached.lastTs < this.minIntervalMs)) {
+        return null;
+      }
+    }
+
+    const existing = this.readRecord(recordPath) ?? { path: relPath, snapshots: [] };
     const last = existing.snapshots[existing.snapshots.length - 1];
 
     if (!options?.force && last) {
+      this.metaCache.set(recordPath, { lastTs: last.ts, lastSha256: last.sha256 });
       if (last.sha256 === sha256) return null;
       if (now - last.ts < this.minIntervalMs) return null;
     }
@@ -103,6 +114,7 @@ export class ServerFileRecovery {
     pruned.push(snap);
     const trimmed = pruned.slice(-MAX_SNAPSHOTS_PER_FILE);
     this.writeRecord(recordPath, { path: relPath, snapshots: trimmed });
+    this.metaCache.set(recordPath, { lastTs: snap.ts, lastSha256: snap.sha256 });
 
     return {
       id: snap.id,

@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { AuthManager } = require('../dist/auth.js');
+const { ShareService } = require('../dist/shareService.js');
 const { VaultService } = require('../dist/vaultService.js');
 const { parseBaseContent, evaluateBaseDocument } = require('../dist/baseEngine.js');
 
@@ -272,37 +276,30 @@ test('Obsidian 1.15.1 YAML .base engine (filters, formulas, groupBy, summaries) 
 
 test('Live HTTP API end-to-end verification (SPA + REST routes)', async () => {
   const dir = makeTempVaultsDir();
-  const port = 14567;
-  const baseUrl = `http://127.0.0.1:${port}`;
   const serverEntry = path.resolve(import.meta.dirname, '../dist/index.js');
-
   const child = spawn(process.execPath, [serverEntry], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      HOST: '127.0.0.1',
-      VAULTS_DIR: dir,
-      APP_PASSWORD: '',
-    },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', VAULTS_DIR: dir,
+      LIBRARY_DIR: path.join(dir, '.test-library'), APP_PASSWORD: '', SERVICE_TOKENS: '', AUTH_SECRET: crypto.randomBytes(32).toString('hex') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-
+  const exited = new Promise(resolve => child.once('close', resolve));
+  const output = createInterface({ input: child.stdout });
+  child.stderr.resume();
   try {
-    // Wait until server responds
-    let ready = false;
-    for (let i = 0; i < 40; i++) {
-      try {
-        const r = await fetch(`${baseUrl}/api/auth/status`);
-        if (r.ok) {
-          ready = true;
-          break;
-        }
-      } catch {
-        // retry
-      }
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    assert.ok(ready, 'Express server should become ready');
+    const baseUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Test server did not announce its listener within 30s')), 30_000);
+      child.once('error', err => { clearTimeout(timer); reject(err); });
+      child.once('close', code => { clearTimeout(timer); reject(new Error(`Test server exited: ${code}`)); });
+      output.on('line', line => {
+        const m = /^\[ObsidianWeb\] Server running at (http:\/\/127\.0\.0\.1:[1-9]\d*) \(vaults: (.+)\)$/.exec(line);
+        if (m && path.resolve(m[2]) === path.resolve(dir)) { clearTimeout(timer); resolve(m[1]); }
+      });
+    });
+    assert.equal((await fetch(`${baseUrl}/api/auth/status`)).status, 200);
+    const empty = await fetch(`${baseUrl}/api/auth/password`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(empty.status, 400, 'an absent password field must not change authentication');
 
     // 1. Built client SPA served at /
     const htmlRes = await fetch(`${baseUrl}/`);
@@ -374,8 +371,182 @@ test('Live HTTP API end-to-end verification (SPA + REST routes)', async () => {
     });
     assert.equal(restRes.status, 200);
   } finally {
+    output.close();
     child.kill();
-    await new Promise((r) => setTimeout(r, 200));
+    const force = setTimeout(() => child.kill('SIGKILL'), 5000);
+    await exited;
+    clearTimeout(force);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 1 Security: AuthManager rejects forged token missing pwv even with placeholder secret', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const auth = new AuthManager(dir, 'obsidian-web-local-secret-change-in-prod', 'SuperStrongPass123!');
+    assert.equal(auth.isAuthEnabled(), true);
+
+    const validToken = auth.issueToken();
+    assert.equal(auth.verifyToken(validToken), true);
+
+    // Forged token without pwv signed with known placeholder secret must be rejected
+    const payload = Buffer.from(JSON.stringify({ exp: Date.now() + 60000 })).toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', 'obsidian-web-local-secret-change-in-prod')
+      .update(payload)
+      .digest('base64url');
+    assert.equal(auth.verifyToken(`${payload}.${sig}`), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 1 Link Integrity: renamePath preserves colliding basename links and inline code', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const svc = new VaultService(dir);
+    svc.writeFile('main-vault', 'Work/Plan.md', '# Work Plan\n');
+    svc.writeFile('main-vault', 'Personal/Plan.md', '# Personal Plan\n');
+    svc.writeFile(
+      'main-vault',
+      'Personal/Notes.md',
+      'Same folder [[Plan]] stays personal, explicit [[Work/Plan]] updates, and inline `[[Work/Plan]]` is untouched.\n'
+    );
+
+    const res = svc.renamePath('main-vault', 'Work/Plan.md', 'Work/Roadmap.md', true);
+    assert.ok(res.updatedFiles.includes('Personal/Notes.md'));
+
+    const updated = svc.readFile('main-vault', 'Personal/Notes.md').content;
+    assert.match(updated, /Same folder \[\[Plan\]\] stays personal/);
+    assert.match(updated, /explicit \[\[Work\/Roadmap\]\] updates/);
+    assert.match(updated, /inline `\[\[Work\/Plan\]\]` is untouched/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 1 Conflict Safety: stale baseMtime + onConflict=copy writes conflict copy and force-snapshots original', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const svc = new VaultService(dir);
+    const first = svc.writeFile('main-vault', 'Shared.md', 'Desktop v1\n');
+    const second = svc.writeFile('main-vault', 'Shared.md', 'Desktop v2\n');
+    // Force disk mtime forward so it is > first.mtime + 1500
+    const full = svc.resolveSafePath('main-vault', 'Shared.md');
+    const futureDate = new Date(second.mtime + 5000);
+    fs.utimesSync(full, futureDate, futureDate);
+
+    const conflictSave = svc.writeFile('main-vault', 'Shared.md', 'Phone offline edit\n', {
+      baseMtime: first.mtime,
+      onConflict: 'copy',
+    });
+    assert.equal(conflictSave.conflictCopy, true);
+    assert.match(conflictSave.path, /^Shared \(conflict .+\)\.md$/);
+    assert.equal(svc.readFile('main-vault', 'Shared.md').content, 'Desktop v2\n');
+    assert.equal(svc.readFile('main-vault', conflictSave.path).content, 'Phone offline edit\n');
+
+    const snaps = svc.getRecoverySnapshots('main-vault', 'Shared.md');
+    assert.ok(snaps.some((s) => s.content === 'Desktop v2\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 4 Performance: incremental getVaultIndex cache updates cleanly on write & delete', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const svc = new VaultService(dir);
+    svc.writeFile('main-vault', 'Alpha.md', '# Alpha\nLinks to [[Beta]].\n');
+    svc.writeFile('main-vault', 'Beta.md', '# Beta\nBody\n');
+
+    const idx1 = svc.getVaultIndex('main-vault');
+    assert.ok(idx1.notes.some((n) => n.path === 'Alpha.md'));
+    assert.ok(idx1.edges.some((e) => e.source === 'Alpha.md' && e.target === 'Beta.md'));
+
+    // Second call hits cache cleanly
+    const idx2 = svc.getVaultIndex('main-vault');
+    assert.equal(idx2.notes.length, idx1.notes.length);
+
+    // Update Alpha and delete Beta -> cache invalidates and updates edges
+    const alphaFull = svc.resolveSafePath('main-vault', 'Alpha.md');
+    svc.writeFile('main-vault', 'Alpha.md', '# Alpha Updated\nNo links now.\n');
+    const future = new Date(Date.now() + 5000);
+    fs.utimesSync(alphaFull, future, future);
+    svc.deletePath('main-vault', 'Beta.md');
+
+    const idx3 = svc.getVaultIndex('main-vault');
+    assert.ok(!idx3.notes.some((n) => n.path === 'Beta.md'));
+    const alphaMeta = idx3.notes.find((n) => n.path === 'Alpha.md');
+    assert.equal(alphaMeta?.headings[0]?.text, 'Alpha Updated');
+    assert.equal(alphaMeta?.links.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 5 Tasks Hub: listTasks skips frontmatter/code and toggleTask flips exact line', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const svc = new VaultService(dir);
+    svc.writeFile(
+      'main-vault',
+      'Todo.md',
+      [
+        '---',
+        'title: My Tasks',
+        '---',
+        '```md',
+        '- [ ] Fake task in code fence',
+        '```',
+        '- [ ] Real task #work 2026-12-10',
+        '- [x] Already done',
+      ].join('\n')
+    );
+
+    const tasks = svc.listTasks('main-vault').filter((t) => t.path === 'Todo.md');
+    assert.equal(tasks.length, 2);
+    assert.equal(tasks[0].text, 'Real task #work 2026-12-10');
+    assert.equal(tasks[0].done, false);
+    assert.deepEqual(tasks[0].tags, ['work']);
+    assert.equal(tasks[0].dueDate, '2026-12-10');
+
+    const toggled = svc.toggleTask('main-vault', 'Todo.md', tasks[0].line);
+    assert.equal(toggled.done, true);
+
+    const after = svc.listTasks('main-vault').filter((t) => t.path === 'Todo.md');
+    assert.equal(after[0].done, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 5 Mini-Publish: ShareService create, password gate, public read, and revoke', () => {
+  const dir = makeTempVaultsDir();
+  try {
+    const svc = new VaultService(dir);
+    svc.writeFile('main-vault', 'PublicDoc.md', '# Hello World\nSecret content.\n');
+    const root = svc.getVaultRoot('main-vault');
+    const shareSvc = new ShareService(dir);
+
+    const share = shareSvc.createShare('main-vault', root, 'PublicDoc.md', { password: 'pass-123', ttlHours: 24 });
+    assert.equal(share.hasPassword, true);
+    assert.equal(shareSvc.listShares(root).length, 1);
+
+    const locked = shareSvc.resolvePublicShare(share.token);
+    assert.equal(locked.status, 'password_required');
+
+    const wrong = shareSvc.resolvePublicShare(share.token, 'wrong');
+    assert.equal(wrong.status, 'password_required');
+
+    const ok = shareSvc.resolvePublicShare(share.token, 'pass-123');
+    assert.equal(ok.status, 'ok');
+    if (ok.status === 'ok') {
+      assert.match(ok.content, /Secret content/);
+    }
+
+    assert.equal(shareSvc.revokeShare(root, share.token), true);
+    assert.equal(shareSvc.resolvePublicShare(share.token, 'pass-123').status, 'not_found');
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Globe,
@@ -85,6 +85,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState<string | null>(null);
+  const [urlPrompt, setUrlPrompt] = useState<{ open: boolean; value: string }>({ open: false, value: 'https://obsidian.md' });
+  const [edgeLabelPrompt, setEdgeLabelPrompt] = useState<{ edgeId: string; value: string } | null>(null);
   const [notePickerOpen, setNotePickerOpen] = useState(false);
   const [dragPatch, setDragPatch] = useState<{ id: string; patch: Partial<CanvasNodeData> } | null>(null);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -144,6 +147,47 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
     },
     [onChange, pushUndo]
   );
+
+  // Keyboard shortcuts: Ctrl+Z (Undo), Ctrl+Shift+Z / Ctrl+Y (Redo), Delete/Backspace (delete selected)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (inInput) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key.toLowerCase() === 'z' || e.code === 'KeyZ')) {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod && (e.key.toLowerCase() === 'y' || e.code === 'KeyY')) {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedNodeId) {
+          e.preventDefault();
+          commit({
+            nodes: doc.nodes.filter((n) => n.id !== selectedNodeId),
+            edges: doc.edges.filter((edge) => edge.fromNode !== selectedNodeId && edge.toNode !== selectedNodeId),
+          });
+          setSelectedNodeId(null);
+        } else if (selectedEdgeId) {
+          e.preventDefault();
+          commit({
+            ...doc,
+            edges: doc.edges.filter((edge) => edge.id !== selectedEdgeId),
+          });
+          setSelectedEdgeId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commit, doc, redo, selectedEdgeId, selectedNodeId, undo]);
 
   const toWorld = (clientX: number, clientY: number) => {
     const r = boardRef.current?.getBoundingClientRect();
@@ -451,8 +495,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
               }}
               onPointerDown={(e) => {
                 if (e.button !== 0 && e.pointerType === 'mouse') return;
-                e.stopPropagation();
                 pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pointersRef.current.size >= 2) {
+                  // Let 2-finger pinch zoom bubble to boardRef
+                  return;
+                }
+                e.stopPropagation();
                 setSelectedNodeId(node.id);
                 setSelectedEdgeId(null);
                 if (!editing && pointersRef.current.size === 1) {
@@ -477,6 +525,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
                   void openFile(node.file);
                 } else {
                   setEditingNodeId(node.id);
+                  setEditingDraft(node.type === 'group' ? node.label || '' : node.text || '');
                 }
               }}
               className={`pointer-events-auto absolute rounded-2xl border backdrop-blur-md transition-shadow flex flex-col ${
@@ -490,14 +539,19 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
                   {editing ? (
                     <input
                       autoFocus
-                      value={node.label || ''}
-                      onChange={(e) =>
-                        commit({
-                          ...doc,
-                          nodes: doc.nodes.map((n) => (n.id === node.id ? { ...n, label: e.target.value } : n)),
-                        })
-                      }
-                      onBlur={() => setEditingNodeId(null)}
+                      value={editingDraft !== null ? editingDraft : node.label || ''}
+                      onChange={(e) => setEditingDraft(e.target.value)}
+                      onBlur={() => {
+                        const val = editingDraft ?? node.label ?? '';
+                        setEditingNodeId(null);
+                        setEditingDraft(null);
+                        if (val !== (node.label || '')) {
+                          commit({
+                            ...doc,
+                            nodes: doc.nodes.map((n) => (n.id === node.id ? { ...n, label: val } : n)),
+                          });
+                        }
+                      }}
                       className="bg-black/40 border border-white/20 rounded px-1.5 py-0.5 text-xs outline-none"
                     />
                   ) : (
@@ -529,14 +583,24 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
                   ) : editing ? (
                     <textarea
                       autoFocus
-                      value={node.text || ''}
-                      onChange={(e) =>
-                        commit({
-                          ...doc,
-                          nodes: doc.nodes.map((n) => (n.id === node.id ? { ...n, text: e.target.value } : n)),
-                        })
-                      }
-                      onBlur={() => setEditingNodeId(null)}
+                      value={editingDraft !== null ? editingDraft : node.text || ''}
+                      onChange={(e) => setEditingDraft(e.target.value)}
+                      onBlur={() => {
+                        const val = editingDraft ?? node.text ?? '';
+                        setEditingNodeId(null);
+                        setEditingDraft(null);
+                        if (val !== (node.text || '')) {
+                          commit({
+                            ...doc,
+                            nodes: doc.nodes.map((n) => (n.id === node.id ? { ...n, text: val } : n)),
+                          });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                          (e.target as HTMLTextAreaElement).blur();
+                        }
+                      }}
                       onPointerDown={(e) => e.stopPropagation()}
                       className="w-full h-full bg-transparent outline-none resize-none text-xs text-zinc-100"
                     />
@@ -615,62 +679,64 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
       </div>
 
       {/* Bottom Floating Toolbar */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-2xl border border-white/10 bg-zinc-900/90 backdrop-blur-xl px-2.5 py-1.5 shadow-2xl z-30">
+      {/* Note picker lives outside the scrollable toolbar so it is not clipped */}
+      {notePickerOpen && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-[4.5rem] left-1/2 -translate-x-1/2 z-40 w-60 max-w-[calc(100%-16px)] max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-zinc-900 p-1.5 shadow-2xl"
+        >
+          {(index?.notes || [])
+            .filter((n) => n.ext === '.md')
+            .map((n) => (
+              <button
+                key={n.path}
+                onClick={() => {
+                  addNode({ type: 'file', file: n.path, height: 120 });
+                  setNotePickerOpen(false);
+                }}
+                className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-xs text-zinc-200 truncate cursor-pointer"
+              >
+                {n.title}
+              </button>
+            ))}
+        </div>
+      )}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="canvas-toolbar absolute bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100%-16px)] flex items-center gap-1 overflow-x-auto no-scrollbar overscroll-x-contain rounded-2xl border border-white/10 bg-zinc-900/90 backdrop-blur-xl px-2.5 py-1.5 shadow-2xl z-30"
+      >
         <button
           onClick={() => addNode({ type: 'text', text: 'Новая карточка' })}
-          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           <StickyNote className="w-3.5 h-3.5 text-violet-400" /> Карточка
         </button>
-        <div className="relative">
+        <div className="relative shrink-0">
           <button
             onClick={() => setNotePickerOpen(!notePickerOpen)}
-            className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <FileText className="w-3.5 h-3.5 text-emerald-400" /> Заметка
           </button>
-          {notePickerOpen && (
-            <div className="absolute bottom-11 left-0 w-60 max-h-56 overflow-y-auto rounded-xl border border-white/10 bg-zinc-900 p-1.5 shadow-2xl">
-              {(index?.notes || [])
-                .filter((n) => n.ext === '.md')
-                .map((n) => (
-                  <button
-                    key={n.path}
-                    onClick={() => {
-                      addNode({ type: 'file', file: n.path, height: 120 });
-                      setNotePickerOpen(false);
-                    }}
-                    className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-xs text-zinc-200 truncate cursor-pointer"
-                  >
-                    {n.title}
-                  </button>
-                ))}
-            </div>
-          )}
         </div>
         <button
-          onClick={() => {
-            const raw = window.prompt('URL ссылки (https://...):', 'https://obsidian.md');
-            if (raw && isSafeHttpUrl(raw)) {
-              addNode({ type: 'link', url: raw.trim(), height: 95 });
-            }
-          }}
-          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+          onClick={() => setUrlPrompt({ open: true, value: 'https://obsidian.md' })}
+          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           <Globe className="w-3.5 h-3.5 text-sky-400" /> Ссылка
         </button>
         <button
           onClick={() => addNode({ type: 'group', label: 'Новая группа', width: 420, height: 280 })}
-          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+          className="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           <Square className="w-3.5 h-3.5 text-amber-400" /> Группа
         </button>
-        <div className="w-px h-5 bg-white/10 mx-1" />
+        <div className="w-px h-5 bg-white/10 mx-1 shrink-0" />
         <button
           onClick={undo}
           title="Отменить (Ctrl+Z)"
           disabled={undoStackRef.current.length === 0}
-          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -678,21 +744,21 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
           onClick={redo}
           title="Повторить (Ctrl+Shift+Z)"
           disabled={redoStackRef.current.length === 0}
-          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
         >
           <Redo2 className="w-4 h-4" />
         </button>
         <button
           onClick={() => setSnapEnabled(!snapEnabled)}
           title={snapEnabled ? 'Привязка к сетке: ВКЛ' : 'Привязка к сетке: ВЫКЛ'}
-          className={`p-1.5 rounded-xl hover:bg-white/10 cursor-pointer ${snapEnabled ? 'text-violet-400' : 'text-zinc-500'}`}
+          className={`p-1.5 rounded-xl hover:bg-white/10 cursor-pointer shrink-0 ${snapEnabled ? 'text-violet-400' : 'text-zinc-500'}`}
         >
           <Grid3x3 className="w-4 h-4" />
         </button>
         <button
           onClick={zoomToFit}
           title="Вписать всё в экран"
-          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer"
+          className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-300 cursor-pointer shrink-0"
         >
           <Maximize2 className="w-4 h-4" />
         </button>
@@ -706,7 +772,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
                 const node = doc.nodes.find((n) => n.id === selectedNodeId);
                 if (!node) return;
                 if (node.type === 'file' && node.file) void openFile(node.file);
-                else setEditingNodeId(node.id);
+                else {
+                  setEditingNodeId(node.id);
+                  setEditingDraft(node.type === 'group' ? node.label || '' : node.text || '');
+                }
               }}
               className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer"
             >
@@ -747,13 +816,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
             <div className="w-px h-5 bg-white/10 mx-1" />
             <button
               onClick={() => {
-                const label = window.prompt('Подпись связи:', '');
-                if (label !== null) {
-                  commit({
-                    ...doc,
-                    edges: doc.edges.map((e) => (e.id === selectedEdgeId ? { ...e, label } : e)),
-                  });
-                }
+                const curEdge = doc.edges.find((edge) => edge.id === selectedEdgeId);
+                setEdgeLabelPrompt({ edgeId: selectedEdgeId, value: curEdge?.label || '' });
               }}
               className="px-2 py-1 rounded-lg hover:bg-white/10 text-xs text-zinc-200 flex items-center gap-1 cursor-pointer"
             >
@@ -774,6 +838,93 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange })
           </>
         )}
       </div>
+
+      {/* Inline URL Card Modal */}
+      {urlPrompt.open && (
+        <div
+          onClick={() => setUrlPrompt({ open: false, value: 'https://obsidian.md' })}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const raw = urlPrompt.value.trim();
+              if (raw && isSafeHttpUrl(raw)) {
+                addNode({ type: 'link', url: raw, height: 95 });
+              }
+              setUrlPrompt({ open: false, value: 'https://obsidian.md' });
+            }}
+            className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#181922] shadow-2xl p-4 space-y-3 text-xs"
+          >
+            <div className="text-sm font-bold text-white">Добавить веб-ссылку на Canvas</div>
+            <input
+              autoFocus
+              value={urlPrompt.value}
+              onChange={(e) => setUrlPrompt({ open: true, value: e.target.value })}
+              placeholder="https://..."
+              className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-zinc-100 outline-none focus:border-violet-500"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setUrlPrompt({ open: false, value: 'https://obsidian.md' })}
+                className="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button type="submit" className="px-3 py-1.5 rounded-xl bg-violet-600 text-white cursor-pointer">
+                Добавить
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Inline Edge Label Modal */}
+      {edgeLabelPrompt && (
+        <div
+          onClick={() => setEdgeLabelPrompt(null)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const target = edgeLabelPrompt;
+              setEdgeLabelPrompt(null);
+              commit({
+                ...doc,
+                edges: doc.edges.map((edge) =>
+                  edge.id === target.edgeId ? { ...edge, label: target.value } : edge
+                ),
+              });
+            }}
+            className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#181922] shadow-2xl p-4 space-y-3 text-xs"
+          >
+            <div className="text-sm font-bold text-white">Подпись связи</div>
+            <input
+              autoFocus
+              value={edgeLabelPrompt.value}
+              onChange={(e) => setEdgeLabelPrompt({ ...edgeLabelPrompt, value: e.target.value })}
+              placeholder="Название связи..."
+              className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-zinc-100 outline-none focus:border-violet-500"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEdgeLabelPrompt(null)}
+                className="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button type="submit" className="px-3 py-1.5 rounded-xl bg-violet-600 text-white cursor-pointer">
+                Сохранить
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Minimap */}
       <div className="hidden md:block absolute bottom-4 right-4 w-36 h-24 rounded-xl border border-white/10 bg-black/50 backdrop-blur-md p-1.5 pointer-events-none">

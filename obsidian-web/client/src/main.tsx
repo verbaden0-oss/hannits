@@ -19,7 +19,13 @@ import App from './App';
   };
   const reset = () => {
     setH();
-    if (vv && window.innerHeight - vv.height > 120) return; // keyboard open
+    const active = document.activeElement;
+    if (active && active.closest('.cm-editor, input, textarea, select, [contenteditable="true"]')) {
+      return;
+    }
+    const land = window.innerWidth > window.innerHeight;
+    const fullH = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    if (vv && fullH - vv.height > 100) return; // keyboard open
     if (window.scrollY || de.scrollTop || document.body.scrollTop) {
       window.scrollTo(0, 0);
       de.scrollTop = 0;
@@ -36,7 +42,6 @@ import App from './App';
   }
   document.addEventListener('focusout', later);
   document.addEventListener('visibilitychange', reset);
-  window.addEventListener('scroll', reset, { passive: true });
   window.addEventListener('resize', later);
   window.addEventListener('orientationchange', later);
   vv?.addEventListener('resize', later);
@@ -44,7 +49,34 @@ import App from './App';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    void navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          window.dispatchEvent(
+            new CustomEvent('obsidian:sw-update', { detail: { worker: reg.waiting } })
+          );
+        }
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              window.dispatchEvent(
+                new CustomEvent('obsidian:sw-update', { detail: { worker: newWorker } })
+              );
+            }
+          });
+        });
+      })
+      .catch(() => {});
   });
 }
 

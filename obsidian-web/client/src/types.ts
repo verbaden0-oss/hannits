@@ -3,6 +3,8 @@ export interface VaultInfo {
   name: string;
   noteCount: number;
   mtime: number;
+  /** Vault-зеркало (например, «Stride»): без корзины, истории версий и публикаций. */
+  mirror?: boolean;
 }
 
 export interface FileTreeNode {
@@ -268,6 +270,7 @@ export interface WorkspaceTab {
   viewMode: ViewMode;
   dirty?: boolean;
   scrollToLine?: number;
+  scrollNonce?: number;
 }
 
 export interface WorkspacePaneState {
@@ -322,4 +325,24 @@ export interface CanvasEdgeData {
 export interface CanvasDocument {
   nodes: CanvasNodeData[];
   edges: CanvasEdgeData[];
+}
+
+export interface VaultTaskItem {
+  path: string;
+  title: string;
+  line: number;
+  text: string;
+  done: boolean;
+  tags: string[];
+  dueDate?: string;
+}
+
+export interface PublicShareInfo {
+  token: string;
+  vaultId: string;
+  path: string;
+  title: string;
+  createdAt: number;
+  expiresAt?: number;
+  hasPassword: boolean;
 }

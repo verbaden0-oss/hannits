@@ -6,3 +6,4 @@ vaults/
 .env
 *.log
 .DS_Store
+.claude/

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Pause, Play, Plus, Save, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Maximize2, Pause, Play, Plus, Save, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAppStore } from '../store/useAppStore';
 
@@ -121,6 +121,14 @@ export const GraphView: React.FC = () => {
   }, []);
 
   const camRef = useRef({ x: 0, y: 0, scale: 1 });
+  const alphaRef = useRef(1);
+  const startLoopRef = useRef<(() => void) | null>(null);
+  const wakeGraph = useCallback((reheatAlpha = 0) => {
+    if (reheatAlpha > 0) {
+      alphaRef.current = Math.max(alphaRef.current, reheatAlpha);
+    }
+    startLoopRef.current?.();
+  }, []);
   const simRef = useRef<{ nodes: SimNode[]; edges: Array<{ s: SimNode; t: SimNode; kind: string }> }>({
     nodes: [],
     edges: [],
@@ -133,7 +141,7 @@ export const GraphView: React.FC = () => {
     startY: 0,
   });
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchRef = useRef<{ dist: number; scale: number } | null>(null);
+  const pinchRef = useRef<{ dist: number; scale: number; midX: number; midY: number } | null>(null);
 
   const filteredData = useMemo(() => {
     if (!index) return { nodes: [], edges: [] };
@@ -194,10 +202,12 @@ export const GraphView: React.FC = () => {
       .filter((x): x is { s: SimNode; t: SimNode; kind: string } => x !== null);
 
     simRef.current = { nodes, edges };
-  }, [filteredData]);
+    wakeGraph(0.8);
+  }, [filteredData, wakeGraph]);
 
   useEffect(() => {
     let raf = 0;
+    let running = false;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
@@ -222,6 +232,7 @@ export const GraphView: React.FC = () => {
     };
 
     const tick = () => {
+      running = false;
       const rect = wrap.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cssW = Math.max(300, Math.floor(rect.width));
@@ -232,49 +243,54 @@ export const GraphView: React.FC = () => {
       }
 
       const { nodes, edges } = simRef.current;
-      // Physics step
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        // Center pull
-        a.vx += -a.x * 0.0025;
-        a.vy += -a.y * 0.0025;
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const dx = b.x - a.x || 0.01;
-          const dy = b.y - a.y || 0.01;
-          const dist2 = Math.max(25, dx * dx + dy * dy);
-          const dist = Math.sqrt(dist2);
-          const f = repelForce / dist2;
+      const alpha = alphaRef.current;
+      const isSimulating = alpha >= 0.005 || dragRef.current.node !== null;
+
+      if (isSimulating) {
+        // Physics step scaled by alpha decay
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          a.vx += -a.x * 0.0025 * alpha;
+          a.vy += -a.y * 0.0025 * alpha;
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dx = b.x - a.x || 0.01;
+            const dy = b.y - a.y || 0.01;
+            const dist2 = Math.max(25, dx * dx + dy * dy);
+            const dist = Math.sqrt(dist2);
+            const f = (repelForce / dist2) * alpha;
+            const fx = (dx / dist) * f;
+            const fy = (dy / dist) * f;
+            a.vx -= fx;
+            a.vy -= fy;
+            b.vx += fx;
+            b.vy += fy;
+          }
+        }
+
+        for (const e of edges) {
+          const dx = e.t.x - e.s.x;
+          const dy = e.t.y - e.s.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const f = (dist - linkDistance) * 0.014 * alpha;
           const fx = (dx / dist) * f;
           const fy = (dy / dist) * f;
-          a.vx -= fx;
-          a.vy -= fy;
-          b.vx += fx;
-          b.vy += fy;
+          e.s.vx += fx;
+          e.s.vy += fy;
+          e.t.vx -= fx;
+          e.t.vy -= fy;
         }
-      }
 
-      for (const e of edges) {
-        const dx = e.t.x - e.s.x;
-        const dy = e.t.y - e.s.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const f = (dist - linkDistance) * 0.012;
-        const fx = (dx / dist) * f;
-        const fy = (dy / dist) * f;
-        e.s.vx += fx;
-        e.s.vy += fy;
-        e.t.vx -= fx;
-        e.t.vy -= fy;
-      }
-
-      for (const n of nodes) {
-        if (dragRef.current.node === n) continue;
-        n.vx *= 0.86;
-        n.vy *= 0.86;
-        if (Math.abs(n.vx) < 0.01) n.vx = 0;
-        if (Math.abs(n.vy) < 0.01) n.vy = 0;
-        n.x += n.vx;
-        n.y += n.vy;
+        for (const n of nodes) {
+          if (dragRef.current.node === n) continue;
+          n.vx *= 0.84;
+          n.vy *= 0.84;
+          if (Math.abs(n.vx) < 0.01) n.vx = 0;
+          if (Math.abs(n.vy) < 0.01) n.vy = 0;
+          n.x += n.vx;
+          n.y += n.vy;
+        }
+        alphaRef.current = alpha * 0.96;
       }
 
       // Draw
@@ -347,11 +363,26 @@ export const GraphView: React.FC = () => {
         }
         ctx.restore();
       }
-      raf = requestAnimationFrame(tick);
+
+      if (alphaRef.current >= 0.005 || dragRef.current.node !== null || dragRef.current.pan) {
+        running = true;
+        raf = requestAnimationFrame(tick);
+      }
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const startLoop = () => {
+      if (running) return;
+      running = true;
+      raf = requestAnimationFrame(tick);
+    };
+    startLoopRef.current = startLoop;
+    alphaRef.current = Math.max(alphaRef.current, 0.6);
+    startLoop();
+    return () => {
+      running = false;
+      startLoopRef.current = null;
+      cancelAnimationFrame(raf);
+    };
   }, [colorGroups, linkDistance, nodeSize, repelForce, showArrows]);
 
   const toWorld = (clientX: number, clientY: number) => {
@@ -389,13 +420,19 @@ export const GraphView: React.FC = () => {
           if (pointersRef.current.size === 2) {
             const pts = Array.from(pointersRef.current.values());
             const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
-            pinchRef.current = { dist, scale: camRef.current.scale };
+            pinchRef.current = {
+              dist,
+              scale: camRef.current.scale,
+              midX: (pts[0].x + pts[1].x) / 2,
+              midY: (pts[0].y + pts[1].y) / 2,
+            };
             dragRef.current = { node: null, pan: false, startX: 0, startY: 0 };
             return;
           }
           const w = toWorld(e.clientX, e.clientY);
           const hit = hitNode(w.x, w.y);
           dragRef.current = { node: hit, pan: !hit, startX: e.clientX, startY: e.clientY };
+          wakeGraph(hit ? 0.25 : 0);
         }}
         onPointerMove={(e) => {
           if (pointersRef.current.has(e.pointerId)) {
@@ -404,21 +441,37 @@ export const GraphView: React.FC = () => {
           if (pointersRef.current.size === 2 && pinchRef.current) {
             const pts = Array.from(pointersRef.current.values());
             const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
-            camRef.current.scale = Math.min(3.5, Math.max(0.25, pinchRef.current.scale * (dist / pinchRef.current.dist)));
+            const nextScale = Math.min(3.5, Math.max(0.25, pinchRef.current.scale * (dist / pinchRef.current.dist)));
+            const rect = canvasRef.current?.getBoundingClientRect();
+            if (rect) {
+              const cx = pinchRef.current.midX - rect.left - rect.width / 2;
+              const cy = pinchRef.current.midY - rect.top - rect.height / 2;
+              const ratio = nextScale / camRef.current.scale;
+              camRef.current.x = cx - (cx - camRef.current.x) * ratio;
+              camRef.current.y = cy - (cy - camRef.current.y) * ratio;
+            }
+            camRef.current.scale = nextScale;
+            wakeGraph(0);
             return;
           }
           const w = toWorld(e.clientX, e.clientY);
-          hoveredRef.current = hitNode(w.x, w.y)?.id || null;
+          const nextHover = hitNode(w.x, w.y)?.id || null;
+          if (nextHover !== hoveredRef.current) {
+            hoveredRef.current = nextHover;
+            wakeGraph(0);
+          }
           if (dragRef.current.node) {
             dragRef.current.node.x = w.x;
             dragRef.current.node.y = w.y;
             dragRef.current.node.vx = 0;
             dragRef.current.node.vy = 0;
+            wakeGraph(0.25);
           } else if (dragRef.current.pan) {
             camRef.current.x += e.clientX - dragRef.current.startX;
             camRef.current.y += e.clientY - dragRef.current.startY;
             dragRef.current.startX = e.clientX;
             dragRef.current.startY = e.clientY;
+            wakeGraph(0);
           }
         }}
         onPointerUp={(e) => {
@@ -451,8 +504,19 @@ export const GraphView: React.FC = () => {
           dragRef.current = { node: null, pan: false, startX: 0, startY: 0 };
         }}
         onWheel={(e) => {
-          const factor = e.deltaY < 0 ? 1.1 : 0.9;
-          camRef.current.scale = Math.min(3.5, Math.max(0.25, camRef.current.scale * factor));
+          const factor = e.deltaY < 0 ? 1.12 : 0.89;
+          const prevScale = camRef.current.scale;
+          const nextScale = Math.min(3.5, Math.max(0.25, prevScale * factor));
+          const rect = canvasRef.current?.getBoundingClientRect();
+          if (rect) {
+            const cx = e.clientX - rect.left - rect.width / 2;
+            const cy = e.clientY - rect.top - rect.height / 2;
+            const ratio = nextScale / prevScale;
+            camRef.current.x = cx - (cx - camRef.current.x) * ratio;
+            camRef.current.y = cy - (cy - camRef.current.y) * ratio;
+          }
+          camRef.current.scale = nextScale;
+          wakeGraph(0);
         }}
       />
 
@@ -461,6 +525,7 @@ export const GraphView: React.FC = () => {
         <button
           onClick={() => {
             camRef.current = { x: 0, y: 0, scale: 1 };
+            wakeGraph(0);
           }}
           title="Сбросить камеру"
           className="p-2 rounded-xl border border-white/10 bg-zinc-900/80 backdrop-blur-xl text-zinc-300 hover:text-white cursor-pointer"
@@ -477,7 +542,18 @@ export const GraphView: React.FC = () => {
       </div>
 
       {controlsOpen && (
-        <div className="absolute top-14 right-3 w-72 max-h-[82%] overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900/85 backdrop-blur-xl p-4 shadow-2xl space-y-4 text-xs">
+        <div className="absolute top-14 right-3 w-72 max-h-[82%] overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900/95 md:backdrop-blur-xl p-4 shadow-2xl space-y-4 text-xs z-20 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:w-full max-md:max-h-[70%] max-md:rounded-b-none max-md:rounded-t-3xl safe-bottom anim-modal-in">
+          <div className="hidden max-md:flex items-center justify-between pb-2 border-b border-white/10">
+            <span className="text-xs font-bold text-white">Настройки графа</span>
+            <button
+              type="button"
+              onClick={() => setControlsOpen(false)}
+              className="p-1.5 rounded-lg bg-white/10 text-zinc-300 hover:text-white cursor-pointer"
+              aria-label="Закрыть настройки графа"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input

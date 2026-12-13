@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronDown,
@@ -11,9 +11,15 @@ import {
   Shuffle,
   X,
 } from 'lucide-react';
+import { haptic } from '../../lib/mobileNative';
 import { useAppStore } from '../../store/useAppStore';
 import { LeftSidebar } from '../LeftSidebar';
 import { RightSidebar } from '../RightSidebar';
+
+export interface MobileDrawerHandle {
+  setDragProgress: (progress: number | null) => void;
+  getWidth: () => number;
+}
 
 interface MobileDrawerProps {
   side: 'left' | 'right';
@@ -21,7 +27,7 @@ interface MobileDrawerProps {
   onClose: () => void;
 }
 
-export const MobileDrawer: React.FC<MobileDrawerProps> = ({ side, open, onClose }) => {
+export const MobileDrawer = forwardRef<MobileDrawerHandle, MobileDrawerProps>(({ side, open, onClose }, ref) => {
   const vaults = useAppStore((s) => s.vaults);
   const activeVaultId = useAppStore((s) => s.activeVaultId);
   const setModal = useAppStore((s) => s.setModal);
@@ -38,22 +44,120 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ side, open, onClose 
     [vaults, activeVaultId]
   );
 
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [settledHidden, setSettledHidden] = useState(!open);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  useEffect(() => {
+    if (open) {
+      setSettledHidden(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettledHidden(true), 310);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  const applyDragProgress = (progress: number | null) => {
+    const root = rootRef.current;
+    const backdrop = backdropRef.current;
+    const panel = panelRef.current;
+    if (!root || !backdrop || !panel) return;
+
+    if (progress === null) {
+      root.style.visibility = '';
+      root.style.opacity = '';
+      root.style.pointerEvents = '';
+      backdrop.style.transition = '';
+      backdrop.style.opacity = '';
+      panel.style.transition = '';
+      panel.style.transform = '';
+      return;
+    }
+
+    const clamped = Math.max(0, Math.min(1, progress));
+    setSettledHidden(false);
+    root.style.visibility = 'visible';
+    root.style.opacity = '1';
+    root.style.pointerEvents = 'auto';
+    backdrop.style.transition = 'none';
+    backdrop.style.opacity = String(clamped);
+    panel.style.transition = 'none';
+    const pct = side === 'left' ? (clamped - 1) * 100 : (1 - clamped) * 100;
+    panel.style.transform = `translate3d(${pct}%, 0, 0)`;
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
-    if (!start || e.changedTouches.length === 0) return;
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dy) > 50) return;
-    if (side === 'left' && dx < -55) onClose();
-    if (side === 'right' && dx > 55) onClose();
+  useImperativeHandle(ref, () => ({
+    setDragProgress: applyDragProgress,
+    getWidth: () => panelRef.current?.offsetWidth || Math.min(window.innerWidth * 0.86, 340),
+  }));
+
+  const dragRef = useRef<{
+    x: number;
+    y: number;
+    t0: number;
+    locked: boolean;
+    rejected: boolean;
+    width: number;
+    lastProgress: number;
+  } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!open || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-ignore-swipe]')) return;
+    const t = e.touches[0];
+    dragRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      t0: performance.now(),
+      locked: false,
+      rejected: false,
+      width: panelRef.current?.offsetWidth || 300,
+      lastProgress: 1,
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const d = dragRef.current;
+    if (!d || d.rejected || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - d.x;
+    const dy = t.clientY - d.y;
+
+    if (!d.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        d.rejected = true;
+        return;
+      }
+      const closingDir = side === 'left' ? dx < -8 : dx > 8;
+      if (closingDir && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        d.locked = true;
+      } else if (Math.abs(dx) > 14 && !closingDir) {
+        d.rejected = true;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    const closingDx = side === 'left' ? Math.max(0, -dx) : Math.max(0, dx);
+    const progress = Math.max(0, Math.min(1, 1 - closingDx / d.width));
+    d.lastProgress = progress;
+    applyDragProgress(progress);
+  };
+
+  const finishDrag = (e: React.TouchEvent, cancelled: boolean) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d || !d.locked) return;
+    const dx = e.changedTouches[0] ? e.changedTouches[0].clientX - d.x : 0;
+    const velocity = Math.abs(dx) / Math.max(1, performance.now() - d.t0);
+    applyDragProgress(null);
+    if (!cancelled && (d.lastProgress < 0.65 || velocity > 0.45)) {
+      haptic('light');
+      onClose();
+    }
   };
 
   const quickActions: Array<{ icon: typeof Search; title: string; onClick: () => void; plugin?: string }> = [
@@ -127,22 +231,29 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ side, open, onClose 
 
   return (
     <div
+      ref={rootRef}
       aria-hidden={!open}
-      className={`no-print fixed inset-0 z-40 transition-opacity duration-200 ${
+      className={`no-print fixed inset-0 z-40 transition-opacity duration-300 ease-spring ${
         open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-      }`}
+      } ${!open && settledHidden ? 'invisible' : 'visible'}`}
     >
       {/* Backdrop */}
       <div
+        ref={backdropRef}
         onClick={onClose}
-        className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+        className={`absolute inset-0 bg-black/60 transition-opacity duration-300 ease-spring ${
+          open ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       {/* Drawer Panel */}
       <div
+        ref={panelRef}
         onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className={`absolute top-0 bottom-0 w-[min(86vw,340px)] bg-[var(--bg-secondary)] shadow-2xl flex flex-col safe-top safe-bottom transition-transform duration-200 ease-out ${
+        onTouchMove={handleTouchMove}
+        onTouchEnd={(e) => finishDrag(e, false)}
+        onTouchCancel={(e) => finishDrag(e, true)}
+        className={`absolute top-0 bottom-0 w-[min(86vw,340px)] bg-[var(--bg-secondary)] shadow-2xl flex flex-col safe-top safe-bottom transition-transform duration-300 ease-spring will-change-transform ${
           side === 'left'
             ? `left-0 border-r border-white/10 ${open ? 'translate-x-0' : '-translate-x-full'}`
             : `right-0 border-l border-white/10 ${open ? 'translate-x-0' : 'translate-x-full'}`
@@ -178,7 +289,11 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ side, open, onClose 
             </div>
 
             {/* Compact Ribbon Row */}
-            <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 overflow-x-auto no-scrollbar shrink-0">
+            <div
+              data-ignore-swipe="true"
+              onTouchStart={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 overflow-x-auto no-scrollbar shrink-0"
+            >
               {quickActions.filter((act) => !act.plugin || corePlugins[act.plugin] !== false).map((act) => {
                 const Icon = act.icon;
                 return (
@@ -222,4 +337,6 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ side, open, onClose 
       </div>
     </div>
   );
-};
+});
+
+MobileDrawer.displayName = 'MobileDrawer';

@@ -1,12 +1,18 @@
 import { create } from 'zustand';
 import { api, connectSync, setAuthToken } from '../lib/api';
-import { applyTemplateVariables, parseFrontmatter, resolveNoteTarget, serializeFrontmatter } from '../lib/markdown';
+import { applyTemplateVariables, parseFrontmatter, resolveAttachmentPath, resolveNoteTarget, serializeFrontmatter } from '../lib/markdown';
 import {
   cacheFileOffline,
+  cacheVaultList,
+  cacheVaultSnapshot,
   enqueueOfflineSave,
   flushOfflineQueue,
   getCachedFileOffline,
+  getCachedVaultList,
+  getCachedVaultSnapshot,
   listOfflineQueue,
+  removeOfflineEntry,
+  renameOfflineEntry,
 } from '../lib/offlineQueue';
 import type {
   BacklinksResult,
@@ -34,10 +40,12 @@ export interface ToastMessage {
   id: string;
   text: string;
   kind: 'info' | 'success' | 'error';
+  exiting?: boolean;
 }
 
 interface AppState {
   authLoading: boolean;
+  workspaceReady: boolean; // Online init completed, including restoration of the selected vault's tabs.
   authEnabled: boolean;
   envLocked: boolean;
   authenticated: boolean;
@@ -57,6 +65,8 @@ interface AppState {
 
   fileCache: Record<string, { content: string; mtime: number }>;
   backlinksCache: Record<string, BacklinksResult>;
+  dirtyPaths: Record<string, boolean>;
+  recentFiles: string[];
 
   panes: WorkspacePaneState[];
   activePaneId: string;
@@ -84,7 +94,13 @@ interface AppState {
     | 'file-recovery'
     | 'workspaces'
     | 'slides'
-    | 'audio-recorder';
+    | 'audio-recorder'
+    | 'quick-capture'
+    | 'tasks-hub'
+    | 'share-note';
+
+  quickCapturePrefill: { title?: string; text?: string; url?: string } | null;
+  setQuickCapturePrefill: (data: { title?: string; text?: string; url?: string } | null) => void;
 
   toasts: ToastMessage[];
   wsDisconnect: (() => void) | null;
@@ -102,6 +118,8 @@ interface AppState {
   updateFileCache: (path: string, content: string, mtime: number) => void;
   openGraphTab: (paneId?: string) => void;
   closeTab: (paneId: string, tabId: string) => void;
+  closeOtherTabs: (paneId: string, keepTabId: string) => void;
+  closeAllTabs: (paneId: string) => void;
   setActiveTab: (paneId: string, tabId: string) => void;
   togglePinTab: (paneId: string, tabId: string) => void;
   setTabViewMode: (paneId: string, tabId: string, mode: ViewMode) => void;
@@ -111,7 +129,7 @@ interface AppState {
   setActivePane: (paneId: string) => void;
 
   saveFileContent: (path: string, content: string, silent?: boolean) => Promise<void>;
-  createNewNote: (folder?: string, title?: string, initialContent?: string) => Promise<string>;
+  createNewNote: (folder?: string, title?: string, initialContent?: string, openAfterCreate?: boolean) => Promise<string>;
   createUniqueNote: (folder?: string) => Promise<string>;
   createNewCanvas: (folder?: string, title?: string) => Promise<string>;
   createNewBase: (folder?: string, title?: string) => Promise<string>;
@@ -144,6 +162,7 @@ interface AppState {
   setRightSidebar: (open: boolean, tab?: RightTab) => void;
   setModal: (modal: AppState['modal']) => void;
   toast: (text: string, kind?: ToastMessage['kind']) => void;
+  dismissToast: (id: string) => void;
 }
 
 const DEFAULT_CONFIG: VaultConfig = {
@@ -187,7 +206,7 @@ function kindFromPath(p: string): TabKind {
   if (low.endsWith('.base')) return 'base';
   if (low.endsWith('.pdf')) return 'pdf';
   if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(low)) return 'image';
-  if (/\.(mp3|wav|m4a|ogg|oga|opus|flac)$/i.test(low)) return 'audio';
+  if (/\.(mp3|wav|m4a|ogg|oga|opus|flac|weba)$/i.test(low) || /(?:^|\/)recording-[^/]+\.webm$/i.test(low)) return 'audio';
   if (/\.(mp4|webm|ogv|mov|mkv)$/i.test(low)) return 'video';
   return 'note';
 }
@@ -219,41 +238,234 @@ function formatLocalDate(format = 'YYYY-MM-DD', d = new Date()): string {
   return format.replace(/YYYY/g, yyyy).replace(/MM/g, mm).replace(/DD/g, dd);
 }
 
-interface PendingSave {
+interface QueuedSave {
   vaultId: string;
   filePath: string;
   content: string;
-  timer: number;
+  silent: boolean;
   version: number;
 }
 
-const pendingSaves: Record<string, PendingSave> = {};
+const saveTimers: Record<string, number> = {};
+const queuedSaves: Record<string, QueuedSave> = {};
+const serverMtimes: Record<string, number> = {};
+const inFlightSaves: Record<string, number> = {};
 const saveVersions: Record<string, number> = {};
 let searchSeq = 0;
+let openSeq = 0;
+let scrollNonceCounter = 0;
+
+function persistTabsForVault(vaultId: string, panes: WorkspacePaneState[], activePaneId: string): void {
+  if (typeof localStorage === 'undefined' || !vaultId) return;
+  try {
+    localStorage.setItem(
+      `obsidian_tabs_${vaultId}`,
+      JSON.stringify({ panes, activePaneId })
+    );
+  } catch {
+    // ignore quota
+  }
+}
+
+function loadSavedTabsForVault(
+  vaultId: string
+): { panes: WorkspacePaneState[]; activePaneId: string } | null {
+  if (typeof localStorage === 'undefined' || !vaultId) return null;
+  try {
+    const raw = localStorage.getItem(`obsidian_tabs_${vaultId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { panes?: WorkspacePaneState[]; activePaneId?: string };
+    if (Array.isArray(parsed.panes) && parsed.panes.length > 0) {
+      return {
+        panes: parsed.panes,
+        activePaneId: parsed.activePaneId || parsed.panes[0].id,
+      };
+    }
+  } catch {
+    // ignore corrupt json
+  }
+  return null;
+}
+
+function loadRecentFilesForVault(vaultId: string): string[] {
+  if (typeof localStorage === 'undefined' || !vaultId) return [];
+  try {
+    const raw = localStorage.getItem(`obsidian_recent_${vaultId}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentFilesForVault(vaultId: string, list: string[]): void {
+  if (typeof localStorage === 'undefined' || !vaultId) return;
+  try {
+    localStorage.setItem(`obsidian_recent_${vaultId}`, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // ignore
+  }
+}
 
 function cancelPendingSavesForPath(vaultId: string, targetPath: string): void {
   const prefix = `${vaultId}:${targetPath}`;
-  for (const key of Object.keys(pendingSaves)) {
+  for (const key of Object.keys(saveTimers)) {
     if (key === prefix || key.startsWith(`${prefix}/`)) {
-      window.clearTimeout(pendingSaves[key].timer);
-      delete pendingSaves[key];
+      window.clearTimeout(saveTimers[key]);
+      delete saveTimers[key];
+    }
+  }
+  for (const key of Object.keys(queuedSaves)) {
+    if (key === prefix || key.startsWith(`${prefix}/`)) {
+      delete queuedSaves[key];
+    }
+  }
+  for (const key of Object.keys(serverMtimes)) {
+    if (key === prefix || key.startsWith(`${prefix}/`)) {
+      delete serverMtimes[key];
     }
   }
 }
 
 function cancelAllPendingSaves(): void {
-  for (const key of Object.keys(pendingSaves)) {
-    window.clearTimeout(pendingSaves[key].timer);
-    delete pendingSaves[key];
+  for (const key of Object.keys(saveTimers)) {
+    window.clearTimeout(saveTimers[key]);
+    delete saveTimers[key];
+  }
+  for (const key of Object.keys(queuedSaves)) {
+    delete queuedSaves[key];
+  }
+  for (const key of Object.keys(serverMtimes)) {
+    delete serverMtimes[key];
   }
 }
 
 function flushAllPendingSaves(): void {
-  for (const key of Object.keys(pendingSaves)) {
-    const entry = pendingSaves[key];
-    window.clearTimeout(entry.timer);
-    delete pendingSaves[key];
-    void api.writeFile(entry.vaultId, entry.filePath, entry.content).catch(() => {});
+  for (const key of Object.keys(saveTimers)) {
+    window.clearTimeout(saveTimers[key]);
+    delete saveTimers[key];
+  }
+  for (const key of Object.keys(queuedSaves)) {
+    const entry = queuedSaves[key];
+    delete queuedSaves[key];
+    const baseMtime = serverMtimes[key] || undefined;
+    inFlightSaves[key] = (inFlightSaves[key] || 0) + 1;
+    void api
+      .writeFile(entry.vaultId, entry.filePath, entry.content, {
+        baseMtime,
+        onConflict: 'copy',
+        keepalive: true,
+      })
+      .then((res) => {
+        if (!res.conflictCopy) {
+          serverMtimes[key] = res.mtime;
+          useAppStore.setState((s) => {
+            const cur = s.fileCache[entry.filePath];
+            if (!cur || s.activeVaultId !== entry.vaultId) return s;
+            return {
+              fileCache: {
+                ...s.fileCache,
+                [entry.filePath]: { content: cur.content, mtime: res.mtime },
+              },
+            };
+          });
+        }
+        void cacheFileOffline(entry.vaultId, res.path, entry.content, res.mtime);
+      })
+      .catch(async () => {
+        await cacheFileOffline(entry.vaultId, entry.filePath, entry.content, Date.now());
+        const count = await enqueueOfflineSave(entry.vaultId, entry.filePath, entry.content, baseMtime);
+        useAppStore.setState({ offlinePendingCount: count });
+      })
+      .finally(() => {
+        inFlightSaves[key] = Math.max(0, (inFlightSaves[key] || 1) - 1);
+        if (inFlightSaves[key] === 0) delete inFlightSaves[key];
+      });
+  }
+}
+
+async function drainSaveQueue(saveKey: string): Promise<void> {
+  if ((inFlightSaves[saveKey] || 0) > 0) return;
+  inFlightSaves[saveKey] = 1;
+  let lastJob: QueuedSave | null = null;
+  try {
+    while (queuedSaves[saveKey] && !saveTimers[saveKey]) {
+      const job = queuedSaves[saveKey];
+      delete queuedSaves[saveKey];
+      lastJob = job;
+      const baseMtime = serverMtimes[saveKey] || 0;
+      const res = await api.writeFile(job.vaultId, job.filePath, job.content, {
+        baseMtime: baseMtime > 0 ? baseMtime : undefined,
+        onConflict: 'copy',
+      });
+      if (res.conflictCopy) {
+        useAppStore
+          .getState()
+          .toast(`Конфликт версий: изменения сохранены в копию «${res.path}», оригинал не затёрт`, 'info');
+        try {
+          const latest = await api.readFile(job.vaultId, job.filePath);
+          serverMtimes[saveKey] = latest.mtime;
+        } catch {
+          // ignore
+        }
+        await useAppStore.getState().refreshVaultData();
+        void cacheFileOffline(job.vaultId, res.path, job.content, res.mtime);
+      } else {
+        serverMtimes[saveKey] = res.mtime;
+        void cacheFileOffline(job.vaultId, res.path, job.content, res.mtime);
+        if (useAppStore.getState().activeVaultId === job.vaultId) {
+          useAppStore.setState((s) => {
+            const cur = s.fileCache[job.filePath];
+            if (!cur) return s;
+            return {
+              fileCache: {
+                ...s.fileCache,
+                [job.filePath]: { content: cur.content, mtime: res.mtime },
+              },
+            };
+          });
+        }
+      }
+    }
+
+    if (
+      lastJob &&
+      !queuedSaves[saveKey] &&
+      !saveTimers[saveKey] &&
+      saveVersions[saveKey] === lastJob.version &&
+      useAppStore.getState().activeVaultId === lastJob.vaultId
+    ) {
+      const indexRes = await api.getIndex(lastJob.vaultId);
+      if (useAppStore.getState().activeVaultId === lastJob.vaultId) {
+        useAppStore.setState({ index: indexRes });
+      }
+      if (lastJob.filePath.endsWith('.md')) {
+        void useAppStore.getState().loadBacklinks(lastJob.filePath);
+      }
+    }
+  } catch (err) {
+    if (lastJob) {
+      const baseMtime = serverMtimes[saveKey] || undefined;
+      void cacheFileOffline(lastJob.vaultId, lastJob.filePath, lastJob.content, Date.now());
+      const pending = await enqueueOfflineSave(lastJob.vaultId, lastJob.filePath, lastJob.content, baseMtime);
+      useAppStore.setState({ offlinePendingCount: pending });
+      if (!lastJob.silent) {
+        useAppStore.getState().toast(`Офлайн-сохранение в очередь (${pending}): ${(err as Error).message}`, 'info');
+      }
+    }
+  } finally {
+    delete inFlightSaves[saveKey];
+    if (queuedSaves[saveKey] && !saveTimers[saveKey]) {
+      void drainSaveQueue(saveKey);
+    } else if (lastJob && !queuedSaves[saveKey] && !saveTimers[saveKey] && useAppStore.getState().activeVaultId === lastJob.vaultId) {
+      const fp = lastJob.filePath;
+      useAppStore.setState((s) => {
+        if (!s.dirtyPaths[fp]) return s;
+        const nextDirty = { ...s.dirtyPaths };
+        delete nextDirty[fp];
+        return { dirtyPaths: nextDirty };
+      });
+    }
   }
 }
 
@@ -262,10 +474,29 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushAllPendingSaves();
   });
+  window.addEventListener('obsidian:unauthorized', () => {
+    useAppStore.setState({ authenticated: false, wsConnected: false });
+  });
+  window.addEventListener('online', () => {
+    const st = useAppStore.getState();
+    const vaultId = st.activeVaultId;
+    if (!vaultId) return;
+    void flushOfflineQueue(vaultId, (p, c, opts) => api.writeFile(vaultId, p, c, opts)).then(
+      async ({ flushed, remaining, conflictCopies }) => {
+        useAppStore.setState({ offlinePendingCount: remaining });
+        if (flushed > 0) {
+          const conflictNote = conflictCopies.length > 0 ? ` (конфликтных копий: ${conflictCopies.length})` : '';
+          st.toast(`Синхронизировано офлайн-правок: ${flushed}${conflictNote}`, conflictCopies.length > 0 ? 'info' : 'success');
+          await st.refreshVaultData();
+        }
+      }
+    );
+  });
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
   authLoading: true,
+  workspaceReady: false,
   authEnabled: false,
   envLocked: false,
   authenticated: false,
@@ -285,6 +516,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   fileCache: {},
   backlinksCache: {},
+  dirtyPaths: {},
+  recentFiles: [],
 
   panes: [makeInitialPane()],
   activePaneId: 'pane-1',
@@ -301,6 +534,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   searching: false,
 
   modal: null,
+  quickCapturePrefill: null,
+  setQuickCapturePrefill: (data) => set({ quickCapturePrefill: data }),
   toasts: [],
   wsDisconnect: null,
 
@@ -308,11 +543,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, kind }] }));
     window.setTimeout(() => {
+      set((s) => ({
+        toasts: s.toasts.map((t) => (t.id === id ? { ...t, exiting: true } : t)),
+      }));
+    }, 2950);
+    window.setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, 3200);
   },
 
+  dismissToast: (id) => {
+    set((s) => ({
+      toasts: s.toasts.map((t) => (t.id === id ? { ...t, exiting: true } : t)),
+    }));
+    window.setTimeout(() => {
+      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    }, 220);
+  },
+
   initApp: async () => {
+    set({ workspaceReady: false });
     try {
       const st = await api.authStatus();
       set({
@@ -325,11 +575,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (st.authEnabled && !st.authenticated) return;
 
       const { vaults } = await api.listVaults();
+      void cacheVaultList(vaults);
       const savedVault = get().activeVaultId;
       const targetVault = vaults.find((v) => v.id === savedVault)?.id || vaults[0]?.id || 'main-vault';
       set({ vaults });
       await get().selectVault(targetVault);
+      set({ workspaceReady: get().activeVaultId === targetVault });
     } catch (err) {
+      const cachedVaults = await getCachedVaultList();
+      if (cachedVaults && cachedVaults.length > 0) {
+        const savedVault = get().activeVaultId;
+        const targetVault = cachedVaults.find((v) => v.id === savedVault)?.id || cachedVaults[0].id;
+        set({ authLoading: false, authenticated: true, vaults: cachedVaults });
+        await get().selectVault(targetVault);
+        get().toast('Офлайн-режим: загружен локальный снимок хранилища', 'info');
+        return;
+      }
       set({ authLoading: false });
       get().toast(`Ошибка подключения: ${(err as Error).message}`, 'error');
     }
@@ -360,9 +621,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       activePaneId: 'pane-1',
       fileCache: {},
       backlinksCache: {},
+      dirtyPaths: {},
+      recentFiles: loadRecentFilesForVault(vaultId),
     });
 
     await get().refreshVaultData();
+    if (get().activeVaultId !== vaultId) return;
 
     const disconnect = connectSync(
       vaultId,
@@ -373,10 +637,22 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         if (msg.type === 'file:changed' && msg.path) {
           const saveKey = `${vaultId}:${msg.path}`;
-          if (pendingSaves[saveKey]) return;
+          if (saveTimers[saveKey] || queuedSaves[saveKey] || (inFlightSaves[saveKey] || 0) > 0) return;
+          const vBefore = saveVersions[saveKey] || 0;
           try {
             const fresh = await api.readFile(vaultId, msg.path);
-            if (pendingSaves[saveKey]) return;
+            if (
+              saveTimers[saveKey] ||
+              queuedSaves[saveKey] ||
+              (inFlightSaves[saveKey] || 0) > 0 ||
+              (saveVersions[saveKey] || 0) !== vBefore
+            ) {
+              return;
+            }
+            const cachedMtime = serverMtimes[saveKey] ?? get().fileCache[msg.path]?.mtime ?? 0;
+            if (cachedMtime > 0 && fresh.mtime <= cachedMtime) return;
+            serverMtimes[saveKey] = fresh.mtime;
+            void cacheFileOffline(vaultId, msg.path, fresh.content, fresh.mtime);
             set((s) => ({
               fileCache: {
                 ...s.fileCache,
@@ -445,11 +721,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       (connected) => {
         set({ wsConnected: connected });
         if (connected) {
-          void flushOfflineQueue(vaultId, (p, c) => api.writeFile(vaultId, p, c)).then(
-            async ({ flushed, remaining }) => {
+          void flushOfflineQueue(vaultId, (p, c, opts) => api.writeFile(vaultId, p, c, opts)).then(
+            async ({ flushed, remaining, conflictCopies }) => {
               set({ offlinePendingCount: remaining });
               if (flushed > 0) {
-                get().toast(`Синхронизировано офлайн-правок: ${flushed}`, 'success');
+                const conflictNote =
+                  conflictCopies.length > 0 ? ` (создано конфликтных копий: ${conflictCopies.length})` : '';
+                get().toast(
+                  `Синхронизировано офлайн-правок: ${flushed}${conflictNote}`,
+                  conflictCopies.length > 0 ? 'info' : 'success'
+                );
                 await get().refreshVaultData();
               }
             }
@@ -459,7 +740,30 @@ export const useAppStore = create<AppState>((set, get) => ({
     );
     set({ wsDisconnect: disconnect });
 
+    const saved = loadSavedTabsForVault(vaultId);
     const notes = get().index?.notes || [];
+    const noteSet = new Set(notes.map((n) => n.path));
+    if (saved) {
+      const validPanes = saved.panes.map((p) => {
+        const keptTabs = p.tabs.filter((t) => t.kind === 'graph' || noteSet.has(t.path));
+        const activeId = keptTabs.some((t) => t.id === p.activeTabId) ? p.activeTabId : keptTabs[0]?.id || null;
+        return { ...p, tabs: keptTabs, activeTabId: activeId };
+      });
+      if (validPanes.some((p) => p.tabs.length > 0)) {
+        const activePid = validPanes.some((p) => p.id === saved.activePaneId) ? saved.activePaneId : validPanes[0].id;
+        set({ panes: validPanes, activePaneId: activePid });
+        // Preload active tab content for each pane
+        for (const p of validPanes) {
+          if (get().activeVaultId !== vaultId) return;
+          const activeT = p.tabs.find((t) => t.id === p.activeTabId);
+          if (activeT && activeT.kind !== 'graph') {
+            await get().openFile(activeT.path, { paneId: p.id, skipHistory: true });
+          }
+        }
+        return;
+      }
+    }
+
     const welcome =
       notes.find((n) => n.path === 'Добро пожаловать.md') ||
       notes.find((n) => n.ext === '.md') ||
@@ -471,35 +775,75 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshVaultData: async () => {
     const vaultId = get().activeVaultId;
-    const [treeRes, indexRes, cfgRes, bmRes, snipRes, hkRes, themeRes, offlineList] = await Promise.all([
-      api.getTree(vaultId),
-      api.getIndex(vaultId),
-      api.getConfig(vaultId),
-      api.getBookmarks(vaultId),
-      api.listSnippets(vaultId),
-      api.getHotkeys(vaultId).catch(() => ({ hotkeys: {} })),
-      api.listThemes(vaultId).catch(() => ({ themes: [] })),
-      listOfflineQueue(vaultId).catch(() => []),
-    ]);
-    set({
-      tree: treeRes.tree,
-      index: indexRes,
-      config: { ...DEFAULT_CONFIG, ...cfgRes.config },
-      bookmarks: bmRes.bookmarks,
-      snippets: snipRes.snippets,
-      hotkeys: hkRes.hotkeys,
-      themes: themeRes.themes,
-      offlinePendingCount: offlineList.length,
-    });
+    try {
+      const [treeRes, indexRes, cfgRes, bmRes, snipRes, hkRes, themeRes, offlineList] = await Promise.all([
+        api.getTree(vaultId),
+        api.getIndex(vaultId),
+        api.getConfig(vaultId),
+        api.getBookmarks(vaultId),
+        api.listSnippets(vaultId),
+        api.getHotkeys(vaultId).catch(() => ({ hotkeys: {} })),
+        api.listThemes(vaultId).catch(() => ({ themes: [] })),
+        listOfflineQueue(vaultId).catch(() => []),
+      ]);
+      if (get().activeVaultId !== vaultId) return;
+      const nextConfig = { ...DEFAULT_CONFIG, ...cfgRes.config };
+      set({
+        tree: treeRes.tree,
+        index: indexRes,
+        config: nextConfig,
+        bookmarks: bmRes.bookmarks,
+        snippets: snipRes.snippets,
+        hotkeys: hkRes.hotkeys,
+        themes: themeRes.themes,
+        offlinePendingCount: offlineList.length,
+      });
+      void cacheVaultSnapshot({
+        vaultId,
+        tree: treeRes.tree,
+        index: indexRes,
+        config: nextConfig,
+        bookmarks: bmRes.bookmarks,
+        snippets: snipRes.snippets,
+        hotkeys: hkRes.hotkeys,
+        themes: themeRes.themes,
+        cachedAt: Date.now(),
+      });
+    } catch (err) {
+      const [snap, offlineList] = await Promise.all([
+        getCachedVaultSnapshot(vaultId),
+        listOfflineQueue(vaultId).catch(() => []),
+      ]);
+      if (get().activeVaultId !== vaultId) return;
+      if (snap) {
+        set({
+          tree: snap.tree,
+          index: snap.index,
+          config: snap.config ? { ...DEFAULT_CONFIG, ...snap.config } : DEFAULT_CONFIG,
+          bookmarks: snap.bookmarks,
+          snippets: snap.snippets,
+          hotkeys: snap.hotkeys,
+          themes: snap.themes,
+          offlinePendingCount: offlineList.length,
+        });
+      } else {
+        throw err;
+      }
+    }
   },
 
   updateFileCache: (filePath, content, mtime) => {
+    const vaultId = get().activeVaultId;
+    if (mtime > 0 && vaultId) {
+      serverMtimes[`${vaultId}:${filePath}`] = mtime;
+    }
     set((s) => ({
       fileCache: { ...s.fileCache, [filePath]: { content, mtime } },
     }));
   },
 
   openFile: async (filePath, opts = {}) => {
+    const seq = ++openSeq;
     const state = get();
     const vaultId = state.activeVaultId;
     const paneId = opts.paneId || state.activePaneId || 'pane-1';
@@ -511,11 +855,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         try {
           const res = await api.readFile(vaultId, filePath);
           void cacheFileOffline(vaultId, filePath, res.content, res.mtime);
+          if (get().activeVaultId !== vaultId || seq !== openSeq) return;
+          if (res.mtime > 0) {
+            serverMtimes[`${vaultId}:${filePath}`] = res.mtime;
+          }
           set((s) => ({
             fileCache: { ...s.fileCache, [filePath]: { content: res.content, mtime: res.mtime } },
           }));
         } catch (err) {
           const offline = await getCachedFileOffline(vaultId, filePath);
+          if (get().activeVaultId !== vaultId || seq !== openSeq) return;
           if (offline) {
             set((s) => ({
               fileCache: { ...s.fileCache, [filePath]: { content: offline.content, mtime: offline.mtime } },
@@ -529,7 +878,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
 
+    if (get().activeVaultId !== vaultId || seq !== openSeq) return;
+    const nextScrollNonce = opts.line ? ++scrollNonceCounter : undefined;
     const defaultMode: ViewMode = state.config?.defaultViewMode || 'live';
+    const nextRecent = [filePath, ...state.recentFiles.filter((p) => p !== filePath)].slice(0, 30);
+    saveRecentFilesForVault(vaultId, nextRecent);
     set((s) => {
       const panes = s.panes.map((pane) => {
         if (pane.id !== paneId) return pane;
@@ -540,6 +893,7 @@ export const useAppStore = create<AppState>((set, get) => ({
               ? {
                   ...t,
                   scrollToLine: opts.line,
+                  scrollNonce: nextScrollNonce ?? t.scrollNonce,
                   viewMode: opts.viewMode || t.viewMode,
                 }
               : t
@@ -564,20 +918,27 @@ export const useAppStore = create<AppState>((set, get) => ({
           title: titleFromPath(filePath),
           viewMode: opts.viewMode || defaultMode,
           scrollToLine: opts.line,
+          scrollNonce: nextScrollNonce,
         };
+        const currentActiveTab = pane.tabs.find((t) => t.id === pane.activeTabId);
+        const shouldReplaceActive = !opts.newTab && !opts.skipHistory && currentActiveTab && !currentActiveTab.pinned;
+        const nextTabs = shouldReplaceActive
+          ? pane.tabs.map((t) => (t.id === currentActiveTab.id ? newTab : t))
+          : [...pane.tabs, newTab];
         if (opts.skipHistory) {
-          return { ...pane, tabs: [...pane.tabs, newTab], activeTabId: newTab.id };
+          return { ...pane, tabs: nextTabs, activeTabId: newTab.id };
         }
         const nextHist = [...pane.history.slice(0, pane.historyIndex + 1), filePath];
         return {
           ...pane,
-          tabs: [...pane.tabs, newTab],
+          tabs: nextTabs,
           activeTabId: newTab.id,
           history: nextHist,
           historyIndex: nextHist.length - 1,
         };
       });
-      return { panes, activePaneId: paneId };
+      persistTabsForVault(vaultId, panes, paneId);
+      return { panes, activePaneId: paneId, recentFiles: nextRecent };
     });
 
     if (kind === 'note') {
@@ -590,8 +951,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   openGraphTab: (paneId) => {
     const pid = paneId || get().activePaneId || 'pane-1';
-    set((s) => ({
-      panes: s.panes.map((p) => {
+    set((s) => {
+      const panes = s.panes.map((p) => {
         if (p.id !== pid) return p;
         const existing = p.tabs.find((t) => t.kind === 'graph');
         if (existing) return { ...p, activeTabId: existing.id };
@@ -603,14 +964,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           viewMode: 'reading',
         };
         return { ...p, tabs: [...p.tabs, tab], activeTabId: tab.id };
-      }),
-      activePaneId: pid,
-    }));
+      });
+      persistTabsForVault(s.activeVaultId, panes, pid);
+      return { panes, activePaneId: pid };
+    });
   },
 
   closeTab: (paneId, tabId) => {
-    set((s) => ({
-      panes: s.panes.map((p) => {
+    set((s) => {
+      const panes = s.panes.map((p) => {
         if (p.id !== paneId) return p;
         const idx = p.tabs.findIndex((t) => t.id === tabId);
         if (idx === -1) return p;
@@ -620,40 +982,73 @@ export const useAppStore = create<AppState>((set, get) => ({
           nextActive = nextTabs[Math.min(idx, nextTabs.length - 1)]?.id || null;
         }
         return { ...p, tabs: nextTabs, activeTabId: nextActive };
-      }),
-    }));
+      });
+      persistTabsForVault(s.activeVaultId, panes, s.activePaneId);
+      return { panes };
+    });
+  },
+
+  closeOtherTabs: (paneId, keepTabId) => {
+    set((s) => {
+      const panes = s.panes.map((p) => {
+        if (p.id !== paneId) return p;
+        const nextTabs = p.tabs.filter((t) => t.id === keepTabId || t.pinned);
+        const nextActive = nextTabs.some((t) => t.id === keepTabId) ? keepTabId : nextTabs[0]?.id || null;
+        return { ...p, tabs: nextTabs, activeTabId: nextActive };
+      });
+      persistTabsForVault(s.activeVaultId, panes, s.activePaneId);
+      return { panes };
+    });
+  },
+
+  closeAllTabs: (paneId) => {
+    set((s) => {
+      const panes = s.panes.map((p) => {
+        if (p.id !== paneId) return p;
+        const nextTabs = p.tabs.filter((t) => t.pinned);
+        const nextActive = nextTabs[0]?.id || null;
+        return { ...p, tabs: nextTabs, activeTabId: nextActive };
+      });
+      persistTabsForVault(s.activeVaultId, panes, s.activePaneId);
+      return { panes };
+    });
   },
 
   setActiveTab: (paneId, tabId) => {
     const pane = get().panes.find((p) => p.id === paneId);
     const tab = pane?.tabs.find((t) => t.id === tabId);
-    set((s) => ({
-      panes: s.panes.map((p) => (p.id === paneId ? { ...p, activeTabId: tabId } : p)),
-      activePaneId: paneId,
-    }));
+    set((s) => {
+      const panes = s.panes.map((p) => (p.id === paneId ? { ...p, activeTabId: tabId } : p));
+      persistTabsForVault(s.activeVaultId, panes, paneId);
+      return { panes, activePaneId: paneId };
+    });
     if (tab && tab.kind === 'note') {
       void get().loadBacklinks(tab.path);
     }
   },
 
   togglePinTab: (paneId, tabId) => {
-    set((s) => ({
-      panes: s.panes.map((p) =>
+    set((s) => {
+      const panes = s.panes.map((p) =>
         p.id === paneId
           ? { ...p, tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, pinned: !t.pinned } : t)) }
           : p
-      ),
-    }));
+      );
+      persistTabsForVault(s.activeVaultId, panes, s.activePaneId);
+      return { panes };
+    });
   },
 
   setTabViewMode: (paneId, tabId, mode) => {
-    set((s) => ({
-      panes: s.panes.map((p) =>
+    set((s) => {
+      const panes = s.panes.map((p) =>
         p.id === paneId
           ? { ...p, tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, viewMode: mode } : t)) }
           : p
-      ),
-    }));
+      );
+      persistTabsForVault(s.activeVaultId, panes, s.activePaneId);
+      return { panes };
+    });
   },
 
   navigateHistory: async (paneId, dir) => {
@@ -709,56 +1104,27 @@ export const useAppStore = create<AppState>((set, get) => ({
     const saveKey = `${vaultId}:${filePath}`;
     const version = (saveVersions[saveKey] || 0) + 1;
     saveVersions[saveKey] = version;
+    const knownMtime = serverMtimes[saveKey] ?? get().fileCache[filePath]?.mtime ?? 0;
 
     set((s) => ({
       fileCache: {
         ...s.fileCache,
-        [filePath]: { content, mtime: Date.now() },
+        [filePath]: { content, mtime: knownMtime },
       },
+      dirtyPaths: { ...s.dirtyPaths, [filePath]: true },
     }));
 
-    if (pendingSaves[saveKey]) {
-      window.clearTimeout(pendingSaves[saveKey].timer);
+    queuedSaves[saveKey] = { vaultId, filePath, content, silent, version };
+    if (saveTimers[saveKey]) {
+      window.clearTimeout(saveTimers[saveKey]);
     }
-    const timer = window.setTimeout(async () => {
-      delete pendingSaves[saveKey];
-      try {
-        const res = await api.writeFile(vaultId, filePath, content);
-        void cacheFileOffline(vaultId, filePath, content, res.mtime);
-        // Only update mtime if user has not typed newer content while PUT was in flight
-        if (saveVersions[saveKey] === version && get().activeVaultId === vaultId) {
-          set((s) => {
-            const cur = s.fileCache[filePath];
-            if (!cur) return s;
-            return {
-              fileCache: {
-                ...s.fileCache,
-                [filePath]: { content: cur.content, mtime: res.mtime },
-              },
-            };
-          });
-          const indexRes = await api.getIndex(vaultId);
-          if (get().activeVaultId === vaultId) {
-            set({ index: indexRes });
-          }
-          if (filePath.endsWith('.md')) {
-            void get().loadBacklinks(filePath);
-          }
-        }
-      } catch (err) {
-        void cacheFileOffline(vaultId, filePath, content, Date.now());
-        const pending = await enqueueOfflineSave(vaultId, filePath, content);
-        set({ offlinePendingCount: pending });
-        if (!silent) {
-          get().toast(`Офлайн-сохранение в очередь (${pending}): ${(err as Error).message}`, 'info');
-        }
-      }
-    }, 350);
-
-    pendingSaves[saveKey] = { vaultId, filePath, content, timer, version };
+    saveTimers[saveKey] = window.setTimeout(() => {
+      delete saveTimers[saveKey];
+      void drainSaveQueue(saveKey);
+    }, 400);
   },
 
-  createNewNote: async (folder = '', title, initialContent) => {
+  createNewNote: async (folder = '', title, initialContent, openAfterCreate = true) => {
     const vaultId = get().activeVaultId;
     const notes = get().index?.notes || [];
     const baseName = (title || 'Без названия').replace(/\.md$/i, '');
@@ -772,9 +1138,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     const body =
       initialContent ??
       `---\ncreated: ${formatLocalDate()}\ntags: []\n---\n\n# ${displayTitle}\n\n`;
-    await api.writeFile(vaultId, candidate, body);
+    const created = await api.writeFile(vaultId, candidate, body);
+    if (created.mtime > 0) {
+      serverMtimes[`${vaultId}:${candidate}`] = created.mtime;
+    }
     await get().refreshVaultData();
-    await get().openFile(candidate);
+    if (openAfterCreate) {
+      await get().openFile(candidate);
+    }
     return candidate;
   },
 
@@ -824,7 +1195,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       null,
       2
     );
-    await api.writeFile(vaultId, candidate, emptyCanvas);
+    const createdCanvas = await api.writeFile(vaultId, candidate, emptyCanvas);
+    if (createdCanvas.mtime > 0) {
+      serverMtimes[`${vaultId}:${candidate}`] = createdCanvas.mtime;
+    }
     await get().refreshVaultData();
     await get().openFile(candidate);
     return candidate;
@@ -869,13 +1243,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       `      - tags`,
       ``,
     ].join('\n');
-    await api.writeFile(vaultId, candidate, yamlContent);
+    const createdBase = await api.writeFile(vaultId, candidate, yamlContent);
+    if (createdBase.mtime > 0) {
+      serverMtimes[`${vaultId}:${candidate}`] = createdBase.mtime;
+    }
     await get().refreshVaultData();
     await get().openFile(candidate);
     return candidate;
   },
 
   applyWorkspaceLayout: async (data) => {
+    flushAllPendingSaves();
     const vaultId = get().activeVaultId;
     const panes = Array.isArray(data.panes) && data.panes.length > 0 ? data.panes : [makeInitialPane()];
     const activePaneId = data.activePaneId || panes[0].id;
@@ -914,16 +1292,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     const vaultId = get().activeVaultId;
     // Flush any pending edit before renaming, then cancel timer for oldPath
     const oldKey = `${vaultId}:${oldPath}`;
-    if (pendingSaves[oldKey]) {
-      const entry = pendingSaves[oldKey];
-      window.clearTimeout(entry.timer);
-      delete pendingSaves[oldKey];
-      await api.writeFile(entry.vaultId, entry.filePath, entry.content).catch(() => {});
+    if (saveTimers[oldKey]) {
+      window.clearTimeout(saveTimers[oldKey]);
+      delete saveTimers[oldKey];
+    }
+    if (queuedSaves[oldKey]) {
+      const entry = queuedSaves[oldKey];
+      delete queuedSaves[oldKey];
+      await api
+        .writeFile(entry.vaultId, entry.filePath, entry.content, {
+          baseMtime: serverMtimes[oldKey] || undefined,
+        })
+        .catch(() => {});
     }
     cancelPendingSavesForPath(vaultId, oldPath);
 
     const updateLinks = get().config?.autoUpdateLinks !== false;
     const res = await api.renamePath(vaultId, oldPath, newPath, updateLinks);
+    void renameOfflineEntry(vaultId, oldPath, newPath);
     set((s) => {
       const nextCache = { ...s.fileCache };
       for (const k of Object.keys(nextCache)) {
@@ -977,6 +1363,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const vaultId = get().activeVaultId;
     cancelPendingSavesForPath(vaultId, filePath);
     await api.deletePath(vaultId, filePath);
+    void removeOfflineEntry(vaultId, filePath);
     set((s) => {
       const nextCache = { ...s.fileCache };
       for (const k of Object.keys(nextCache)) {
@@ -1034,6 +1421,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       await get().openFile(resolved.path, { paneId, line });
     } else if (clean) {
+      if (/\.(pdf|png|jpe?g|gif|webp|svg|bmp|avif|mp3|wav|m4a|ogg|oga|opus|flac|weba|mp4|webm|ogv|mov|mkv)$/i.test(clean)) {
+        const attachmentRel = resolveAttachmentPath(clean, state.tree, state.config?.attachmentsFolder);
+        await get().openFile(attachmentRel, { paneId });
+        return;
+      }
       const path = clean.endsWith('.md') || clean.endsWith('.canvas') || clean.endsWith('.base') ? clean : `${clean}.md`;
       if (path.endsWith('.canvas')) {
         await get().createNewCanvas('', clean);

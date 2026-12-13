@@ -9,6 +9,7 @@
     "build": "npm --prefix client run build && npm --prefix server run build",
     "start": "node server/dist/index.js",
     "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
-    "test": "npm --prefix server test && node --import ./server/node_modules/tsx/dist/loader.mjs --test ./client/test/markdown.test.ts"
+    "test": "npm --prefix server test && npm run test:client",
+    "test:client": "node --import ./server/node_modules/tsx/dist/loader.mjs --test ./client/test/markdown.test.ts ./client/test/source-link.test.ts"
   }
 }

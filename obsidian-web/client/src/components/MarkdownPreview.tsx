@@ -1,32 +1,40 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import mermaid from 'mermaid';
 import { api } from '../lib/api';
+import { haptic } from '../lib/mobileNative';
 import { getFrontmatterLineCount, parseFrontmatter, renderObsidianMarkdown, resolveNoteTarget } from '../lib/markdown';
 import { useAppStore } from '../store/useAppStore';
 import { PagePreviewPopover, type PagePreviewTarget } from './PagePreviewPopover';
+import { ImageLightbox } from './ImageLightbox';
 
 interface MarkdownPreviewProps {
   content: string;
+  activeFilePath?: string;
+  scrollToLine?: number;
+  scrollNonce?: number;
   onChangeContent: (next: string) => void;
   onOpenWikilink: (target: string) => void;
 }
 
-mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' });
-
 export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   content,
+  activeFilePath,
+  scrollToLine,
+  scrollNonce,
   onChangeContent,
   onOpenWikilink,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeVaultId = useAppStore((s) => s.activeVaultId);
   const index = useAppStore((s) => s.index);
+  const tree = useAppStore((s) => s.tree);
+  const config = useAppStore((s) => s.config);
   const setLeftSidebar = useAppStore((s) => s.setLeftSidebar);
   const runSearch = useAppStore((s) => s.runSearch);
   const toast = useAppStore((s) => s.toast);
 
   const [embeddedMap, setEmbeddedMap] = useState<Record<string, string>>({});
   const [previewTarget, setPreviewTarget] = useState<PagePreviewTarget | null>(null);
+  const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string } | null>(null);
   const hoverShowTimerRef = useRef<number | null>(null);
   const hoverHideTimerRef = useRef<number | null>(null);
   const notes = index?.notes || [];
@@ -56,6 +64,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   };
 
   const handleMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (config?.corePlugins?.pagePreview === false) return;
     const wiki = (e.target as HTMLElement).closest('a.wikilink') as HTMLElement | null;
     if (!wiki) return;
     const link = wiki.getAttribute('data-wikilink');
@@ -139,32 +148,91 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   }, [body, activeVaultId, notes, embeddedMap]);
 
   const html = useMemo(
-    () => renderObsidianMarkdown(body, { vaultId: activeVaultId, notes, embeddedMap }),
-    [body, activeVaultId, notes, embeddedMap]
+    () =>
+      renderObsidianMarkdown(body, {
+        vaultId: activeVaultId,
+        notes,
+        embeddedMap,
+        tree,
+        attachmentsFolder: config?.attachmentsFolder,
+      }),
+    [body, activeVaultId, notes, embeddedMap, tree, config?.attachmentsFolder]
   );
 
-  // Render Mermaid diagrams asynchronously after HTML mount
+  // Render Mermaid diagrams asynchronously after HTML mount with theme matching config
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
     const nodes = root.querySelectorAll<HTMLElement>('.mermaid-container[data-mermaid]');
-    nodes.forEach((el, idx) => {
-      const rawCode = decodeURIComponent(el.getAttribute('data-mermaid') || '');
-      if (!rawCode) return;
-      const renderId = `pz-mermaid-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
-      void mermaid
-        .render(renderId, rawCode)
-        .then(({ svg }) => {
-          el.innerHTML = svg;
-        })
-        .catch((err) => {
-          const div = document.createElement('div');
-          div.className = 'text-xs text-red-400';
-          div.textContent = `Ошибка Mermaid: ${(err as Error).message}`;
-          el.replaceChildren(div);
+    if (nodes.length === 0) return;
+    let cancelled = false;
+    void import('mermaid')
+      .then(({ default: mermaid }) => {
+        if (cancelled) return;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: config?.theme === 'light' ? 'default' : 'dark',
+          securityLevel: 'strict',
         });
-    });
-  }, [html]);
+        nodes.forEach((el, idx) => {
+          const rawCode = decodeURIComponent(el.getAttribute('data-mermaid') || '');
+          if (!rawCode) return;
+          const renderId = `pz-mermaid-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+          void mermaid
+            .render(renderId, rawCode)
+            .then(({ svg }) => {
+              if (!cancelled) el.innerHTML = svg;
+            })
+            .catch((err) => {
+              if (cancelled) return;
+              const div = document.createElement('div');
+              div.className = 'text-xs text-red-400';
+              div.textContent = `Ошибка Mermaid: ${(err as Error).message}`;
+              el.replaceChildren(div);
+            });
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [html, config?.theme]);
+
+  // Scroll to target line/heading in Reading mode
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root || !scrollToLine) return;
+    const meta = activeFilePath ? notes.find((n) => n.path === activeFilePath) : undefined;
+    const matchingHeading = meta?.headings
+      ? [...meta.headings].reverse().find((h) => h.line <= scrollToLine)
+      : undefined;
+
+    let targetEl: HTMLElement | null = null;
+    if (matchingHeading) {
+      const headings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+      const wanted = matchingHeading.text.trim().toLowerCase();
+      targetEl = headings.find((h) => (h.textContent || '').trim().toLowerCase() === wanted) || null;
+    }
+
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetEl.classList.add('ring-2', 'ring-violet-500/60', 'rounded', 'bg-violet-500/15');
+      window.setTimeout(() => {
+        targetEl?.classList.remove('ring-2', 'ring-violet-500/60', 'rounded', 'bg-violet-500/15');
+      }, 1400);
+      return;
+    }
+
+    const totalLines = Math.max(1, content.split(/\r?\n/).length);
+    const scrollParent = root.closest('.overflow-y-auto') as HTMLElement | null;
+    if (scrollParent) {
+      const ratio = Math.min(1, Math.max(0, (scrollToLine - 1) / totalLines));
+      scrollParent.scrollTo({
+        top: Math.round(ratio * Math.max(0, scrollParent.scrollHeight - scrollParent.clientHeight)),
+        behavior: 'smooth',
+      });
+    }
+  }, [scrollToLine, scrollNonce, activeFilePath, notes, content]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -189,23 +257,26 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       return;
     }
 
-    // Task checkbox toggle (skip YAML frontmatter & fenced code blocks)
+    // Task checkbox toggle (skip YAML frontmatter & ```/~~~ fenced code blocks; support ul, ol, and > callout tasks)
     const cb = target.closest('.pz-task-checkbox') as HTMLInputElement | null;
     if (cb) {
+      haptic('selection');
       const idx = Number(cb.getAttribute('data-task-index') || '-1');
       if (idx >= 0) {
         let count = 0;
         const fmLines = getFrontmatterLineCount(content);
         const lines = content.split(/\r?\n/);
-        let inFence = false;
+        let fenceChar: string | null = null;
         const nextLines = lines.map((line, lineIdx) => {
           if (lineIdx < fmLines) return line;
-          if (/^```/.test(line.trim())) {
-            inFence = !inFence;
+          const fm = /^(`{3,}|~{3,})/.exec(line.trim());
+          if (fm) {
+            if (!fenceChar) fenceChar = fm[1][0];
+            else if (fm[1][0] === fenceChar) fenceChar = null;
             return line;
           }
-          if (inFence) return line;
-          const m = /^(\s*[-*+]\s+\[)([ xX])(\]\s*.*)$/.exec(line);
+          if (fenceChar) return line;
+          const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s*.*)$/.exec(line);
           if (m) {
             if (count === idx) {
               count++;
@@ -254,6 +325,14 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         setLeftSidebar(true, 'search');
         void runSearch(`tag:#${tag}`);
       }
+      return;
+    }
+
+    // Inline image click -> open Lightbox (unless inside external link)
+    const imgEl = target.closest('img') as HTMLImageElement | null;
+    if (imgEl && !target.closest('a:not(.wikilink)')) {
+      e.preventDefault();
+      setLightboxImg({ src: imgEl.src, alt: imgEl.alt || '' });
     }
   };
 
@@ -276,6 +355,13 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           onOpenWikilink(link);
         }}
       />
+      {lightboxImg && (
+        <ImageLightbox
+          src={lightboxImg.src}
+          alt={lightboxImg.alt}
+          onClose={() => setLightboxImg(null)}
+        />
+      )}
     </>
   );
 };

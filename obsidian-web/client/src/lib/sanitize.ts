@@ -9,14 +9,23 @@ const BLOCKED_TAGS = new Set([
   'META',
   'LINK',
   'STYLE',
+  'SVG',
+  'MATH',
+  'ANIMATE',
+  'SET',
+  'USE',
+  'FOREIGNOBJECT',
+  'NOSCRIPT',
+  'TEMPLATE',
 ]);
 
-const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction']);
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster']);
 
 function isSafeUrl(val: string): boolean {
   const trimmed = val.trim().replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
   if (!trimmed) return true;
   if (trimmed.startsWith('javascript:') || trimmed.startsWith('vbscript:')) return false;
+  if (trimmed.startsWith('data:image/svg')) return false;
   if (trimmed.startsWith('data:') && !trimmed.startsWith('data:image/')) return false;
   return true;
 }

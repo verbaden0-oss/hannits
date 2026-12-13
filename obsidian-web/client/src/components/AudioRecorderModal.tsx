@@ -12,6 +12,7 @@ export const AudioRecorderModal: React.FC = () => {
   const activePaneId = useAppStore((s) => s.activePaneId);
   const fileCache = useAppStore((s) => s.fileCache);
   const saveFileContent = useAppStore((s) => s.saveFileContent);
+  const createNewNote = useAppStore((s) => s.createNewNote);
   const refreshVaultData = useAppStore((s) => s.refreshVaultData);
   const toast = useAppStore((s) => s.toast);
 
@@ -81,11 +82,14 @@ export const AudioRecorderModal: React.FC = () => {
       }
       setAudioBlob(null);
 
-      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : '';
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const mime = candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '';
       const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
@@ -93,7 +97,9 @@ export const AudioRecorderModal: React.FC = () => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const isApple = /iPad|iPhone|iPod|Safari/i.test(navigator.userAgent) && !/Chrome|Chromium/i.test(navigator.userAgent);
+        const fallbackMime = mime || (isApple ? 'audio/mp4' : 'audio/webm');
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || fallbackMime });
         setAudioBlob(blob);
         setAudioUrl(URL.createObjectURL(blob));
         cleanupStreams();
@@ -141,7 +147,11 @@ export const AudioRecorderModal: React.FC = () => {
     if (!audioBlob) return;
     setUploading(true);
     try {
-      const ext = audioBlob.type.includes('ogg') ? 'ogg' : audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
+      const ext = audioBlob.type.includes('ogg')
+        ? 'ogg'
+        : audioBlob.type.includes('mp4') || audioBlob.type.includes('aac') || audioBlob.type.includes('m4a')
+        ? 'm4a'
+        : 'weba';
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, '0');
       const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
@@ -162,6 +172,9 @@ export const AudioRecorderModal: React.FC = () => {
       } else if (activeTab?.kind === 'note') {
         const cur = fileCache[activeTab.path]?.content || '';
         await saveFileContent(activeTab.path, `${cur.trimEnd()}\n\n${embed}\n`);
+      } else {
+        const title = `Голосовая заметка ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
+        await createNewNote('', title, `# ${title}\n\n${embed}\n`);
       }
 
       toast(`Аудиозапись сохранена: ${uploaded.path}`, 'success');
@@ -178,12 +191,14 @@ export const AudioRecorderModal: React.FC = () => {
 
   return (
     <div
-      onClick={() => setModal(null)}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => {
+        if (!recording && !audioBlob && !uploading) setModal(null);
+      }}
+      className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#16171f] shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#16171f] shadow-2xl overflow-hidden anim-modal-in"
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2">
@@ -205,8 +220,8 @@ export const AudioRecorderModal: React.FC = () => {
 
           <div className="h-2 rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-violet-500 to-rose-500 transition-all duration-75"
-              style={{ width: `${recording ? Math.max(4, level) : 0}%` }}
+              className="h-full w-full origin-left bg-gradient-to-r from-violet-500 to-rose-500 transition-transform duration-75"
+              style={{ transform: `scaleX(${recording ? Math.max(0.04, level / 100) : 0})` }}
             />
           </div>
 

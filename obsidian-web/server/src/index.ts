@@ -1,6 +1,8 @@
 import http from 'http';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -9,6 +11,8 @@ import archiver from 'archiver';
 import dotenv from 'dotenv';
 
 import { AuthManager } from './auth';
+import { serviceVaultAllowed, type ServiceScope } from './serviceTokens';
+import { ShareService } from './shareService';
 import {
   VaultService,
   type BaseConfig,
@@ -28,20 +32,18 @@ const AUTH_SECRET = process.env.AUTH_SECRET || 'obsidian-web-local-secret-change
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
 
 const app = express();
+if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
 const server = http.createServer(app);
 
-const auth = new AuthManager(VAULTS_DIR, AUTH_SECRET, APP_PASSWORD);
+const SERVICE_TOKENS = process.env.SERVICE_TOKENS || '';
+const auth = new AuthManager(VAULTS_DIR, AUTH_SECRET, APP_PASSWORD, SERVICE_TOKENS);
 const vaults = new VaultService(VAULTS_DIR);
+const shares = new ShareService(VAULTS_DIR);
 const wsHub = new WsHub(server, auth);
 const vaultWatcher = new VaultWatcher(VAULTS_DIR, wsHub);
 vaultWatcher.start();
-
-app.use('/api/vaults/:vault', (req, _res, next) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
-    vaultWatcher.markInternalChange(req.params.vault);
-  }
-  next();
-});
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -81,6 +83,12 @@ function checkLoginRateLimit(ip: string): boolean {
 }
 function recordLoginFailure(ip: string): void {
   const now = Date.now();
+  if (loginAttempts.size > 10000) {
+    for (const [k, v] of loginAttempts.entries()) {
+      if (now > v.resetAt) loginAttempts.delete(k);
+    }
+    if (loginAttempts.size > 10000) loginAttempts.clear();
+  }
   const entry = loginAttempts.get(ip);
   if (!entry || now > entry.resetAt) {
     loginAttempts.set(ip, { count: 1, resetAt: now + 5 * 60 * 1000 });
@@ -89,10 +97,31 @@ function recordLoginFailure(ip: string): void {
   }
 }
 
+const UPLOAD_TMP_DIR = path.join(os.tmpdir(), 'obsidian-web-uploads');
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(UPLOAD_TMP_DIR, { recursive: true });
+      cb(null, UPLOAD_TMP_DIR);
+    },
+    filename: (_req, _file, cb) => {
+      cb(null, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`);
+    },
+  }),
   limits: { fileSize: 50 * 1024 * 1024 },
 });
+
+function cleanupTempFiles(files: Array<{ path?: string } | undefined>): void {
+  for (const f of files) {
+    if (f?.path) {
+      try {
+        if (fs.existsSync(f.path)) fs.unlinkSync(f.path);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+}
 
 function paramStr(v: unknown): string {
   return Array.isArray(v) ? String(v[0] || '') : String(v || '');
@@ -125,7 +154,7 @@ app.get('/api/auth/status', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const ip = String(req.headers['x-real-ip'] || req.ip || 'unknown');
+  const ip = String(req.ip || 'unknown');
   if (!checkLoginRateLimit(ip)) {
     res.status(429).json({ error: 'Слишком много попыток входа. Попробуйте через 5 минут.' });
     return;
@@ -149,9 +178,13 @@ app.post('/api/auth/logout', (_req, res) => {
 
 app.post('/api/auth/password', auth.requireAuth, (req, res) => {
   try {
-    const body = req.body as { password?: string | null };
-    auth.setPassword(body.password ?? null);
-    if (body.password && body.password.trim()) {
+    const password: unknown = req.body?.password;
+    if (password !== null && typeof password !== 'string') {
+      res.status(400).json({ error: 'Требуется поле password (строка или null)' });
+      return;
+    }
+    auth.setPassword(password);
+    if (password && password.trim()) {
       const token = auth.issueToken();
       auth.setSessionCookie(res, token, req);
       res.json({ ok: true, authEnabled: true, token });
@@ -164,18 +197,75 @@ app.post('/api/auth/password', auth.requireAuth, (req, res) => {
   }
 });
 
+// Public Mini-Publish read endpoint (unauthenticated by design)
+app.get('/api/public/share/:token', (req, res) => {
+  const token = paramStr(req.params.token);
+  const password = String(req.headers['x-share-password'] || req.query.password || '');
+  const resolved = shares.resolvePublicShare(token, password || undefined);
+  if (resolved.status === 'not_found') {
+    res.status(404).json({ error: 'Публичная ссылка не найдена' });
+    return;
+  }
+  if (resolved.status === 'expired') {
+    res.status(410).json({ error: 'Срок действия публичной ссылки истёк' });
+    return;
+  }
+  if (resolved.status === 'password_required') {
+    res.status(401).json({ passwordRequired: true, title: resolved.title, vaultId: resolved.vaultId });
+    return;
+  }
+  if (resolved.status !== 'ok') {
+    res.status(404).json({ error: 'Публичная ссылка не найдена' });
+    return;
+  }
+  res.json({
+    ok: true,
+    title: resolved.title,
+    path: resolved.path,
+    vaultId: resolved.vaultId,
+    content: resolved.content,
+    updatedAt: resolved.updatedAt,
+  });
+});
+
 // Protected API routes
 app.use('/api', auth.requireAuth);
 
+// A service can write only in a marked mirror; coaches never search mirror vaults.
+app.use('/api/vaults/:vault', (req, res, next) => {
+  const scope = res.locals.serviceScope as ServiceScope | undefined;
+  if (scope) {
+    if (scope.name === 'journal' && scope.access === 'write' && req.params.vault === 'мозг-наставника') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const rawPath = req.method === 'DELETE' ? String(req.query.path || '') : String((req.body as { path?: unknown } | undefined)?.path || '');
+        const normPath = rawPath.replace(/^\/+/, '');
+        if (!normPath.startsWith('00_Raw/Дневник/')) {
+          res.status(403).json({ error: 'Токен journal может писать только в 00_Raw/Дневник/' });
+          return;
+        }
+      }
+      next();
+      return;
+    }
+    if (vaults.isMirrorVault(req.params.vault) !== (scope.access === 'write')) {
+      res.status(403).json({ error: 'Недоступный тип vault для сервиса' });
+      return;
+    }
+  }
+  next();
+});
+
 // Vaults
 app.get('/api/vaults', (_req, res) => {
-  res.json({ vaults: vaults.listVaults() });
+  const scope = res.locals.serviceScope as ServiceScope | undefined;
+  const list = vaults.listVaults();
+  res.json({ vaults: scope ? list.filter(v => serviceVaultAllowed(scope, v.id) && (scope.access !== 'read' || !v.mirror)) : list });
 });
 
 app.post('/api/vaults', (req, res) => {
   try {
-    const { name } = req.body as { name?: string };
-    const created = vaults.createVault(name || '');
+    const { name, mirror } = req.body as { name?: string; mirror?: boolean };
+    const created = vaults.createVault(name || '', { mirror: mirror === true });
     wsHub.broadcast({ type: 'vault:changed', vaultId: created.id, clientId: getClientId(req) });
     res.json({ vault: created });
   } catch (err) {
@@ -223,9 +313,18 @@ app.get('/api/vaults/:vault/file', (req, res) => {
 
 app.put('/api/vaults/:vault/file', (req, res) => {
   try {
-    const { path: filePath, content } = req.body as { path?: string; content?: string };
+    const { path: filePath, content, baseMtime, onConflict } = req.body as {
+      path?: string;
+      content?: string;
+      baseMtime?: number;
+      onConflict?: 'copy' | 'error';
+    };
     if (!filePath) throw new Error('Missing path');
-    const saved = vaults.writeFile(req.params.vault, filePath, content ?? '');
+    const saved = vaults.writeFile(req.params.vault, filePath, content ?? '', {
+      baseMtime: typeof baseMtime === 'number' ? baseMtime : undefined,
+      onConflict,
+    });
+    vaultWatcher.markInternalChange(req.params.vault, saved.path);
     wsHub.broadcast({
       type: 'file:changed',
       vaultId: req.params.vault,
@@ -233,9 +332,22 @@ app.put('/api/vaults/:vault/file', (req, res) => {
       mtime: saved.mtime,
       clientId: getClientId(req),
     });
+    if (saved.conflictCopy) {
+      wsHub.broadcast({ type: 'tree:changed', vaultId: req.params.vault, clientId: getClientId(req) });
+    }
     res.json(saved);
   } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
+    const conflictErr = err as Error & { statusCode?: number; serverMtime?: number; serverContent?: string };
+    if (conflictErr.statusCode === 409) {
+      res.status(409).json({
+        error: conflictErr.message,
+        conflict: true,
+        serverMtime: conflictErr.serverMtime,
+        serverContent: conflictErr.serverContent,
+      });
+      return;
+    }
+    res.status(400).json({ error: conflictErr.message });
   }
 });
 
@@ -244,6 +356,7 @@ app.post('/api/vaults/:vault/folder', (req, res) => {
     const { path: folderPath } = req.body as { path?: string };
     if (!folderPath) throw new Error('Missing path');
     vaults.createFolder(req.params.vault, folderPath);
+    vaultWatcher.markInternalChange(req.params.vault, folderPath);
     wsHub.broadcast({ type: 'tree:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json({ ok: true });
   } catch (err) {
@@ -260,6 +373,11 @@ app.post('/api/vaults/:vault/rename', (req, res) => {
     };
     if (!oldPath || !newPath) throw new Error('Missing oldPath or newPath');
     const result = vaults.renamePath(req.params.vault, oldPath, newPath, updateLinks ?? true);
+    vaultWatcher.markInternalChange(req.params.vault, oldPath);
+    vaultWatcher.markInternalChange(req.params.vault, newPath);
+    for (const updatedFile of result.updatedFiles) {
+      vaultWatcher.markInternalChange(req.params.vault, updatedFile);
+    }
     wsHub.broadcast({
       type: 'file:renamed',
       vaultId: req.params.vault,
@@ -286,6 +404,7 @@ app.post('/api/vaults/:vault/duplicate', (req, res) => {
     const { path: filePath } = req.body as { path?: string };
     if (!filePath) throw new Error('Missing path');
     const newPath = vaults.duplicateFile(req.params.vault, filePath);
+    vaultWatcher.markInternalChange(req.params.vault, newPath);
     wsHub.broadcast({ type: 'tree:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json({ ok: true, path: newPath });
   } catch (err) {
@@ -297,6 +416,7 @@ app.delete('/api/vaults/:vault/file', (req, res) => {
   try {
     const p = String(req.query.path || '');
     vaults.deletePath(req.params.vault, p);
+    vaultWatcher.markInternalChange(req.params.vault, p);
     wsHub.broadcast({
       type: 'file:deleted',
       vaultId: req.params.vault,
@@ -369,6 +489,7 @@ app.post('/api/vaults/:vault/recovery/restore', (req, res) => {
     const { path: filePath, snapshotId } = (req.body || {}) as { path?: string; snapshotId?: string };
     if (!filePath || !snapshotId) throw new Error('Missing path or snapshotId');
     const restored = vaults.restoreRecoverySnapshot(req.params.vault, filePath, snapshotId);
+    vaultWatcher.markInternalChange(req.params.vault, restored.path);
     wsHub.broadcast({
       type: 'file:changed',
       vaultId: req.params.vault,
@@ -396,6 +517,7 @@ app.post('/api/vaults/:vault/trash/restore', (req, res) => {
     const { name, targetFolder } = (req.body || {}) as { name?: string; targetFolder?: string };
     if (!name) throw new Error('Missing trash item name');
     const result = vaults.restoreFromTrash(req.params.vault, name, targetFolder || '');
+    vaultWatcher.markInternalChange(req.params.vault, result.restoredPath);
     wsHub.broadcast({ type: 'tree:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json({ ok: true, ...result });
   } catch (err) {
@@ -424,6 +546,7 @@ app.get('/api/vaults/:vault/workspaces', (req, res) => {
 app.put('/api/vaults/:vault/workspaces', (req, res) => {
   try {
     const saved = vaults.saveWorkspaces(req.params.vault, (req.body || { workspaces: {} }) as WorkspacesDocument);
+    vaultWatcher.markInternalChange(req.params.vault, '.obsidian/workspaces.json');
     wsHub.broadcast({ type: 'config:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json(saved);
   } catch (err) {
@@ -441,6 +564,8 @@ app.post('/api/vaults/:vault/merge', (req, res) => {
     };
     if (!sourcePath || !targetPath) throw new Error('Missing sourcePath or targetPath');
     const result = vaults.mergeNotes(req.params.vault, sourcePath, targetPath, deleteSource ?? true);
+    vaultWatcher.markInternalChange(req.params.vault, result.targetPath);
+    if (deleteSource ?? true) vaultWatcher.markInternalChange(req.params.vault, sourcePath);
     wsHub.broadcast({
       type: 'file:changed',
       vaultId: req.params.vault,
@@ -467,6 +592,7 @@ app.patch('/api/vaults/:vault/property', (req, res) => {
     const { path: filePath, key, value } = req.body as { path?: string; key?: string; value?: unknown };
     if (!filePath || !key) throw new Error('Missing path or key');
     const saved = vaults.patchNoteProperty(req.params.vault, filePath, key, value);
+    vaultWatcher.markInternalChange(req.params.vault, filePath);
     wsHub.broadcast({
       type: 'file:changed',
       vaultId: req.params.vault,
@@ -492,6 +618,7 @@ app.get('/api/vaults/:vault/config', (req, res) => {
 app.put('/api/vaults/:vault/config', (req, res) => {
   try {
     const saved = vaults.saveVaultConfig(req.params.vault, (req.body || {}) as Record<string, unknown>);
+    vaultWatcher.markInternalChange(req.params.vault, '.obsidian/app.json');
     wsHub.broadcast({ type: 'config:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json({ config: saved });
   } catch (err) {
@@ -511,6 +638,7 @@ app.put('/api/vaults/:vault/bookmarks', (req, res) => {
   try {
     const body = req.body as { bookmarks?: unknown[] };
     const saved = vaults.saveBookmarks(req.params.vault, body.bookmarks || []);
+    vaultWatcher.markInternalChange(req.params.vault, '.obsidian/bookmarks.json');
     wsHub.broadcast({ type: 'config:changed', vaultId: req.params.vault, clientId: getClientId(req) });
     res.json({ bookmarks: saved });
   } catch (err) {
@@ -668,6 +796,80 @@ app.post('/api/vaults/:vault/properties/rename', (req, res) => {
   }
 });
 
+// Tasks Hub endpoints
+app.get('/api/vaults/:vault/tasks', (req, res) => {
+  try {
+    res.json({ tasks: vaults.listTasks(req.params.vault) });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/vaults/:vault/tasks/toggle', (req, res) => {
+  try {
+    const { path: filePath, line } = (req.body || {}) as { path?: string; line?: number };
+    if (!filePath || typeof line !== 'number') throw new Error('Missing path or line');
+    const result = vaults.toggleTask(req.params.vault, filePath, line);
+    vaultWatcher.markInternalChange(req.params.vault, result.path);
+    wsHub.broadcast({
+      type: 'file:changed',
+      vaultId: req.params.vault,
+      path: result.path,
+      mtime: result.mtime,
+      clientId: getClientId(req),
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+// Mini-Publish (Note Sharing) management endpoints
+app.get('/api/vaults/:vault/shares', (req, res) => {
+  try {
+    const root = vaults.getVaultRoot(req.params.vault);
+    const filterPath = typeof req.query.path === 'string' ? req.query.path : undefined;
+    res.json({ shares: shares.listShares(root, filterPath) });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/vaults/:vault/shares', (req, res) => {
+  try {
+    const vaultId = paramStr(req.params.vault);
+    const root = vaults.getVaultRoot(vaultId);
+    if (vaults.isMirrorVault(vaultId)) {
+      res.status(403).json({ error: 'Публикация из vault-зеркала отключена' });
+      return;
+    }
+    const { path: filePath, password, ttlHours } = (req.body || {}) as {
+      path?: string;
+      password?: string;
+      ttlHours?: number;
+    };
+    if (!filePath) throw new Error('Missing path');
+    vaults.resolveSafePath(vaultId, filePath);
+    const share = shares.createShare(vaultId, root, filePath, { password, ttlHours });
+    vaultWatcher.markInternalChange(vaultId, '.obsidian/web-shares.json');
+    res.json({ ok: true, share });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+app.delete('/api/vaults/:vault/shares/:token', (req, res) => {
+  try {
+    const vaultId = paramStr(req.params.vault);
+    const root = vaults.getVaultRoot(vaultId);
+    const revoked = shares.revokeShare(root, paramStr(req.params.token));
+    vaultWatcher.markInternalChange(vaultId, '.obsidian/web-shares.json');
+    res.json({ ok: true, revoked });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
 // Attachments & Raw static serving
 app.post('/api/vaults/:vault/attachments', upload.single('file'), (req, res) => {
   try {
@@ -681,15 +883,22 @@ app.post('/api/vaults/:vault/attachments', upload.single('file'), (req, res) => 
     const relPath = folder ? `${folder}/${stamped}` : stamped;
     const full = vaults.resolveSafePath(vaultId, relPath);
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, req.file.buffer);
+    fs.copyFileSync(req.file.path, full);
+    vaultWatcher.markInternalChange(vaultId, relPath);
     wsHub.broadcast({ type: 'tree:changed', vaultId, clientId: getClientId(req) });
+    const encodedRel = relPath
+      .split('/')
+      .map((s) => encodeURIComponent(s))
+      .join('/');
     res.json({
       path: relPath,
       name: stamped,
-      url: `/api/vaults/${encodeURIComponent(vaultId)}/raw/${relPath}`,
+      url: `/api/vaults/${encodeURIComponent(vaultId)}/raw/${encodedRel}`,
     });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
+  } finally {
+    cleanupTempFiles([req.file]);
   }
 });
 
@@ -713,7 +922,7 @@ app.get('/api/vaults/:vault/raw/*', (req, res) => {
     if (!inlineSafeMedia.has(ext)) {
       res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     }
-    if (['.html', '.htm', '.xhtml', '.xml', '.js', '.mjs'].includes(ext)) {
+    if (['.html', '.htm', '.xhtml', '.xml', '.js', '.mjs', '.svg', '.svgz', '.mhtml'].includes(ext)) {
       res.setHeader('Content-Disposition', 'attachment');
     }
     res.sendFile(full);
@@ -724,28 +933,41 @@ app.get('/api/vaults/:vault/raw/*', (req, res) => {
 
 // Import multiple files
 app.post('/api/vaults/:vault/import', upload.array('files', 100), (req, res) => {
+  const uploadedFiles = (req.files || []) as Express.Multer.File[];
   try {
     const vaultId = paramStr(req.params.vault);
-    const uploadedFiles = (req.files || []) as Express.Multer.File[];
-    const targetFolder = String((req.body as { folder?: string })?.folder || '').replace(/^\/+|\/+$/g, '');
+    const targetFolder = String((req.body as { folder?: string })?.folder || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+|\/+$/g, '');
+    if (
+      targetFolder === '.obsidian' ||
+      targetFolder.startsWith('.obsidian/') ||
+      targetFolder.includes('/.obsidian/') ||
+      targetFolder.includes('..')
+    ) {
+      throw new Error('Import into .obsidian directory is forbidden');
+    }
     const imported: string[] = [];
     const textExts = new Set(['.md', '.canvas', '.base', '.txt', '.json', '.css', '.yaml', '.yml', '.csv']);
     for (const f of uploadedFiles) {
       const name = path.basename(decodeMulterFilename(f.originalname));
       const rel = targetFolder ? `${targetFolder}/${name}` : name;
       if (textExts.has(path.extname(name).toLowerCase())) {
-        vaults.writeFile(vaultId, rel, f.buffer.toString('utf-8'));
+        vaults.writeFile(vaultId, rel, fs.readFileSync(f.path, 'utf-8'));
       } else {
         const full = vaults.resolveSafePath(vaultId, rel);
         fs.mkdirSync(path.dirname(full), { recursive: true });
-        fs.writeFileSync(full, f.buffer);
+        fs.copyFileSync(f.path, full);
       }
+      vaultWatcher.markInternalChange(vaultId, rel);
       imported.push(rel);
     }
     wsHub.broadcast({ type: 'tree:changed', vaultId, clientId: getClientId(req) });
     res.json({ imported });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
+  } finally {
+    cleanupTempFiles(uploadedFiles);
   }
 });
 
@@ -754,6 +976,7 @@ app.get('/api/vaults/:vault/export-zip', (req, res) => {
   try {
     const root = vaults.getVaultRoot(req.params.vault);
     const safeAscii = req.params.vault.replace(/[^a-zA-Z0-9_-]/g, '_') || 'vault';
+    const includeRecovery = req.query.includeRecovery === '1';
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader(
       'Content-Disposition',
@@ -763,8 +986,22 @@ app.get('/api/vaults/:vault/export-zip', (req, res) => {
     archive.on('error', (err) => {
       if (!res.headersSent) res.status(500).json({ error: err.message });
     });
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        try {
+          archive.abort();
+        } catch {
+          // ignore
+        }
+      }
+    });
     archive.pipe(res);
-    archive.directory(root, false);
+    archive.glob('**/*', {
+      cwd: root,
+      dot: true,
+      follow: false,
+      ignore: includeRecovery ? [] : ['.obsidian/file-recovery/**'],
+    });
     void archive.finalize();
   } catch (err) {
     res.status(404).json({ error: (err as Error).message });
@@ -809,14 +1046,21 @@ app.get('/api/vaults/:vault/community-plugins', (req, res) => {
   }
 });
 
+function assertValidPluginId(pluginId: string): void {
+  if (!pluginId || pluginId.includes('..') || !/^[a-zA-Z0-9._-]+$/.test(pluginId)) {
+    throw new Error('Invalid plugin id');
+  }
+}
+
 // Community plugins - toggle enable/disable
 app.put('/api/vaults/:vault/community-plugins/:pluginId', express.json(), (req, res) => {
   try {
     const vaultId = paramStr(req.params.vault);
     const pluginId = paramStr(req.params.pluginId);
+    assertValidPluginId(pluginId);
     const { enabled } = req.body as { enabled?: boolean };
-    const obsidianDir = path.join(vaults.getVaultRoot(vaultId), '.obsidian');
-    const communityPluginsPath = path.join(obsidianDir, 'community-plugins.json');
+    const communityPluginsPath = vaults.resolveSafePath(vaultId, '.obsidian/community-plugins.json');
+    const obsidianDir = path.dirname(communityPluginsPath);
     let enabledPlugins: string[] = [];
     if (fs.existsSync(communityPluginsPath)) {
       try {
@@ -831,6 +1075,7 @@ app.put('/api/vaults/:vault/community-plugins/:pluginId', express.json(), (req, 
     }
     fs.mkdirSync(obsidianDir, { recursive: true });
     fs.writeFileSync(communityPluginsPath, JSON.stringify(enabledPlugins, null, 2));
+    vaultWatcher.markInternalChange(vaultId, '.obsidian/community-plugins.json');
     res.json({ pluginId, enabled: enabledPlugins.includes(pluginId) });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -842,7 +1087,8 @@ app.get('/api/vaults/:vault/community-plugins/:pluginId/main.js', (req, res) => 
   try {
     const vaultId = paramStr(req.params.vault);
     const pluginId = paramStr(req.params.pluginId);
-    const mainPath = path.join(vaults.getVaultRoot(vaultId), '.obsidian', 'plugins', pluginId, 'main.js');
+    assertValidPluginId(pluginId);
+    const mainPath = vaults.resolveSafePath(vaultId, `.obsidian/plugins/${pluginId}/main.js`);
     if (!fs.existsSync(mainPath)) {
       res.status(404).send('Plugin not found');
       return;
@@ -859,7 +1105,8 @@ app.get('/api/vaults/:vault/community-plugins/:pluginId/styles.css', (req, res) 
   try {
     const vaultId = paramStr(req.params.vault);
     const pluginId = paramStr(req.params.pluginId);
-    const cssPath = path.join(vaults.getVaultRoot(vaultId), '.obsidian', 'plugins', pluginId, 'styles.css');
+    assertValidPluginId(pluginId);
+    const cssPath = vaults.resolveSafePath(vaultId, `.obsidian/plugins/${pluginId}/styles.css`);
     if (!fs.existsSync(cssPath)) {
       res.status(404).send('');
       return;
@@ -885,5 +1132,26 @@ if (fs.existsSync(path.join(clientDist, 'index.html'))) {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`[ObsidianWeb] Server running at http://${HOST}:${PORT} (vaults: ${VAULTS_DIR})`);
+  const address = server.address();
+  const actualPort = address && typeof address === 'object' ? address.port : PORT;
+  console.log(`[ObsidianWeb] Server running at http://${HOST}:${actualPort} (vaults: ${VAULTS_DIR})`);
 });
+
+let shuttingDown = false;
+function gracefulShutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[ObsidianWeb] Received ${signal}, shutting down gracefully...`);
+  vaultWatcher.close();
+  wsHub.closeAll();
+  const forceTimer = setTimeout(() => {
+    process.exit(1);
+  }, 5000);
+  forceTimer.unref?.();
+  server.close(() => {
+    clearTimeout(forceTimer);
+    process.exit(0);
+  });
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

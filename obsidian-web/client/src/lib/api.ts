@@ -8,6 +8,7 @@ import type {
   GraphConfigDocument,
   HotkeysMap,
   NoteMeta,
+  PublicShareInfo,
   RecoverySnapshot,
   ReplaceInVaultResult,
   SearchFileResult,
@@ -17,6 +18,7 @@ import type {
   VaultIndex,
   VaultInfo,
   VaultPropertySummary,
+  VaultTaskItem,
   VaultTheme,
   WorkspacesDocument,
 } from '../types';
@@ -72,6 +74,9 @@ async function req<T>(url: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // ignore
     }
+    if (res.status === 401 && !url.startsWith('/api/auth/') && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('obsidian:unauthorized'));
+    }
     throw new Error(msg);
   }
   return (await res.json()) as T;
@@ -105,11 +110,27 @@ export const api = {
     req<{ path: string; content: string; properties: Record<string, unknown>; body: string; mtime: number; size: number }>(
       `/api/vaults/${encodeURIComponent(vaultId)}/file?path=${encodeURIComponent(filePath)}`
     ),
-  writeFile: (vaultId: string, filePath: string, content: string) =>
-    req<{ path: string; mtime: number; size: number }>(`/api/vaults/${encodeURIComponent(vaultId)}/file`, {
-      method: 'PUT',
-      body: JSON.stringify({ path: filePath, content }),
-    }),
+  writeFile: (
+    vaultId: string,
+    filePath: string,
+    content: string,
+    options?: { baseMtime?: number; onConflict?: 'copy' | 'error'; keepalive?: boolean }
+  ) => {
+    const body = JSON.stringify({
+      path: filePath,
+      content,
+      baseMtime: options?.baseMtime,
+      onConflict: options?.onConflict,
+    });
+    return req<{ path: string; mtime: number; size: number; conflictCopy?: boolean; originalPath?: string }>(
+      `/api/vaults/${encodeURIComponent(vaultId)}/file`,
+      {
+        method: 'PUT',
+        body,
+        keepalive: Boolean(options?.keepalive && body.length < 55000),
+      }
+    );
+  },
   createFolder: (vaultId: string, folderPath: string) =>
     req<{ ok: boolean }>(`/api/vaults/${encodeURIComponent(vaultId)}/folder`, {
       method: 'POST',
@@ -305,6 +326,54 @@ export const api = {
       method: 'POST',
       body: form,
     });
+  },
+
+  listTasks: (vaultId: string) =>
+    req<{ tasks: VaultTaskItem[] }>(`/api/vaults/${encodeURIComponent(vaultId)}/tasks`),
+
+  toggleTask: (vaultId: string, filePath: string, line: number) =>
+    req<{ ok: boolean; path: string; line: number; done: boolean; mtime: number; content: string }>(
+      `/api/vaults/${encodeURIComponent(vaultId)}/tasks/toggle`,
+      { method: 'POST', body: JSON.stringify({ path: filePath, line }) }
+    ),
+
+  listShares: (vaultId: string, notePath?: string) =>
+    req<{ shares: PublicShareInfo[] }>(
+      `/api/vaults/${encodeURIComponent(vaultId)}/shares${
+        notePath ? `?path=${encodeURIComponent(notePath)}` : ''
+      }`
+    ),
+
+  createShare: (vaultId: string, filePath: string, options?: { password?: string; ttlHours?: number }) =>
+    req<{ ok: boolean; share: PublicShareInfo }>(`/api/vaults/${encodeURIComponent(vaultId)}/shares`, {
+      method: 'POST',
+      body: JSON.stringify({ path: filePath, ...options }),
+    }),
+
+  revokeShare: (vaultId: string, token: string) =>
+    req<{ ok: boolean; revoked: boolean }>(
+      `/api/vaults/${encodeURIComponent(vaultId)}/shares/${encodeURIComponent(token)}`,
+      { method: 'DELETE' }
+    ),
+
+  getPublicShare: async (
+    token: string,
+    password?: string
+  ): Promise<
+    | { ok: true; title: string; path: string; vaultId: string; content: string; updatedAt: number }
+    | { passwordRequired: true; title: string; vaultId: string }
+  > => {
+    const headers: Record<string, string> = {};
+    if (password) headers['X-Share-Password'] = password;
+    const res = await fetch(appUrl(`/api/public/share/${encodeURIComponent(token)}`), { headers });
+    const data = (await res.json()) as Record<string, unknown>;
+    if (res.status === 401 && data.passwordRequired) {
+      return data as { passwordRequired: true; title: string; vaultId: string };
+    }
+    if (!res.ok) {
+      throw new Error(String(data.error || `HTTP ${res.status}`));
+    }
+    return data as { ok: true; title: string; path: string; vaultId: string; content: string; updatedAt: number };
   },
 };
 

@@ -117,6 +117,20 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ embedded = false }) 
   if (!embedded && !rightSidebarOpen) return null;
 
   const targetTitle = activeTab?.title || '';
+  const rightTabs = [
+    { id: 'backlinks' as const, icon: LinkIcon, title: 'Обратные ссылки', plugin: 'backlinks' },
+    { id: 'outgoing' as const, icon: GitFork, title: 'Исходящие ссылки', plugin: 'outgoingLinks' },
+    { id: 'outline' as const, icon: ListTree, title: 'Структура (Outline)', plugin: 'outline' },
+    { id: 'tags' as const, icon: Hash, title: 'Теги хранилища', plugin: 'tags' },
+    { id: 'properties' as const, icon: SlidersHorizontal, title: 'Свойства хранилища', plugin: 'propertiesView' },
+    { id: 'local-graph' as const, icon: Network, title: 'Локальный граф', plugin: 'graph' },
+  ].filter((item) => corePlugins[item.plugin] !== false);
+
+  useEffect(() => {
+    if (rightTabs.length > 0 && !rightTabs.some((t) => t.id === rightTab)) {
+      setRightSidebar(rightSidebarOpen, rightTabs[0].id);
+    }
+  }, [rightTab, rightSidebarOpen, rightTabs, setRightSidebar]);
 
   return (
     <aside
@@ -128,14 +142,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ embedded = false }) 
     >
       <div className="flex items-center justify-between px-2 py-2 border-b border-white/10">
         <div className="flex items-center gap-1">
-          {[
-            { id: 'backlinks' as const, icon: LinkIcon, title: 'Обратные ссылки', plugin: 'backlinks' },
-            { id: 'outgoing' as const, icon: GitFork, title: 'Исходящие ссылки', plugin: 'outgoingLinks' },
-            { id: 'outline' as const, icon: ListTree, title: 'Структура (Outline)', plugin: 'outline' },
-            { id: 'tags' as const, icon: Hash, title: 'Теги хранилища', plugin: 'tags' },
-            { id: 'properties' as const, icon: SlidersHorizontal, title: 'Свойства хранилища', plugin: 'properties' },
-            { id: 'local-graph' as const, icon: Network, title: 'Локальный граф', plugin: 'graph' },
-          ].filter((item) => corePlugins[item.plugin] !== false).map((item) => {
+          {rightTabs.map((item) => {
             const Icon = item.icon;
             return (
               <button

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Bold,
   CheckSquare,
@@ -23,7 +23,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { haptic, subscribeKeyboardHeight } from '../../lib/mobileNative';
+import { compressImageToWebp } from '../../lib/imageCompress';
+import { haptic } from '../../lib/mobileNative';
 import {
   blur,
   insertAtLinePrefix,
@@ -34,7 +35,12 @@ import {
   runUndo,
   wrap,
 } from '../../lib/editorBridge';
+import { usePresence } from '../../lib/usePresence';
 import { useAppStore } from '../../store/useAppStore';
+
+interface MobileToolbarProps {
+  visible: boolean;
+}
 
 interface ToolbarBtnProps {
   title: string;
@@ -53,61 +59,93 @@ const ToolbarBtn: React.FC<ToolbarBtnProps> = ({ title, onAction, children }) =>
       haptic('light');
       onAction();
     }}
-    className="min-w-[42px] h-11 px-2 flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/10 active:bg-violet-600/30 active:text-white shrink-0 transition cursor-pointer"
+    className="min-w-[42px] h-11 px-2 flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/10 active:bg-violet-600/30 active:text-white active:scale-90 shrink-0 transition-[transform,background-color,color] duration-150 cursor-pointer"
   >
     {children}
   </button>
 );
 
-export const MobileToolbar: React.FC = () => {
+export const MobileToolbar: React.FC<MobileToolbarProps> = ({ visible }) => {
   const activeVaultId = useAppStore((s) => s.activeVaultId);
   const toast = useAppStore((s) => s.toast);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [bottomOffset, setBottomOffset] = useState(0);
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
+  const { mounted, visible: shown } = usePresence(visible, 200);
 
   useEffect(() => {
-    // Use optimized keyboard height subscription
-    const unsubscribe = subscribeKeyboardHeight((height) => {
-      setBottomOffset(height);
-    });
-
-    // Initial sync
+    if (!mounted) return;
     const vv = window.visualViewport;
-    if (vv) {
-      const offset = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
-      setBottomOffset(Math.round(offset));
-    }
+    if (!vv) return;
+    let rafId = 0;
 
-    return unsubscribe;
-  }, []);
+    const applyPosition = () => {
+      rafId = 0;
+      const el = outerRef.current;
+      if (!el) return;
+      const keyboardOpen = vv.height < window.innerHeight - 90;
+      const isIosPwa = document.documentElement.classList.contains('ios-pwa');
+      if (keyboardOpen || isIosPwa) {
+        const y = Math.round(vv.offsetTop + vv.height - 48);
+        el.style.top = '0px';
+        el.style.bottom = 'auto';
+        el.style.transform = `translate3d(0, ${y}px, 0)`;
+      } else {
+        el.style.top = 'auto';
+        el.style.bottom = '0px';
+        el.style.transform = 'translate3d(0, 0, 0)';
+      }
+    };
 
-  // Ensure toolbar is visible when keyboard opens
-  useEffect(() => {
-    if (bottomOffset > 0 && toolbarRef.current) {
-      // Force repaint to ensure toolbar is positioned correctly
-      toolbarRef.current.style.transform = 'translateZ(0)';
-    }
-  }, [bottomOffset]);
+    const schedule = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(applyPosition);
+    };
+
+    applyPosition();
+    vv.addEventListener('resize', schedule);
+    vv.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      vv.removeEventListener('resize', schedule);
+      vv.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [mounted]);
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    void api.uploadAttachment(activeVaultId, file).then((res) => {
-      insertTextAtCursor(`![[${res.path}]]\n`);
-      toast(`Загружено: ${res.name}`, 'success');
-    });
+    const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = '';
+    if (files.length === 0) return;
+    void Promise.all(files.map((file) => compressImageToWebp(file)))
+      .then((compressed) => Promise.all(compressed.map((file) => api.uploadAttachment(activeVaultId, file))))
+      .then((results) => {
+        insertTextAtCursor(results.map((r) => `![[${r.path}]]\n`).join(''));
+        toast(`Загружено файлов: ${results.length}`, 'success');
+      })
+      .catch((err) => {
+        toast(`Ошибка загрузки: ${(err as Error).message}`, 'error');
+      });
   };
+
+  if (!mounted) return null;
 
   return (
     <div
-      ref={toolbarRef}
-      style={{ bottom: `${bottomOffset}px` }}
-      className="no-print fixed left-0 right-0 z-30 h-12 border-t border-white/10 bg-[var(--bg-secondary)]/95 backdrop-blur-xl flex items-center will-change-transform"
+      ref={outerRef}
+      style={{ bottom: '0px' }}
+      className="no-print fixed left-0 right-0 z-30 h-12 pointer-events-none will-change-transform"
       onMouseDown={(e) => e.preventDefault()}
     >
+      <div
+        className={`h-full w-full pointer-events-auto border-t border-white/10 bg-[var(--bg-secondary)]/95 md:backdrop-blur-xl flex items-center transition-[transform,opacity] duration-200 ease-spring will-change-transform ${
+          shown ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0'
+        }`}
+      >
       <div className="flex-1 flex items-center gap-0.5 px-1.5 overflow-x-auto no-scrollbar">
+        <ToolbarBtn title="Чек-лист (- [ ])" onAction={() => void insertAtLinePrefix('- [ ] ')}>
+          <CheckSquare className="w-4 h-4 text-violet-300" />
+        </ToolbarBtn>
         <ToolbarBtn title="Отменить (Undo)" onAction={() => void runUndo()}>
           <Undo2 className="w-4 h-4" />
         </ToolbarBtn>
@@ -168,9 +206,6 @@ export const MobileToolbar: React.FC = () => {
         <ToolbarBtn title="Нумерованный список" onAction={() => void insertAtLinePrefix('1. ')}>
           <ListOrdered className="w-4 h-4" />
         </ToolbarBtn>
-        <ToolbarBtn title="Чек-лист" onAction={() => void insertAtLinePrefix('- [ ] ')}>
-          <CheckSquare className="w-4 h-4" />
-        </ToolbarBtn>
         <ToolbarBtn title="Увеличить отступ" onAction={() => void runIndentMore()}>
           <IndentIncrease className="w-4 h-4" />
         </ToolbarBtn>
@@ -182,6 +217,7 @@ export const MobileToolbar: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         className="hidden"
         onChange={handleUpload}
       />
@@ -194,10 +230,11 @@ export const MobileToolbar: React.FC = () => {
           onMouseDown={(e) => e.preventDefault()}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => blur()}
-          className="min-w-[44px] h-11 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+          className="min-w-[44px] h-11 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 active:scale-90 transition-[transform,background-color,color] duration-150 cursor-pointer"
         >
           <Keyboard className="w-4 h-4" />
         </button>
+      </div>
       </div>
     </div>
   );

@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+vaults
+.env
+.git
+rea
+deploy-pkg
+*.zip
+*.patch
+IMG-*.jpg

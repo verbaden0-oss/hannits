@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Calendar,
@@ -12,17 +12,20 @@ import {
   History,
   Layers,
   LayoutDashboard,
+  ListTodo,
   Mic,
   Monitor,
   Pencil,
   Presentation,
   Search,
   Settings,
+  Share2,
   Shuffle,
   Terminal,
   Trash2,
   Vibrate,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   haptic,
@@ -32,6 +35,7 @@ import {
   releaseWakeLock,
   requestWakeLock,
 } from '../../lib/mobileNative';
+import { usePresence } from '../../lib/usePresence';
 import { useAppStore } from '../../store/useAppStore';
 
 interface MobileMenuSheetProps {
@@ -102,6 +106,20 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
     }
   };
 
+  const { mounted, visible } = usePresence(open, 280);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    x: number;
+    y: number;
+    t0: number;
+    fromHandle: boolean;
+    locked: boolean;
+    rejected: boolean;
+    lastDy: number;
+  } | null>(null);
+
   const activePane = panes.find((p) => p.id === activePaneId) ?? panes[0];
   const activeTab = activePane?.tabs.find((t) => t.id === activePane.activeTabId) || null;
 
@@ -110,7 +128,87 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
     [bookmarks, activeTab]
   );
 
-  if (!open) return null;
+  if (!mounted) return null;
+
+  const clearDragStyles = () => {
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = '';
+      sheetRef.current.style.transform = '';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = '';
+      backdropRef.current.style.opacity = '';
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const fromHandle = !!(e.target as HTMLElement | null)?.closest('[data-sheet-handle]');
+    dragRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      t0: performance.now(),
+      fromHandle,
+      locked: false,
+      rejected: false,
+      lastDy: 0,
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const d = dragRef.current;
+    if (!d || d.rejected || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - d.x;
+    const dy = t.clientY - d.y;
+
+    if (!d.locked) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+        d.rejected = true;
+        return;
+      }
+      const atTop = (scrollRef.current?.scrollTop ?? 0) <= 0;
+      const canPullHandle = d.fromHandle && Math.abs(dy) > 8;
+      const canPullScroll = !d.fromHandle && atTop && dy > 8 && dy > Math.abs(dx) * 1.2;
+      if (canPullHandle || canPullScroll) {
+        d.locked = true;
+      } else if (dy < -8 && !d.fromHandle) {
+        d.rejected = true;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    d.lastDy = dy;
+    const sheet = sheetRef.current;
+    const backdrop = backdropRef.current;
+    if (!sheet) return;
+    sheet.style.transition = 'none';
+    if (dy >= 0) {
+      sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+      if (backdrop) {
+        backdrop.style.transition = 'none';
+        backdrop.style.opacity = String(Math.max(0.15, 1 - dy / 360));
+      }
+    } else {
+      const rb = Math.max(-24, dy * 0.2);
+      sheet.style.transform = `translate3d(0, ${rb}px, 0)`;
+    }
+  };
+
+  const finishDrag = (cancelled: boolean) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d || !d.locked) return;
+    const velocityY = d.lastDy / Math.max(1, performance.now() - d.t0);
+    clearDragStyles();
+    if (!cancelled && (d.lastDy > 105 || velocityY > 0.5)) {
+      haptic('light');
+      closeAnd(() => {});
+    }
+  };
 
   const closeAnd = (fn: () => void) => {
     setRenaming(false);
@@ -142,6 +240,31 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
   };
 
   const actions = [
+    {
+      icon: Zap,
+      label: 'Quick Capture (мысль / задача)',
+      onClick: () => closeAnd(() => setModal('quick-capture')),
+    },
+    {
+      icon: ListTodo,
+      label: 'Центр задач (Tasks Hub)',
+      onClick: () => closeAnd(() => setModal('tasks-hub')),
+    },
+    ...(activeTab?.kind === 'note'
+      ? [
+          {
+            icon: Search,
+            label: 'Найти в заметке',
+            onClick: () =>
+              closeAnd(() => window.dispatchEvent(new CustomEvent('obsidian-find-in-note'))),
+          },
+          {
+            icon: Share2,
+            label: 'Поделиться заметкой',
+            onClick: () => closeAnd(() => setModal('share-note')),
+          },
+        ]
+      : []),
     {
       icon: Terminal,
       label: 'Палитра команд',
@@ -196,6 +319,7 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
     {
       icon: Hash,
       label: 'Unique Note (ZK)',
+      plugin: 'zkPrefixer',
       onClick: () => closeAnd(() => void createUniqueNote()),
     },
     {
@@ -207,26 +331,31 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
     {
       icon: GitMerge,
       label: 'Note Composer',
+      plugin: 'noteComposer',
       onClick: () => closeAnd(() => setModal('note-composer')),
     },
     {
       icon: Presentation,
       label: 'Слайды (Slides)',
+      plugin: 'slides',
       onClick: () => closeAnd(() => setModal('slides')),
     },
     {
       icon: Mic,
       label: 'Диктофон (Audio)',
+      plugin: 'audioRecorder',
       onClick: () => closeAnd(() => setModal('audio-recorder')),
     },
     {
       icon: History,
       label: 'Снапшоты и Корзина',
+      plugin: 'fileRecovery',
       onClick: () => closeAnd(() => setModal('file-recovery')),
     },
     {
       icon: Layers,
       label: 'Рабочие пространства',
+      plugin: 'workspaces',
       onClick: () => closeAnd(() => setModal('workspaces')),
     },
     {
@@ -287,15 +416,30 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
       className="no-print fixed inset-0 z-50 flex flex-col justify-end"
     >
       <div
+        ref={backdropRef}
         onClick={() => closeAnd(() => {})}
-        className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+        className={`absolute inset-0 bg-black/60 transition-opacity duration-250 ease-out ${
+          visible ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
-      <div className="relative z-10 max-h-[85dvh] rounded-t-3xl border-t border-white/10 bg-[var(--bg-secondary)] shadow-2xl flex flex-col safe-bottom">
+      <div
+        ref={sheetRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={() => finishDrag(false)}
+        onTouchCancel={() => finishDrag(true)}
+        className={`relative z-10 max-h-[85dvh] rounded-t-3xl border-t border-white/10 bg-[var(--bg-secondary)] shadow-2xl flex flex-col safe-bottom transition-transform duration-300 ease-spring will-change-transform ${
+          visible ? 'translate-y-0' : 'translate-y-full'
+        }`}
+      >
         {/* Handle & Header */}
-        <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b border-white/10 shrink-0">
+        <div
+          data-sheet-handle="true"
+          className="flex items-center justify-between px-4 pt-3 pb-2 border-b border-white/10 shrink-0 cursor-grab active:cursor-grabbing"
+        >
           <div className="w-8" />
-          <div className="w-10 h-1 rounded-full bg-white/20" />
+          <div className="w-10 h-1 rounded-full bg-white/25" />
           <button
             type="button"
             onClick={() => closeAnd(() => {})}
@@ -306,7 +450,7 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-2 space-y-3 overscroll-contain">
           {/* Active File Section */}
           {activeTab && activeTab.kind !== 'graph' && (
             <div className="rounded-2xl border border-white/10 bg-black/20 p-2 space-y-1">
@@ -386,7 +530,7 @@ export const MobileMenuSheet: React.FC<MobileMenuSheetProps> = ({ open, onClose 
                     haptic('selection');
                     item.onClick();
                   }}
-                  className="w-full min-h-[48px] flex items-center gap-3 px-3.5 rounded-xl hover:bg-white/10 active:bg-white/15 text-sm text-zinc-200 cursor-pointer transition"
+                  className="w-full min-h-[48px] flex items-center gap-3 px-3.5 rounded-xl hover:bg-white/10 active:bg-white/15 text-sm text-zinc-200 cursor-pointer transition-colors duration-150"
                 >
                   <Icon className="w-4 h-4 text-zinc-400 shrink-0" />
                   <span>{item.label}</span>

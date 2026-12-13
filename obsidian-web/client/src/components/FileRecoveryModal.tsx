@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, History, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, History, RotateCcw, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAppStore } from '../store/useAppStore';
 import type { RecoverySnapshot, TrackedRecoveryFile, TrashItemInfo } from '../types';
@@ -10,6 +10,9 @@ export const FileRecoveryModal: React.FC = () => {
   const activeVaultId = useAppStore((s) => s.activeVaultId);
   const refreshVaultData = useAppStore((s) => s.refreshVaultData);
   const updateFileCache = useAppStore((s) => s.updateFileCache);
+  const fileCache = useAppStore((s) => s.fileCache);
+  const panes = useAppStore((s) => s.panes);
+  const activePaneId = useAppStore((s) => s.activePaneId);
   const openFile = useAppStore((s) => s.openFile);
   const toast = useAppStore((s) => s.toast);
 
@@ -20,6 +23,9 @@ export const FileRecoveryModal: React.FC = () => {
   const [selectedSnap, setSelectedSnap] = useState<RecoverySnapshot | null>(null);
   const [trashItems, setTrashItems] = useState<TrashItemInfo[]>([]);
   const [filter, setFilter] = useState('');
+  const [diffMode, setDiffMode] = useState(false);
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
+  const [mobileStep, setMobileStep] = useState<'files' | 'versions' | 'preview'>('files');
 
   const loadAll = async () => {
     try {
@@ -29,7 +35,11 @@ export const FileRecoveryModal: React.FC = () => {
       ]);
       setFiles(recRes.files);
       setTrashItems(trRes.items);
-      if (recRes.files.length > 0 && !selectedPath) {
+      const activePane = panes.find((p) => p.id === activePaneId) ?? panes[0];
+      const activeTabPath = activePane?.tabs.find((t) => t.id === activePane.activeTabId)?.path;
+      if (activeTabPath && recRes.files.some((f) => f.path === activeTabPath)) {
+        setSelectedPath(activeTabPath);
+      } else if (recRes.files.length > 0 && !selectedPath) {
         setSelectedPath(recRes.files[0].path);
       }
     } catch (err) {
@@ -39,6 +49,7 @@ export const FileRecoveryModal: React.FC = () => {
 
   useEffect(() => {
     if (modal !== 'file-recovery') return;
+    setMobileStep('files');
     void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal, activeVaultId]);
@@ -104,15 +115,15 @@ export const FileRecoveryModal: React.FC = () => {
   return (
     <div
       onClick={() => setModal(null)}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4 max-md:p-0"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[78vh] rounded-2xl border border-white/15 bg-[#16171f] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl h-[78vh] rounded-2xl border border-white/15 bg-[#16171f] shadow-2xl flex flex-col overflow-hidden anim-slide-right-in max-md:w-full max-md:h-[100dvh] max-md:max-w-none max-md:rounded-none max-md:border-0 safe-top safe-bottom"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <History className="w-4 h-4 text-violet-400" />
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <History className="w-4 h-4 text-violet-400 shrink-0" />
             <h2 className="text-sm font-bold text-white">Восстановление файлов и Корзина</h2>
             <div className="flex rounded-xl border border-white/10 bg-black/30 p-0.5 text-xs">
               <button
@@ -142,9 +153,9 @@ export const FileRecoveryModal: React.FC = () => {
         </div>
 
         {tab === 'snapshots' ? (
-          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/10">
+          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 md:divide-x divide-white/10">
             {/* Left: tracked files */}
-            <div className="md:col-span-4 flex flex-col min-h-0">
+            <div className={`md:col-span-4 flex flex-col min-h-0 ${mobileStep !== 'files' ? 'max-md:hidden' : ''}`}>
               <div className="p-2.5 border-b border-white/10">
                 <input
                   value={filter}
@@ -162,8 +173,11 @@ export const FileRecoveryModal: React.FC = () => {
                   filteredFiles.map((f) => (
                     <button
                       key={f.path}
-                      onClick={() => setSelectedPath(f.path)}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg text-xs cursor-pointer transition ${
+                      onClick={() => {
+                        setSelectedPath(f.path);
+                        setMobileStep('versions');
+                      }}
+                      className={`w-full text-left px-2.5 py-2.5 rounded-lg text-xs cursor-pointer transition ${
                         selectedPath === f.path
                           ? 'bg-violet-600/25 text-violet-200 border border-violet-500/40'
                           : 'text-zinc-300 hover:bg-white/5'
@@ -181,13 +195,23 @@ export const FileRecoveryModal: React.FC = () => {
             </div>
 
             {/* Middle: snapshots list */}
-            <div className="md:col-span-3 flex flex-col min-h-0 overflow-y-auto p-2 space-y-1">
+            <div className={`md:col-span-3 flex flex-col min-h-0 overflow-y-auto p-2 space-y-1 ${mobileStep !== 'versions' ? 'max-md:hidden' : ''}`}>
+              <button
+                type="button"
+                onClick={() => setMobileStep('files')}
+                className="hidden max-md:flex items-center gap-1.5 px-2.5 py-2 mb-1 rounded-xl bg-white/5 text-xs text-zinc-200 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> К списку файлов
+              </button>
               <div className="text-[11px] uppercase tracking-wider text-zinc-500 px-1.5 py-1">Версии</div>
               {snapshots.map((snap) => (
                 <button
                   key={snap.id}
-                  onClick={() => setSelectedSnap(snap)}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs cursor-pointer transition ${
+                  onClick={() => {
+                    setSelectedSnap(snap);
+                    setMobileStep('preview');
+                  }}
+                  className={`w-full text-left px-2.5 py-2.5 rounded-lg text-xs cursor-pointer transition ${
                     selectedSnap?.id === snap.id
                       ? 'bg-violet-600 text-white'
                       : 'text-zinc-300 hover:bg-white/5'
@@ -200,7 +224,14 @@ export const FileRecoveryModal: React.FC = () => {
             </div>
 
             {/* Right: preview & restore */}
-            <div className="md:col-span-5 flex flex-col min-h-0">
+            <div className={`md:col-span-5 flex flex-col min-h-0 ${mobileStep !== 'preview' ? 'max-md:hidden' : ''}`}>
+              <button
+                type="button"
+                onClick={() => setMobileStep('versions')}
+                className="hidden max-md:flex items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-black/20 text-xs text-zinc-200 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> К версиям
+              </button>
               {selectedSnap ? (
                 <>
                   <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-black/25">
@@ -208,6 +239,16 @@ export const FileRecoveryModal: React.FC = () => {
                       {new Date(selectedSnap.ts).toLocaleString()}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => setDiffMode(!diffMode)}
+                        className={`px-2 py-1 rounded-lg text-xs cursor-pointer ${
+                          diffMode
+                            ? 'bg-violet-600/30 border border-violet-500/50 text-violet-200'
+                            : 'bg-white/10 hover:bg-white/15 text-zinc-200'
+                        }`}
+                      >
+                        Diff
+                      </button>
                       <button
                         onClick={() => {
                           void navigator.clipboard?.writeText(selectedSnap.content);
@@ -225,9 +266,44 @@ export const FileRecoveryModal: React.FC = () => {
                       </button>
                     </div>
                   </div>
-                  <pre className="flex-1 overflow-auto p-3 text-xs font-mono text-zinc-200 whitespace-pre-wrap">
-                    {selectedSnap.content}
-                  </pre>
+                  {diffMode ? (
+                    <div className="flex-1 overflow-auto p-3 text-xs font-mono space-y-0.5">
+                      {(() => {
+                        const snapLines = selectedSnap.content.split(/\r?\n/);
+                        const curLines = (fileCache[selectedPath]?.content || '').split(/\r?\n/);
+                        const snapSet = new Set(snapLines);
+                        const curSet = new Set(curLines);
+                        const rows: Array<{ kind: 'same' | 'add' | 'del'; text: string }> = [];
+                        for (const line of snapLines) {
+                          rows.push({ kind: curSet.has(line) ? 'same' : 'add', text: line });
+                        }
+                        for (const line of curLines) {
+                          if (!snapSet.has(line)) {
+                            rows.push({ kind: 'del', text: line });
+                          }
+                        }
+                        return rows.map((r, i) => (
+                          <div
+                            key={i}
+                            className={`px-1.5 py-0.5 rounded whitespace-pre-wrap ${
+                              r.kind === 'add'
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : r.kind === 'del'
+                                ? 'bg-red-500/15 text-red-300 line-through opacity-75'
+                                : 'text-zinc-400'
+                            }`}
+                          >
+                            {r.kind === 'add' ? '+ ' : r.kind === 'del' ? '- ' : '  '}
+                            {r.text || ' '}
+                          </div>
+                        ));
+                      })()}
+                    </div>
+                  ) : (
+                    <pre className="flex-1 overflow-auto p-3 text-xs font-mono text-zinc-200 whitespace-pre-wrap">
+                      {selectedSnap.content}
+                    </pre>
+                  )}
                 </>
               ) : (
                 <div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
@@ -243,12 +319,33 @@ export const FileRecoveryModal: React.FC = () => {
                 Удалённые файлы хранятся в папке <code className="text-violet-300">.trash/</code> хранилища.
               </span>
               {trashItems.length > 0 && (
-                <button
-                  onClick={() => void handleEmptyTrash()}
-                  className="px-3 py-1.5 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Очистить корзину
-                </button>
+                confirmEmptyTrash ? (
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-red-300">Удалить навсегда?</span>
+                    <button
+                      onClick={() => {
+                        setConfirmEmptyTrash(false);
+                        void handleEmptyTrash();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-red-600 text-white cursor-pointer"
+                    >
+                      Да, очистить
+                    </button>
+                    <button
+                      onClick={() => setConfirmEmptyTrash(false)}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 text-zinc-300 cursor-pointer"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmEmptyTrash(true)}
+                    className="px-3 py-1.5 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Очистить корзину
+                  </button>
+                )
               )}
             </div>
 

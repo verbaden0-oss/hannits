@@ -11,6 +11,7 @@ import {
   History,
   Layers,
   LayoutDashboard,
+  ListTodo,
   Mic,
   PanelLeft,
   PanelRight,
@@ -21,6 +22,7 @@ import {
   Sparkles,
   Wifi,
   WifiOff,
+  Zap,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
@@ -75,6 +77,22 @@ export const Ribbon: React.FC = () => {
           className={btnCls}
         >
           <FilePlus2 className="w-4.5 h-4.5" />
+        </button>
+
+        <button
+          title="Quick Capture — быстрая мысль/задача (Alt+Q)"
+          onClick={() => setModal('quick-capture')}
+          className={btnCls}
+        >
+          <Zap className="w-4.5 h-4.5 text-amber-400" />
+        </button>
+
+        <button
+          title="Центр задач — Tasks Hub (Alt+T)"
+          onClick={() => setModal('tasks-hub')}
+          className={btnCls}
+        >
+          <ListTodo className="w-4.5 h-4.5 text-emerald-400" />
         </button>
 
         {plugins.graph !== false && (
@@ -144,29 +162,35 @@ export const Ribbon: React.FC = () => {
           <Shuffle className="w-4.5 h-4.5" />
         </button>
 
-        <button
-          title="Unique Note (Zettelkasten)"
-          onClick={() => void createUniqueNote()}
-          className={btnCls}
-        >
-          <Hash className="w-4.5 h-4.5" />
-        </button>
+        {plugins.zkPrefixer !== false && (
+          <button
+            title="Unique Note (Zettelkasten)"
+            onClick={() => void createUniqueNote()}
+            className={btnCls}
+          >
+            <Hash className="w-4.5 h-4.5" />
+          </button>
+        )}
 
-        <button
-          title="Рабочие пространства (Workspaces)"
-          onClick={() => setModal('workspaces')}
-          className={btnCls}
-        >
-          <Layers className="w-4.5 h-4.5" />
-        </button>
+        {plugins.workspaces !== false && (
+          <button
+            title="Рабочие пространства (Workspaces)"
+            onClick={() => setModal('workspaces')}
+            className={btnCls}
+          >
+            <Layers className="w-4.5 h-4.5" />
+          </button>
+        )}
 
-        <button
-          title="Восстановление файлов и Корзина"
-          onClick={() => setModal('file-recovery')}
-          className={btnCls}
-        >
-          <History className="w-4.5 h-4.5" />
-        </button>
+        {plugins.fileRecovery !== false && (
+          <button
+            title="Восстановление файлов и Корзина"
+            onClick={() => setModal('file-recovery')}
+            className={btnCls}
+          >
+            <History className="w-4.5 h-4.5" />
+          </button>
+        )}
 
         {plugins.slides !== false && (
           <button

@@ -1,7 +1,7 @@
 import yaml from 'js-yaml';
 import { marked } from 'marked';
 import katex from 'katex';
-import type { NoteMeta } from '../types';
+import type { FileTreeNode, NoteMeta } from '../types';
 import { appUrl } from './api';
 import { sanitizeHtml } from './sanitize';
 
@@ -175,12 +175,76 @@ function parseImageSizeSpec(alias: string | undefined): { alt: string; width?: s
   return { alt: alias };
 }
 
+export function flattenTreeFilePaths(nodes: FileTreeNode[]): string[] {
+  const out: string[] = [];
+  const walk = (list: FileTreeNode[]) => {
+    for (const n of list) {
+      if (n.type === 'file') out.push(n.path);
+      else if (n.children) walk(n.children);
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
+export function resolveAttachmentPath(
+  target: string,
+  tree?: FileTreeNode[],
+  attachmentsFolder = 'attachments'
+): string {
+  const clean = target.trim().replace(/^\/+/, '');
+  if (!clean) return clean;
+  if (tree && tree.length > 0) {
+    const allPaths = flattenTreeFilePaths(tree);
+    const lower = clean.toLowerCase();
+    const exact = allPaths.find((p) => p.toLowerCase() === lower);
+    if (exact) return exact;
+    const baseLower = clean.split('/').pop()?.toLowerCase() || lower;
+    const byName = allPaths.find((p) => (p.split('/').pop()?.toLowerCase() || '') === baseLower);
+    if (byName) return byName;
+  }
+  if (!clean.includes('/') && attachmentsFolder) {
+    const folder = attachmentsFolder.replace(/^\/+|\/+$/g, '');
+    if (folder) return `${folder}/${clean}`;
+  }
+  return clean;
+}
+
+function highlightCodeSnippet(rawCode: string, lang: string): string {
+  const clean = rawCode.replace(/\n$/, '');
+  const l = lang.toLowerCase();
+  if (!l || l === 'text' || l === 'txt' || l === 'plain') return escapeHtml(clean);
+  const tokenRe =
+    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b(?:const|let|var|function|return|if|else|for|while|import|from|export|default|class|extends|interface|type|async|await|try|catch|throw|new|true|false|null|undefined|def|elif|pass|with|as|select|where|and|or|not|in|is)\b)/g;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(clean)) !== null) {
+    if (m.index > last) out += escapeHtml(clean.slice(last, m.index));
+    const tok = m[0];
+    let cls = 'text-violet-300 font-medium';
+    if (tok.startsWith('//') || tok.startsWith('/*') || (tok.startsWith('#') && ['py', 'python', 'bash', 'sh', 'yaml', 'yml', 'toml'].includes(l))) {
+      cls = 'text-zinc-500 italic';
+    } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) {
+      cls = 'text-emerald-300';
+    } else if (/^\d/.test(tok)) {
+      cls = 'text-amber-300';
+    }
+    out += `<span class="${cls}">${escapeHtml(tok)}</span>`;
+    last = m.index + tok.length;
+  }
+  if (last < clean.length) out += escapeHtml(clean.slice(last));
+  return out;
+}
+
 export function renderObsidianMarkdown(
   rawBody: string,
   options: {
     vaultId: string;
     notes: NoteMeta[];
     embeddedMap?: Record<string, string>;
+    tree?: FileTreeNode[];
+    attachmentsFolder?: string;
     depth?: number;
   }
 ): string {
@@ -202,19 +266,22 @@ export function renderObsidianMarkdown(
         );
       } else {
         codeBlocks.push(
-          `<pre class="group"><button type="button" class="copy-code-btn opacity-0 group-hover:opacity-100 transition absolute top-2 right-2 text-[11px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-zinc-200" data-code="${encodeURIComponent(code)}">Копировать</button><code class="language-${escapeHtml(lang || 'text')}">${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`
+          `<pre class="group"><button type="button" class="copy-code-btn opacity-0 group-hover:opacity-100 transition absolute top-2 right-2 text-[11px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-zinc-200" data-code="${encodeURIComponent(code)}">Копировать</button><code class="language-${escapeHtml(lang || 'text')}">${highlightCodeSnippet(code, lang)}</code></pre>`
         );
       }
       return `${pre}@@CODEBLOCK_${idx}@@`;
     }
   );
 
-  // 1b. Protect inline code `...` so wikilinks/tags/math inside backticks are never parsed
+  // 1b. Protect inline code `...` so wikilinks/tags/math/comments inside backticks are never parsed
   text = text.replace(/`([^`\n]+)`/g, (_m, code: string) => {
     const idx = inlineCodes.length;
     inlineCodes.push(`<code>${escapeHtml(code)}</code>`);
     return `@@INLINECODE_${idx}@@`;
   });
+
+  // 1c. Strip Obsidian %%comments%% (inline and multi-line outside code)
+  text = text.replace(/%%[\s\S]*?%%/g, '');
 
   // 2. Collect footnote definitions `[^id]: body` before block parsing
   const rawLines = text.split(/\r?\n/);
@@ -257,7 +324,8 @@ export function renderObsidianMarkdown(
     let out = input;
 
     // 4a. Wikilinks & Embeds ![[...]] and [[...]]
-    out = out.replace(/(!?)\[\[([^\[\]\r\n]+)\]\]/g, (_m, bang: string, inner: string) => {
+    out = out.replace(/(!?)\[\[([^\[\]\r\n]+)\]\]/g, (_m, bang: string, rawInner: string) => {
+      const inner = rawInner.replace(/\\\|/g, '|');
       const pipeIdx = inner.indexOf('|');
       const targetPart = pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner;
       const aliasPart = pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : undefined;
@@ -273,12 +341,22 @@ export function renderObsidianMarkdown(
       const label = (aliasPart || defaultDisplay).trim();
 
       const isImage = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(cleanTarget);
-      const isAudio = /\.(mp3|wav|m4a|ogg|oga|opus|flac)$/i.test(cleanTarget);
-      const isVideo = /\.(mp4|webm|ogv|mov|mkv)$/i.test(cleanTarget);
+      const isAudio = /\.(mp3|wav|m4a|ogg|oga|opus|flac|weba)$/i.test(cleanTarget) || /(?:^|\/)recording-[^/]+\.webm$/i.test(cleanTarget);
+      const isVideo = !isAudio && /\.(mp4|webm|ogv|mov|mkv)$/i.test(cleanTarget);
       const isPdf = /\.pdf$/i.test(cleanTarget);
 
+      const encodeRawSrc = (rel: string): string => {
+        const resolvedRel = resolveAttachmentPath(rel, options.tree, options.attachmentsFolder);
+        const encodedRel = resolvedRel
+          .replace(/^\/+/, '')
+          .split('/')
+          .map((seg) => encodeURIComponent(seg))
+          .join('/');
+        return escapeHtml(appUrl(`/api/vaults/${encodeURIComponent(options.vaultId)}/raw/${encodedRel}`));
+      };
+
       if (bang === '!' && isImage) {
-        const src = appUrl(`/api/vaults/${encodeURIComponent(options.vaultId)}/raw/${cleanTarget.replace(/^\/+/, '')}`);
+        const src = encodeRawSrc(cleanTarget);
         const { alt, width, height } = parseImageSizeSpec(aliasPart);
         const wAttr = width ? ` width="${escapeHtml(width)}"` : '';
         const hAttr = height ? ` height="${escapeHtml(height)}"` : '';
@@ -287,23 +365,25 @@ export function renderObsidianMarkdown(
       }
 
       if (bang === '!' && isAudio) {
-        const src = appUrl(`/api/vaults/${encodeURIComponent(options.vaultId)}/raw/${cleanTarget.replace(/^\/+/, '')}`);
+        const src = encodeRawSrc(cleanTarget);
         const eIdx = embedBlocks.length;
         embedBlocks.push(`<audio controls src="${src}" class="w-full my-2 rounded-lg"></audio>`);
         return `@@EMBEDBLOCK_${eIdx}@@`;
       }
 
       if (bang === '!' && isVideo) {
-        const src = appUrl(`/api/vaults/${encodeURIComponent(options.vaultId)}/raw/${cleanTarget.replace(/^\/+/, '')}`);
+        const src = encodeRawSrc(cleanTarget);
         const eIdx = embedBlocks.length;
         embedBlocks.push(`<video controls src="${src}" class="max-w-full rounded-lg border border-white/10 my-2"></video>`);
         return `@@EMBEDBLOCK_${eIdx}@@`;
       }
 
       if (bang === '!' && isPdf) {
+        const src = encodeRawSrc(cleanTarget);
+        const resolvedPdf = resolveAttachmentPath(cleanTarget, options.tree, options.attachmentsFolder);
         const eIdx = embedBlocks.length;
         embedBlocks.push(
-          `<div class="my-3 rounded-xl border border-white/15 bg-black/25 p-3 flex items-center justify-between text-xs"><span class="text-zinc-200 font-medium">PDF: ${escapeHtml(cleanTarget)}</span><a href="#" class="wikilink text-violet-300" data-wikilink="${escapeHtml(cleanTarget)}">Открыть PDF →</a></div>`
+          `<div class="my-3 rounded-xl border border-white/15 bg-black/25 overflow-hidden"><div class="px-3 py-2 flex items-center justify-between text-xs border-b border-white/10"><span class="text-zinc-200 font-medium">PDF: ${escapeHtml(cleanTarget)}</span><a href="#" class="wikilink text-violet-300" data-wikilink="${escapeHtml(resolvedPdf)}">Открыть PDF во вкладке →</a></div><iframe src="${src}" class="w-full h-[460px] bg-white" title="${escapeHtml(cleanTarget)}"></iframe></div>`
         );
         return `@@EMBEDBLOCK_${eIdx}@@`;
       }
@@ -324,8 +404,13 @@ export function renderObsidianMarkdown(
         return `@@EMBEDBLOCK_${eIdx}@@`;
       }
 
-      const cls = resolved ? 'wikilink' : 'wikilink unresolved';
-      const dataTarget = resolved ? resolved.path : cleanTarget;
+      const isSelfAnchor = !cleanTarget && Boolean(subpath);
+      const isBinaryTarget = isImage || isAudio || isVideo || isPdf;
+      const binaryResolved = isBinaryTarget
+        ? resolveAttachmentPath(cleanTarget, options.tree, options.attachmentsFolder)
+        : '';
+      const cls = resolved || isSelfAnchor || isBinaryTarget ? 'wikilink' : 'wikilink unresolved';
+      const dataTarget = resolved ? resolved.path : isBinaryTarget ? binaryResolved : cleanTarget;
       const dataHeading = subpath ? ` data-heading="${escapeHtml(subpath.trim())}"` : '';
       return `<a href="#" class="${cls}" data-wikilink="${escapeHtml(dataTarget)}"${dataHeading}>${escapeHtml(label)}</a>`;
     });
@@ -405,13 +490,7 @@ export function renderObsidianMarkdown(
   // 6. Parse Markdown via marked & sanitize against XSS
   let html = sanitizeHtml(marked.parse(text, { gfm: true, breaks: true, async: false }) as string);
 
-  // 7. Interactive task checkboxes with line/index tracking (before restoring embeds)
-  let taskIdx = 0;
-  html = html.replace(/<li>\s*<input([^>]*type="checkbox"[^>]*)>/gi, (_m, attrs: string) => {
-    const checked = /checked/i.test(attrs);
-    const idx = taskIdx++;
-    return `<li class="task-item"><input type="checkbox" class="pz-task-checkbox mt-1.5 h-4 w-4 accent-violet-500 cursor-pointer rounded" data-task-index="${idx}" ${checked ? 'checked' : ''} />`;
-  });
+  // 7. Interactive task checkboxes will be indexed in step 9b after embeds restore so indices match document order
 
   // 8. Append footnotes section if definitions exist
   if (footnotesMap.size > 0) {
@@ -434,6 +513,14 @@ export function renderObsidianMarkdown(
     html = html.replace(/@@MATHBLOCK_(\d+)@@/g, (_m, i) => mathBlocks[Number(i)] || '');
     html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_m, i) => codeBlocks[Number(i)] || '');
   }
+
+  // 9b. Index all task checkboxes in strict top-to-bottom document order (including inside callouts)
+  let taskIdx = 0;
+  html = html.replace(/<li>\s*<input([^>]*type="checkbox"[^>]*)>/gi, (_m, attrs: string) => {
+    const checked = /checked/i.test(attrs);
+    const idx = taskIdx++;
+    return `<li class="task-item"><input type="checkbox" class="pz-task-checkbox mt-1.5 h-4 w-4 accent-violet-500 cursor-pointer rounded" data-task-index="${idx}" ${checked ? 'checked' : ''} />`;
+  });
 
   return html;
 }

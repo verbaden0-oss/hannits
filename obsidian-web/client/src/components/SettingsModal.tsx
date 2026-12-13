@@ -88,11 +88,11 @@ export const SettingsAndVaultModals: React.FC = () => {
     return (
       <div
         onClick={() => setModal(null)}
-        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 max-md:p-2"
+        className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4 max-md:p-2"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#181920]/95 backdrop-blur-xl p-6 shadow-2xl space-y-4"
+          className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#181920]/95 md:backdrop-blur-xl p-6 shadow-2xl space-y-4 anim-modal-in"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -202,11 +202,11 @@ export const SettingsAndVaultModals: React.FC = () => {
   return (
     <div
       onClick={() => setModal(null)}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 max-md:p-0"
+      className="fixed inset-0 z-50 modal-backdrop anim-backdrop-in flex items-center justify-center p-4 max-md:p-0"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl h-[82vh] max-h-[640px] rounded-3xl border border-white/10 bg-[#16171d]/95 backdrop-blur-xl shadow-2xl flex overflow-hidden max-md:flex-col max-md:w-full max-md:h-[100dvh] max-md:max-h-none max-md:max-w-none max-md:rounded-none max-md:border-0 safe-top safe-bottom"
+        className="w-full max-w-3xl h-[82vh] max-h-[640px] rounded-3xl border border-white/10 bg-[#16171d]/95 md:backdrop-blur-xl shadow-2xl flex overflow-hidden anim-slide-right-in max-md:flex-col max-md:w-full max-md:h-[100dvh] max-md:max-h-none max-md:max-w-none max-md:rounded-none max-md:border-0 safe-top safe-bottom"
       >
         {/* Sidebar nav */}
         <div className="w-48 shrink-0 border-r border-white/10 bg-black/20 p-3 flex flex-col gap-1 text-xs max-md:w-full max-md:border-r-0 max-md:border-b max-md:flex-row max-md:items-center max-md:overflow-x-auto max-md:p-2 max-md:no-scrollbar">
@@ -239,7 +239,7 @@ export const SettingsAndVaultModals: React.FC = () => {
         </div>
 
         {/* Content */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
             <h2 className="text-base font-bold">
               {tab === 'appearance'
@@ -458,7 +458,7 @@ export const SettingsAndVaultModals: React.FC = () => {
                             void updateConfig({ [field.key]: v });
                           }
                         }}
-                        className="w-56 rounded-lg bg-black/40 border border-white/10 px-2.5 py-1 text-zinc-100 outline-none focus:border-violet-500/60"
+                        className="w-56 max-md:w-40 max-md:min-w-0 shrink rounded-lg bg-black/40 border border-white/10 px-2.5 py-1 text-zinc-100 outline-none focus:border-violet-500/60"
                       />
                     </div>
                   ))}

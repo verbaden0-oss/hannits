@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Database, FileText, GitGraph, Image as ImageIcon, LayoutDashboard, Pin, Plus, Search, X } from 'lucide-react';
+import { haptic } from '../../lib/mobileNative';
+import { usePresence } from '../../lib/usePresence';
 import { useAppStore } from '../../store/useAppStore';
 import type { WorkspaceTab } from '../../types';
 
@@ -34,6 +36,18 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
   const createNewNote = useAppStore((s) => s.createNewNote);
 
   const [query, setQuery] = useState('');
+  const { mounted, visible } = usePresence(open, 240);
+
+  const cardDragRef = useRef<{
+    tabId: string;
+    x: number;
+    y: number;
+    t0: number;
+    locked: boolean;
+    rejected: boolean;
+    lastDx: number;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
 
   const activePane = panes.find((p) => p.id === activePaneId) ?? panes[0];
   const tabs = activePane?.tabs ?? [];
@@ -46,7 +60,13 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
     );
   }, [tabs, query]);
 
-  if (!open) return null;
+  if (!mounted) return null;
+
+  const resetCardStyles = (el: HTMLDivElement) => {
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+  };
 
   const renderIcon = (kind: WorkspaceTab['kind']) => {
     if (kind === 'graph') return <GitGraph className="w-3.5 h-3.5 text-violet-400 shrink-0" />;
@@ -60,7 +80,9 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
     <div
       role="dialog"
       aria-label="Переключатель вкладок"
-      className="no-print fixed inset-0 z-50 bg-[var(--bg-primary)]/95 backdrop-blur-xl flex flex-col safe-top safe-bottom"
+      className={`no-print fixed inset-0 z-50 bg-[var(--bg-primary)]/[0.98] flex flex-col safe-top safe-bottom transition-[transform,opacity] duration-250 ease-spring will-change-transform ${
+        visible ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.96]'
+      }`}
     >
       {/* Top Search */}
       <div className="flex items-center gap-2 px-3 py-2.5 border-b border-white/10 shrink-0">
@@ -89,24 +111,94 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
       </div>
 
       {/* Cards Grid */}
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto p-3 overscroll-contain">
         {filteredTabs.length === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-zinc-500">
             Вкладки не найдены
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
-            {filteredTabs.map((tab) => {
+            {filteredTabs.map((tab, idx) => {
               const isActive = tab.id === activePane?.activeTabId;
               const snippet = getTabSnippet(tab, fileCache[tab.path]?.content);
               return (
                 <div
                   key={tab.id}
+                  style={{ '--i': idx } as React.CSSProperties}
+                  onTouchStart={(e) => {
+                    if (tab.pinned || e.touches.length !== 1) return;
+                    if ((e.target as HTMLElement | null)?.closest('button')) return;
+                    const t = e.touches[0];
+                    suppressClickRef.current = false;
+                    cardDragRef.current = {
+                      tabId: tab.id,
+                      x: t.clientX,
+                      y: t.clientY,
+                      t0: performance.now(),
+                      locked: false,
+                      rejected: false,
+                      lastDx: 0,
+                    };
+                  }}
+                  onTouchMove={(e) => {
+                    const d = cardDragRef.current;
+                    if (!d || d.tabId !== tab.id || d.rejected || e.touches.length !== 1) return;
+                    const t = e.touches[0];
+                    const dx = t.clientX - d.x;
+                    const dy = t.clientY - d.y;
+                    if (!d.locked) {
+                      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                        d.rejected = true;
+                        return;
+                      }
+                      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+                        d.locked = true;
+                        suppressClickRef.current = true;
+                      } else {
+                        return;
+                      }
+                    }
+                    d.lastDx = dx;
+                    const el = e.currentTarget;
+                    el.style.transition = 'none';
+                    const rot = Math.max(-8, Math.min(8, dx * 0.03));
+                    el.style.transform = `translate3d(${dx}px, 0, 0) rotate(${rot}deg)`;
+                    el.style.opacity = String(Math.max(0.25, 1 - Math.abs(dx) / 220));
+                  }}
+                  onTouchEnd={(e) => {
+                    const d = cardDragRef.current;
+                    cardDragRef.current = null;
+                    if (!d || d.tabId !== tab.id || !d.locked) return;
+                    const dx = d.lastDx;
+                    const velocity = Math.abs(dx) / Math.max(1, performance.now() - d.t0);
+                    const el = e.currentTarget;
+                    if (Math.abs(dx) > 90 || velocity > 0.55) {
+                      el.style.transition = 'transform 160ms ease-out, opacity 160ms ease-out';
+                      el.style.transform = `translate3d(${dx > 0 ? 120 : -120}%, 0, 0)`;
+                      el.style.opacity = '0';
+                      haptic('medium');
+                      window.setTimeout(() => {
+                        if (activePane) closeTab(activePane.id, tab.id);
+                      }, 160);
+                    } else {
+                      resetCardStyles(el);
+                    }
+                  }}
+                  onTouchCancel={(e) => {
+                    const d = cardDragRef.current;
+                    cardDragRef.current = null;
+                    if (d && d.tabId === tab.id) resetCardStyles(e.currentTarget);
+                  }}
                   onClick={() => {
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    haptic('selection');
                     if (activePane) setActiveTab(activePane.id, tab.id);
                     onClose();
                   }}
-                  className={`relative rounded-2xl border p-3 flex flex-col justify-between min-h-[136px] cursor-pointer transition active:scale-[0.98] ${
+                  className={`anim-tab-card-in relative rounded-2xl border p-3 flex flex-col justify-between min-h-[136px] cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.98] ${
                     isActive
                       ? 'bg-violet-500/15 border-violet-500 shadow-lg shadow-violet-950/30'
                       : 'bg-[var(--bg-secondary)] border-white/10 hover:border-white/20'
@@ -126,6 +218,7 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
                         aria-label={tab.pinned ? 'Открепить' : 'Закрепить'}
                         onClick={(e) => {
                           e.stopPropagation();
+                          haptic('light');
                           if (activePane) togglePinTab(activePane.id, tab.id);
                         }}
                         className={`p-1.5 rounded-lg hover:bg-white/10 cursor-pointer ${
@@ -141,6 +234,7 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
                           aria-label="Закрыть вкладку"
                           onClick={(e) => {
                             e.stopPropagation();
+                            haptic('light');
                             if (activePane) closeTab(activePane.id, tab.id);
                           }}
                           className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-white/10 cursor-pointer"
@@ -162,14 +256,15 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-white/10 bg-[var(--bg-secondary)]/90 shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-white/10 bg-[var(--bg-secondary)]/95 shrink-0">
         <button
           type="button"
           onClick={() => {
+            haptic('medium');
             void createNewNote();
             onClose();
           }}
-          className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium cursor-pointer"
+          className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium cursor-pointer active:scale-[0.98] transition-transform duration-150"
         >
           <Plus className="w-4 h-4" />
           Новая вкладка
@@ -177,7 +272,7 @@ export const MobileTabSwitcher: React.FC<MobileTabSwitcherProps> = ({ open, onCl
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[44px] px-5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-medium text-zinc-200 cursor-pointer"
+          className="min-h-[44px] px-5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-medium text-zinc-200 cursor-pointer active:scale-[0.98] transition-transform duration-150"
         >
           Готово
         </button>

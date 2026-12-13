@@ -9,14 +9,17 @@ fi
 
 if [ ! -f .env ]; then
   SECRET=$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  read -r -p "Задайте пароль для входа в ObsidianWeb (Enter — без пароля): " PWD_INPUT
+  read -r -s -p "Задайте пароль для входа в ObsidianWeb (Enter — без пароля): " PWD_INPUT
+  echo ""
+  ESCAPED_PWD=${PWD_INPUT//\'/\'\\\'\'}
   cat > .env <<EOF
 PORT=3456
 HOST=0.0.0.0
 VAULTS_DIR=./vaults
 AUTH_SECRET=${SECRET}
-APP_PASSWORD=${PWD_INPUT}
+APP_PASSWORD='${ESCAPED_PWD}'
 EOF
+  chmod 600 .env
 fi
 
 mkdir -p vaults

@@ -13,7 +13,11 @@ export interface VaultInfo {
   name: string;
   noteCount: number;
   mtime: number;
+  /** Vault-зеркало (например, «Stride»): без корзины, истории версий и публикаций. */
+  mirror: boolean;
 }
+
+const MIRROR_FLAG_FILE = 'web-mirror.json';
 
 export interface FileTreeNode {
   name: string;
@@ -165,6 +169,16 @@ export interface SearchFileResult {
   matches: Array<{ line: number; text: string; start: number; end: number }>;
 }
 
+export interface VaultTaskItem {
+  path: string;
+  title: string;
+  line: number;
+  text: string;
+  done: boolean;
+  tags: string[];
+  dueDate?: string;
+}
+
 export interface BaseFilterRule {
   property: string;
   operator: 'eq' | 'neq' | 'contains' | 'not_contains' | 'gt' | 'lt' | 'is_empty' | 'is_not_empty';
@@ -184,12 +198,23 @@ export interface BaseConfig {
 
 export class VaultService {
   private vaultsDir: string;
+  private libraryDir: string;
   private recovery: ServerFileRecovery;
+  /** Кэш «является ли корень vault зеркалом» по абсолютному пути. */
+  private mirrorRoots = new Map<string, boolean>();
+  private noteMetaCache = new Map<string, Map<string, { mtimeMs: number; size: number; meta: NoteMeta }>>();
 
   constructor(vaultsDir: string) {
     this.vaultsDir = path.resolve(vaultsDir);
+    // Shared library of CSS themes/snippets, independent of any vault.
+    // Which theme/snippets are active is still stored per vault (appearance.json).
+    this.libraryDir = path.resolve(
+      process.env.LIBRARY_DIR || path.join(path.dirname(this.vaultsDir), 'library')
+    );
     this.recovery = new ServerFileRecovery();
     fs.mkdirSync(this.vaultsDir, { recursive: true });
+    fs.mkdirSync(path.join(this.libraryDir, 'themes'), { recursive: true });
+    fs.mkdirSync(path.join(this.libraryDir, 'snippets'), { recursive: true });
     this.ensureStarterVault();
   }
 
@@ -267,7 +292,16 @@ export class VaultService {
         return line;
       }
       if (fenceChar) return line;
-      return replacer(line);
+      // Mask inline code spans (`...`) so links/tags inside code examples are preserved verbatim
+      const inlineSpans: string[] = [];
+      const masked = line.replace(/`+[^`]*`+/g, (span) => {
+        const idx = inlineSpans.length;
+        inlineSpans.push(span);
+        return `\u0000INLINECODE_${idx}\u0000`;
+      });
+      const replaced = replacer(masked);
+      if (inlineSpans.length === 0) return replaced;
+      return replaced.replace(/\u0000INLINECODE_(\d+)\u0000/g, (_m, i) => inlineSpans[Number(i)] || '');
     });
     return out.join('\n');
   }
@@ -279,6 +313,35 @@ export class VaultService {
       .replace(/[^a-z0-9а-яё_-]+/gi, '-')
       .replace(/^-+|-+$/g, '');
     return cleaned || `vault-${Date.now()}`;
+  }
+
+  /** Vault помечен как зеркало файлом `.obsidian/web-mirror.json`. */
+  public isMirrorVault(vaultId: string): boolean {
+    try {
+      return this.isMirrorRoot(this.getVaultRoot(vaultId));
+    } catch {
+      return false;
+    }
+  }
+
+  private isMirrorRoot(root: string): boolean {
+    const cached = this.mirrorRoots.get(root);
+    if (cached !== undefined) return cached;
+    let mirror = false;
+    try {
+      const raw = fs.readFileSync(path.join(root, '.obsidian', MIRROR_FLAG_FILE), 'utf-8');
+      mirror = (JSON.parse(raw) as { mirror?: unknown }).mirror === true;
+    } catch {
+      mirror = false;
+    }
+    this.mirrorRoots.set(root, mirror);
+    return mirror;
+  }
+
+  /** Снапшот File Recovery; в зеркале история не ведётся. */
+  private snapshot(root: string, rel: string, content: string, opts?: { force?: boolean }): void {
+    if (this.isMirrorRoot(root)) return;
+    this.recovery.recordSnapshot(root, rel, content, opts);
   }
 
   public getVaultRoot(vaultId: string): string {
@@ -302,6 +365,19 @@ export class VaultService {
     if (resolved !== root && !resolved.startsWith(root + path.sep)) {
       throw new Error('Path traversal rejected');
     }
+    const realRoot = fs.realpathSync(root);
+    let checkPath = resolved;
+    while (!fs.existsSync(checkPath)) {
+      const parent = path.dirname(checkPath);
+      if (parent === checkPath) break;
+      checkPath = parent;
+    }
+    if (fs.existsSync(checkPath)) {
+      const realTarget = fs.realpathSync(checkPath);
+      if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
+        throw new Error('Path traversal rejected');
+      }
+    }
     return resolved;
   }
 
@@ -320,6 +396,7 @@ export class VaultService {
         name: (cfg.vaultName as string) || ent.name,
         noteCount,
         mtime: stat.mtimeMs,
+        mirror: this.isMirrorVault(ent.name),
       });
     }
     return vaults.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
@@ -336,7 +413,7 @@ export class VaultService {
     return count;
   }
 
-  public createVault(name: string): VaultInfo {
+  public createVault(name: string, opts: { mirror?: boolean } = {}): VaultInfo {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Vault name is required');
     const id = this.sanitizeVaultId(trimmed);
@@ -351,8 +428,13 @@ export class VaultService {
 
     const cfg = this.defaultConfig(trimmed);
     fs.writeFileSync(path.join(vp, '.obsidian', 'config.json'), JSON.stringify(cfg, null, 2), 'utf-8');
+    const mirror = opts.mirror === true;
+    if (mirror) {
+      fs.writeFileSync(path.join(vp, '.obsidian', MIRROR_FLAG_FILE), JSON.stringify({ mirror: true }, null, 2), 'utf-8');
+    }
+    this.mirrorRoots.clear();
     fs.writeFileSync(path.join(vp, '.obsidian', 'bookmarks.json'), JSON.stringify([], null, 2), 'utf-8');
-    fs.writeFileSync(
+    if (!mirror) fs.writeFileSync(
       path.join(vp, 'Начало.md'),
       `---\ntags: [welcome]\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n\n# ${trimmed}\n\nДобро пожаловать в новое хранилище!\n`,
       'utf-8'
@@ -360,8 +442,9 @@ export class VaultService {
     return {
       id,
       name: trimmed,
-      noteCount: 1,
+      noteCount: mirror ? 0 : 1,
       mtime: Date.now(),
+      mirror,
     };
   }
 
@@ -956,37 +1039,46 @@ tags: [проект]
     return bookmarks;
   }
 
-  public listSnippets(vaultId: string): Array<{ name: string; content: string }> {
-    const dir = this.resolveSafePath(vaultId, '.obsidian/snippets');
-    if (!fs.existsSync(dir)) return [];
-    const res: Array<{ name: string; content: string }> = [];
+  private readSnippetDir(dir: string, into: Map<string, string>): void {
+    if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       if (ent.isFile() && ent.name.endsWith('.css')) {
-        res.push({
-          name: ent.name,
-          content: fs.readFileSync(path.join(dir, ent.name), 'utf-8'),
-        });
+        into.set(ent.name, fs.readFileSync(path.join(dir, ent.name), 'utf-8'));
       }
     }
-    return res.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private checkCssName(name: string, what: string): void {
+    if (!name || name.includes('/') || name.includes('\\') || name.includes('..') || name.includes('\0')) {
+      throw new Error(`Invalid ${what} name`);
+    }
+  }
+
+  /** Shared library snippets plus any legacy snippets stored inside the vault (vault copy wins). */
+  public listSnippets(vaultId: string): Array<{ name: string; content: string }> {
+    const map = new Map<string, string>();
+    this.readSnippetDir(path.join(this.libraryDir, 'snippets'), map);
+    this.readSnippetDir(this.resolveSafePath(vaultId, '.obsidian/snippets'), map);
+    return [...map.entries()]
+      .map(([name, content]) => ({ name, content }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   public saveSnippet(vaultId: string, name: string, content: string): void {
     const safeName = name.endsWith('.css') ? name : `${name}.css`;
-    if (safeName.includes('/') || safeName.includes('\\') || safeName.includes('..')) {
-      throw new Error('Invalid snippet name');
-    }
-    const p = this.resolveSafePath(vaultId, `.obsidian/snippets/${safeName}`);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, content, 'utf-8');
+    this.checkCssName(safeName, 'snippet');
+    const legacy = this.resolveSafePath(vaultId, `.obsidian/snippets/${safeName}`);
+    if (fs.existsSync(legacy)) fs.writeFileSync(legacy, content, 'utf-8');
+    fs.mkdirSync(path.join(this.libraryDir, 'snippets'), { recursive: true });
+    fs.writeFileSync(path.join(this.libraryDir, 'snippets', safeName), content, 'utf-8');
   }
 
   public deleteSnippet(vaultId: string, name: string): void {
-    if (name.includes('/') || name.includes('\\') || name.includes('..')) {
-      throw new Error('Invalid snippet name');
-    }
-    const p = this.resolveSafePath(vaultId, `.obsidian/snippets/${name}`);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
+    this.checkCssName(name, 'snippet');
+    const lib = path.join(this.libraryDir, 'snippets', name);
+    if (fs.existsSync(lib)) fs.unlinkSync(lib);
+    const legacy = this.resolveSafePath(vaultId, `.obsidian/snippets/${name}`);
+    if (fs.existsSync(legacy)) fs.unlinkSync(legacy);
   }
 
   public getTree(vaultId: string): FileTreeNode[] {
@@ -1064,25 +1156,82 @@ tags: [проект]
     };
   }
 
-  public writeFile(vaultId: string, relPath: string, content: string): { path: string; mtime: number; size: number } {
+  public writeFile(
+    vaultId: string,
+    relPath: string,
+    content: string,
+    options?: { baseMtime?: number; onConflict?: 'copy' | 'error' }
+  ): { path: string; mtime: number; size: number; conflictCopy?: boolean; originalPath?: string } {
     const root = this.getVaultRoot(vaultId);
     const cleanRel = this.toPosix(relPath.replace(/^\/+/, ''));
     const full = this.resolveSafePath(vaultId, cleanRel);
     const cleanContent = this.stripBom(content);
-    // Capture prior version before overwrite if file existed, then snapshot current
+    let prev: string | null = null;
+    let existingMtime = 0;
+
     if (fs.existsSync(full) && fs.statSync(full).isFile()) {
       try {
-        const prev = this.stripBom(fs.readFileSync(full, 'utf-8'));
-        if (prev !== cleanContent) {
-          this.recovery.recordSnapshot(root, cleanRel, prev);
-        }
+        const existingStat = fs.statSync(full);
+        existingMtime = existingStat.mtimeMs;
+        prev = this.stripBom(fs.readFileSync(full, 'utf-8'));
       } catch {
-        // ignore read error during snapshot
+        // ignore read error during snapshot/conflict check
       }
+    }
+
+    if (
+      options?.baseMtime &&
+      options.baseMtime > 0 &&
+      prev !== null &&
+      existingMtime > options.baseMtime + 1500 &&
+      prev !== cleanContent
+    ) {
+      this.snapshot(root, cleanRel, prev, { force: true });
+      if (options.onConflict === 'copy') {
+        const dir = path.posix.dirname(cleanRel);
+        const ext = path.posix.extname(cleanRel);
+        const stem = path.posix.basename(cleanRel, ext);
+        const d = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+        let conflictRel = dir === '.' ? `${stem} (conflict ${stamp})${ext}` : `${dir}/${stem} (conflict ${stamp})${ext}`;
+        let idx = 2;
+        while (fs.existsSync(this.resolveSafePath(vaultId, conflictRel))) {
+          conflictRel =
+            dir === '.' ? `${stem} (conflict ${stamp} ${idx})${ext}` : `${dir}/${stem} (conflict ${stamp} ${idx})${ext}`;
+          idx += 1;
+        }
+        const conflictFull = this.resolveSafePath(vaultId, conflictRel);
+        fs.mkdirSync(path.dirname(conflictFull), { recursive: true });
+        fs.writeFileSync(conflictFull, cleanContent, 'utf-8');
+        this.snapshot(root, conflictRel, cleanContent);
+        const cStat = fs.statSync(conflictFull);
+        return {
+          path: conflictRel,
+          mtime: cStat.mtimeMs,
+          size: cStat.size,
+          conflictCopy: true,
+          originalPath: cleanRel,
+        };
+      }
+      const conflictErr = new Error('Conflict: file was modified on another device') as Error & {
+        statusCode?: number;
+        serverMtime?: number;
+        serverContent?: string;
+      };
+      conflictErr.statusCode = 409;
+      conflictErr.serverMtime = existingMtime;
+      conflictErr.serverContent = prev;
+      throw conflictErr;
+    }
+
+    // Capture prior version before overwrite if file existed, then snapshot current
+    if (prev !== null && prev !== cleanContent) {
+      this.snapshot(root, cleanRel, prev);
     }
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, cleanContent, 'utf-8');
-    this.recovery.recordSnapshot(root, cleanRel, cleanContent);
+    this.snapshot(root, cleanRel, cleanContent);
     const stat = fs.statSync(full);
     return {
       path: cleanRel,
@@ -1102,11 +1251,17 @@ tags: [проект]
     const full = this.resolveSafePath(vaultId, cleanRel);
     if (!fs.existsSync(full)) return;
 
+    // Зеркало пересобирается из источника: удаление окончательное, без корзины и снапшота.
+    if (this.isMirrorRoot(root)) {
+      fs.rmSync(full, { recursive: true, force: true });
+      return;
+    }
+
     // Force-capture final File Recovery snapshot before deleting a text note
     if (fs.statSync(full).isFile()) {
       try {
         const prev = this.stripBom(fs.readFileSync(full, 'utf-8'));
-        this.recovery.recordSnapshot(root, cleanRel, prev, { force: true });
+        this.snapshot(root, cleanRel, prev, { force: true });
       } catch {
         // ignore binary/unreadable
       }
@@ -1174,6 +1329,16 @@ tags: [проект]
 
     fs.mkdirSync(path.dirname(newFull), { recursive: true });
     const isDir = fs.statSync(oldFull).isDirectory();
+    const root = this.getVaultRoot(vaultId);
+    const oldNotes: NoteMeta[] = [];
+    if (updateLinks && !isDir) {
+      for (const f of this.collectAllFiles(root, '')) {
+        const ext = path.posix.extname(f).toLowerCase();
+        if (['.md', '.canvas', '.base'].includes(ext)) {
+          oldNotes.push(this.extractNoteMeta(root, f));
+        }
+      }
+    }
     if (isCaseOnlyRename) {
       const tempFull = `${oldFull}.__rename_tmp_${Date.now()}`;
       fs.renameSync(oldFull, tempFull);
@@ -1212,15 +1377,17 @@ tags: [проект]
     const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     if (updateLinks && isDir) {
-      const root = this.getVaultRoot(vaultId);
       const allFiles = this.collectAllFiles(root, '');
       const folderRe = new RegExp(`(!?\\[\\[)${escapeRe(oldNorm)}/([^\\]]+\\]\\])`, 'g');
+      const mdFolderRe = new RegExp(`(!?\\[[^\\]\\r\\n]*\\]\\()(?:\\./)?${escapeRe(oldNorm)}/([^)\\r\\n]+\\))`, 'g');
       for (const f of allFiles) {
         if (f.endsWith('.md')) {
           const fp = path.join(root, f);
           const content = fs.readFileSync(fp, 'utf-8');
           const next = this.replaceOutsideCodeFences(content, (line) =>
-            line.replace(folderRe, (_m, p1: string, p2: string) => `${p1}${newNorm}/${p2}`)
+            line
+              .replace(folderRe, (_m, p1: string, p2: string) => `${p1}${newNorm}/${p2}`)
+              .replace(mdFolderRe, (_m, p1: string, p2: string) => `${p1}${newNorm}/${p2}`)
           );
           if (next !== content) {
             fs.writeFileSync(fp, next, 'utf-8');
@@ -1230,12 +1397,20 @@ tags: [проект]
           const fp = path.join(root, f);
           const content = fs.readFileSync(fp, 'utf-8');
           try {
-            const canvas = JSON.parse(content) as { nodes?: Array<{ type?: string; file?: string }> };
+            const canvas = JSON.parse(content) as { nodes?: Array<{ type?: string; file?: string; text?: string }> };
             let changed = false;
             for (const n of canvas.nodes || []) {
               if (n.type === 'file' && n.file && n.file.startsWith(`${oldNorm}/`)) {
                 n.file = `${newNorm}${n.file.slice(oldNorm.length)}`;
                 changed = true;
+              } else if (n.type === 'text' && typeof n.text === 'string') {
+                const nextText = this.replaceOutsideCodeFences(n.text, (line) =>
+                  line.replace(folderRe, (_m, p1: string, p2: string) => `${p1}${newNorm}/${p2}`)
+                );
+                if (nextText !== n.text) {
+                  n.text = nextText;
+                  changed = true;
+                }
               }
             }
             if (changed) {
@@ -1254,23 +1429,50 @@ tags: [проект]
       const newNoExt = newNorm.replace(/\.md$/i, '');
 
       if (oldTitle !== newTitle || oldNoExt !== newNoExt) {
-        const root = this.getVaultRoot(vaultId);
         const allFiles = this.collectAllFiles(root, '');
+        const wikiRe = /(!?\[\[)([^\]|#\r\n]+)((?:#[^\]|]+)?(?:\|[^\]]+)?\]\])/g;
+        const mdLinkRe = /(!?\[[^\]\r\n]*\]\()([^)#\r\n]+)((?:#[^)\r\n]*)?\))/g;
+
+        const rewriteWikiLine = (line: string, sourceRel: string): string =>
+          line.replace(wikiRe, (full, p1: string, targetRaw: string, p3: string) => {
+            const resolved = this.resolveWikiTarget(oldNotes, targetRaw, sourceRel);
+            if (!resolved || resolved.path !== oldNorm) return full;
+            const cleanT = targetRaw.trim().replace(/^\/+/, '');
+            const isExplicitPath = cleanT.includes('/');
+            const wantsExt = /\.md$/i.test(cleanT);
+            const replacement = isExplicitPath
+              ? wantsExt
+                ? newNorm
+                : newNoExt
+              : wantsExt && path.posix.extname(newNorm)
+                ? path.posix.basename(newNorm)
+                : newTitle;
+            return `${p1}${replacement}${p3}`;
+          });
+
+        const rewriteMdLinkLine = (line: string, sourceRel: string): string =>
+          line.replace(mdLinkRe, (full, p1: string, hrefRaw: string, p3: string) => {
+            const trimmed = hrefRaw.trim();
+            if (!trimmed || /^[a-z]+:/i.test(trimmed)) return full;
+            let decoded = trimmed;
+            try {
+              decoded = decodeURI(trimmed);
+            } catch {
+              // keep raw
+            }
+            const resolved = this.resolveWikiTarget(oldNotes, decoded, sourceRel);
+            if (!resolved || resolved.path !== oldNorm) return full;
+            const replacement = encodeURI(newNorm);
+            return `${p1}${replacement}${p3}`;
+          });
 
         for (const f of allFiles) {
           if (f.endsWith('.md')) {
             const fp = path.join(root, f);
             const content = fs.readFileSync(fp, 'utf-8');
-            const targets = Array.from(new Set([oldNorm, oldNoExt, oldTitle])).sort((a, b) => b.length - a.length);
-            const next = this.replaceOutsideCodeFences(content, (line) => {
-              let outLine = line;
-              for (const t of targets) {
-                const replacement = t === oldNorm ? newNorm : t === oldNoExt ? newNoExt : newTitle;
-                const re = new RegExp(`(!?\\[\\[)${escapeRe(t)}((?:#[^\\]|]+)?(?:\\|[^\\]]+)?\\]\\])`, 'g');
-                outLine = outLine.replace(re, (_m, p1: string, p2: string) => `${p1}${replacement}${p2}`);
-              }
-              return outLine;
-            });
+            const next = this.replaceOutsideCodeFences(content, (line) =>
+              rewriteMdLinkLine(rewriteWikiLine(line, f), f)
+            );
             if (next !== content) {
               fs.writeFileSync(fp, next, 'utf-8');
               updatedFiles.push(f);
@@ -1279,12 +1481,20 @@ tags: [проект]
             const fp = path.join(root, f);
             const content = fs.readFileSync(fp, 'utf-8');
             try {
-              const canvas = JSON.parse(content) as { nodes?: Array<{ type?: string; file?: string }> };
+              const canvas = JSON.parse(content) as { nodes?: Array<{ type?: string; file?: string; text?: string }> };
               let changed = false;
               for (const n of canvas.nodes || []) {
                 if (n.type === 'file' && n.file === oldNorm) {
                   n.file = newNorm;
                   changed = true;
+                } else if (n.type === 'text' && typeof n.text === 'string') {
+                  const nextText = this.replaceOutsideCodeFences(n.text, (line) =>
+                    rewriteMdLinkLine(rewriteWikiLine(line, f), f)
+                  );
+                  if (nextText !== n.text) {
+                    n.text = nextText;
+                    changed = true;
+                  }
                 }
               }
               if (changed) {
@@ -1524,12 +1734,69 @@ tags: [проект]
     const files = this.collectAllFiles(root, '');
     const notes: NoteMeta[] = [];
 
+    let vaultCache = this.noteMetaCache.get(vaultId);
+    if (!vaultCache) {
+      vaultCache = new Map();
+      this.noteMetaCache.set(vaultId, vaultCache);
+    }
+    const activeRelSet = new Set<string>();
+
     for (const f of files) {
       const ext = path.posix.extname(f).toLowerCase();
       if (['.md', '.canvas', '.base'].includes(ext)) {
-        notes.push(this.extractNoteMeta(root, f));
+        activeRelSet.add(f);
+        const full = path.join(root, f);
+        try {
+          const stat = fs.statSync(full);
+          const cached = vaultCache.get(f);
+          if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+            notes.push(cached.meta);
+            continue;
+          }
+          const meta = this.extractNoteMeta(root, f);
+          vaultCache.set(f, { mtimeMs: stat.mtimeMs, size: stat.size, meta });
+          notes.push(meta);
+        } catch {
+          const meta = this.extractNoteMeta(root, f);
+          notes.push(meta);
+        }
       }
     }
+    for (const cachedKey of vaultCache.keys()) {
+      if (!activeRelSet.has(cachedKey)) vaultCache.delete(cachedKey);
+    }
+
+    // Build O(1) lookup tables for edge resolution instead of O(N^2 * L) linear scans
+    const byPathLower = new Map<string, NoteMeta>();
+    const byBasenameLower = new Map<string, NoteMeta>();
+    const byAliasLower = new Map<string, NoteMeta>();
+    for (const n of notes) {
+      const pathLow = n.path.toLowerCase();
+      if (!byPathLower.has(pathLow)) byPathLower.set(pathLow, n);
+      const baseLow = path.posix.basename(n.path, path.posix.extname(n.path)).toLowerCase();
+      if (!byBasenameLower.has(baseLow)) byBasenameLower.set(baseLow, n);
+      const nameLow = n.name.toLowerCase();
+      if (!byBasenameLower.has(nameLow)) byBasenameLower.set(nameLow, n);
+      for (const a of n.aliases) {
+        const aLow = a.toLowerCase();
+        if (!byAliasLower.has(aLow)) byAliasLower.set(aLow, n);
+      }
+    }
+    const fastResolveTarget = (target: string, fromPath: string): NoteMeta | null => {
+      const clean = target.trim().replace(/^\/+/, '');
+      const lower = clean.toLowerCase();
+      const withMd = lower.endsWith('.md') ? lower : `${lower}.md`;
+      const exact = byPathLower.get(lower) || byPathLower.get(withMd);
+      if (exact) return exact;
+      const dir = path.posix.dirname(fromPath);
+      if (dir !== '.') {
+        const rel = `${dir}/${clean}`.toLowerCase();
+        const relMd = rel.endsWith('.md') ? rel : `${rel}.md`;
+        const hit = byPathLower.get(rel) || byPathLower.get(relMd);
+        if (hit) return hit;
+      }
+      return byBasenameLower.get(lower) || byAliasLower.get(lower) || null;
+    };
 
     const nodeMap = new Map<string, GraphNode>();
     const edges: GraphEdge[] = [];
@@ -1564,8 +1831,9 @@ tags: [проект]
     }
 
     for (const n of notes) {
+      const embedSet = new Set(n.embeds);
       for (const link of n.links) {
-        const resolved = this.resolveWikiTarget(notes, link, n.path);
+        const resolved = fastResolveTarget(link, n.path);
         const targetId = resolved ? resolved.path : `unresolved:${link}`;
         if (!resolved && !nodeMap.has(targetId)) {
           nodeMap.set(targetId, {
@@ -1581,7 +1849,7 @@ tags: [проект]
         edges.push({
           source: n.path,
           target: targetId,
-          kind: n.embeds.includes(link) ? 'embed' : 'link',
+          kind: embedSet.has(link) ? 'embed' : 'link',
         });
       }
       for (const t of n.tags) {
@@ -2017,9 +2285,9 @@ tags: [проект]
     const next = Object.keys(data).length > 0 ? matter.stringify(parsedBody, data) : parsedBody;
     const root = this.getVaultRoot(vaultId);
     const cleanRel = this.toPosix(relPath.replace(/^\/+/, ''));
-    this.recovery.recordSnapshot(root, cleanRel, this.stripBom(raw));
+    this.snapshot(root, cleanRel, this.stripBom(raw));
     fs.writeFileSync(full, next, 'utf-8');
-    this.recovery.recordSnapshot(root, cleanRel, next);
+    this.snapshot(root, cleanRel, next);
     return { content: next, mtime: fs.statSync(full).mtimeMs };
   }
 
@@ -2231,10 +2499,8 @@ tags: [проект]
 
   // ---------- Native .obsidian/themes/ ----------
 
-  public listThemes(vaultId: string): VaultThemeInfo[] {
-    const dir = this.resolveSafePath(vaultId, '.obsidian/themes');
-    if (!fs.existsSync(dir)) return [];
-    const res: VaultThemeInfo[] = [];
+  private readThemeDir(dir: string, into: Map<string, VaultThemeInfo>): void {
+    if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       if (ent.isDirectory()) {
         const cssPath = path.join(dir, ent.name, 'theme.css');
@@ -2251,28 +2517,36 @@ tags: [проект]
             // ignore invalid manifest
           }
         }
-        res.push({
+        into.set(ent.name, {
           name: ent.name,
           content: fs.readFileSync(cssPath, 'utf-8'),
           version,
           author,
         });
       } else if (ent.isFile() && ent.name.endsWith('.css')) {
-        res.push({
-          name: ent.name.replace(/\.css$/i, ''),
+        const name = ent.name.replace(/\.css$/i, '');
+        into.set(name, {
+          name,
           content: fs.readFileSync(path.join(dir, ent.name), 'utf-8'),
         });
       }
     }
-    return res.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Shared library themes plus any legacy themes stored inside the vault (vault copy wins). */
+  public listThemes(vaultId: string): VaultThemeInfo[] {
+    const map = new Map<string, VaultThemeInfo>();
+    this.readThemeDir(path.join(this.libraryDir, 'themes'), map);
+    this.readThemeDir(this.resolveSafePath(vaultId, '.obsidian/themes'), map);
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   public saveTheme(vaultId: string, name: string, content: string): void {
     const cleanName = name.trim().replace(/\.css$/i, '');
-    if (!cleanName || cleanName.includes('/') || cleanName.includes('\\') || cleanName.includes('..')) {
-      throw new Error('Invalid theme name');
-    }
-    const dir = this.resolveSafePath(vaultId, `.obsidian/themes/${cleanName}`);
+    this.checkCssName(cleanName, 'theme');
+    const legacy = this.resolveSafePath(vaultId, `.obsidian/themes/${cleanName}/theme.css`);
+    if (fs.existsSync(legacy)) fs.writeFileSync(legacy, content, 'utf-8');
+    const dir = path.join(this.libraryDir, 'themes', cleanName);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'theme.css'), content, 'utf-8');
     const manifestPath = path.join(dir, 'manifest.json');
@@ -2287,13 +2561,14 @@ tags: [проект]
 
   public deleteTheme(vaultId: string, name: string): void {
     const cleanName = name.trim().replace(/\.css$/i, '');
-    if (!cleanName || cleanName.includes('/') || cleanName.includes('\\') || cleanName.includes('..')) {
-      throw new Error('Invalid theme name');
+    this.checkCssName(cleanName, 'theme');
+    const roots = [path.join(this.libraryDir, 'themes'), this.resolveSafePath(vaultId, '.obsidian/themes')];
+    for (const root of roots) {
+      const folder = path.join(root, cleanName);
+      if (fs.existsSync(folder)) fs.rmSync(folder, { recursive: true, force: true });
+      const file = path.join(root, `${cleanName}.css`);
+      if (fs.existsSync(file)) fs.unlinkSync(file);
     }
-    const folder = this.resolveSafePath(vaultId, `.obsidian/themes/${cleanName}`);
-    if (fs.existsSync(folder)) fs.rmSync(folder, { recursive: true, force: true });
-    const file = this.resolveSafePath(vaultId, `.obsidian/themes/${cleanName}.css`);
-    if (fs.existsSync(file)) fs.unlinkSync(file);
   }
 
   // ---------- Global Search & Replace ----------
@@ -2356,9 +2631,9 @@ tags: [проект]
         totalReplacements += count;
         matchedFiles.push({ path: rel, count, preview: firstPreview });
         if (!opts.dryRun && replaced !== raw) {
-          this.recovery.recordSnapshot(root, rel, raw, { force: true });
+          this.snapshot(root, rel, raw, { force: true });
           fs.writeFileSync(full, replaced, 'utf-8');
-          this.recovery.recordSnapshot(root, rel, replaced, { force: false });
+          this.snapshot(root, rel, replaced, { force: false });
         }
       }
     }
@@ -2452,12 +2727,91 @@ tags: [проект]
         }
       }
       const nextContent = matter.stringify(parsed.content, nextData);
-      this.recovery.recordSnapshot(root, rel, raw, { force: true });
+      this.snapshot(root, rel, raw, { force: true });
       fs.writeFileSync(full, nextContent, 'utf-8');
-      this.recovery.recordSnapshot(root, rel, nextContent, { force: false });
+      this.snapshot(root, rel, nextContent, { force: false });
       updatedFiles.push(rel);
     }
 
     return { updatedFiles };
+  }
+
+  public listTasks(vaultId: string): VaultTaskItem[] {
+    const root = this.getVaultRoot(vaultId);
+    const out: VaultTaskItem[] = [];
+    for (const rel of this.collectAllFiles(root, '')) {
+      if (!rel.endsWith('.md')) continue;
+      const full = path.join(root, rel);
+      let raw = '';
+      try {
+        raw = this.stripBom(fs.readFileSync(full, 'utf-8'));
+      } catch {
+        continue;
+      }
+      const fmLines = this.getFrontmatterLineOffset(raw);
+      const lines = raw.split(/\r?\n/);
+      const title = path.posix.basename(rel, '.md');
+      let fenceChar: string | null = null;
+      for (let i = 0; i < lines.length; i++) {
+        if (i < fmLines) continue;
+        const lineStr = lines[i];
+        const fm = /^(`{3,}|~{3,})/.exec(lineStr.trim());
+        if (fm) {
+          if (!fenceChar) fenceChar = fm[1][0];
+          else if (fm[1][0] === fenceChar) fenceChar = null;
+          continue;
+        }
+        if (fenceChar) continue;
+        const m = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)$/.exec(lineStr);
+        if (!m) continue;
+        const done = m[1] !== ' ';
+        const text = m[2].trim();
+        const tags = Array.from(text.matchAll(/(?:^|[\s(])#([a-zA-Zа-яА-ЯёЁ0-9_/-]+)/g)).map((t) => t[1]);
+        const dueM = /(?:📅\s*|due::?\s*|\b)(\d{4}-\d{2}-\d{2})\b/.exec(text);
+        out.push({
+          path: rel,
+          title,
+          line: i + 1,
+          text,
+          done,
+          tags,
+          dueDate: dueM ? dueM[1] : undefined,
+        });
+      }
+    }
+    return out;
+  }
+
+  public toggleTask(
+    vaultId: string,
+    relPath: string,
+    lineNum: number
+  ): { path: string; line: number; done: boolean; mtime: number; content: string } {
+    const cleanRel = this.toPosix(relPath.replace(/^\/+/, ''));
+    const full = this.resolveSafePath(vaultId, cleanRel);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      throw new Error('File not found');
+    }
+    const raw = this.stripBom(fs.readFileSync(full, 'utf-8'));
+    const lines = raw.split(/\r?\n/);
+    const idx = lineNum - 1;
+    if (idx < 0 || idx >= lines.length) {
+      throw new Error('Line out of range');
+    }
+    const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s*.*)$/.exec(lines[idx]);
+    if (!m) {
+      throw new Error('Task checkbox not found at line');
+    }
+    const nextDone = m[2] === ' ';
+    lines[idx] = `${m[1]}${nextDone ? 'x' : ' '}${m[3]}`;
+    const nextContent = lines.join('\n');
+    const saved = this.writeFile(vaultId, cleanRel, nextContent);
+    return {
+      path: saved.path,
+      line: lineNum,
+      done: nextDone,
+      mtime: saved.mtime,
+      content: nextContent,
+    };
   }
 }

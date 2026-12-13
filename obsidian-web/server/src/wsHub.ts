@@ -33,7 +33,7 @@ export class WsHub {
   private heartbeatTimer: NodeJS.Timeout;
 
   constructor(server: Server, auth: AuthManager) {
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
     this.heartbeatTimer = setInterval(() => {
       for (const c of this.clients) {
@@ -63,6 +63,27 @@ export class WsHub {
       if (url.pathname !== '/ws') {
         socket.destroy();
         return;
+      }
+
+      const origin = req.headers.origin;
+      const host = req.headers.host;
+      if (origin && host) {
+        try {
+          const originHost = new URL(origin).host;
+          const isAllowed =
+            originHost === host ||
+            originHost.startsWith('localhost:') ||
+            originHost.startsWith('127.0.0.1:');
+          if (!isAllowed) {
+            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+            socket.destroy();
+            return;
+          }
+        } catch {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
       }
 
       const queryToken = url.searchParams.get('token') || undefined;
@@ -136,6 +157,23 @@ export class WsHub {
           })
         );
       }
+    }
+  }
+
+  public closeAll(): void {
+    clearInterval(this.heartbeatTimer);
+    for (const c of this.clients) {
+      try {
+        c.ws.close(1001, 'Server shutting down');
+      } catch {
+        // ignore
+      }
+    }
+    this.clients.clear();
+    try {
+      this.wss.close();
+    } catch {
+      // ignore
     }
   }
 

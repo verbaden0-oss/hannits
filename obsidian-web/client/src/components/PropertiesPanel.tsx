@@ -77,7 +77,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ content, onCha
   }
 
   return (
-    <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.02] px-3.5 py-2.5">
+    <div className="mb-4 max-md:mb-2 rounded-2xl border border-white/10 bg-white/[0.02] px-3.5 py-2.5 max-md:px-3 max-md:py-1.5">
       <div className="flex items-center justify-between">
         <button
           onClick={() => setCollapsed(!collapsed)}
@@ -167,8 +167,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ content, onCha
                       onBlur={(e) => {
                         const rawText = e.target.value.trim();
                         clearDraft(key);
+                        if (rawText === '') {
+                          updateKeyValue(key, '');
+                          return;
+                        }
                         const num = Number(rawText);
-                        if (rawText !== '' && !Number.isNaN(num)) {
+                        if (!Number.isNaN(num)) {
                           updateKeyValue(key, num);
                         }
                       }}
@@ -178,18 +182,50 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ content, onCha
                       className="w-full bg-transparent hover:bg-white/5 focus:bg-black/30 rounded-md px-2 py-1 text-zinc-200 outline-none border border-transparent focus:border-violet-500/50"
                     />
                   ) : isDate ? (
-                    <input
-                      type="date"
-                      value={String(val)}
-                      onChange={(e) => {
-                        if (e.target.value) updateKeyValue(key, e.target.value);
-                      }}
-                      className="bg-transparent hover:bg-white/5 focus:bg-black/30 rounded-md px-2 py-1 text-zinc-200 outline-none border border-transparent focus:border-violet-500/50"
-                    />
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="date"
+                        value={String(val)}
+                        onChange={(e) => updateKeyValue(key, e.target.value || '')}
+                        className="bg-transparent hover:bg-white/5 focus:bg-black/30 rounded-md px-2 py-1 text-zinc-200 outline-none border border-transparent focus:border-violet-500/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateKeyValue(key, '')}
+                        title="Очистить дату"
+                        className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded text-[10px] text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
                   ) : (
                     <input
-                      value={val === null || val === undefined ? '' : String(val)}
-                      onChange={(e) => updateKeyValue(key, e.target.value)}
+                      value={
+                        key in drafts
+                          ? drafts[key]
+                          : val === null || val === undefined
+                          ? ''
+                          : typeof val === 'object'
+                          ? JSON.stringify(val)
+                          : String(val)
+                      }
+                      onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                      onBlur={(e) => {
+                        const rawText = e.target.value;
+                        clearDraft(key);
+                        const prevStr =
+                          val === null || val === undefined
+                            ? ''
+                            : typeof val === 'object'
+                            ? JSON.stringify(val)
+                            : String(val);
+                        if (rawText !== prevStr) {
+                          updateKeyValue(key, rawText);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
                       className="w-full bg-transparent hover:bg-white/5 focus:bg-black/30 rounded-md px-2 py-1 text-zinc-200 outline-none border border-transparent focus:border-violet-500/50"
                     />
                   )}
