@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { MessageCircle } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Icon } from '../../design/components'
 import { haptic } from '../../design/haptics'
@@ -25,7 +25,7 @@ export function ChatButton() {
       aria-label={ru.coachAi.chat.openAria}
       className="touch relative flex items-center justify-center text-accent"
     >
-      <Icon icon={MessageCircle} size={22} />
+      <Icon icon={Sparkles} size={21} className="ai-spark" />
       {hasInbox && (
         <motion.span
           className="absolute right-1 top-1 size-1 rounded-full bg-accent"

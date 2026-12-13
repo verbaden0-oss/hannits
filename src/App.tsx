@@ -26,7 +26,6 @@ import { loadCatalog } from './state/catalog'
 import { currentHour } from './engine/dates'
 import { daypartOf } from './engine/daypart'
 import { TodayScreen } from './screens/today'
-import { PathScreen } from './screens/path'
 import { PlanScreen } from './screens/plan'
 import { JournalScreen } from './screens/journal'
 import { RecoveryScreen } from './screens/recovery/RecoveryScreen'
@@ -148,6 +147,14 @@ function Shell() {
   )
 }
 
+/** «Путь» теперь внутри «Плана»: старые ссылки ведут в нужный раздел, ?goal= и ?habit= сохраняются. */
+function PathRedirect() {
+  const { search } = useLocation()
+  const params = new URLSearchParams(search)
+  const deepLink = params.has('goal') || params.has('habit')
+  return <Navigate to={deepLink ? `/plan${search}` : '/plan?tab=goals'} replace />
+}
+
 /** Вложенный экран стека: свайп назад от левого края. */
 function Stacked({ fallback, children }: { fallback: string; children: ReactNode }) {
   return <EdgeSwipe fallback={fallback}>{children}</EdgeSwipe>
@@ -165,18 +172,18 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
           <Route index element={<Navigate to="/today" replace />} />
           <Route path="today" element={<TodayScreen />} />
           <Route path="plan" element={<PlanScreen />} />
-          <Route path="path" element={<PathScreen />} />
+          <Route path="path" element={<PathRedirect />} />
           <Route path="journal" element={<JournalScreen />} />
           <Route path="recovery" element={<RecoveryScreen />} />
-          <Route path="skills" element={<Navigate to="/path" replace />} />
+          <Route path="skills" element={<Navigate to="/plan?tab=skills" replace />} />
         </Route>
         <Route path="chat" element={<Stacked fallback="/today"><ChatScreen /></Stacked>} />
         <Route path="profile" element={<Stacked fallback="/today"><ProfileScreen /></Stacked>} />
         <Route path="progress" element={<Stacked fallback="/profile"><ProgressScreen /></Stacked>} />
         <Route path="habit/new" element={<Stacked fallback="/today"><HabitBuilderScreen /></Stacked>} />
-        <Route path="skill/new" element={<Stacked fallback="/path"><SkillBuilderScreen /></Stacked>} />
-        <Route path="skill/:id" element={<Stacked fallback="/path"><SkillScreen /></Stacked>} />
-        <Route path="skill/:id/session" element={<Stacked fallback="/path"><SessionScreen /></Stacked>} />
+        <Route path="skill/new" element={<Stacked fallback="/plan?tab=skills"><SkillBuilderScreen /></Stacked>} />
+        <Route path="skill/:id" element={<Stacked fallback="/plan?tab=skills"><SkillScreen /></Stacked>} />
+        <Route path="skill/:id/session" element={<Stacked fallback="/plan?tab=skills"><SessionScreen /></Stacked>} />
         <Route path="sos" element={<Stacked fallback="/recovery"><SosScreen /></Stacked>} />
         <Route path="plan/recovery" element={<Navigate to="/recovery" replace />} />
         <Route path="onboarding" element={<Stacked fallback="/onboarding"><OnboardingScreen /></Stacked>} />

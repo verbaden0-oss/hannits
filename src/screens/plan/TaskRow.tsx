@@ -109,7 +109,7 @@ export function TaskRow({
       }}
       leading={
         <div className="flex w-full items-center justify-between gap-1">
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <span className={['flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full', badgeTone].join(' ')}>
               <Icon icon={LeadingIcon} size={20} />
             </span>

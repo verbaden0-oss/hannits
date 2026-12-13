@@ -3,11 +3,12 @@ import type { Task } from '../db/types'
 import {
   agendaDay,
   agendaGoalTasks,
+  agendaStrip,
   agendaVisibleDay,
-  agendaWeek,
   completedDateOfTask,
   completedTasksByDay,
   completedTasksForDate,
+  planSectionFromRoute,
 } from './agenda'
 
 function task(id: string, patch: Partial<Task> = {}): Task {
@@ -55,12 +56,32 @@ describe('agenda selection', () => {
     expect(day.progressRatio).toBe(1 / 3)
   })
 
-  it('retains unlinked tasks and applies the same filter to weekly counts and minutes', () => {
+  it('retains unlinked tasks and applies the same filter to the day strip', () => {
     const unlinked = agendaDay(tasks, '2025-01-06', '2025-01-06', 'unlinked')
     expect(unlinked.anytime.map(({ id }) => id)).toEqual(['unlinked'])
-    const week = agendaWeek(tasks, '2025-01-06', 'g1')
-    expect(week.totalCount).toBe(2)
-    expect(week.totalMinutes).toBe(40)
+    const strip = agendaStrip(tasks, '2025-01-06', 'g1')
+    expect(strip.days.find(({ date }) => date === '2025-01-06')?.openCount).toBe(1)
+    expect(strip.days.find(({ date }) => date === '2025-01-05')?.openCount).toBe(1)
+  })
+
+  it('builds five weeks around the selected week, two of them before it', () => {
+    const strip = agendaStrip(tasks, '2025-01-08', 'all')
+    expect(strip.start).toBe('2025-01-06')
+    expect(strip.days).toHaveLength(35)
+    expect(strip.days[0].date).toBe('2024-12-23')
+    expect(strip.days[34].date).toBe('2025-01-26')
+    expect(strip.days[14]).toEqual({ date: '2025-01-06', openCount: 3 })
+  })
+
+  it('opens the Plan section named by the route', () => {
+    const route = { tab: null, habit: null, goal: null, date: null }
+    expect(planSectionFromRoute(route)).toBe('tasks')
+    expect(planSectionFromRoute({ ...route, tab: 'skills' })).toBe('skills')
+    expect(planSectionFromRoute({ ...route, tab: 'unknown' })).toBe('tasks')
+    expect(planSectionFromRoute({ ...route, habit: 'h1', tab: 'goals' })).toBe('habits')
+    expect(planSectionFromRoute({ ...route, goal: 'g1' })).toBe('goals')
+    expect(planSectionFromRoute({ ...route, goal: 'none' })).toBe('tasks')
+    expect(planSectionFromRoute({ ...route, goal: 'g1', date: '2025-01-06' })).toBe('tasks')
   })
 
   it('does not label today tasks overdue while browsing another date', () => {

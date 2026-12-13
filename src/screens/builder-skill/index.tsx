@@ -51,7 +51,7 @@ export function SkillBuilderScreen() {
   )
   const totalWeeks = planWeeks(stages)
   const checks = checkGoal(goal)
-  const goBack = useGoBack('/path')
+  const goBack = useGoBack('/plan?tab=skills')
   const back = () => (step === 1 ? goBack() : setStep(step - 1))
 
   const submit = async () => {

@@ -5,3 +5,8 @@
 .agenda-filter-scroll::-webkit-scrollbar {
   display: none;
 }
+
+/* Чуть больше шести дней в ряд: край седьмого подсказывает, что ленту можно листать. */
+.agenda-strip-day {
+  flex: 0 0 calc((100% - var(--stride-space-3)) / 7);
+}

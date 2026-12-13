@@ -183,6 +183,45 @@
   bottom: max(var(--stride-tabbar-inset), calc(env(safe-area-inset-bottom) - var(--stride-tabbar-inset)));
 }
 
+/* Объём таб-бара и капсулы активной вкладки */
+@utility tabbar-depth {
+  box-shadow: var(--stride-shadow-tabbar);
+}
+
+@utility tab-pill {
+  box-shadow: var(--stride-shadow-tab-pill);
+}
+
+/* Круглая кнопка Наставника в таб-баре и искра в шапке: медленно «дышат» */
+@keyframes ai-breathe {
+  50% {
+    transform: translateY(-1px) scale(1.03);
+  }
+}
+
+@keyframes ai-spark {
+  50% {
+    transform: scale(1.06) rotate(4deg);
+  }
+}
+
+@utility ai-orb {
+  background: linear-gradient(135deg, var(--color-accent), color-mix(in oklab, var(--color-accent) 68%, var(--stride-color-ai)));
+  box-shadow: var(--stride-shadow-orb);
+  animation: ai-breathe 4.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility ai-spark {
+  animation: ai-spark 5.2s ease-in-out infinite;
+  filter: drop-shadow(var(--stride-shadow-spark));
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* Оборот плитки: фон с долей цвета привычки (цвет приходит в --tile-color) */
 @utility tile-tint {
   background-color: color-mix(in srgb, var(--tile-color, var(--color-accent)) var(--stride-tile-tint), var(--color-card));

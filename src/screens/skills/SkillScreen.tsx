@@ -29,7 +29,7 @@ export function SkillScreen() {
 
   const removeSkill = useSkillStore((s) => s.remove)
   const toast = useUiStore((s) => s.toast)
-  const goBack = useGoBack('/path')
+  const goBack = useGoBack('/plan?tab=skills')
   const m = useMotion()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -42,7 +42,7 @@ export function SkillScreen() {
 
   if (!view) {
     return (
-      <Screen title={ru.screens.skill} back="/path">
+      <Screen title={ru.screens.skill} back="/plan?tab=skills">
         <Card>
           <p className="text-body text-label-secondary">{ru.skill.notFound}</p>
         </Card>
@@ -76,7 +76,7 @@ export function SkillScreen() {
     <Screen
       title={skill.title}
       subtitle={`${ru.skills.kind[skill.kind]} · ${ru.skill.xp(xp)}`}
-      back="/path"
+      back="/plan?tab=skills"
       trailing={
         <div className="flex items-center">
           <ChatButton />

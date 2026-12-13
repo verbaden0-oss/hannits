@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
+  BarChart3,
   CalendarCheck,
   CalendarDays,
   Check,
@@ -14,6 +15,7 @@ import {
   Target,
   Trash2,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { Goal, PracticeKey, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Chip, ConfirmSheet, Icon, Screen, Segmented, Sheet } from '../../design/components'
@@ -21,21 +23,23 @@ import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { openAddSheet } from '../../design/navigation'
 import { addDays, isValidDate, today, weekday } from '../../engine/dates'
-import type { AgendaGoalFilter } from '../../engine/agenda'
+import { planSectionFromRoute, type AgendaGoalFilter, type PlanSection } from '../../engine/agenda'
 import { useGoalView, usePlanLabels } from '../../state/planView'
 import {
   resolveAgendaGoalRoute,
   useAgendaDay,
   useAgendaGoalTasks,
   useAgendaGoals,
+  useAgendaStrip,
   useAgendaTaskGroups,
   useAgendaVisibleDay,
-  useAgendaWeek,
   useCompletedTasksByDay,
 } from '../../state/agenda'
 import { useGoalStore } from '../../state/goals'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
+import { PathSections } from '../path'
+import { DayStrip } from './DayStrip'
 import { GoalSheet } from './GoalSheet'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
@@ -43,7 +47,14 @@ import { TaskSheet } from './TaskSheet'
 import { TaskRow } from './TaskRow'
 import './plan.css'
 
-function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+const SECTIONS = [
+  { value: 'tasks', label: ru.agenda.doneView.tasksTab },
+  { value: 'goals', label: ru.plan.segments.goals },
+  { value: 'habits', label: ru.path.habits },
+  { value: 'skills', label: ru.path.skills },
+] as const
+
+function HeaderButton({ icon, size, label, onClick }: { icon: LucideIcon; size: number; label: string; onClick: () => void }) {
   const m = useMotion()
   return (
     <motion.button
@@ -57,7 +68,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
       aria-label={label}
       className="touch flex items-center justify-center text-accent"
     >
-      <Icon icon={Plus} size={24} />
+      <Icon icon={icon} size={size} />
     </motion.button>
   )
 }
@@ -88,10 +99,17 @@ function practiceRoute(key: PracticeKey): string {
   return `/recovery?open=${key}`
 }
 
+/** Вкладка «План»: задачи по дням, а рядом — цели, привычки и навыки. Раздел хранится в адресе (?tab=). */
 export function PlanScreen() {
   const m = useMotion()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const section = planSectionFromRoute({
+    tab: searchParams.get('tab'),
+    habit: searchParams.get('habit'),
+    goal: searchParams.get('goal'),
+    date: searchParams.get('date'),
+  })
   const [selectedDate, setSelectedDate] = useState(() => {
     const routeDate = searchParams.get('date')
     return routeDate && isValidDate(routeDate) ? routeDate : today()
@@ -122,7 +140,7 @@ export function PlanScreen() {
   const visibleDay = useAgendaVisibleDay(selectedDate, goalFilter)
   const dayGroups = useAgendaTaskGroups(visibleDay)
   const completedView = useCompletedTasksByDay(goalFilter)
-  const week = useAgendaWeek(selectedDate, goalFilter)
+  const strip = useAgendaStrip(selectedDate, goalFilter)
   const goalView = useGoalView(contextGoalId)
   const goalContextTasks = useAgendaGoalTasks(contextGoalId)
 
@@ -184,6 +202,17 @@ export function PlanScreen() {
     else if (filter === 'unlinked') params.set('goal', 'none')
     else params.set('goal', filter)
     setSearchParams(params)
+  }
+
+  const openSection = (next: PlanSection) => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'tasks') params.delete('tab')
+    else {
+      params.set('tab', next)
+      // Вне задач ?goal= означает «открыть карточку цели», а не фильтр.
+      params.delete('goal')
+    }
+    setSearchParams(params, { replace: true })
   }
 
   const openNewTask = (date: string | null = selectedDate, goalId: string | null = null, fromGoalContext: string | null = null) => {
@@ -289,12 +318,11 @@ export function PlanScreen() {
   const selectedDateLabel = formatDate(selectedDate, Number(selectedDate.slice(0, 4)))
   const dayTitle = selectedDate === date ? ru.plan.today : selectedDate === addDays(date, 1) ? ru.plan.tomorrow : selectedDateLabel
   const filterGoals = goals
-  const allOpen = dayView.openCount
   const doneForSelectedDay = completedView.forDate(selectedDate)
   const doneBadgeCount = doneScope === 'all' ? completedView.totalDone : doneForSelectedDay.length
   const hasVisibleTasks = visibleDay.overdue.length > 0 || dayGroups.length > 0
-  const weekEnd = addDays(week.start, 6)
-  const weekLabel = `${formatDate(week.start, Number(week.start.slice(0, 4)))} – ${formatDate(weekEnd, Number(weekEnd.slice(0, 4)))}`
+  const weekEnd = addDays(strip.start, 6)
+  const weekLabel = `${formatDate(strip.start, Number(strip.start.slice(0, 4)))} – ${formatDate(weekEnd, Number(weekEnd.slice(0, 4)))}`
   const yesterdayDate = addDays(date, -1)
   const formatDoneDayHeader = (d: string) =>
     d === date ? ru.plan.today : d === yesterdayDate ? ru.agenda.doneView.yesterday : formatDate(d, Number(d.slice(0, 4)))
@@ -302,313 +330,273 @@ export function PlanScreen() {
   return (
     <Screen
       title={ru.screens.plan}
-      subtitle={`${dayTitle}, ${dateSubtitle}`}
+      subtitle={section === 'tasks' ? `${dayTitle}, ${dateSubtitle}` : ru.pathLayout.hint}
       leading={<ProfileButton />}
       trailing={
         <div className="flex items-center">
+          <HeaderButton icon={BarChart3} size={20} label={ru.profile.rhythmOpen} onClick={() => navigate('/progress')} />
           <ChatButton />
-          <AddButton label={ru.add.button} onClick={() => openAddSheet({ date: selectedDate })} />
+          <HeaderButton icon={Plus} size={24} label={ru.add.button} onClick={() => openAddSheet(section === 'tasks' ? { date: selectedDate } : undefined)} />
         </div>
       }
       tabbed
     >
-      <Card padding={1} className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-1">
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              updateRoute(addDays(selectedDate, -7), goalFilter)
-            }}
-            aria-label={ru.agenda.previousWeek}
-            className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
-          >
-            <Icon icon={ChevronLeft} size={20} />
-          </motion.button>
-          <div className="flex min-w-0 items-center gap-1">
-            <label className="touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-label">
-              <Icon icon={CalendarDays} size={14} className="shrink-0 text-accent" />
-              <span className="truncate tabular-nums">{weekLabel}</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(event) => {
-                  if (isValidDate(event.target.value)) updateRoute(event.target.value, goalFilter)
-                }}
-                aria-label={ru.agenda.selectedDate}
-                className="absolute inset-0 cursor-pointer opacity-0"
-              />
-            </label>
-            {selectedDate !== date && (
-              <motion.button
-                type="button"
-                whileTap={m.press.whileTap}
-                transition={m.spring}
-                onClick={() => {
-                  haptic()
-                  updateRoute(date, goalFilter)
-                }}
-                className="touch shrink-0 rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
-              >
-                {ru.plan.today}
-              </motion.button>
-            )}
-          </div>
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              updateRoute(addDays(selectedDate, 7), goalFilter)
-            }}
-            aria-label={ru.agenda.nextWeek}
-            className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
-          >
-            <Icon icon={ChevronRight} size={20} />
-          </motion.button>
-        </div>
+      <Segmented label={ru.screens.plan} value={section} onChange={openSection} options={SECTIONS} />
 
-        <div className="grid grid-cols-7 gap-0.5 px-0.5">
-          {week.days.map((dayLoad, index) => {
-            const current = addDays(week.start, index)
-            const active = current === selectedDate
-            return (
-              <motion.button
-                key={current}
-                type="button"
-                whileTap={m.press.whileTap}
-                transition={m.spring}
-                onClick={() => {
-                  haptic()
-                  updateRoute(current, goalFilter)
-                }}
-                aria-pressed={active}
-                className={[
-                  'touch flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-button py-0.5 transition-colors',
-                  active ? 'bg-accent text-on-accent' : 'text-label',
-                ].join(' ')}
-              >
-                <span className={['text-tab-label font-medium', active ? '' : 'text-label-secondary'].join(' ')}>
-                  {ru.weekdaysShort[index]}
-                </span>
-                <span className="text-body font-semibold leading-tight tabular-nums">{Number(current.slice(-2))}</span>
-                <span className={['text-tab-label leading-none tabular-nums', active ? 'opacity-90' : 'text-label-secondary'].join(' ')}>
-                  {dayLoad.openCount || '·'}
-                </span>
-              </motion.button>
-            )
-          })}
-        </div>
-
-        <div className="row-separator flex flex-col gap-1 px-1 pb-0.5 pt-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-1">
-            <div className="flex items-baseline gap-1">
-              <strong className="text-title font-bold leading-none tabular-nums text-success">{allOpen}</strong>
-              <span className="text-body font-semibold">{ru.agenda.dayTasks}</span>
-            </div>
-            <span className="text-caption tabular-nums text-label-secondary">
-              {ru.agenda.weekMinutes(week.totalMinutes)}
-            </span>
-          </div>
-          <div
-            role="progressbar"
-            aria-label={ru.agenda.dayTasks}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(dayView.progressRatio * 100)}
-            className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill"
-          >
-            <span
-              className="block h-full rounded-full bg-success transition-[width] duration-300"
-              style={{ width: `${dayView.progressRatio * 100}%` }}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <div className="flex flex-col gap-0.5">
-        <div role="group" aria-label={ru.agenda.filter} className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2">
-          <Chip
-            selected={goalFilter === 'all'}
-            onClick={() => {
-              haptic()
-              updateRoute(selectedDate, 'all')
-            }}
-            className="shrink-0 text-caption font-semibold"
-          >
-            {ru.agenda.all}
-          </Chip>
-          {filterGoals.map((goal) => (
-            <Chip
-              key={goal.id}
-              selected={goalFilter === goal.id}
-              onClick={() => {
-                haptic()
-                updateRoute(selectedDate, goal.id)
-              }}
-              className="max-w-24 shrink-0 truncate text-caption font-semibold"
-            >
-              {goal.title}
-            </Chip>
-          ))}
-          <Chip
-            selected={goalFilter === 'unlinked'}
-            onClick={() => {
-              haptic()
-              updateRoute(selectedDate, 'unlinked')
-            }}
-            className="shrink-0 text-caption font-semibold"
-          >
-            {ru.agenda.unlinked}
-          </Chip>
-        </div>
-        {routeHint && <p className="px-1 text-caption text-warning">{ru.agenda.missingGoal}</p>}
-      </div>
-
-      <Segmented
-        label={ru.screens.plan}
-        value={planTab}
-        onChange={setPlanTab}
-        options={[
-          { value: 'tasks', label: ru.agenda.doneView.tasksTab },
-          {
-            value: 'done',
-            label: doneBadgeCount > 0 ? ru.agenda.completed(doneBadgeCount) : ru.agenda.doneView.doneTab,
-          },
-        ]}
-      />
-
-      {planTab === 'tasks' ? (
+      {section === 'tasks' ? (
         <>
-          <section className="flex flex-col gap-1">
-            {visibleDay.overdue.length > 0 && (
+          <Card padding={1} className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-1">
+              <motion.button
+                type="button"
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  updateRoute(addDays(selectedDate, -7), goalFilter)
+                }}
+                aria-label={ru.agenda.previousWeek}
+                className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
+              >
+                <Icon icon={ChevronLeft} size={20} />
+              </motion.button>
+              <div className="flex min-w-0 items-center gap-1">
+                <label className="touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-label">
+                  <Icon icon={CalendarDays} size={14} className="shrink-0 text-accent" />
+                  <span className="truncate tabular-nums">{weekLabel}</span>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(event) => {
+                      if (isValidDate(event.target.value)) updateRoute(event.target.value, goalFilter)
+                    }}
+                    aria-label={ru.agenda.selectedDate}
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                  />
+                </label>
+                {selectedDate !== date && (
+                  <motion.button
+                    type="button"
+                    whileTap={m.press.whileTap}
+                    transition={m.spring}
+                    onClick={() => {
+                      haptic()
+                      updateRoute(date, goalFilter)
+                    }}
+                    className="touch shrink-0 rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
+                  >
+                    {ru.plan.today}
+                  </motion.button>
+                )}
+              </div>
+              <motion.button
+                type="button"
+                whileTap={m.pressIcon.whileTap}
+                transition={m.spring}
+                onClick={() => {
+                  haptic()
+                  updateRoute(addDays(selectedDate, 7), goalFilter)
+                }}
+                aria-label={ru.agenda.nextWeek}
+                className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center text-accent"
+              >
+                <Icon icon={ChevronRight} size={20} />
+              </motion.button>
+            </div>
+
+            <DayStrip
+              start={strip.start}
+              days={strip.days}
+              selectedDate={selectedDate}
+              onSelect={(day) => updateRoute(day, goalFilter)}
+            />
+          </Card>
+
+          {(goalFilter !== 'all' || routeHint) && (
+            <div className="flex flex-col gap-0.5">
+              <div role="group" aria-label={ru.agenda.filter} className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2">
+                <Chip
+                  selected={goalFilter === 'all'}
+                  onClick={() => {
+                    haptic()
+                    updateRoute(selectedDate, 'all')
+                  }}
+                  className="shrink-0 text-caption font-semibold"
+                >
+                  {ru.agenda.all}
+                </Chip>
+                {filterGoals.map((goal) => (
+                  <Chip
+                    key={goal.id}
+                    selected={goalFilter === goal.id}
+                    onClick={() => {
+                      haptic()
+                      updateRoute(selectedDate, goal.id)
+                    }}
+                    className="max-w-24 shrink-0 truncate text-caption font-semibold"
+                  >
+                    {goal.title}
+                  </Chip>
+                ))}
+                <Chip
+                  selected={goalFilter === 'unlinked'}
+                  onClick={() => {
+                    haptic()
+                    updateRoute(selectedDate, 'unlinked')
+                  }}
+                  className="shrink-0 text-caption font-semibold"
+                >
+                  {ru.agenda.unlinked}
+                </Chip>
+              </div>
+              {routeHint && <p className="px-1 text-caption text-warning">{ru.agenda.missingGoal}</p>}
+            </div>
+          )}
+
+          <Segmented
+            label={ru.agenda.dayTasks}
+            value={planTab}
+            onChange={setPlanTab}
+            options={[
+              { value: 'tasks', label: ru.agenda.doneView.tasksTab },
+              {
+                value: 'done',
+                label: doneBadgeCount > 0 ? ru.agenda.completed(doneBadgeCount) : ru.agenda.doneView.doneTab,
+              },
+            ]}
+          />
+
+          {planTab === 'tasks' ? (
+            <>
               <section className="flex flex-col gap-1">
-                <div className="flex items-center justify-between gap-1">
-                  <GroupLabel>{ru.plan.overdue}</GroupLabel>
-                  {dayView.overdue.length > 1 && (
-                    <motion.button
-                      type="button"
-                      whileTap={m.press.whileTap}
-                      transition={m.spring}
+                {visibleDay.overdue.length > 0 && (
+                  <section className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <GroupLabel>{ru.plan.overdue}</GroupLabel>
+                      {dayView.overdue.length > 1 && (
+                        <motion.button
+                          type="button"
+                          whileTap={m.press.whileTap}
+                          transition={m.spring}
+                          onClick={() => {
+                            haptic()
+                            onRescheduleAllOverdue()
+                          }}
+                          className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
+                        >
+                          <Icon icon={CalendarCheck} size={16} />
+                          {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
+                        </motion.button>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {visibleDay.overdue.map((task) => row(task, { wide: true, overdue: true }))}
+                    </div>
+                  </section>
+                )}
+                {dayGroups.map((group) => (
+                  <section key={group.id} className="flex flex-col gap-1">
+                    <GroupLabel>{group.title}</GroupLabel>
+                    <div className="flex flex-col gap-1">
+                      {group.tasks.map((task) => row(task, { wide: true }))}
+                    </div>
+                  </section>
+                ))}
+                {!hasVisibleTasks && (
+                  <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+                    <span className="flex size-6 items-center justify-center rounded-full bg-success/15 text-success">
+                      <Icon icon={Check} size={20} />
+                    </span>
+                    <strong className="text-body">{dayView.done.length > 0 ? ru.agenda.allDone : ru.agenda.emptyTitle}</strong>
+                    <span className="w-full text-caption text-label-secondary">
+                      {dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}
+                    </span>
+                    <Button variant="secondary" onClick={() => openNewTask(selectedDate, goalFilter === 'all' || goalFilter === 'unlinked' ? null : goalFilter)}>
+                      {ru.plan.emptyAction}
+                    </Button>
+                  </Card>
+                )}
+              </section>
+
+              {visibleDay.someday.length > 0 && (
+                <section className="flex flex-col gap-1">
+                  <GroupLabel>{ru.plan.someday}</GroupLabel>
+                  <div className="flex flex-col gap-1">
+                    {visibleDay.someday.map((task) => row(task, { wide: true }))}
+                  </div>
+                </section>
+              )}
+            </>
+          ) : (
+            <section className="flex flex-col gap-1.5">
+              <Segmented<'day' | 'all'>
+                label={ru.agenda.doneView.scopeLabel}
+                value={doneScope}
+                onChange={setDoneScope}
+                options={[
+                  { value: 'day', label: ru.agenda.doneView.selectedDay },
+                  { value: 'all', label: ru.agenda.doneView.allDays },
+                ]}
+              />
+
+              {doneScope === 'day' ? (
+                doneForSelectedDay.length > 0 ? (
+                  <div className="flex flex-col gap-1">
+                    {doneForSelectedDay.map((task) => row(task, { wide: true, history: true }))}
+                  </div>
+                ) : (
+                  <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+                    <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                      <Icon icon={CalendarCheck} size={20} />
+                    </span>
+                    <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyDay}</p>
+                    <Button
+                      variant="secondary"
                       onClick={() => {
                         haptic()
-                        onRescheduleAllOverdue()
+                        setPlanTab('tasks')
                       }}
-                      className="touch flex items-center gap-0.5 px-1 text-caption font-semibold text-accent"
                     >
-                      <Icon icon={CalendarCheck} size={16} />
-                      {ru.plan.task.rescheduleAllToday(dayView.overdue.length)}
-                    </motion.button>
-                  )}
-                </div>
-                <p className="px-1 text-caption text-label-secondary">{ru.plan.task.overdueHint}</p>
-                <div className="grid grid-cols-2 gap-1">
-                  {visibleDay.overdue.map((task) => row(task, { wide: visibleDay.overdue.length === 1, overdue: true }))}
-                </div>
-              </section>
-            )}
-            {dayGroups.map((group) => (
-              <section key={group.id} className="flex flex-col gap-1">
-                <GroupLabel>{group.title}</GroupLabel>
-                <div className="grid grid-cols-2 gap-1">
-                  {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1 }))}
-                </div>
-              </section>
-            ))}
-            {!hasVisibleTasks && (
-              <Card padding={2} className="flex flex-col items-center gap-1 text-center">
-                <span className="flex size-6 items-center justify-center rounded-full bg-success/15 text-success">
-                  <Icon icon={Check} size={20} />
-                </span>
-                <strong className="text-body">{dayView.done.length > 0 ? ru.agenda.allDone : ru.agenda.emptyTitle}</strong>
-                <span className="w-full text-caption text-label-secondary">
-                  {dayView.done.length > 0 ? ru.agenda.allDoneHint : goalFilter === 'all' ? ru.agenda.emptyHint : ru.agenda.emptyFiltered}
-                </span>
-                <Button variant="secondary" onClick={() => openNewTask(selectedDate, goalFilter === 'all' || goalFilter === 'unlinked' ? null : goalFilter)}>
-                  {ru.plan.emptyAction}
-                </Button>
-              </Card>
-            )}
-          </section>
-
-          {visibleDay.someday.length > 0 && (
-            <section className="flex flex-col gap-1">
-              <GroupLabel>{ru.plan.someday}</GroupLabel>
-              <div className="grid grid-cols-2 gap-1">
-                {visibleDay.someday.map((task) => row(task, { wide: visibleDay.someday.length === 1 }))}
-              </div>
+                      {ru.agenda.doneView.backToTasks}
+                    </Button>
+                  </Card>
+                )
+              ) : completedView.groups.length > 0 ? (
+                completedView.groups.map((group) => (
+                  <section key={group.date} className="flex flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-1 px-1">
+                      <span className="text-caption font-semibold uppercase text-label-secondary">
+                        {formatDoneDayHeader(group.date)}
+                      </span>
+                      <span className="text-caption tabular-nums text-label-secondary">{group.tasks.length}</span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {group.tasks.map((task) => row(task, { wide: true, history: true }))}
+                    </div>
+                  </section>
+                ))
+              ) : (
+                <Card padding={2} className="flex flex-col items-center gap-1 text-center">
+                  <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+                    <Icon icon={CalendarCheck} size={20} />
+                  </span>
+                  <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyAll}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      haptic()
+                      setPlanTab('tasks')
+                    }}
+                  >
+                    {ru.agenda.doneView.backToTasks}
+                  </Button>
+                </Card>
+              )}
             </section>
           )}
         </>
       ) : (
-        <section className="flex flex-col gap-1.5">
-          <Segmented<'day' | 'all'>
-            label={ru.agenda.doneView.scopeLabel}
-            value={doneScope}
-            onChange={setDoneScope}
-            options={[
-              { value: 'day', label: ru.agenda.doneView.selectedDay },
-              { value: 'all', label: ru.agenda.doneView.allDays },
-            ]}
-          />
-
-          {doneScope === 'day' ? (
-            doneForSelectedDay.length > 0 ? (
-              <div className="grid grid-cols-2 gap-1">
-                {doneForSelectedDay.map((task) => row(task, { wide: doneForSelectedDay.length === 1, history: true }))}
-              </div>
-            ) : (
-              <Card padding={2} className="flex flex-col items-center gap-1 text-center">
-                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
-                  <Icon icon={CalendarCheck} size={20} />
-                </span>
-                <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyDay}</p>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    haptic()
-                    setPlanTab('tasks')
-                  }}
-                >
-                  {ru.agenda.doneView.backToTasks}
-                </Button>
-              </Card>
-            )
-          ) : completedView.groups.length > 0 ? (
-            completedView.groups.map((group) => (
-              <section key={group.date} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-1 px-1">
-                  <span className="text-caption font-semibold uppercase text-label-secondary">
-                    {formatDoneDayHeader(group.date)}
-                  </span>
-                  <span className="text-caption tabular-nums text-label-secondary">{group.tasks.length}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1">
-                  {group.tasks.map((task) => row(task, { wide: group.tasks.length === 1, history: true }))}
-                </div>
-              </section>
-            ))
-          ) : (
-            <Card padding={2} className="flex flex-col items-center gap-1 text-center">
-              <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
-                <Icon icon={CalendarCheck} size={20} />
-              </span>
-              <p className="text-body text-label-secondary">{ru.agenda.doneView.emptyAll}</p>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  haptic()
-                  setPlanTab('tasks')
-                }}
-              >
-                {ru.agenda.doneView.backToTasks}
-              </Button>
-            </Card>
-          )}
-        </section>
+        <PathSections section={section} />
       )}
 
       <TaskSheet

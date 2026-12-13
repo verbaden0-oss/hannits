@@ -6,8 +6,8 @@ import { ru } from '../content/ru'
 import {
   agendaDay,
   agendaGoalTasks,
+  agendaStrip,
   agendaVisibleDay,
-  agendaWeek,
   completedTasksByDay,
   completedTasksForDate,
   type AgendaDay,
@@ -45,9 +45,9 @@ export function useAgendaDay(date: string, goalFilter: AgendaGoalFilter) {
   return useMemo(() => agendaDay(tasks, date, actualToday, goalFilter), [tasks, date, actualToday, goalFilter])
 }
 
-export function useAgendaWeek(date: string, goalFilter: AgendaGoalFilter) {
+export function useAgendaStrip(date: string, goalFilter: AgendaGoalFilter) {
   const tasks = useAgendaTasks()
-  return useMemo(() => agendaWeek(tasks, date, goalFilter), [tasks, date, goalFilter])
+  return useMemo(() => agendaStrip(tasks, date, goalFilter), [tasks, date, goalFilter])
 }
 
 export function useAgendaGoalTasks(goalId: string | null) {

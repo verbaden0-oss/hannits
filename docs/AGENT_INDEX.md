@@ -13,12 +13,12 @@
 | `server/mcp` | 4 | 1123 |
 | `server/shared` | 5 | 420 |
 | `server/telegram` | 15 | 2458 |
-| `src/` | 4 | 342 |
-| `src/content` | 16 | 4481 |
+| `src/` | 4 | 349 |
+| `src/content` | 16 | 4479 |
 | `src/db` | 14 | 2495 |
-| `src/design` | 29 | 2853 |
-| `src/engine` | 47 | 8025 |
-| `src/screens` | 103 | 21481 |
+| `src/design` | 29 | 2862 |
+| `src/engine` | 47 | 8044 |
+| `src/screens` | 104 | 21393 |
 | `src/state` | 35 | 7501 |
 
 ## Крупные модули
@@ -61,10 +61,10 @@
 | `src/engine/recovery.ts` | 328 | 14.1 KB | CumulativeResilience, PracticeTileSummary, RecoveryMilestoneKey, RecoveryProgress, RecoveryRecommendation, RecoveryRecommendationKey, SupportPlanPillars, UrgeCount, UrgePatterns, bestCleanPeriod, cleanStart, cumulativeResilience, haltAdvice, lastRelapse, practiceTileSummaries, recentHighUrges, recoveryProgress, recoveryRecommendation, savedMoney, sobrietyDays, sortCopingCards, sortThoughtsDesc, supportPlanPillarsCount, thoughtDates, thoughtsForFilter, topThoughtDistortion, urgePatterns |
 | `src/screens/builder-habit/index.tsx` | 595 | 22.3 KB | HabitBuilderScreen |
 | `src/screens/builder-skill/index.tsx` | 310 | 11.9 KB | SkillBuilderScreen |
-| `src/screens/path/index.tsx` | 654 | 30.2 KB | PathScreen |
+| `src/screens/path/index.tsx` | 493 | 22.3 KB | PathSections |
 | `src/screens/plan/GoalSheet.tsx` | 429 | 18.6 KB | GoalForm, GoalFormProps, GoalSheet, GoalSheetProps |
 | `src/screens/plan/TaskSheet.tsx` | 421 | 16.4 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
-| `src/screens/plan/index.tsx` | 741 | 30.3 KB | PlanScreen |
+| `src/screens/plan/index.tsx` | 729 | 30.4 KB | PlanScreen |
 | `src/screens/profile/ProfileSettingsSheet.tsx` | 729 | 27.5 KB | ProfileSettingsSheet, ProfileSettingsSheetProps, SettingsSectionId |
 | `src/screens/profile/index.tsx` | 339 | 13.4 KB | ProfileScreen |
 | `src/screens/progress/index.tsx` | 406 | 19.1 KB | ProgressScreen |

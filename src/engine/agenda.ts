@@ -1,8 +1,8 @@
 /** Чистые выборки для task-first экрана плана. */
 
 import type { Task } from '../db/types'
-import { isValidDate, startOfWeek, type DateString } from './dates'
-import { sortTasks, tasksForDay, tasksForGoal, weekLoad, type DayTasks, type WeekDayLoad } from './tasks'
+import { addDays, isValidDate, startOfWeek, type DateString } from './dates'
+import { sortTasks, tasksForDay, tasksForGoal, type DayTasks } from './tasks'
 
 export type AgendaGoalFilter = 'all' | 'unlinked' | string
 
@@ -25,17 +25,36 @@ export interface CompletedDayGroup {
   tasks: Task[]
 }
 
-export interface AgendaWeekDay extends WeekDayLoad {
+export interface AgendaStripDay {
+  date: DateString
   openCount: number
 }
 
-export interface AgendaWeek {
+/** Лента дней вокруг выбранной недели. */
+export interface AgendaStrip {
   start: DateString
-  days: AgendaWeekDay[]
-  totalCount: number
-  totalMinutes: number
+  days: AgendaStripDay[]
 }
 
+export type PlanSection = 'tasks' | 'goals' | 'habits' | 'skills'
+
+export interface PlanRoute {
+  tab: string | null
+  habit: string | null
+  goal: string | null
+  date: string | null
+}
+
+/**
+ * Раздел «Плана» по адресу. Ссылка на привычку или цель открывает её раздел;
+ * цель вместе с датой — это фильтр задач, а не карточка цели.
+ */
+export function planSectionFromRoute({ tab, habit, goal, date }: PlanRoute): PlanSection {
+  if (habit) return 'habits'
+  if (tab === 'goals' || tab === 'habits' || tab === 'skills') return tab
+  if (tab === null && goal && goal !== 'none' && !date) return 'goals'
+  return 'tasks'
+}
 /** Локальная дата выполнения задачи (completedAt -> date -> createdAt). */
 export function completedDateOfTask(
   task: Task,
@@ -98,22 +117,22 @@ export function agendaGoalTasks(tasks: readonly Task[], goalId: string | null): 
   return goalId === null ? [] : tasksForGoal(tasks, goalId).filter((task) => task.status !== 'cancelled')
 }
 
-export function agendaWeek(tasks: readonly Task[], date: DateString, goalId: AgendaGoalFilter): AgendaWeek {
-  const start = startOfWeek(date)
-  const filtered = filterAgendaTasks(tasks, goalId)
-  const loads = weekLoad(filtered, start)
-  const days = loads.map((load) => {
-    const day = tasksForDay(filtered, load.date)
-    return { ...load, openCount: day.timed.length + day.anytime.length }
-  })
-  return {
-    start,
-    days,
-    totalCount: days.reduce((sum, day) => sum + day.count, 0),
-    totalMinutes: days.reduce((sum, day) => sum + day.minutes, 0),
-  }
-}
+const STRIP_WEEKS_BEFORE = 2
+const STRIP_WEEKS = 5
 
+/** Пять недель вокруг выбранной даты с числом открытых задач на каждый день. */
+export function agendaStrip(tasks: readonly Task[], date: DateString, goalId: AgendaGoalFilter): AgendaStrip {
+  const start = startOfWeek(date)
+  const openByDate = new Map<DateString, number>()
+  for (const task of filterAgendaTasks(tasks, goalId)) {
+    if (task.status === 'open' && task.date) openByDate.set(task.date, (openByDate.get(task.date) ?? 0) + 1)
+  }
+  const days = Array.from({ length: STRIP_WEEKS * 7 }, (_, index) => {
+    const day = addDays(start, index - STRIP_WEEKS_BEFORE * 7)
+    return { date: day, openCount: openByDate.get(day) ?? 0 }
+  })
+  return { start, days }
+}
 /**
  * Выборка дня с сохранением выполненных задач на их местах:
  * - задачи выбранной даты остаются в `timed` / `anytime`, не исчезая при отметке;

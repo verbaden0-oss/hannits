@@ -7,7 +7,6 @@ export const ruPlan = {
     dayTasks: 'Задачи дня',
     steps: (n: number) => `${n} ${plural(n, 'шаг', 'шага', 'шагов')}`,
     remaining: (n: number) => `${n} осталось`,
-    weekMinutes: (n: number) => `${n} мин на неделе`,
     connection: 'Связь с целью',
     context: 'Каждый шаг в контексте',
     filter: 'Фильтр по цели',

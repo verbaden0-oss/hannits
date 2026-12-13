@@ -564,6 +564,81 @@ async function verifyLongPressPreviews(page, baseUrl, report) {
   console.log('Passed long-press previews for habits and tasks')
 }
 
+async function verifyPlanSections(page, baseUrl, report) {
+  const shots = process.env.STRIDE_UI_SHOTS
+  const sections = [
+    { tab: 'tasks', label: 'Задачи', text: longTaskTitle },
+    { tab: 'goals', label: 'Цели', text: longGoalTitle },
+    { tab: 'habits', label: 'Привычки', text: longHabitTitle },
+    { tab: 'skills', label: 'Навыки', text: 'Освой что-то новое' },
+  ]
+  const sectionGroup = page.getByRole('radiogroup', { name: 'План' })
+  const expectSection = async (label, message) => {
+    await page.waitForFunction((name) => {
+      const radio = [...document.querySelectorAll('[role="radiogroup"][aria-label="План"] [role="radio"]')]
+        .find((item) => item.getAttribute('aria-label') === name)
+      return radio?.getAttribute('aria-checked') === 'true'
+    }, label, { timeout: 5_000 }).catch(() => assert.fail(message))
+  }
+  const expectSelectedDay = (message) => page.waitForFunction(() => {
+    const day = document.querySelector('[data-date][aria-pressed="true"]')
+    const strip = day?.parentElement
+    if (!day || !strip) return false
+    const a = day.getBoundingClientRect()
+    const b = strip.getBoundingClientRect()
+    return a.left >= b.left - 1 && a.right <= b.right + 1
+  }, null, { timeout: 5_000 }).catch(() => assert.fail(message))
+
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme })
+    for (const textScale of ['standard', 'large']) {
+      await waitForScreen(page, baseUrl, '/plan')
+      if (textScale === 'large') await page.addStyleTag({ content: textScaleCss })
+      for (const { tab, label, text } of sections) {
+        await sectionGroup.getByRole('radio', { name: label, exact: true }).click()
+        await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible' })
+        await page.waitForTimeout(350)
+        if (shots) await page.screenshot({ path: join(shots, `plan-${tab}-${theme}-${textScale}.png`) })
+        const audit = await auditLayout(page, '.overflow-y-auto', `/plan ${tab}, ${theme}, ${textScale} text`)
+        report.scenarios.push(audit)
+        console.log(`Passed ${audit.label}`)
+      }
+      report.scenarios.push(await auditLayout(page, 'nav', `tab bar, ${theme}, ${textScale} text`))
+    }
+  }
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  const tabLinks = await page.locator('nav a').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+  assert.deepEqual(tabLinks, ['/today', '/plan', '/chat', '/journal', '/recovery'], 'The tab bar should match the live app.')
+
+  await waitForScreen(page, baseUrl, '/plan')
+  await expectSelectedDay('The day strip should open on the selected day.')
+  await sectionGroup.getByRole('radio', { name: 'Привычки', exact: true }).click()
+  await sectionGroup.getByRole('radio', { name: 'Задачи', exact: true }).click()
+  await expectSelectedDay('The day strip should still show the selected day after switching sections.')
+  for (let step = 0; step < 2; step += 1) await page.getByRole('button', { name: 'Следующая неделя' }).click()
+  await expectSelectedDay('The day strip should follow the selected week.')
+
+  await waitForScreen(page, baseUrl, '/path')
+  await expectSection('Цели', 'The old Path link should open Plan goals.')
+  await waitForScreen(page, baseUrl, '/skills')
+  await expectSection('Навыки', 'The old Skills link should open Plan skills.')
+  await waitForScreen(page, baseUrl, '/path?habit=ui-regression-habit')
+  await page.getByRole('dialog').first().waitFor({ state: 'visible' })
+  await expectSection('Привычки', 'A habit link should keep the habits section open.')
+  await waitForScreen(page, baseUrl, '/path?goal=ui-regression-goal')
+  await page.getByRole('dialog').first().waitFor({ state: 'visible' })
+  await expectSection('Цели', 'A goal link should keep the goals section open.')
+
+  await waitForScreen(page, baseUrl, '/plan?tab=skills')
+  await page.getByRole('button', { name: 'Создать навык' }).click()
+  await page.waitForURL(/\/skill\/new$/, { timeout: 5_000 })
+  await page.goBack()
+  await expectSection('Навыки', 'Going back should return to the same Plan section.')
+  report.scenarios.push({ label: 'Plan sections, redirects and day strip', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed Plan sections, redirects and day strip')
+}
+
 async function verifyActionFlows(page, baseUrl, report) {
   await page.emulateMedia({ colorScheme: 'light' })
 
@@ -619,7 +694,7 @@ async function verifyActionFlows(page, baseUrl, report) {
   await reopenTask.waitFor({ state: 'visible' })
   await page.getByRole('radio', { name: 'Все по дням' }).click()
   await reopenTask.waitFor({ state: 'visible' })
-  await page.getByRole('radio', { name: 'Задачи' }).click()
+  await page.getByRole('radiogroup', { name: 'Задачи дня' }).getByRole('radio', { name: 'Задачи' }).click()
   await reopenTask.waitFor({ state: 'visible' })
   await reopenTask.click()
   await completeTask.waitFor({ state: 'visible' })
@@ -970,14 +1045,15 @@ async function verifyCreatorFlows(page, baseUrl, report) {
   console.log('Passed Skill creator starts from active goal')
 
   await waitForScreen(page, baseUrl, '/path')
-  await page.getByRole('button', { name: 'Новая цель', exact: true }).first().click()
-  const goalDialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).first().click()
+  await page.getByRole('dialog', { name: 'Что создаём?' }).getByRole('button', { name: /^Цель\./ }).click()
+  const goalDialog = page.getByRole('dialog', { name: 'Новая цель' })
   await goalDialog.waitFor({ state: 'visible' })
   const goalAudit = await auditLayout(page, '[role="dialog"]', 'new goal sheet with selected habit')
   report.scenarios.push(goalAudit)
   console.log(`Passed ${goalAudit.label}`)
   await goalDialog.getByRole('button', { name: 'Привычка: Короткая прогулка', exact: true }).click()
-  assert.equal(await goalDialog.getByLabel('Цель').inputValue(), 'Сделать привычку «Короткая прогулка» устойчивой', 'The new goal should seed its title from an existing habit.')
+  assert.equal(await goalDialog.getByRole('textbox', { name: 'Цель', exact: true }).inputValue(), 'Сделать привычку «Короткая прогулка» устойчивой', 'The new goal should seed its title from an existing habit.')
   assert.equal(await goalDialog.getByLabel('Первый шаг').inputValue(), 'Выйти на две минуты', 'The new goal should retain its first linked activity step.')
   assert.equal(await goalDialog.getByRole('button', { name: 'Свернуть', exact: true }).getAttribute('aria-expanded'), 'true', 'Starting from an activity should reveal the linked details.')
   assert.equal(await goalDialog.locator('select[aria-label="Привычка"]').inputValue(), 'ui-regression-habit', 'The activity should be linked to the goal draft.')
@@ -1688,7 +1764,11 @@ async function run() {
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 
-    if (process.env.STRIDE_UI_JOURNAL_ONLY === '1') {
+    if (process.env.STRIDE_UI_PLAN_ONLY === '1') {
+      await verifyPlanSections(page, baseUrl, report)
+      await verifyActionFlows(page, baseUrl, report)
+      await verifyCreatorFlows(page, baseUrl, report)
+    } else if (process.env.STRIDE_UI_JOURNAL_ONLY === '1') {
       await verifyJournalFlow(page, baseUrl, report)
     } else if (process.env.STRIDE_UI_RECOVERY_ONLY === '1') {
       await verifyRecoveryFlows(page, baseUrl, report)
@@ -1795,6 +1875,7 @@ async function run() {
       }
     }
 
+    await verifyPlanSections(page, baseUrl, report)
     await verifyLongPressPreviews(page, baseUrl, report)
     await verifyActionFlows(page, baseUrl, report)
     await verifyCreatorFlows(page, baseUrl, report)

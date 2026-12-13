@@ -271,7 +271,7 @@ export function TodayScreen() {
         void runAction(() => mark(act.habitId, 'mini'))
         break
       case 'levelUp':
-        navigate('/path')
+        navigate('/plan?tab=habits')
         break
       case 'openThought':
         navigate('/recovery?open=thought')

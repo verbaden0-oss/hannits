@@ -162,7 +162,7 @@ export function SessionScreen() {
 
   if (!skill) {
     return (
-      <Screen title={ru.screens.session} back="/path">
+      <Screen title={ru.screens.session} back="/plan?tab=skills">
         <Card>
           <p className="text-body text-label-secondary">{ru.skill.notFound}</p>
         </Card>
