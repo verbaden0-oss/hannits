@@ -87,6 +87,13 @@ export function rankCdMemory(entries: readonly CdMemoryEntry[], today: DateStrin
   return active.slice(0, 5)
 }
 
+/** Режимы советника: обсуждаем решения и планы, а не разбираем мысли по шагам КПТ. */
+const ADVISOR_MODES: ReadonlySet<TherapySessionMode> = new Set<TherapySessionMode>([
+  'advisor_strategy',
+  'advisor_challenger',
+  'advisor_mentor',
+])
+
 export function inferCbtSessionState(params: {
   mode: TherapySessionMode
   userTurnCount: number
@@ -96,6 +103,7 @@ export function inferCbtSessionState(params: {
   topTarget: RankedCdTarget | null
 }): CbtSessionStateResult {
   const { mode, userTurnCount, highUrgeToday, afterLapse, pathway, topTarget } = params
+  const isAdvisor = ADVISOR_MODES.has(mode)
 
   let cbtStage: CbtStageId
   let jitaiModule: JitaiTargetModule
@@ -105,6 +113,11 @@ export function inferCbtSessionState(params: {
     jitaiModule = 'curbing_cravings'
   } else if (mode === 'lapse_chain' || afterLapse) {
     cbtStage = userTurnCount < 2 ? 'socratic_inquiry' : 'experiment_barriers'
+    jitaiModule = 'tackling_triggers'
+  } else if (isAdvisor) {
+    if (userTurnCount <= 1) cbtStage = 'assessment_agenda'
+    else if (userTurnCount <= 4) cbtStage = 'socratic_inquiry'
+    else cbtStage = 'consolidation'
     jitaiModule = 'tackling_triggers'
   } else {
     if (userTurnCount <= 1) cbtStage = 'assessment_agenda'
@@ -128,12 +141,15 @@ export function inferCbtSessionState(params: {
   }
 
   const isImpulsive = pathway === 'impulsive'
+  const acute = mode === 'urge_surfing' || mode === 'lapse_chain' || highUrgeToday || afterLapse
   return {
     cbtStage,
     jitaiModule,
     responseBudget: {
-      maxSentencesHint: isImpulsive ? 5 : 10,
-      preferInteractiveWidget: isImpulsive || mode === 'urge_surfing' || cbtStage === 'cognitive_restructuring',
+      maxSentencesHint: isImpulsive && !isAdvisor ? 5 : 10,
+      preferInteractiveWidget: acute
+        ? isImpulsive || mode === 'urge_surfing'
+        : !isAdvisor && (isImpulsive || cbtStage === 'cognitive_restructuring'),
     },
   }
 }

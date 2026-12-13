@@ -272,13 +272,7 @@ export function App() {
 
   return (
     <SheetDepthProvider>
-      <AnimatePresence>
-        {showSplash && (
-          <motion.div key="splash" className="fixed inset-0 z-[60]" exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
-            <Splash onDone={() => setShowSplash(false)} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {showSplash && <Splash onDone={() => setShowSplash(false)} />}
       <ToastHost />
       <Confetti />
       {ready ? (

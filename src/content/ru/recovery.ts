@@ -264,6 +264,8 @@ export const recoveryStrings = {
       tile: {
         nowTitle: 'Сейчас',
         toolsTitle: 'Инструменты',
+        toolsShow: (count: number) => `Тренажёры и протоколы (${count})`,
+        toolsHide: 'Скрыть тренажёры и протоколы',
         rhythmPlanTitle: 'Ритм и план',
         sosMeta: 'Пауза и дыхание · открыть',
         sosRecordUrge: 'Записать тягу',

@@ -1,5 +1,6 @@
 import type { BridgeAction, ChatWidgetSpec } from '../../engine/coach/bridges'
 import { BarrierChecklistWidget } from './widgets/BarrierChecklistWidget'
+import { DecisionMatrixWidget } from './widgets/DecisionMatrixWidget'
 import { ReframeSliderWidget } from './widgets/ReframeSliderWidget'
 import { RngSimulatorWidget } from './widgets/RngSimulatorWidget'
 import { UrgeWaveWidget } from './widgets/UrgeWaveWidget'
@@ -31,6 +32,6 @@ export function CoachInlineWidget({
         />
       )
     case 'decision_matrix':
-      return null
+      return <DecisionMatrixWidget spec={widget} />
   }
 }

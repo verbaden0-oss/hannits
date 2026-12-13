@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { ThemeSetting } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, Icon, Segmented, Sheet, Toggle } from '../../design/components'
+import { Button, Card, ConfirmSheet, Icon, ListRow, Segmented, Sheet, Toggle } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { AvatarError, processAvatarFile } from '../../state/avatar'
@@ -81,49 +81,6 @@ function HowSheet({
   )
 }
 
-function SettingsRow({
-  icon,
-  iconTone,
-  title,
-  value,
-  onPress,
-  divider = false,
-}: {
-  icon: LucideIcon
-  iconTone: string
-  title: string
-  value?: string
-  onPress: () => void
-  divider?: boolean
-}) {
-  const m = useMotion()
-  return (
-    <motion.button
-      type="button"
-      whileTap={m.press.whileTap}
-      transition={m.spring}
-      onClick={() => {
-        haptic()
-        onPress()
-      }}
-      className={[
-        'touch flex w-full items-center gap-1.5 py-1.5 text-left',
-        divider ? 'row-separator' : '',
-      ].join(' ')}
-    >
-      <span className={['flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full', iconTone].join(' ')}>
-        <Icon icon={icon} size={19} />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
-      {value && (
-        <span className="max-w-[44%] shrink-0 truncate text-caption text-label-secondary tabular-nums">
-          {value}
-        </span>
-      )}
-      <Icon icon={ChevronRight} size={17} className="shrink-0 text-label-secondary/70" />
-    </motion.button>
-  )
-}
 
 function SectionHeader({
   icon,
@@ -334,7 +291,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
               </motion.button>
 
               <SettingsGroup title={ru.profile.settingsGroups.account}>
-                <SettingsRow
+                <ListRow
                   icon={Cloud}
                   iconTone={
                     syncStatus === 'error'
@@ -347,7 +304,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   value={accountSummary}
                   onPress={() => setSection('account')}
                 />
-                <SettingsRow
+                <ListRow
                   icon={Sparkles}
                   iconTone="bg-ring-blue/15 text-ring-blue-label"
                   title={ru.profile.settingsItems.coach}
@@ -358,14 +315,14 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
               </SettingsGroup>
 
               <SettingsGroup title={ru.profile.settingsGroups.experience}>
-                <SettingsRow
+                <ListRow
                   icon={Bell}
                   iconTone="bg-warning/15 text-warning"
                   title={ru.profile.settingsItems.reminders}
                   value={reminderSummary}
                   onPress={() => setSection('reminders')}
                 />
-                <SettingsRow
+                <ListRow
                   icon={Palette}
                   iconTone="bg-ring-green/15 text-ring-green-label"
                   title={ru.profile.settingsItems.appearance}
@@ -376,7 +333,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
               </SettingsGroup>
 
               <SettingsGroup title={ru.profile.settingsGroups.storage}>
-                <SettingsRow
+                <ListRow
                   icon={Database}
                   iconTone="bg-ring-red/15 text-ring-red-label"
                   title={ru.profile.settingsItems.data}

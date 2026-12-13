@@ -6,6 +6,8 @@ import { Button } from './Button'
 import { FlipTile } from './FlipTile'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
+import { Sources } from './Sources'
+import type { CoachSource } from '../../db/types'
 import { ru } from '../../content/ru'
 import { haptic } from '../haptics'
 import { useMotion } from '../motion'
@@ -23,6 +25,8 @@ export interface EntityAdvice {
 export interface EntityAdviceRequestResult {
   status: 'generated' | 'disabled' | 'offline' | 'unavailable'
   advice?: string
+  /** Записи, на которые опирался совет. */
+  sources?: CoachSource[]
 }
 
 export interface EntityTileProps {
@@ -97,7 +101,7 @@ export function EntityTile({
   const m = useMotion()
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceMounted, setAdviceMounted] = useState(false)
-  const [generatedAdvice, setGeneratedAdvice] = useState<string | null>(null)
+  const [generatedAdvice, setGeneratedAdvice] = useState<{ text: string; sources?: CoachSource[] } | null>(null)
   const [adviceRequestState, setAdviceRequestState] = useState<EntityAdviceRequestResult['status'] | 'idle' | 'loading'>('idle')
   const requestInFlight = useRef(false)
   const requestAttempted = useRef(false)
@@ -121,7 +125,7 @@ export function EntityTile({
       const result = await requestAdvice()
       setAdviceRequestState(result.status)
       if (result.status === 'generated' && result.advice?.trim()) {
-        setGeneratedAdvice(result.advice.trim())
+        setGeneratedAdvice({ text: result.advice.trim(), sources: result.sources })
       } else if (result.status === 'disabled') {
         requestAttempted.current = false
       }
@@ -255,8 +259,9 @@ export function EntityTile({
                 </span>
               </div>
               <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-label">
-                {generatedAdvice ?? advice.advice}
+                {generatedAdvice?.text ?? advice.advice}
               </p>
+              <Sources sources={generatedAdvice?.sources} onFollow={() => setAdviceOpen(false)} />
               {requestAdvice && adviceRequestState === 'loading' && (
                 <p className="mt-1 flex items-center gap-1 text-caption text-label-secondary" role="status" aria-live="polite">
                   <Icon icon={LoaderCircle} size={14} className="animate-spin" />

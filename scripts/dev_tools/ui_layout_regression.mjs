@@ -518,6 +518,8 @@ async function waitForScreen(page, baseUrl, route) {
 }
 
 async function holdTile(page, tile) {
+  // По центру экрана: у нижнего края плитку закрывает панель вкладок.
+  await tile.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   const bounds = await tile.boundingBox()
   assert(bounds, 'The tile should be visible before long-pressing it.')
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
@@ -755,12 +757,8 @@ async function verifyActionFlows(page, baseUrl, report) {
   console.log('Passed timed task reminder defaults and opt-out')
 
   await waitForScreen(page, baseUrl, '/profile')
-  await page.getByRole('button', { name: 'Настройки' }).first().click()
+  await page.getByRole('button', { name: /Оформление/ }).click()
   const settingsDialog = page.getByRole('dialog')
-  await settingsDialog.getByRole('heading', { name: 'Настройки' }).waitFor({ state: 'visible' })
-  const appearanceRow = settingsDialog.getByRole('button', { name: /Оформление/ })
-  await appearanceRow.waitFor({ state: 'visible' })
-  await appearanceRow.click()
   await settingsDialog.getByRole('radiogroup', { name: 'Тема' }).waitFor({ state: 'visible' })
   await settingsDialog.getByRole('button', { name: 'Назад' }).click()
   await settingsDialog.getByRole('button', { name: /Локальный профиль/ }).click()
@@ -1063,6 +1061,14 @@ async function verifyCreatorFlows(page, baseUrl, report) {
   await goalDialog.waitFor({ state: 'hidden' })
 }
 
+/** Тренажёры «Опоры» свёрнуты; раскрываем, если ещё закрыты. */
+async function openTrainers(page) {
+  const toggle = page.locator('button[aria-controls="recovery-trainers"]')
+  await toggle.waitFor({ state: 'visible', timeout: 10_000 })
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await page.locator('#recovery-trainers').waitFor({ state: 'visible' })
+}
+
 async function verifyRecoveryFlows(page, baseUrl, report) {
   await waitForScreen(page, baseUrl, '/recovery')
 
@@ -1100,6 +1106,10 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await page.goBack()
   await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
 
+  await openTrainers(page)
+  const trainersAudit = await auditLayout(page, '.overflow-y-auto', 'recovery trainers expanded')
+  report.scenarios.push(trainersAudit)
+  console.log(`Passed ${trainersAudit.label}`)
   const safetyPractice = page.getByRole('button').filter({ hasText: 'План на трудный момент' }).first()
   await safetyPractice.click()
   const safetyDialog = page.getByRole('dialog')
@@ -1243,7 +1253,7 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await motivationTile.click()
   const motivationDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
   await motivationDialog.waitFor({ state: 'visible' })
-  await motivationDialog.getByText('Записи остаются на этом устройстве', { exact: false }).waitFor({ state: 'visible' })
+  await motivationDialog.getByText('Записи хранятся на устройстве', { exact: false }).waitFor({ state: 'visible' })
   const motivationAudit = await auditLayout(page, '[role="dialog"]', 'motivation interview intro sheet')
   report.scenarios.push(motivationAudit)
   console.log(`Passed ${motivationAudit.label}`)
@@ -1267,7 +1277,7 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await motivationDialog.getByRole('button', { name: 'Продолжить', exact: true }).click()
   await motivationDialog.getByText('Твои ответы и выбор', { exact: true }).waitFor({ state: 'visible' })
   await motivationDialog.getByRole('button', { name: 'Сохранить разбор' }).click()
-  await motivationDialog.getByText('Разбор сохранён на устройстве', { exact: true }).waitFor({ state: 'visible' })
+  await motivationDialog.getByText('Разбор сохранён', { exact: true }).waitFor({ state: 'visible' })
   assert.equal(
     await motivationDialog.getByRole('button', { name: 'Отправить эту сессию Наставнику' }).count(),
     0,
@@ -1369,20 +1379,21 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
     }
   }
 
-  const memoryBtn = chatDialog.getByRole('button', { name: /^Память \d+\/\d+/ })
-  await memoryBtn.click()
-  await chatDialog.getByRole('heading', { name: 'Что помнит Наставник' }).waitFor({ state: 'visible', timeout: 5_000 })
-  await chatDialog.getByRole('button', { name: 'Характер', exact: true }).click()
-  await chatDialog.getByLabel('Например: по средам созвоны до 21:00').fill('Люблю короткие утренние шаги')
-  await chatDialog.getByRole('button', { name: 'Добавить', exact: true }).click()
-  await chatDialog.getByText('Люблю короткие утренние шаги').waitFor({ state: 'visible', timeout: 5_000 })
-  const memoryAudit = await auditLayout(page, '[role="dialog"]', 'coach dossier memory sheet')
-  report.scenarios.push(memoryAudit)
-  console.log(`Passed ${memoryAudit.label}`)
-  await memoryBtn.click()
-
+  const shots = process.env.STRIDE_UI_SHOTS
+  if (shots) await page.screenshot({ path: join(shots, 'chat.png') })
   await page.keyboard.press('Escape')
   await chatDialog.waitFor({ state: 'hidden', timeout: 5_000 })
+
+  // Карта КПТ и память открываются по ссылке на источник ответа.
+  await page.goto(`${baseUrl}/chat?open=formulation`, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('radio', { name: 'Память', exact: true }).click()
+  await page.getByRole('button', { name: 'Характер', exact: true }).click()
+  await page.getByLabel('Например: по средам созвоны до 21:00').fill('Люблю короткие утренние шаги')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByText('Люблю короткие утренние шаги').first().waitFor({ state: 'visible', timeout: 5_000 })
+  const memoryAudit = await auditLayout(page, '.overflow-y-auto', 'coach memory page')
+  report.scenarios.push(memoryAudit)
+  console.log(`Passed ${memoryAudit.label}`)
 }
 
 async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
@@ -1530,6 +1541,7 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
 
   await page.goto(`${baseUrl}/recovery`, { waitUntil: 'domcontentloaded' })
   await waitForScreen(page, baseUrl, '/recovery')
+  await openTrainers(page)
   const motivationTile = page.getByRole('button', { name: /^Мотивация к изменениям\./ })
   await motivationTile.click()
   const motivationDialog = page.getByRole('dialog', { name: 'Мотивация и выбор' })
@@ -1540,7 +1552,7 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
     await motivationDialog.getByRole('button', { name: 'Пропустить', exact: true }).click()
   }
   await motivationDialog.getByRole('button', { name: 'Сохранить разбор' }).click()
-  await motivationDialog.getByText('Разбор сохранён на устройстве', { exact: true }).waitFor({ state: 'visible' })
+  await motivationDialog.getByText('Разбор сохранён', { exact: true }).waitFor({ state: 'visible' })
   assert.equal(adviceRequests.length, 2, 'Saving an MI session must not contact the AI before the explicit handoff.')
   await motivationDialog.getByRole('button', { name: 'Отправить эту сессию Наставнику' }).click()
   const motivationChat = page.getByRole('dialog', { name: 'Наставник' })
@@ -1811,12 +1823,9 @@ async function run() {
             assert.equal(await page.getByText('Восстановление', { exact: true }).count(), 0, 'The recovery hub should not compete with Plan tasks.')
           } else if (screen === 'today') {
             assert(await page.getByText('Короткая прогулка', { exact: true }).count(), 'The synthetic habit is missing from Today.')
-            const secondaryToggle = page.locator('button[aria-controls="today-secondary"]')
-            assert.equal(await secondaryToggle.count(), 1, 'Today should group the secondary coach and tip content.')
-            assert.equal(await secondaryToggle.getAttribute('aria-expanded'), 'false', 'Secondary advice should start collapsed.')
-            await secondaryToggle.click()
-            assert.equal(await secondaryToggle.getAttribute('aria-expanded'), 'true', 'Secondary advice should expand on demand.')
-            await secondaryToggle.click()
+            assert.equal(await page.getByRole('button', { name: /^Открыть совет дня/ }).count(), 1, 'Today should offer the tip of the day.')
+            const shots = process.env.STRIDE_UI_SHOTS
+            if (shots) await page.screenshot({ path: join(shots, `today-${theme}-${textScale}.png`) })
             const sosButton = page.getByRole('button', { name: 'Открыть упражнение SOS' })
             assert.equal(await sosButton.count(), 1, 'Today should expose a direct SOS shortcut.')
             await sosButton.click()
@@ -1859,11 +1868,14 @@ async function run() {
             report.scenarios.push(detailsAudit)
             console.log(`Passed ${detailsAudit.label}`)
           } else {
-            const recoveryButton = page.getByRole('button', { name: /^Опора\./ }).first()
+            const shots = process.env.STRIDE_UI_SHOTS
+            if (shots) await page.screenshot({ path: join(shots, `profile-${theme}-${textScale}.png`) })
+            const recoveryButton = page.locator('.overflow-y-auto').getByRole('button', { name: /^Опора/ }).first()
             assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
             await recoveryButton.click()
             await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
             await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).waitFor({ state: 'visible', timeout: 10_000 })
+            if (shots) await page.screenshot({ path: join(shots, `recovery-${theme}-${textScale}.png`) })
             const defaultRecoveryAudit = await auditLayout(page, '.overflow-y-auto', `/recovery, ${theme}, ${textScale} text`)
             report.scenarios.push(defaultRecoveryAudit)
             console.log(`Passed ${defaultRecoveryAudit.label}`)

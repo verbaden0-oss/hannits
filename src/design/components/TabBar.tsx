@@ -51,9 +51,16 @@ export function TabBar({ tabs }: TabBarProps) {
           >
             {({ isActive }) => tab.orb ? (
               <>
-                <span className="ai-orb relative -mt-[var(--stride-tab-orb-lift)] flex size-[var(--stride-tab-orb)] items-center justify-center rounded-full text-on-accent">
-                  <Icon icon={tab.icon} size={18} strokeWidth={2.1} />
-                </span>
+                <motion.span
+                  whileTap={m.pressIcon.whileTap}
+                  animate={m.reduced ? undefined : { scale: isActive ? 1.08 : 1, y: isActive ? -2 : 0 }}
+                  transition={m.springBounce}
+                  className="relative -mt-[var(--stride-tab-orb-lift)] flex size-[var(--stride-tab-orb)]"
+                >
+                  <span className="ai-orb flex size-full items-center justify-center rounded-full text-on-accent">
+                    <Icon icon={tab.icon} size={18} strokeWidth={2.1} />
+                  </span>
+                </motion.span>
                 <span className="relative max-w-full truncate text-tab-label font-semibold">{tab.label}</span>
               </>
             ) : (
@@ -61,8 +68,13 @@ export function TabBar({ tabs }: TabBarProps) {
                 {isActive && (
                   <motion.span layoutId="tabbar-capsule" transition={m.springSnappy} className="tab-pill absolute inset-0 rounded-full bg-accent/15" aria-hidden="true" />
                 )}
-                <motion.span className="relative flex" animate={{ scale: isActive ? 1.14 : 1, y: isActive ? -1.5 : 0 }} transition={m.springBounce}>
-                  <Icon icon={tab.icon} size={22} strokeWidth={isActive ? 2.4 : 1.8} />
+                <motion.span
+                  className="relative flex"
+                  whileTap={m.pressSoft.whileTap}
+                  animate={{ scale: isActive ? 1.16 : 1, y: isActive ? -1.5 : 0, rotate: !m.reduced && isActive && tab.icon === Sun ? 22 : 0 }}
+                  transition={m.springBounce}
+                >
+                  <Icon icon={tab.icon} size={22} strokeWidth={isActive ? 2.35 : 1.85} />
                 </motion.span>
                 <span className={['relative max-w-full truncate text-tab-label', isActive ? 'font-semibold' : 'font-medium'].join(' ')}>{tab.label}</span>
               </>

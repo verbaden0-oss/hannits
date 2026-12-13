@@ -4,11 +4,13 @@ import { Button, Card, Icon, Sheet } from '../../design/components'
 
 export interface CoachConsentSheetProps {
   open: boolean
+  /** Доступ к заметкам уже разрешён: текст согласия говорит об этом прямо. */
+  notesOn: boolean
   onClose: () => void
   onAccept: () => void
 }
 
-export function CoachConsentSheet({ open, onClose, onAccept }: CoachConsentSheetProps) {
+export function CoachConsentSheet({ open, notesOn, onClose, onAccept }: CoachConsentSheetProps) {
   return (
     <Sheet open={open} onClose={onClose} label={ru.coachAi.consent.title}>
       <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
@@ -24,7 +26,7 @@ export function CoachConsentSheet({ open, onClose, onAccept }: CoachConsentSheet
             </span>
             <div className="flex flex-col">
               <span className="text-body font-semibold">{ru.coachAi.consent.factsTitle}</span>
-              <span className="text-caption text-label-secondary">{ru.coachAi.consent.facts(false)}</span>
+              <span className="text-caption text-label-secondary">{ru.coachAi.consent.facts(notesOn)}</span>
             </div>
           </Card>
 

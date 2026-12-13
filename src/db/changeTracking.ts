@@ -2,7 +2,7 @@
  * Учёт изменений для синхронизации — middleware Dexie (DBCore).
  *
  * Любая запись в синхронизируемые таблицы (из любого хранилища, импорта, миграции) в той же транзакции:
- *  1) получает метку `updatedAt` (мс) — по ней решаются конфликты «кто новее»;
+ *  1) получает метку `updatedAt` (мс; у бесед и разбора случая — `syncAt`) — по ней решаются конфликты «кто новее»;
  *  2) оставляет запись в очереди `_outbox` (`таблица|id` → put/delete), которую потом отправит синхронизация.
  * Хранилища об этом не знают и забыть отправку не могут.
  *
@@ -23,8 +23,37 @@ export const SYNCED_TABLES = [
   'tasks',
   'goals',
   'coachMemory',
+  'recoveryPlan',
+  'lapseReviews',
+  'thoughtRecords',
+  'urgesLog',
+  'caseFormulation',
+  'therapySessions',
 ] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
+
+/** Личные таблицы «Опоры» и бесед: синхронизируются, но при входе в чужой аккаунт переносятся только по согласию. */
+export const PRIVATE_TABLES = ['recoveryPlan', 'lapseReviews', 'thoughtRecords', 'urgesLog', 'caseFormulation', 'therapySessions'] as const
+export type PrivateTable = (typeof PRIVATE_TABLES)[number]
+
+/** В этих таблицах `updatedAt` — строка ISO самой записи, поэтому метка синхронизации живёт отдельно в `syncAt`. */
+const OWN_UPDATED_AT: readonly string[] = ['caseFormulation', 'therapySessions']
+
+/** Поле, где таблица хранит метку изменения (мс). */
+export function stampField(table: string): 'syncAt' | 'updatedAt' {
+  return OWN_UPDATED_AT.includes(table) ? 'syncAt' : 'updatedAt'
+}
+
+/** Метка изменения записи (мс) или null, если её ещё не было. */
+export function rowStamp(table: string, row: unknown): number | null {
+  if (typeof row !== 'object' || row === null) return null
+  const stamp = (row as Record<string, unknown>)[stampField(table)]
+  return typeof stamp === 'number' ? stamp : null
+}
+
+export function isPrivateTable(name: string): name is PrivateTable {
+  return (PRIVATE_TABLES as readonly string[]).includes(name)
+}
 
 export function isSyncedTable(name: string): name is SyncedTable {
   return (SYNCED_TABLES as readonly string[]).includes(name)
@@ -117,7 +146,8 @@ export const changeTrackingMiddleware: Middleware<DBCore> = {
 
             if (req.type === 'add' || req.type === 'put') {
               const at = clock()
-              const values = req.values.map((v: unknown) => (typeof v === 'object' && v !== null ? { ...v, updatedAt: at } : v))
+              const stamp = stampField(name)
+              const values = req.values.map((v: unknown) => (typeof v === 'object' && v !== null ? { ...v, [stamp]: at } : v))
               const result = await table.mutate({ ...req, values })
               const ids = values.map((v: unknown, i: number) => keyOf(table, v) ?? (typeof req.keys?.[i] === 'string' ? (req.keys[i] as string) : null))
               await track(down, name, req.trans, 'put', ids.filter((id: string | null): id is string => id !== null))

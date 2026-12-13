@@ -53,8 +53,10 @@ export interface SyncApi {
   login(email: string, password: string): Promise<Session>
   register(email: string, password: string): Promise<Session>
   refresh(session: Session): Promise<Session>
-  /** Записи, изменённые на сервере после курсора (по возрастанию `updated`). */
-  pull(session: Session, since: string, page: number, perPage: number): Promise<RemoteRecord[]>
+  /** Самое позднее `updated` на сервере к началу прохода; null — записей нет. Граница, чтобы новые записи не сдвигали страницы. */
+  pullCeiling?(session: Session, signal?: AbortSignal): Promise<string | null>
+  /** Записи после пары «updated + id» (по возрастанию), не новее `ceiling`. */
+  pull(session: Session, since: string, afterId: string, perPage: number, signal?: AbortSignal, ceiling?: string): Promise<RemoteRecord[]>
   /** Создать или обновить; false — сервер хранит более новую версию (наша устарела). */
   put(session: Session, record: RemotePut): Promise<boolean>
   /**
@@ -71,9 +73,24 @@ export interface SyncApi {
 export const BATCH_LIMIT = 50
 
 const RETRIES = 4
+const REQUEST_TIMEOUT_MS = 15_000
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms))
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -82,14 +99,20 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 export function createPocketBaseApi(base = '', fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
   /** Запрос с повторами: сеть, 429 и 5xx — до 4 попыток, задержка 0,4 → 0,8 → 1,6 с ± 30%. */
-  async function request(path: string, init: RequestInit, token?: string): Promise<{ status: number; body: unknown }> {
+  async function request(path: string, init: RequestInit, token?: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
     let lastError: unknown = null
     for (let attempt = 0; attempt < RETRIES; attempt++) {
-      if (attempt > 0) await sleep(400 * 2 ** (attempt - 1) * (0.7 + Math.random() * 0.6))
+      if (signal?.aborted) throw signal.reason
+      if (attempt > 0) await sleep(400 * 2 ** (attempt - 1) * (0.7 + Math.random() * 0.6), signal)
+      // Свой контроллер вместо AbortSignal.any/timeout: их нет в старых Safari.
+      const controller = new AbortController()
+      const abort = () => controller.abort()
+      const timer = setTimeout(abort, REQUEST_TIMEOUT_MS)
+      signal?.addEventListener('abort', abort, { once: true })
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' }
         if (token) headers.Authorization = token
-        const res = await fetchImpl(`${base}/api${path}`, { ...init, headers, signal: AbortSignal.timeout(15000) })
+        const res = await fetchImpl(`${base}/api${path}`, { ...init, headers, signal: controller.signal })
         const text = await res.text()
         let body: unknown = null
         try {
@@ -103,13 +126,25 @@ export function createPocketBaseApi(base = '', fetchImpl: typeof fetch = (...arg
         }
         return { status: res.status, body }
       } catch (e) {
+        if (signal?.aborted) throw e
         lastError = e
+      } finally {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', abort)
       }
     }
     // Сервер или шлюз временно недоступен (502–504) — это «нет связи», а не поломка: повторим позже.
     if (lastError instanceof SyncError && lastError.status >= 502 && lastError.status <= 504) throw new SyncError('offline', lastError.status)
     if (lastError instanceof SyncError) throw lastError
     throw new SyncError('offline', 0, lastError instanceof Error ? lastError.message : '')
+  }
+
+  /** Страница записей синхронизации как есть; форма ответа проверена. */
+  async function readPage(session: Session, query: URLSearchParams, signal?: AbortSignal): Promise<Record<string, unknown>[]> {
+    const { status, body } = await request(`/collections/${RECORDS}/records?${query.toString()}`, { method: 'GET' }, session.token, signal)
+    if (status === 401 || status === 403) throw new SyncError('auth', status)
+    if (status !== 200 || !isRecord(body) || !Array.isArray(body.items) || !body.items.every(isRecord)) throw new SyncError('server', status)
+    return body.items
   }
 
   function sessionFrom(body: unknown): Session {
@@ -152,22 +187,38 @@ export function createPocketBaseApi(base = '', fetchImpl: typeof fetch = (...arg
       return sessionFrom(body)
     },
 
-    async pull(session, since, page, perPage) {
-      const filter = since ? `updated > "${since}"` : ''
-      const q = new URLSearchParams({ sort: 'updated,id', page: String(page), perPage: String(perPage), skipTotal: '1' })
-      if (filter) q.set('filter', filter)
-      const { status, body } = await request(`/collections/${RECORDS}/records?${q.toString()}`, { method: 'GET' }, session.token)
-      if (status === 401 || status === 403) throw new SyncError('auth', status)
-      if (status !== 200 || !isRecord(body) || !Array.isArray(body.items)) throw new SyncError('server', status)
-      return body.items.filter(isRecord).map((r) => ({
-        id: String(r.id),
-        tbl: String(r.tbl),
-        rid: String(r.rid),
-        data: r.data,
-        deleted: r.deleted === true,
-        clientUpdatedAt: typeof r.clientUpdatedAt === 'number' ? r.clientUpdatedAt : 0,
-        updated: String(r.updated),
-      }))
+    async pullCeiling(session, signal) {
+      const [latest] = await readPage(
+        session,
+        new URLSearchParams({ sort: '-updated', fields: 'updated', page: '1', perPage: '1', skipTotal: '1' }),
+        signal,
+      )
+      if (!latest) return null
+      if (typeof latest.updated !== 'string' || !latest.updated) throw new SyncError('server', 200, 'invalid pull ceiling')
+      return latest.updated
+    },
+
+    async pull(session, since, afterId, perPage, signal, ceiling) {
+      const filters: string[] = []
+      if (since) {
+        const at = JSON.stringify(since)
+        filters.push(afterId ? `(updated > ${at} || (updated = ${at} && id > ${JSON.stringify(afterId)}))` : `updated >= ${at}`)
+      }
+      if (ceiling) filters.push(`updated <= ${JSON.stringify(ceiling)}`)
+      const q = new URLSearchParams({ sort: 'updated,id', page: '1', perPage: String(perPage), skipTotal: '1' })
+      if (filters.length > 0) q.set('filter', filters.join(' && '))
+      return (await readPage(session, q, signal)).map((r) => {
+        if (typeof r.id !== 'string' || typeof r.updated !== 'string') throw new SyncError('server', 200, 'invalid pull key')
+        return {
+          id: r.id,
+          tbl: String(r.tbl),
+          rid: String(r.rid),
+          data: r.data,
+          deleted: r.deleted === true,
+          clientUpdatedAt: typeof r.clientUpdatedAt === 'number' ? r.clientUpdatedAt : 0,
+          updated: r.updated,
+        }
+      })
     },
 
     async put(session, record) {

@@ -4,7 +4,7 @@
  */
 
 import { ru } from '../content/ru'
-import type { CheckinStatus, Task } from '../db/types'
+import type { Checkin, Task } from '../db/types'
 import { today } from '../engine/dates'
 import type { BridgeAction } from '../engine/coach/bridges'
 import { grcsDomainOf } from '../engine/coach/cbtStageMachine'
@@ -167,26 +167,22 @@ export async function executeBridgeAction(
     case 'mark_mini': {
       const habitStore = useHabitStore.getState()
       const todayStr = today()
-      const prevStatus = new Map<string, CheckinStatus | null>()
+      const previous = new Map<string, Checkin | null>()
       for (const id of action.habitIds) {
         const exists = habitStore.habits.some((h) => h.id === id && !h.archived)
         if (!exists) continue
         const existingCheckin = habitStore.checkins.find((c) => c.habitId === id && c.date === todayStr)
-        prevStatus.set(id, existingCheckin?.status ?? null)
+        previous.set(id, existingCheckin ?? null)
         await useHabitStore.getState().mark(id, 'mini')
       }
-      if (prevStatus.size === 0) return { ok: false, label: ru.common.saveError }
+      if (previous.size === 0) return { ok: false, label: ru.common.saveError }
       markApplied()
       return {
         ok: true,
         label: ru.coachAi.bridge.executed.mark_mini,
         undo: wrapUndo(async () => {
-          for (const [habitId, old] of prevStatus.entries()) {
-            if (old === null || old === 'progress') {
-              await useHabitStore.getState().clearToday(habitId)
-            } else {
-              await useHabitStore.getState().mark(habitId, old)
-            }
+          for (const [habitId, checkin] of previous) {
+            await useHabitStore.getState().restoreToday(habitId, checkin)
           }
         }),
       }

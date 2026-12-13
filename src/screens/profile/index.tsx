@@ -2,39 +2,32 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  BarChart3,
   Bell,
   Camera,
   ChevronRight,
   Cloud,
   Database,
-  Flame,
   LifeBuoy,
-  MessageCircle,
   Palette,
-  Settings,
   Sparkles,
 } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, EntityTile, Icon, Screen, SectionTitle } from '../../design/components'
+import { Card, Icon, ListRow, Screen, SectionTitle } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
-import { openChatSheet } from '../../design/navigation'
 import { AvatarError, processAvatarFile } from '../../state/avatar'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useDeviceStore } from '../../state/device'
 import { useRecoveryView } from '../../state/planView'
 import { useProfileStore } from '../../state/profile'
-import { useProgress } from '../../state/progress'
 import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { UserAvatar } from '../shell/UserAvatar'
 import { ProfileSettingsSheet, type SettingsSectionId } from './ProfileSettingsSheet'
 
 /**
- * Профиль и настройки — единый плиточный хаб в стиле Stride (iOS 26 HIG):
- * карточка профиля с кастомной аватаркой, «Мой ритм», плитки всех разделов настроек
- * и быстрый переход в шторку с нужной секцией.
+ * Профиль и настройки: карточка профиля с аватаркой и список разделов в стиле iOS Settings;
+ * строка открывает шторку сразу на нужной секции. Прогресс и чат доступны из «Плана» и таб-бара.
  */
 export function ProfileScreen() {
   const m = useMotion()
@@ -47,7 +40,7 @@ export function ProfileScreen() {
   const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
   const coachSettings = useCoachAiStore((s) => s.settings)
   const toast = useUiStore((s) => s.toast)
-  const progress = useProgress()
+
   const recovery = useRecoveryView()
 
   const avatarInput = useRef<HTMLInputElement>(null)
@@ -98,24 +91,8 @@ export function ProfileScreen() {
     ? ru.profile.settingsItems.coachOn(ru.coachAi.tones[coachToneKey]?.title ?? '')
     : ru.profile.settingsItems.coachOff
 
-  const trailing = (
-    <motion.button
-      type="button"
-      whileTap={m.pressIcon.whileTap}
-      transition={m.spring}
-      onClick={() => {
-        haptic()
-        openSettings('root')
-      }}
-      aria-label={ru.profile.settingsTitle}
-      className="touch flex items-center justify-center text-accent"
-    >
-      <Icon icon={Settings} size={22} />
-    </motion.button>
-  )
-
   return (
-    <Screen title={ru.screens.profile} trailing={trailing} back="/today">
+    <Screen title={ru.screens.profile} back="/today">
       <Card padding={2} className="flex items-center gap-2">
         <motion.button
           type="button"
@@ -166,157 +143,62 @@ export function ProfileScreen() {
         </motion.button>
       </Card>
 
-      <SectionTitle>{ru.profile.rhythmTitle}</SectionTitle>
-      <div className="grid grid-cols-2 gap-1">
-        <EntityTile
-          wide
-          flipped={false}
-          color="var(--color-ring-green)"
-          label={ru.profile.rhythmOpen}
-          onPress={() => navigate('/progress')}
-          leading={
-            <div className="flex w-full items-center justify-between gap-1">
-              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
-                <Icon icon={BarChart3} size={20} />
-              </span>
-              <span className="flex items-center gap-1 text-caption font-semibold tabular-nums text-label-secondary">
-                <span className="inline-flex items-center gap-0.5 text-warning">
-                  <Icon icon={Flame} size={13} />
-                  {progress.records.bestStreak}
-                </span>
-                <span>·</span>
-                <span>{progress.records.doneDays}</span>
-                <span>·</span>
-                <span className="text-ring-green-label">
-                  {ru.progress.earnedOf(progress.earnedCount, progress.achievements.length)}
-                </span>
-              </span>
-            </div>
-          }
-          title={ru.profile.progressRowTitle}
-          meta={<span className="truncate">{ru.profile.progressRowHint}</span>}
-          progress={progress.achievements.length > 0 ? progress.earnedCount / progress.achievements.length : null}
-        />
-      </div>
-
       <SectionTitle>{ru.profile.systemTitle}</SectionTitle>
-      <div className="grid grid-cols-2 gap-1">
-        <EntityTile
-          flipped={false}
-          color={syncStatus === 'error' ? 'var(--color-warning)' : 'var(--color-accent)'}
-          label={`${ru.profile.settingsItems.account}. ${session ? ru.sync.status[syncStatus] : ru.profile.settingsItems.accountOff}`}
-          onPress={() => openSettings('account')}
-          leading={
-            <span
-              className={[
-                'flex size-[var(--stride-list-icon)] items-center justify-center rounded-full',
-                syncStatus === 'error'
-                  ? 'bg-warning/15 text-warning'
-                  : session
-                    ? 'bg-accent/15 text-accent'
-                    : 'bg-fill text-label-secondary',
-              ].join(' ')}
-            >
-              <Icon icon={Cloud} size={20} />
-            </span>
+      <Card padding={2} className="flex flex-col">
+        <ListRow
+          icon={Cloud}
+          iconTone={
+            syncStatus === 'error'
+              ? 'bg-warning/15 text-warning'
+              : session
+                ? 'bg-accent/15 text-accent'
+                : 'bg-fill text-label-secondary'
           }
           title={ru.profile.settingsItems.account}
-          meta={
-            <span className="truncate tabular-nums">
-              {session ? (syncTime ? `${ru.sync.status[syncStatus]} · ${syncTime}` : ru.sync.status[syncStatus]) : ru.profile.settingsItems.accountOff}
-            </span>
-          }
+          value={session ? accountHint : ru.profile.settingsItems.accountOff}
+          onPress={() => openSettings('account')}
         />
-
-        <EntityTile
-          flipped={false}
-          color="var(--color-ring-blue)"
-          label={`${ru.profile.settingsItems.coach}. ${coachStatusText}`}
-          onPress={() => openSettings('coach')}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-              <Icon icon={Sparkles} size={20} />
-            </span>
-          }
+        <ListRow
+          divider
+          icon={Sparkles}
+          iconTone="bg-ring-blue/15 text-ring-blue-label"
           title={ru.profile.settingsItems.coach}
-          meta={<span className="truncate">{coachStatusText}</span>}
+          value={coachStatusText}
+          onPress={() => openSettings('coach')}
         />
-
-        <EntityTile
-          flipped={false}
-          color="var(--color-warning)"
-          label={`${ru.profile.reminders}. ${profile.settings.reminderTime ?? ru.profile.remindersOff}`}
-          onPress={() => openSettings('reminders')}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-warning/15 text-warning">
-              <Icon icon={Bell} size={20} />
-            </span>
-          }
+        <ListRow
+          divider
+          icon={Bell}
+          iconTone="bg-warning/15 text-warning"
           title={ru.profile.reminders}
-          meta={<span className="truncate tabular-nums">{profile.settings.reminderTime ?? ru.profile.remindersOff}</span>}
+          value={profile.settings.reminderTime ?? ru.profile.remindersOff}
+          onPress={() => openSettings('reminders')}
         />
-
-        <EntityTile
-          flipped={false}
-          color="var(--color-ring-blue)"
-          label={`${ru.plan.recovery.title}. ${recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}`}
-          onPress={() => navigate('/recovery')}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-              <Icon icon={LifeBuoy} size={20} />
-            </span>
-          }
+        <ListRow
+          divider
+          icon={LifeBuoy}
+          iconTone="bg-ring-blue/15 text-ring-blue-label"
           title={ru.tabs.recovery}
-          meta={
-            <span className="truncate tabular-nums">
-              {recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}
-            </span>
-          }
+          value={recovery.plan.enabled ? ru.profile.recoveryOn(recovery.days) : ru.profile.recoveryOff}
+          onPress={() => navigate('/recovery')}
         />
-
-        <EntityTile
-          flipped={false}
-          color="var(--color-ring-green)"
-          label={`${ru.profile.settingsItems.appearance}. ${ru.profile.themes[theme]}`}
-          onPress={() => openSettings('appearance')}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
-              <Icon icon={Palette} size={20} />
-            </span>
-          }
+        <ListRow
+          divider
+          icon={Palette}
+          iconTone="bg-ring-green/15 text-ring-green-label"
           title={ru.profile.settingsItems.appearance}
-          meta={<span className="truncate">{ru.profile.themes[theme]}</span>}
+          value={ru.profile.themes[theme]}
+          onPress={() => openSettings('appearance')}
         />
-
-        <EntityTile
-          flipped={false}
-          color="var(--color-ring-red)"
-          label={`${ru.profile.data}. ${ru.profile.settingsItems.dataShort}`}
-          onPress={() => openSettings('data')}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-red/15 text-ring-red-label">
-              <Icon icon={Database} size={20} />
-            </span>
-          }
+        <ListRow
+          divider
+          icon={Database}
+          iconTone="bg-ring-red/15 text-ring-red-label"
           title={ru.profile.data}
-          meta={<span className="truncate">{ru.profile.settingsItems.dataShort}</span>}
+          value={ru.profile.settingsItems.dataShort}
+          onPress={() => openSettings('data')}
         />
-
-        <EntityTile
-          wide
-          flipped={false}
-          color="var(--color-accent)"
-          label={`${ru.coachAi.chat.title}. ${ru.coachAi.chat.subtitle}`}
-          onPress={() => openChatSheet()}
-          leading={
-            <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
-              <Icon icon={MessageCircle} size={20} />
-            </span>
-          }
-          title={ru.coachAi.chat.title}
-          meta={<span className="truncate">{ru.coachAi.chat.subtitle}</span>}
-        />
-      </div>
+      </Card>
 
       <input
         ref={avatarInput}

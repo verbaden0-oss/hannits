@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ru } from '../../content/ru'
-import { Button } from '../../design/components'
+import { Button, Toggle } from '../../design/components'
 import { describeSyncError, useSyncStore } from '../../state/sync'
 
 export interface AccountFormProps {
@@ -19,6 +19,7 @@ export function AccountForm({ onDone, allowRegistration = true, onBusyChange }: 
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [includePrivate, setIncludePrivate] = useState(false)
 
   const pending = useSyncStore((s) => s.pending)
   const resolvePending = useSyncStore((s) => s.resolvePending)
@@ -59,7 +60,7 @@ export function AccountForm({ onDone, allowRegistration = true, onBusyChange }: 
     setWorking(true)
     setError(null)
     try {
-      await resolvePending(choice)
+      await resolvePending(choice, { includePrivate })
       await onDone?.()
     } catch (e) {
       setError(describeSyncError(e))
@@ -81,6 +82,9 @@ export function AccountForm({ onDone, allowRegistration = true, onBusyChange }: 
         <Button variant="secondary" className="bg-background" onClick={() => void resolve('merge')} disabled={busy}>
           {ru.sync.otherDataMerge}
         </Button>
+        <Toggle checked={includePrivate} onChange={setIncludePrivate} disabled={busy} label={ru.sync.otherDataIncludePrivate}>
+          {ru.sync.otherDataIncludePrivate}
+        </Toggle>
         <Button variant="ghost" onClick={cancelPending} disabled={busy}>
           {ru.common.cancel}
         </Button>

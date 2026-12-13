@@ -63,6 +63,8 @@ interface HabitState {
   acceptProposal(habitId: string): Promise<void>
   /** «Позже»: убрать предложение до следующего пересчёта. */
   declineProposal(habitId: string): Promise<void>
+  /** Вернуть сегодняшнюю отметку ровно такой, какой она была (вместе со счётчиком); null — отметки не было. */
+  restoreToday(habitId: string, checkin: Checkin | null): Promise<void>
   /** Снять сегодняшнюю отметку (любой статус). */
   clearToday(habitId: string): Promise<void>
   /** В архив; тост с «Отменить». */
@@ -77,6 +79,24 @@ interface HabitState {
 
 function newId(): string {
   return crypto.randomUUID()
+}
+
+/** Запасной срок, если кадр не наступил (вкладка в фоне). */
+const PAINT_FALLBACK_MS = 120
+
+/** Выполнить после ближайшей отрисовки, чтобы отметка появилась мгновенно. Без экрана (тесты) — сразу. */
+async function afterPaint(job: () => Promise<void>): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function') return job()
+  let started = false
+  const run = () => {
+    if (started) return
+    started = true
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+    void job().catch(() => undefined)
+  }
+  const frame = requestAnimationFrame(run)
+  const timer = setTimeout(run, PAINT_FALLBACK_MS)
 }
 
 /** Порядок привычек: по sortOrder (нет — в конец), при равенстве — по дате создания. */
@@ -285,7 +305,7 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     }
     await recompute(habit, date)
     // Награда — только за отметку, а не за её снятие.
-    if (!wasDone) await afterCheckin(date)
+    if (!wasDone) await afterPaint(() => afterCheckin(date))
   },
 
   async mark(habitId, status) {
@@ -295,7 +315,7 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     if (status === 'freeze' && !(get().streaks[habitId]?.freezeAvailable ?? true)) return
     await writeCheckin(habitId, date, status)
     await recompute(habit, date)
-    if (status === 'done' || status === 'mini') await afterCheckin(date)
+    if (status === 'done' || status === 'mini') await afterPaint(() => afterCheckin(date))
   },
 
   async bumpCount(habitId) {
@@ -303,14 +323,18 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     const target = habit?.targetCount ?? 0
     if (!habit || target < 2) return
     const date = today()
-    const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
-    const prev = existing?.count ?? (existing && (existing.status === 'done' || existing.status === 'mini') ? target : 0)
-    const next = Math.min(target, prev + 1)
-    const status: CheckinStatus = next >= target ? 'done' : 'progress'
-    await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status, count: next })
+    // Чтение и запись — одной транзакцией: быстрые касания подряд не теряются.
+    const { prev, next } = await db.transaction('rw', db.checkins, async () => {
+      const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
+      const before = existing?.count ?? (existing && (existing.status === 'done' || existing.status === 'mini') ? target : 0)
+      const after = Math.min(target, before + 1)
+      const status: CheckinStatus = after >= target ? 'done' : 'progress'
+      await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status, count: after })
+      return { prev: before, next: after }
+    })
     await recompute(habit, date)
     // Награда — только в момент достижения цели дня, а не на каждом шаге.
-    if (next >= target && prev < target) await afterCheckin(date)
+    if (next >= target && prev < target) await afterPaint(() => afterCheckin(date))
   },
 
   async markYesterday(habitId) {
@@ -353,6 +377,14 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     const updated: Habit = { ...habit, proposalSnoozedAt: today() }
     await db.habits.put(updated)
     set({ habits: get().habits.map((h) => (h.id === habitId ? updated : h)) })
+  },
+
+  async restoreToday(habitId, checkin) {
+    const habit = get().habits.find((h) => h.id === habitId)
+    if (!habit) return
+    if (!checkin) return get().clearToday(habitId)
+    await db.checkins.put(checkin)
+    await recompute(habit, today())
   },
 
   async clearToday(habitId) {

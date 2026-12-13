@@ -3,7 +3,7 @@
 .splash {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -11,6 +11,13 @@
   gap: var(--stride-splash-gap);
   background-color: var(--stride-color-background);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Уходящая заставка сразу пропускает касания к экрану под ней. */
+.splash--leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--stride-splash-leave) ease-out;
 }
 
 .splash-mark {
@@ -96,6 +103,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .splash--leaving {
+    transition: none;
+  }
   .splash-mark {
     animation: none;
   }

@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './splash.css'
 import { ru } from '../../content/ru'
 
 const SPLASH_MS = 2400
 const REDUCED_SPLASH_MS = 400
+/** Длительность исчезновения; то же значение — в токене --stride-splash-leave. */
+const LEAVE_MS = 280
 
 /** Заставка с выбранными открытыми дугами; касание пропускает показ. */
 export function Splash({ onDone }: { onDone: () => void }) {
   const done = useRef(false)
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
+  const [leaving, setLeaving] = useState(false)
 
   const finish = useCallback(() => {
     if (done.current) return
     done.current = true
-    onDoneRef.current()
+    setLeaving(true)
   }, [])
 
   useEffect(() => {
@@ -23,8 +26,14 @@ export function Splash({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(timer)
   }, [finish])
 
+  useEffect(() => {
+    if (!leaving) return
+    const timer = window.setTimeout(() => onDoneRef.current(), LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+
   return (
-    <div className="splash" onPointerDown={finish}>
+    <div className={leaving ? 'splash splash--leaving' : 'splash'} onPointerDown={finish}>
       <svg className="splash-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <path
           className="splash-arc splash-arc--coral"

@@ -127,6 +127,10 @@
   --stride-shadow-tabbar: 0 8px 28px color-mix(in srgb, var(--stride-color-shadow) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 18%, transparent);
   --stride-shadow-tab-pill: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 22%, transparent), 0 1px 6px color-mix(in srgb, var(--stride-color-accent) 16%, transparent);
   --stride-shadow-orb: 0 4px 14px color-mix(in srgb, var(--stride-color-accent) 36%, transparent), 0 0 0 3px color-mix(in srgb, var(--stride-color-card) 86%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-on-accent) 32%, transparent);
+  --stride-shadow-orb-raised: 0 7px 20px color-mix(in srgb, var(--stride-color-accent) 48%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--stride-color-card) 92%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-on-accent) 40%, transparent);
+  --stride-shadow-icon-badge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 24%, transparent), 0 1px 3px color-mix(in srgb, var(--stride-color-shadow) 6%, transparent);
+  --stride-shadow-glyph: 0 1px 2px color-mix(in srgb, currentColor 18%, transparent);
+  --stride-shadow-edge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 14%, transparent);
   --stride-shadow-spark: 0 1px 3px color-mix(in srgb, var(--stride-color-accent) 28%, transparent);
   --stride-add-button-size: 56px;
   --stride-add-button-overlap: 20px;
@@ -174,7 +178,16 @@
   --stride-confetti-h: 10px;
   --stride-confetti-radius: 2px;
 
+  /* Двухтоновые иконки: доля заливки замкнутых фигур */
+  --stride-icon-fill-circle: 0.16;
+  --stride-icon-fill-path: 0.15;
+  --stride-icon-fill-box: 0.14;
+
+  /* Появление карточек экрана по очереди */
+  --stride-stagger-shift: 8px;
+
   /* Сплэш */
+  --stride-splash-leave: 280ms;
   --stride-splash-size: 120px;
   --stride-splash-gap: 12px;
   --stride-splash-stroke: 11px; /* в единицах viewBox 120 — как пропорции иконки */

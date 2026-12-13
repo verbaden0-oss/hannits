@@ -7,6 +7,7 @@ import type {
   Goal,
   Habit,
   LapseReview,
+  PersonaClaim,
   Profile,
   RecoveryPlan,
   Reflection,
@@ -24,7 +25,7 @@ import { changeTrackingMiddleware, type OutboxEntry, type SyncMeta } from './cha
 export * from './types'
 
 /** Версия схемы: каждое изменение — новая версия с upgrade, старые не редактируются (PLAN §6). */
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 /**
  * База `stride`.
@@ -34,9 +35,11 @@ export const SCHEMA_VERSION = 7
  * v4 — «План»: задачи и цели (синхронизируются) и локальные таблицы восстановления.
  * v5 — добавлена таблица памяти ИИ Наставника. В SYNCED_TABLES входят привычки,
  * отметки, навыки, сессии, карточки, рефлексии, профиль, задачи, цели и coachMemory.
- * Личные таблицы «Опоры» (план, мысли и разборы срывов) остаются локальными и переносятся
- * только через приватный блок JSON-копии; список src/db/changeTracking.ts — источник истины.
  * v6 — у рефлексий появились необязательные оценки энергии и стресса; старые записи остаются совместимыми.
+ * v7 — журнал тяги, разбор случая и беседы с Наставником.
+ * v8 — таблица `personaClaims`; личные таблицы «Опоры» и беседы вошли в SYNCED_TABLES
+ * (список в src/db/changeTracking.ts — источник истины). Версию ниже 8 выпускать нельзя:
+ * на устройствах с рабочей сборкой база уже открыта восьмой версией.
  */
 export class StrideDB extends Dexie {
   catalog!: EntityTable<CatalogItem, 'id'>
@@ -56,6 +59,7 @@ export class StrideDB extends Dexie {
   caseFormulation!: EntityTable<CaseFormulation, 'id'>
   therapySessions!: EntityTable<TherapySession, 'id'>
   coachMemory!: EntityTable<CoachMemoryRecord, 'id'>
+  personaClaims!: EntityTable<PersonaClaim, 'id'>
   _outbox!: EntityTable<OutboxEntry, 'key'>
   _sync!: EntityTable<SyncMeta, 'key'>
 
@@ -104,6 +108,7 @@ export class StrideDB extends Dexie {
       caseFormulation: 'id',
       therapySessions: 'id, updatedAt, mode',
     })
+    this.version(8).stores({ personaClaims: 'id, dimension, status, updatedAt' })
     this.use(changeTrackingMiddleware)
   }
 }

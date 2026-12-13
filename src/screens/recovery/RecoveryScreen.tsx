@@ -26,6 +26,7 @@ import { useRecoveryStore } from '../../state/recovery'
 import { useSyncStore } from '../../state/sync'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
+import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { MoodTracker } from './MoodTracker'
@@ -124,7 +125,7 @@ export function RecoveryScreen() {
 
   const plan = view.plan
 
-  // Поддержка прямых ссылок ?open=thought|lapse|urge|safety|coping|casino|distortions|logic (из плашек и глазика Чата).
+  // Прямые ссылки ?open=thought|lapse|urge|urges|reviews|plan|safety|coping|casino|distortions|logic (плашки и источники Чата).
   useEffect(() => {
     const target = searchParams.get('open')
     if (!target) return
@@ -133,6 +134,8 @@ export function RecoveryScreen() {
     else if (target === 'thought-new') setThoughtOpen(true)
     else if (target === 'lapse') setLapseOpen(true)
     else if (target === 'urge') setUrgeOpen(true)
+    else if (target === 'urges' || target === 'reviews') setHistoryTab(target)
+    else if (target === 'plan') setSupportPlanOpen(true)
     else if (target === 'casino') setCasinoOpen(true)
     else if (target === 'motivation') setMotivationOpen(true)
     else if (target === 'distortions') setDistortionsOpen(true)
@@ -286,6 +289,7 @@ export function RecoveryScreen() {
           trailing={
             <div className="flex items-center">
               <ChatButton />
+              <AddButton />
               <motion.button
                 type="button"
                 whileTap={m.pressIcon.whileTap}
@@ -363,8 +367,6 @@ export function RecoveryScreen() {
               else setHistoryTab(tab)
             }}
           />
-
-          <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
         </Screen>
       )}
 

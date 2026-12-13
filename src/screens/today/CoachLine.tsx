@@ -120,7 +120,7 @@ export function CoachLine({
             <button
               type="button"
               onClick={onAsk}
-              aria-label={ru.coachAi.chat.openAria}
+              aria-label={ru.coachAi.chat.details}
               className="touch flex items-center gap-0.5 rounded-full px-1 text-caption font-semibold text-accent"
             >
               <span className="relative flex items-center">
@@ -132,7 +132,7 @@ export function CoachLine({
                   />
                 )}
               </span>
-              {!bridge && <span>{ru.coachAi.chat.open}</span>}
+              {!bridge && <span>{ru.coachAi.chat.details}</span>}
             </button>
           )}
         </div>

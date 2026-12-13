@@ -10,6 +10,8 @@ import { DISTORTIONS, isDistortionId, toggleDistortion } from '../engine/coach/d
 import { detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
 
+const NO_NOTES = { notesAvailable: false, notesConsentAt: null, personaMap: false }
+
 class MemoryStorage {
   private values = new Map<string, string>()
   get length() {
@@ -43,6 +45,7 @@ describe('Thought AI & Crisis Guard (#102)', () => {
         enabled: true,
         push: false,
         tone: 'direct',
+        ...NO_NOTES,
       },
       hasThoughtConsent: false,
     })

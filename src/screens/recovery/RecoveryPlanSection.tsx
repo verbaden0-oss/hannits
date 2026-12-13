@@ -41,7 +41,7 @@ export function RecoveryPlanSection({
       <SectionTitle>
         <span id="recovery-rhythm-heading">{ru.plan.recovery.tile.rhythmPlanTitle}</span>
       </SectionTitle>
-      <div className="grid grid-cols-2 gap-1">
+      <div className="flex flex-col gap-1.5">
         <RhythmTile
           size="compact"
           view={view}

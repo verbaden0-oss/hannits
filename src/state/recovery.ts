@@ -1,6 +1,6 @@
 /**
- * Восстановление — только на устройстве. Эти таблицы не входят в SYNCED_TABLES;
- * личные данные попадают только в отдельную ручную JSON-копию.
+ * Восстановление: план, разборы срывов, мысли и журнал тяги.
+ * Таблицы входят в SYNCED_TABLES как личные (PRIVATE_TABLES в db/changeTracking.ts).
  */
 
 import { create } from 'zustand'
@@ -17,7 +17,7 @@ import type {
   UrgeEntry,
 } from '../db/types'
 import { today } from '../engine/dates'
-import { clearUrges, loadUrgesFromDb, urgeLog } from './urges'
+import { clearUrges, importUrges, loadUrgesFromDb, urgeLog } from './urges'
 
 export const defaultRecoveryPlan: RecoveryPlan = {
   id: 'me',
@@ -47,7 +47,8 @@ interface RecoveryState {
   reviews: LapseReview[]
   thoughts: ThoughtRecord[]
   urges: UrgeEntry[]
-  load(): Promise<void>
+  /** `seed = false` — перечитать после синхронизации или стирания, ничего не создавая в пустых таблицах. */
+  load(seed?: boolean): Promise<void>
   /** Перечитать журнал тяги после записи из практики. */
   refreshUrges(): void
   update(patch: Partial<Omit<RecoveryPlan, 'id'>>): Promise<void>
@@ -70,7 +71,7 @@ interface RecoveryState {
   clear(): Promise<void>
 }
 
-async function loadPlan(): Promise<RecoveryPlan> {
+async function loadPlan(seed: boolean): Promise<RecoveryPlan> {
   const saved = await db.recoveryPlan.get('me')
   if (saved) {
     return {
@@ -80,7 +81,7 @@ async function loadPlan(): Promise<RecoveryPlan> {
       copingCards: saved.copingCards ?? [],
     }
   }
-  await db.recoveryPlan.add(defaultRecoveryPlan)
+  if (seed) await db.recoveryPlan.add(defaultRecoveryPlan)
   return defaultRecoveryPlan
 }
 
@@ -91,14 +92,15 @@ export const useRecoveryStore = create<RecoveryState>()((set, get) => ({
   thoughts: [],
   urges: [],
 
-  async load() {
+  async load(seed = true) {
     const [plan, reviews, thoughts, dbUrges] = await Promise.all([
-      loadPlan(),
+      loadPlan(seed),
       db.lapseReviews.toArray(),
       db.thoughtRecords.toArray(),
-      loadUrgesFromDb(),
+      loadUrgesFromDb(seed),
     ])
-    const urges = dbUrges.length > 0 ? dbUrges : urgeLog()
+    const urges = dbUrges.length > 0 || !seed ? dbUrges : urgeLog()
+    if (!seed) importUrges(urges, 'replace')
     set({ plan, reviews, thoughts, urges, loaded: true })
   },
 

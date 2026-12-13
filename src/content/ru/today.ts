@@ -114,8 +114,7 @@ export const ruToday = {
     tipWhy: 'Почему это работает',
     tipHint: 'Коснись — почему это работает',
     tipOpen: 'Открыть совет дня',
-    secondaryTitle: 'Советы и предложения',
-    secondaryCount: (n: number) => `${n} ${plural(n, 'новое предложение', 'новых предложения', 'новых предложений')}`,
+
     sosQuick: 'SOS',
     sosOpen: 'Открыть упражнение SOS',
     actionPlan: 'План и WOOP',

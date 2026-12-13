@@ -8,10 +8,20 @@ import type { AiBridgeProposal, ChatWidgetSpec } from '../engine/coach/bridges'
 import type { CoachBriefV1 } from '../engine/coach/brief'
 import type { ChatSnapshotV2, CoachMemoryCategory, CoachMemoryUpdate } from '../engine/coach/chatContext'
 import type { ClinicalContextV1 } from '../engine/coach/clinicalContext'
+import type { AgentState } from '../engine/coach/agentDesk'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
 import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
 import { parseGeneratedMungerExample, type GeneratedMungerExample } from '../engine/mungerTraining'
+import type { CoachSource } from './types'
+
+/** Развёрнутые ответы с опорой на заметки считаются дольше обычных запросов. */
+const LINE_TIMEOUT_MS = 45_000
+const ANALYSIS_TIMEOUT_MS = 65_000
+const CHAT_TIMEOUT_MS = 125_000
+const AGENT_TIMEOUT_MS = 12_000
+const MAX_HISTORY_TEXTS = 14
+const MAX_HISTORY_TEXT_LENGTH = 1200
 
 export interface CoachSettings {
   enabled: boolean
@@ -20,7 +30,15 @@ export interface CoachSettings {
   consent_at?: string | null
   pacing?: string | null
   pacing_at?: string | null
+  /** Сервер умеет работать с заметками этого аккаунта. */
+  notesAvailable: boolean
+  /** Когда человек разрешил Наставнику читать заметки и личные записи; null — не разрешал. */
+  notesConsentAt: string | null
+  /** Вести «Карту личности» в Obsidian. */
+  personaMap: boolean
 }
+
+export type CoachSettingsPatch = Partial<CoachSettings> & { notesConsent?: boolean }
 
 export interface CoachLineResult {
   text: string
@@ -111,32 +129,58 @@ export async function coachRequest<T>(
   return json as T
 }
 
-export async function getCoachSettings(token: string): Promise<CoachSettings> {
-  const res = await coachRequest<{ settings: CoachSettings }>(token, 'settings', 'GET')
-  return (
-    res?.settings ?? {
-      enabled: false,
-      push: false,
-      tone: 'direct',
-      consent_at: null,
-      pacing: null,
-      pacing_at: null,
-    }
-  )
+export const defaultCoachSettings: CoachSettings = {
+  enabled: false,
+  push: false,
+  tone: 'direct',
+  consent_at: null,
+  pacing: null,
+  pacing_at: null,
+  notesAvailable: false,
+  notesConsentAt: null,
+  personaMap: false,
 }
 
-export async function saveCoachSettings(settings: Partial<CoachSettings>, token: string): Promise<CoachSettings> {
-  const res = await coachRequest<{ settings: CoachSettings }>(token, 'settings', 'PUT', settings)
-  return (
-    res?.settings ?? {
-      enabled: Boolean(settings.enabled),
-      push: Boolean(settings.push),
-      tone: settings.tone ?? 'direct',
-      consent_at: settings.consent_at ?? null,
-      pacing: settings.pacing ?? null,
-      pacing_at: null,
-    }
-  )
+/** Согласие действует, только пока сервер подтверждает доступ к заметкам, а карта личности — только при согласии. */
+function normalizeSettings(raw: Partial<CoachSettings> | null | undefined): CoachSettings {
+  const notesAvailable = raw?.notesAvailable === true
+  const consent = raw?.notesConsentAt
+  const notesConsentAt = notesAvailable && typeof consent === 'string' && consent.trim() ? consent : null
+  return {
+    ...defaultCoachSettings,
+    ...raw,
+    notesAvailable,
+    notesConsentAt,
+    personaMap: notesConsentAt !== null && raw?.personaMap === true,
+  }
+}
+
+export async function getCoachSettings(token: string): Promise<CoachSettings> {
+  return normalizeSettings((await coachRequest<{ settings?: Partial<CoachSettings> }>(token, 'settings', 'GET'))?.settings)
+}
+
+export async function saveCoachSettings(settings: CoachSettingsPatch, token: string): Promise<CoachSettings> {
+  const res = await coachRequest<{ settings?: Partial<CoachSettings> }>(token, 'settings', 'PUT', settings)
+  // Без подтверждения сервера нельзя считать, что согласие записано или отозвано.
+  if (!res?.settings) throw new CoachError('coach-bad-output', 502)
+  return normalizeSettings(res.settings)
+}
+
+function parseSources(value: unknown): CoachSource[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const filled = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
+  const sources: CoachSource[] = []
+  for (const item of value as unknown[]) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Record<string, unknown>
+    if (raw.kind === 'note' && filled(raw.vault) && filled(raw.path)) sources.push({ kind: 'note', vault: raw.vault, path: raw.path })
+    else if (raw.kind === 'stride' && filled(raw.table) && filled(raw.id)) sources.push({ kind: 'stride', table: raw.table, id: raw.id })
+  }
+  return sources.length > 0 ? sources : undefined
+}
+
+function withParsedSources<T extends { sources?: CoachSource[] }>(result: T | null): T | null {
+  return result?.sources ? { ...result, sources: parseSources(result.sources) } : result
 }
 
 export async function deleteCoachSettings(token: string): Promise<void> {
@@ -155,7 +199,7 @@ export async function updateCoachState(
 }
 
 export async function fetchCoachLine(brief: CoachBriefV1, token: string): Promise<CoachLineResult | null> {
-  return coachRequest<CoachLineResult>(token, 'line', 'POST', { brief }, 12_000)
+  return coachRequest<CoachLineResult>(token, 'line', 'POST', { brief }, LINE_TIMEOUT_MS)
 }
 
 export async function fetchCoachThought(
@@ -163,11 +207,12 @@ export async function fetchCoachThought(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachThoughtResult | null> {
-  return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, 20_000, signal)
+  return coachRequest<CoachThoughtResult>(token, 'thought', 'POST', { thought }, ANALYSIS_TIMEOUT_MS, signal)
 }
 
 export interface CoachInsightsResult {
   cards: WeeklyInsightCard[]
+  sources?: CoachSource[]
 }
 
 export async function fetchCoachInsights(
@@ -176,7 +221,9 @@ export async function fetchCoachInsights(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachInsightsResult | null> {
-  return coachRequest<CoachInsightsResult>(token, 'insights', 'POST', { week, brief }, 20_000, signal)
+  return withParsedSources(
+    await coachRequest<CoachInsightsResult>(token, 'insights', 'POST', { week, brief }, ANALYSIS_TIMEOUT_MS, signal),
+  )
 }
 
 export interface CoachClientEvent {
@@ -226,7 +273,7 @@ export async function fetchCoachLapseAnalysis(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachLapseResult | null> {
-  return coachRequest<CoachLapseResult>(token, 'lapse', 'POST', input, 20_000, signal)
+  return coachRequest<CoachLapseResult>(token, 'lapse', 'POST', input, ANALYSIS_TIMEOUT_MS, signal)
 }
 
 export interface SuggestedHabitDraft {
@@ -248,7 +295,7 @@ export async function fetchHabitSuggestions(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachSuggestHabitsResult | null> {
-  return coachRequest<CoachSuggestHabitsResult>(token, 'suggest-habits', 'POST', { goalTitle }, 20_000, signal)
+  return coachRequest<CoachSuggestHabitsResult>(token, 'suggest-habits', 'POST', { goalTitle }, ANALYSIS_TIMEOUT_MS, signal)
 }
 
 export interface CoachChatMessage {
@@ -275,6 +322,25 @@ export interface CoachChatResult {
   widgets?: ChatWidgetSpec[]
   memoryNote?: { category: CoachMemoryCategory; text: string } | null
   memoryUpdates?: CoachMemoryUpdate[]
+  /** Заметки и записи, на которые опирался ответ. */
+  sources?: CoachSource[]
+  /** К какому вопросу Наставник предложил вернуться позже. */
+  followUp?: CoachFollowUp | null
+}
+
+export interface CoachFollowUp {
+  question: string
+  when: 'tonight' | 'tomorrow' | 'later'
+}
+
+function isFollowUp(value: unknown): value is CoachFollowUp {
+  if (!value || typeof value !== 'object') return false
+  const raw = value as Partial<CoachFollowUp>
+  return (
+    typeof raw.question === 'string' &&
+    raw.question.trim().length > 0 &&
+    (raw.when === 'tonight' || raw.when === 'tomorrow' || raw.when === 'later')
+  )
 }
 
 export interface CoachChatTurnParams {
@@ -284,6 +350,52 @@ export interface CoachChatTurnParams {
   snapshot?: ChatSnapshotV2 | null
   clinicalContext?: ClinicalContextV1 | null
   thoughtContext?: CoachThoughtPayload | null
+  /** На чём остановились в прошлой сессии — только для первой реплики новой. */
+  previousSession?: { daysAgo: number; text: string }
+  /** Вопрос Наставника, на который отвечает человек. */
+  openLoop?: { question: string; daysAgo: number }
+}
+
+/**
+ * Что уходит на сервер в одной реплике: только законченные пары «вопрос — ответ» и обезличенный
+ * клинический контекст. Личные записи сервер берёт сам и только при согласии на заметки.
+ */
+export function chatPayload(params: CoachChatTurnParams) {
+  const history: CoachChatMessage[] = []
+  const filled = (m: CoachChatMessage | undefined): m is CoachChatMessage =>
+    m !== undefined && typeof m.text === 'string' && m.text.trim().length > 0
+  for (let i = 1; i < params.history.length; i++) {
+    const question = params.history[i - 1]
+    const answer = params.history[i]
+    if (question?.role !== 'user' || answer?.role !== 'assistant' || !filled(question) || !filled(answer)) continue
+    history.push(
+      { role: 'user', text: question.text.trim().slice(0, MAX_HISTORY_TEXT_LENGTH) },
+      { role: 'assistant', text: answer.text.trim().slice(0, MAX_HISTORY_TEXT_LENGTH) },
+    )
+  }
+  const base = { ...params, history: history.slice(-MAX_HISTORY_TEXTS), historyScope: 'standard' as const }
+  const context = params.clinicalContext
+  if (!context) return base
+  return {
+    ...base,
+    clinicalContext: {
+      v: context.v,
+      mode: context.mode,
+      cbtStage: context.cbtStage,
+      jitaiModule: context.jitaiModule,
+      pathway: context.pathway,
+      responseBudget: {
+        maxSentencesHint: context.responseBudget.maxSentencesHint,
+        preferInteractiveWidget: context.responseBudget.preferInteractiveWidget,
+      },
+      resilience: {
+        cleanDays: context.resilience.cleanDays,
+        totalDays: context.resilience.totalDays,
+        ratioPct: context.resilience.ratioPct,
+        hasLapseHistory: context.resilience.hasLapseHistory,
+      },
+    },
+  }
 }
 
 export async function sendCoachChatTurn(
@@ -291,7 +403,9 @@ export async function sendCoachChatTurn(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachChatResult | null> {
-  return coachRequest<CoachChatResult>(token, 'chat', 'POST', params, 32_000, signal)
+  return withParsedSources(
+    await coachRequest<CoachChatResult>(token, 'chat', 'POST', chatPayload(params), CHAT_TIMEOUT_MS, signal),
+  )
 }
 
 /**
@@ -313,8 +427,8 @@ export async function streamCoachChatTurn(
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ ...params, stream: true }),
-      signal: combineSignals(38_000, signal),
+      body: JSON.stringify({ ...chatPayload(params), stream: true }),
+      signal: combineSignals(CHAT_TIMEOUT_MS, signal),
       cache: 'no-store',
     })
   } catch {
@@ -341,7 +455,7 @@ export async function streamCoachChatTurn(
           : `http-${response.status}`
       throw new CoachError(code, response.status)
     }
-    return json as CoachChatResult
+    return withParsedSources(json as CoachChatResult)
   }
 
   const reader = response.body?.getReader()
@@ -380,6 +494,7 @@ export async function streamCoachChatTurn(
     } else if (eventName === 'done') {
       finalResult = {
         crisis: Boolean(obj.crisis),
+        sources: parseSources(obj.sources),
         ...(obj.crisisLevel === 'none' || obj.crisisLevel === 'direct' || obj.crisisLevel === 'trajectory_high'
           ? { crisisLevel: obj.crisisLevel }
           : {}),
@@ -390,6 +505,7 @@ export async function streamCoachChatTurn(
           ? { memoryNote: obj.memoryNote as { category: CoachMemoryCategory; text: string } }
           : { memoryNote: null }),
         ...(Array.isArray(obj.memoryUpdates) ? { memoryUpdates: obj.memoryUpdates as CoachMemoryUpdate[] } : {}),
+        followUp: isFollowUp(obj.followUp) ? obj.followUp : null,
       }
     } else if (eventName === 'error') {
       const code = typeof obj.error === 'string' ? obj.error : 'coach-unavailable'
@@ -420,6 +536,7 @@ export async function streamCoachChatTurn(
 export interface CoachMonthlyResult {
   month: string
   letter: string
+  sources?: CoachSource[]
 }
 
 export async function fetchCoachMonthly(
@@ -428,7 +545,49 @@ export async function fetchCoachMonthly(
   token: string,
   signal?: AbortSignal,
 ): Promise<CoachMonthlyResult | null> {
-  return coachRequest<CoachMonthlyResult>(token, 'monthly', 'POST', { month, brief }, 25_000, signal)
+  return withParsedSources(
+    await coachRequest<CoachMonthlyResult>(token, 'monthly', 'POST', { month, brief }, ANALYSIS_TIMEOUT_MS, signal),
+  )
+}
+
+/** Что «стол» Наставника показывает на «Сегодня». */
+export async function fetchAgentState(token: string, signal?: AbortSignal): Promise<AgentState | null> {
+  return coachRequest<AgentState>(token, 'agent/state', 'GET', undefined, 10_000, signal)
+}
+
+export type AgentFeedback =
+  | { type: 'loop_shown' | 'loop_answered' | 'loop_dismissed' | 'loop_reopened'; loopId: string }
+  | { type: 'action_applied' | 'action_dismissed' | 'action_undone'; actionId: string }
+  | { type: 'weekly_brief_dismiss'; weekKey: string }
+
+/** Сообщить серверу, что стало с подсказкой. Ошибка сети не мешает работе: возвращается null. */
+export async function sendAgentFeedback(feedback: AgentFeedback, token: string): Promise<AgentState | null> {
+  try {
+    const res = await coachRequest<{ state?: AgentState | null }>(token, 'agent/feedback', 'POST', feedback, AGENT_TIMEOUT_MS)
+    return res?.state ?? null
+  } catch {
+    return null
+  }
+}
+
+export interface AgentDecisionInput {
+  title: string
+  chosenOption: string
+  alternatives: string[]
+  rationale: string
+  premortemRisk: string
+  expectedOutcome: string
+  reviewDays: 14 | 30
+}
+
+/** Записать решение в «Дневник решений»; true — сервер подтвердил запись. */
+export async function saveAgentDecision(input: AgentDecisionInput, token: string): Promise<boolean> {
+  try {
+    const res = await coachRequest<{ decision?: unknown }>(token, 'agent/decisions', 'POST', input, AGENT_TIMEOUT_MS)
+    return Boolean(res?.decision)
+  } catch {
+    return false
+  }
 }
 
 /** Requests a fictional example using only the chosen Munger tendency ID, never personal diary text. */
@@ -442,7 +601,7 @@ export async function fetchCoachDistortionExercise(
     'distortion-exercise',
     'POST',
     { tendencyId },
-    18_000,
+    ANALYSIS_TIMEOUT_MS,
     signal,
   )
   return parseGeneratedMungerExample(result?.exercise)

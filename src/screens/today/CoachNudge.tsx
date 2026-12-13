@@ -91,7 +91,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
               <button
                 type="button"
                 onClick={onAsk}
-                aria-label={ru.coachAi.chat.openAria}
+                aria-label={ru.coachAi.chat.details}
                 className="touch flex items-center gap-0.5 rounded-full px-1 text-caption font-semibold text-accent"
               >
                 <span className="relative flex items-center">
@@ -103,7 +103,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
                     />
                   )}
                 </span>
-                <span>{ru.coachAi.chat.open}</span>
+                <span>{ru.coachAi.chat.details}</span>
               </button>
             )}
             <button

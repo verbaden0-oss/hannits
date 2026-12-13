@@ -6,7 +6,7 @@
 import type { StrideDB } from '../schema'
 import { isValidRecord } from '../backup'
 import { migrateStages } from '../migrations'
-import { SYNCED_TABLES, isSyncedTable, outboxKey, type OutboxEntry, type SyncedTable } from '../changeTracking'
+import { PRIVATE_TABLES, SYNCED_TABLES, isPrivateTable, isSyncedTable, outboxKey, rowStamp, stampField, type OutboxEntry, type SyncedTable } from '../changeTracking'
 import { mergeAchievements, nextCursor, shouldApplyRemote } from './merge'
 import { BATCH_LIMIT, remoteId, type RemotePut, type RemoteRecord, type Session, type SyncApi } from './api'
 
@@ -38,10 +38,15 @@ async function setMeta(db: StrideDB, key: string, value: string): Promise<void> 
 
 /** Удалить все служебные метки пользователя (выход из аккаунта). */
 export async function forgetUser(db: StrideDB, userId: string): Promise<void> {
-  await db._sync.bulkDelete([`cursor:${userId}`, `initial:${userId}`])
+  await db._sync.bulkDelete([`cursor:${userId}`, `initial:${userId}`, `v5_synced:${userId}`, privateSyncedKey(userId)])
 }
 
 const OWNER = 'owner'
+
+/** Личные таблицы этого аккаунта уже прошли первую синхронизацию (схема 8). */
+function privateSyncedKey(userId: string): string {
+  return `v8_synced:${userId}`
+}
 
 /** Чьи данные лежат на устройстве (id аккаунта); null — данные ещё не связывались с аккаунтом. */
 export async function dataOwner(db: StrideDB): Promise<string | null> {
@@ -50,6 +55,25 @@ export async function dataOwner(db: StrideDB): Promise<string | null> {
 
 export async function setDataOwner(db: StrideDB, userId: string): Promise<void> {
   await setMeta(db, OWNER, userId)
+}
+
+/** Есть ли на устройстве то, чего ещё нет на сервере: стирание уничтожило бы это навсегда. */
+export async function hasUnsyncedData(db: StrideDB, userId?: string): Promise<boolean> {
+  const tables = PRIVATE_TABLES.map((t) => db.table(t))
+  return db.transaction('r', [db._outbox, db._sync, ...tables], async () => {
+    if ((await db._outbox.count()) > 0) return true
+    const owner = (await dataOwner(db)) ?? userId
+    if (owner && (!userId || owner === userId) && (await getMeta(db, privateSyncedKey(owner))) !== null) return false
+    return (await Promise.all(tables.map((t) => t.count()))).some((n) => n > 0)
+  })
+}
+
+/** Убрать с устройства личные записи «Опоры» и беседы, ничего не удаляя на сервере. */
+export async function wipePrivate(db: StrideDB): Promise<void> {
+  await db.transaction('rw', [...PRIVATE_TABLES.map((t) => db.table(t)), db._outbox, db._sync], async () => {
+    await Promise.all(PRIVATE_TABLES.map((t) => db.table(t).clear()))
+    await db._outbox.where('table').anyOf([...PRIVATE_TABLES]).delete()
+  })
 }
 
 /** Есть ли на устройстве пользовательские данные (не считая пустого профиля). */
@@ -62,6 +86,7 @@ export async function hasLocalData(db: StrideDB): Promise<boolean> {
     db.tasks.count(),
     db.goals.count(),
     db.coachMemory.count(),
+    ...PRIVATE_TABLES.map((t) => db.table(t).count()),
   ])
   return counts.some((n) => n > 0)
 }
@@ -88,9 +113,9 @@ async function applyBatch(db: StrideDB, batch: readonly RemoteRecord[], initial:
       seen.add(key)
       const local: unknown = await table.get(r.rid)
       const dirty = await db._outbox.get(key)
-      // У локально удалённой записи нет updatedAt в таблице; её время живёт в outbox tombstone.
+      // У локально удалённой записи нет метки в таблице; её время живёт в outbox tombstone.
       // Иначе отстающий сервер мог бы воскресить запись и очистить очередь удаления.
-      const localUpdatedAt = isRec(local) && typeof local.updatedAt === 'number' ? local.updatedAt : (dirty?.at ?? null)
+      const localUpdatedAt = rowStamp(r.tbl, local) ?? dirty?.at ?? null
       const profileMerge = r.tbl === 'profile' && isRec(local) && isRec(r.data) ? mergeAchievements(local.achievements, r.data.achievements) : null
       if (!shouldApplyRemote({ localUpdatedAt, localDirty: dirty !== undefined, remoteUpdatedAt: r.clientUpdatedAt, initial })) {
         // Локальный профиль новее — он уйдёт на сервер, но с достижениями обеих версий.
@@ -114,7 +139,7 @@ async function applyBatch(db: StrideDB, batch: readonly RemoteRecord[], initial:
             await db._outbox.put({ key: outboxKey('checkins', clash.id), table: 'checkins', id: clash.id, op: 'delete', at: now })
           }
         }
-        await table.put({ ...data, ...(profileMerge ? { achievements: profileMerge } : {}), updatedAt: r.clientUpdatedAt })
+        await table.put({ ...data, ...(profileMerge ? { achievements: profileMerge } : {}), [stampField(r.tbl)]: r.clientUpdatedAt })
       }
       if (dirty) await db._outbox.delete(key)
       applied++
@@ -129,13 +154,15 @@ async function enqueueLocalOnly(db: StrideDB, seen: ReadonlySet<string>, now: nu
   for (const name of SYNCED_TABLES) {
     const table = db.table(name)
     const keyPath = table.schema.primKey.keyPath
+    // Старые личные записи без метки не должны перебить версию с другого устройства.
+    const fallback = isPrivateTable(name) ? 0 : now
     const rows: unknown[] = await table.toArray()
     for (const row of rows) {
       if (!isRec(row) || typeof keyPath !== 'string') continue
       const id = row[keyPath]
       if (typeof id !== 'string') continue
       const key = outboxKey(name, id)
-      if (!seen.has(key)) entries.push({ key, table: name, id, op: 'put', at: typeof row.updatedAt === 'number' ? row.updatedAt : now })
+      if (!seen.has(key)) entries.push({ key, table: name, id, op: 'put', at: rowStamp(name, row) ?? fallback })
     }
   }
   // Уже стоящие в очереди не перетираем (у них может быть более точная метка).
@@ -156,7 +183,7 @@ async function toRemote(db: StrideDB, session: Session, e: OutboxEntry): Promise
     rid: e.id,
     data: deleted ? null : record,
     deleted,
-    clientUpdatedAt: !deleted && typeof record.updatedAt === 'number' ? record.updatedAt : e.at,
+    clientUpdatedAt: deleted ? e.at : (rowStamp(e.table, record) ?? e.at),
   }
 }
 
@@ -176,18 +203,38 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
   const cursorKey = `cursor:${session.userId}`
   const initialKey = `initial:${session.userId}`
   const v5Key = `v5_synced:${session.userId}`
+  const privateKey = privateSyncedKey(session.userId)
   let cursor = (await getMeta(db, cursorKey)) ?? ''
   const initial = (await getMeta(db, initialKey)) === null
   const v5Pending = (await getMeta(db, v5Key)) === null
+  const privatePending = (await getMeta(db, privateKey)) === null
+  // Данные этого же аккаунта после выхода «оставить на устройстве»: неотправленные правки не затираем.
+  const returning = initial && (v5Pending || privatePending) && (await dataOwner(db)) === session.userId
 
-  // 1. Подтянуть всё новое с сервера.
+  // 1. Подтянуть всё новое с сервера: страницы по ключу «updated + id» до зафиксированной границы.
   const remote: RemoteRecord[] = []
-  for (let page = 1; ; page++) {
-    if (signal?.aborted) return { pulled: 0, applied: 0, pushed: 0, rejected: 0 }
-    const items = await api.pull(session, cursor, page, PAGE)
-    remote.push(...items)
-    if (items.length < PAGE) break
+  let since = privatePending ? '' : cursor
+  let afterId = ''
+  try {
+    const ceiling = await api.pullCeiling?.(session, signal)
+    while (ceiling !== null && !signal?.aborted) {
+      const items = await api.pull(session, since, afterId, PAGE, signal, ceiling)
+      if (signal?.aborted) break
+      for (const item of items) {
+        const outOfOrder = item.updated < since || (item.updated === since && item.id <= afterId)
+        if (!item.id || !item.updated || outOfOrder || (ceiling !== undefined && item.updated > ceiling)) {
+          throw new Error('Invalid sync page order')
+        }
+        since = item.updated
+        afterId = item.id
+      }
+      remote.push(...items)
+      if (items.length < PAGE) break
+    }
+  } catch (e) {
+    if (!signal?.aborted) throw e
   }
+  if (signal?.aborted) return { pulled: 0, applied: 0, pushed: 0, rejected: 0 }
 
   // 2. Применить пачками; курсор двигаем после каждой пачки.
   const seen = new Set<string>()
@@ -195,16 +242,17 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
   for (let i = 0; i < remote.length; i += APPLY_BATCH) {
     if (signal?.aborted) return { pulled: remote.length, applied, pushed: 0, rejected: 0 }
     const batch = remote.slice(i, i + APPLY_BATCH)
-    applied += await applyBatch(db, batch, initial, seen, now())
+    applied += await applyBatch(db, batch, initial && !returning, seen, now())
     cursor = nextCursor(cursor, batch.map((r) => r.updated))
     await setMeta(db, cursorKey, cursor)
   }
 
   if (signal?.aborted) return { pulled: remote.length, applied, pushed: 0, rejected: 0 }
-  if (initial || v5Pending) {
+  if (initial || v5Pending || privatePending) {
     await enqueueLocalOnly(db, seen, now())
     if (initial) await setMeta(db, initialKey, String(now()))
     if (v5Pending) await setMeta(db, v5Key, String(now()))
+    if (privatePending) await setMeta(db, privateKey, String(now()))
   }
 
   // 3. Отправить очередь пачками (один запрос на пачку — не упираемся в лимит частоты сервера).

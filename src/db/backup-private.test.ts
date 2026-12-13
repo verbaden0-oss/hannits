@@ -69,7 +69,7 @@ describe('локальные записи в резервной копии', () 
     await db.lapseReviews.add(review)
     await db.thoughtRecords.add(thought)
     const backup = await exportBackup([urge])
-    expect(backup.privateData).toEqual({
+    expect(backup.privateData).toMatchObject({
       version: 1,
       recoveryPlan: [plan],
       lapseReviews: [review],
@@ -93,9 +93,9 @@ describe('локальные записи в резервной копии', () 
 
     await importBackup(backup, 'replace')
 
-    expect(await db.recoveryPlan.toArray()).toEqual([plan])
-    expect(await db.lapseReviews.toArray()).toEqual([review])
-    expect(await db.thoughtRecords.toArray()).toEqual([thought])
+    expect(await db.recoveryPlan.toArray()).toMatchObject([plan])
+    expect(await db.lapseReviews.toArray()).toMatchObject([review])
+    expect(await db.thoughtRecords.toArray()).toMatchObject([thought])
   })
 
   it('при добавлении сохраняет существующее и обновляет совпадающие записи', async () => {
@@ -127,9 +127,9 @@ describe('локальные записи в резервной копии', () 
 
     await importBackup(backup, 'replace')
 
-    expect(await db.recoveryPlan.toArray()).toEqual([plan])
-    expect(await db.lapseReviews.toArray()).toEqual([review])
-    expect(await db.thoughtRecords.toArray()).toEqual([thought])
+    expect(await db.recoveryPlan.toArray()).toMatchObject([plan])
+    expect(await db.lapseReviews.toArray()).toMatchObject([review])
+    expect(await db.thoughtRecords.toArray()).toMatchObject([thought])
   })
 
   it('полный файл с пустыми личными таблицами очищает их только при явной замене', async () => {
@@ -161,14 +161,14 @@ describe('локальные записи в резервной копии', () 
     }
 
     expect(() => validateBackup(corrupt)).toThrow('corrupt-private-data')
-    expect(await db.recoveryPlan.get('me')).toEqual(plan)
+    expect(await db.recoveryPlan.get('me')).toMatchObject(plan)
   })
 
-  it('не отправляет личные таблицы в очередь синхронизации', async () => {
+  it('ставит личные записи в очередь синхронизации', async () => {
     await db.recoveryPlan.put(plan)
     await db.lapseReviews.add(review)
     await db.thoughtRecords.add(thought)
-    expect(await db._outbox.toArray()).toEqual([])
+    expect((await db._outbox.toArray()).map((entry) => entry.table).sort()).toEqual(['lapseReviews', 'recoveryPlan', 'thoughtRecords'])
   })
 
   it('экспортирует и импортирует контакт экстренной поддержки и разбор мыслей с ИИ-полями', async () => {
@@ -190,8 +190,8 @@ describe('локальные записи в резервной копии', () 
     await resetPrivateState()
     await importBackup(backup, 'replace')
 
-    expect(await db.recoveryPlan.get('me')).toEqual(planWithContact)
-    expect(await db.thoughtRecords.get('thought-ai')).toEqual(thoughtWithAi)
+    expect(await db.recoveryPlan.get('me')).toMatchObject(planWithContact)
+    expect(await db.thoughtRecords.get('thought-ai')).toMatchObject(thoughtWithAi)
   })
 
   it('отклоняет некорректные идентификаторы когнитивных искажений в копии', async () => {

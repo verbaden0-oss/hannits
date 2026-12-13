@@ -4,7 +4,7 @@ import { ru } from '../content/ru'
 import { reloadSyncedStores } from './reload'
 import { useRecoveryStore } from './recovery'
 import { useTherapyStore } from './therapy'
-import { importUrges, urgeLog } from './urges'
+import { addMissingUrges, importUrges, urgeLog } from './urges'
 
 /** Скачать копию всех данных одним JSON-файлом. */
 export async function exportData(): Promise<void> {
@@ -49,6 +49,8 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
   }
   await reloadSyncedStores()
   if (backup.privateData) {
+    // В старых копиях журнал тяги лежит только списком из localStorage: переносим его в базу.
+    if (!backup.privateData.urgesLog?.length) await addMissingUrges(urgeLog())
     await Promise.all([useRecoveryStore.getState().load(), useTherapyStore.getState().load()])
   }
 }

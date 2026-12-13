@@ -78,7 +78,7 @@ const stale = await api.put(user, { id, tbl: 'habits', rid: 'h1', data: habit('h
 check(stale === false, 'сервер отклонил устаревшую версию')
 
 // Чужой пользователь не видит записей и не может их перезаписать.
-const foreign = await api.pull(other, '', 1, 200)
+const foreign = await api.pull(other, '', '', 200)
 check(foreign.length === 0, 'чужие записи не видны')
 let hijack = true
 try {

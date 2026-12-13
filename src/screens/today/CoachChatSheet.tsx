@@ -1,45 +1,53 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Brain, ChevronLeft, MessageCircle, RotateCcw } from 'lucide-react'
+import { Brain, ChevronLeft, MessageCircle, MessageCircleQuestionMark, RotateCcw } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { TherapySessionMode } from '../../db/types'
-import { Icon, Sheet } from '../../design/components'
+import { Icon, Segmented, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
-import type { ChatThoughtContext } from '../../design/navigation'
+import type { ChatOpenLoop, ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage, CoachThoughtPayload } from '../../db/coach'
 import type {
   AiBridgeProposal,
   BridgeAction,
-  ChatChipKind,
   ChatSnapshotV2,
   ClinicalContextV1,
   CoachBriefV1,
   CoachMemoryCategory,
 } from '../../engine/coach'
 import { assessCrisisTrajectory } from '../../engine/coach/crisis'
+import { selectPreviousSession } from '../../engine/coach/previousSession'
+import { today } from '../../engine/dates'
+import { sendChatMessage, useChatRunStore, watchChatRun } from '../../state/chatRun'
 import type { BridgeViewItem } from '../../state/coach'
+import { useCoachAgentStore } from '../../state/coachAgent'
 import { executeBridgeAction, type BridgeCreatedTarget } from '../../state/bridgeExecutor'
 import { useCoachAiStore } from '../../state/coachAi'
-import { MAX_COACH_MEMORY, useCoachMemoryStore, type StoredChatTurn } from '../../state/coachMemory'
+import { useCoachMemoryStore, type StoredChatTurn } from '../../state/coachMemory'
 import { useRecoveryStore } from '../../state/recovery'
 import { useSyncStore } from '../../state/sync'
 import { selectActiveSession, useTherapyStore } from '../../state/therapy'
 import { useUiStore } from '../../state/ui'
 import { CrisisCard } from '../recovery/CrisisCard'
-import { ThoughtConsentSheet } from '../recovery/ThoughtConsentSheet'
 import { CoachComposer } from './CoachComposer'
 import { CoachFormulationPanel } from './CoachFormulationPanel'
 import { CoachMemoryPanel } from './CoachMemoryPanel'
 import { CoachMessageThread } from './CoachMessageThread'
 import { type ProposalState } from './CoachProposalCard'
-import { CoachSessionBar } from './CoachSessionBar'
 
 const MAX_USER_TURNS = 80
+
+const KNOW_TABS = [
+  { value: 'memory', label: ru.coachAi.chat.knowTabs.memory },
+  { value: 'formulation', label: ru.coachAi.chat.knowTabs.formulation },
+] as const
 
 export interface CoachChatPanelProps {
   active: boolean
   variant?: 'page' | 'sheet'
+  /** Сразу открыть карту КПТ (ссылка на источник ответа). */
+  initialFormulationOpen?: boolean
   memoryOpen?: boolean
   onToggleMemory?: () => void
   onClose?: () => void
@@ -47,10 +55,10 @@ export interface CoachChatPanelProps {
   snapshot: ChatSnapshotV2
   clinicalContext?: ClinicalContextV1 | null
   inbox: BridgeViewItem[]
-  chips: ChatChipKind[]
   canUseAi: boolean
   initialPrompt?: string | null
   thoughtContext?: ChatThoughtContext | null
+  openLoop?: ChatOpenLoop | null
   onNavigate: (to: string) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
 }
@@ -62,30 +70,19 @@ export interface CoachChatSheetProps {
   snapshot: ChatSnapshotV2
   clinicalContext?: ClinicalContextV1 | null
   inbox: BridgeViewItem[]
-  chips: ChatChipKind[]
   canUseAi: boolean
   initialPrompt?: string | null
   thoughtContext?: ChatThoughtContext | null
+  openLoop?: ChatOpenLoop | null
   onNavigate: (to: string) => void
   onRecordBridgeEvent: (event: 'bridge_applied' | 'bridge_undone' | 'bridge_dismissed', actionKind: string) => void
-}
-
-function withoutSavedNote(
-  list: ReadonlyArray<{ id: string; text: string }> | undefined,
-  noteId: string,
-): Array<{ id: string; text: string }> | undefined {
-  if (!list) return undefined
-  const next: Array<{ id: string; text: string }> = []
-  for (const n of list) {
-    if (n.id !== noteId) next.push(n)
-  }
-  return next
 }
 
 /** Интерактивная панель живого КПТ-психолога и Чат-Диспетчера (страница /chat и полноэкранная шторка). */
 export function CoachChatPanel({
   active,
   variant = 'sheet',
+  initialFormulationOpen = false,
   memoryOpen: controlledMemoryOpen,
   onToggleMemory,
   onClose,
@@ -93,26 +90,25 @@ export function CoachChatPanel({
   snapshot,
   clinicalContext = null,
   inbox,
-  chips,
   canUseAi,
   initialPrompt = null,
   thoughtContext = null,
+  openLoop = null,
   onNavigate,
   onRecordBridgeEvent,
 }: CoachChatPanelProps) {
   const m = useMotion()
   const token = useSyncStore((s) => s.session?.token ?? null)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
-  const streamChatTurn = useCoachAiStore((s) => s.streamChatTurn)
-  const hasThoughtConsent = useCoachAiStore((s) => s.hasThoughtConsent)
-  const setThoughtConsent = useCoachAiStore((s) => s.setThoughtConsent)
+  const hasNotesConsent = useCoachAiStore((s) => Boolean(s.settings?.notesAvailable && s.settings.notesConsentAt))
+  const answerLoop = useCoachAgentStore((s) => s.answerLoop)
   const toast = useUiStore((s) => s.toast)
 
   const memoryNotes = useCoachMemoryStore((s) => s.notes)
-  const setLegacyTurns = useCoachMemoryStore((s) => s.setChatTurns)
+
   const clearLegacyChatHistory = useCoachMemoryStore((s) => s.clearChatHistory)
   const addNote = useCoachMemoryStore((s) => s.addNote)
-  const applyMemoryUpdates = useCoachMemoryStore((s) => s.applyMemoryUpdates)
+
   const removeNote = useCoachMemoryStore((s) => s.removeNote)
   const clearMemory = useCoachMemoryStore((s) => s.clearMemory)
 
@@ -124,6 +120,12 @@ export function CoachChatPanel({
   const appendTurn = useTherapyStore((s) => s.appendTurn)
   const removeSavedNoteFromTurn = useTherapyStore((s) => s.removeSavedNoteFromTurn)
   const markProposalStatus = useTherapyStore((s) => s.markProposalStatus)
+
+  const run = useChatRunStore()
+  const sending = run.sending && (run.sessionId === null || run.sessionId === activeSessionId)
+  const streamingText = sending ? run.text : ''
+
+  const lastTime = useMemo(() => selectPreviousSession(sessions, activeSessionId, today()), [sessions, activeSessionId])
 
   const activeSession = useMemo(
     () => selectActiveSession(sessions, activeSessionId),
@@ -141,6 +143,8 @@ export function CoachChatPanel({
         proposals: Array.isArray(t.proposals) ? (t.proposals as AiBridgeProposal[]) : undefined,
         widgets: Array.isArray(t.widgets) ? t.widgets : undefined,
         savedNotes: t.savedNotes,
+        sources: t.sources,
+        basicChat: t.basicChat,
       })
     }
     return out
@@ -158,12 +162,11 @@ export function CoachChatPanel({
   }, [activeSession])
 
   const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const [streamingText, setStreamingText] = useState('')
+
   const [crisisActive, setCrisisActive] = useState(false)
   const [localMemoryOpen, setLocalMemoryOpen] = useState(false)
-  const [formulationOpen, setFormulationOpen] = useState(false)
-  const [showThoughtConsent, setShowThoughtConsent] = useState(false)
+  const [formulationOpen, setFormulationOpen] = useState(initialFormulationOpen)
+  const [loopAnswered, setLoopAnswered] = useState(false)
   const [newMemoryDraft, setNewMemoryDraft] = useState('')
   const [manualCategory, setManualCategory] = useState<CoachMemoryCategory>('like')
   const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({})
@@ -171,11 +174,9 @@ export function CoachChatPanel({
   const memoryOpen = controlledMemoryOpen ?? localMemoryOpen
   const toggleMemory = onToggleMemory ?? (() => setLocalMemoryOpen((v) => !v))
 
-  const abortRef = useRef<AbortController | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lastSeedRef = useRef<string | null>(null)
-  const seqRef = useRef(1)
 
   const userTurnCount = useMemo(() => {
     let count = 0
@@ -190,24 +191,34 @@ export function CoachChatPanel({
     [persistedProposalStates, proposalStates],
   )
 
+  // Пока чат открыт, ответ видно здесь; закрытый чат ответ не прерывает.
+  useEffect(() => (active ? watchChatRun() : undefined), [active])
+
+  useEffect(() => {
+    if (active) setLoopAnswered(false)
+  }, [active, openLoop?.id])
+
+  const loop = openLoop && !loopAnswered ? openLoop : null
+
   useEffect(() => {
     if (!active) {
-      abortRef.current?.abort()
-      abortRef.current = null
       lastSeedRef.current = null
-      setStreamingText('')
       return
     }
     if (variant === 'sheet') {
       setDraft('')
-      setSending(false)
-      setStreamingText('')
       setCrisisActive(false)
       setLocalMemoryOpen(false)
       setFormulationOpen(false)
       setNewMemoryDraft('')
     }
   }, [active, variant])
+
+  useEffect(() => {
+    if (!active || !run.crisis) return
+    setCrisisActive(true)
+    run.clearCrisis()
+  }, [active, run.crisis, run.clearCrisis])
 
   useEffect(() => {
     if (active && !memoryOpen && !formulationOpen) {
@@ -220,13 +231,12 @@ export function CoachChatPanel({
     await startNewSession(nextMode ?? activeMode)
     clearLegacyChatHistory()
     setProposalStates({})
-    setStreamingText('')
     setFormulationOpen(false)
   }
 
   const sendMessageText = async (rawText: string) => {
     const clean = rawText.trim()
-    if (clean.length < 2 || sending || userTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
+    if (clean.length < 2 || run.sending || userTurnCount >= MAX_USER_TURNS || !token || !canUseAi) return
 
     const attachThought: CoachThoughtPayload | null = thoughtContext
       ? {
@@ -267,73 +277,34 @@ export function CoachChatPanel({
       historyPayload.push({ role: t.role, text: t.text })
     }
 
-    const userItem: StoredChatTurn = { id: `u-${Date.now()}-${seqRef.current++}`, role: 'user', text: clean }
-    await appendTurn(userItem)
-    setLegacyTurns((prev) => [...prev, userItem])
-    setDraft('')
-    if (textareaRef.current) textareaRef.current.style.height = 'auto'
-    setSending(true)
-    setStreamingText('')
-
-    const controller = new AbortController()
-    abortRef.current = controller
-
-    try {
-      const res = await streamChatTurn(
-        {
-          message: clean,
-          history: historyPayload,
-          brief,
-          snapshot,
-          clinicalContext: hasThoughtConsent ? clinicalContext : null,
-          ...(attachThought ? { thoughtContext: attachThought } : {}),
-        },
-        token,
-        (delta) => {
-          setStreamingText((prev) => prev + delta)
-        },
-        controller.signal,
-      )
-      if (res?.crisis) {
-        setCrisisActive(true)
-        return
-      }
-      if (res?.reply) {
-        let savedNotes: Array<{ id: string; text: string }> = []
-        if (res.memoryUpdates && res.memoryUpdates.length > 0) {
-          savedNotes = applyMemoryUpdates(res.memoryUpdates).map((u) => ({ id: u.id, text: u.text }))
-        } else if (res.memoryNote) {
-          const noteId = addNote(res.memoryNote.category, res.memoryNote.text, 'chat')
-          if (noteId) savedNotes = [{ id: noteId, text: res.memoryNote.text }]
-        }
-        const turnIdx = seqRef.current++
-        const proposals = (res.proposals ?? []).map((p, idx) => ({ ...p, id: `ai-${Date.now()}-${turnIdx}-${idx}` }))
-        const widgets = Array.isArray(res.widgets) ? res.widgets : undefined
-        const assistantItem: StoredChatTurn = {
-          id: `a-${Date.now()}-${turnIdx}`,
-          role: 'assistant',
-          text: res.reply,
-          proposals,
-          widgets,
-          savedNotes,
-        }
-        await appendTurn(assistantItem)
-        setLegacyTurns((prev) => [...prev, assistantItem])
-      } else {
-        toast(ru.coachAi.chat.error)
-      }
-    } catch (err: unknown) {
-      if (!controller.signal.aborted) {
-        const isRateLimit =
-          (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 429) ||
-          (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'coach-rate-limited')
-        toast(isRateLimit ? ru.coachAi.chat.rateLimited : ru.coachAi.chat.error)
-      }
-    } finally {
-      setSending(false)
-      setStreamingText('')
-      abortRef.current = null
+    if (loop) {
+      setLoopAnswered(true)
+      void answerLoop(loop.id, token)
     }
+    const previousSession =
+      turns.length === 0 ? selectPreviousSession(sessions, activeSessionId, today(), { wireSafe: true }) : null
+
+    await sendChatMessage({
+      text: clean,
+      token,
+      // Подсказка приложения может пересказывать личные записи — это уже не «просто разговор».
+      basicChat: !hasNotesConsent && !attachThought && rawText !== initialPrompt,
+      params: {
+        history: historyPayload,
+        brief,
+        snapshot,
+        clinicalContext,
+        ...(previousSession ? { previousSession } : {}),
+        ...(loop && (!loop.private || hasNotesConsent)
+          ? { openLoop: { question: loop.question, daysAgo: loop.daysAgo } }
+          : {}),
+        ...(attachThought ? { thoughtContext: attachThought } : {}),
+      },
+      onStored: () => {
+        setDraft('')
+        if (textareaRef.current) textareaRef.current.style.height = 'auto'
+      },
+    })
   }
 
   useEffect(() => {
@@ -444,7 +415,6 @@ export function CoachChatPanel({
         text: ru.coachAi.chat.batchDone(appliedCount),
       }
       await appendTurn(reportTurn)
-      setLegacyTurns((prev) => [...prev, reportTurn])
     }
     if (navigations.length > 0) {
       await runProposal(navigations[0].id, navigations[0].action)
@@ -454,9 +424,6 @@ export function CoachChatPanel({
   const handleRemoveSavedNote = (turnId: string, noteId: string) => {
     removeNote(noteId)
     void removeSavedNoteFromTurn(turnId, noteId)
-    setLegacyTurns((prev) =>
-      prev.map((t) => (t.id === turnId ? { ...t, savedNotes: withoutSavedNote(t.savedNotes, noteId) } : t)),
-    )
   }
 
   const handleAddManualMemory = () => {
@@ -476,9 +443,6 @@ export function CoachChatPanel({
   const handleSelectMode = (mode: TherapySessionMode) => {
     setFormulationOpen(false)
     if (memoryOpen) toggleMemory()
-    if ((mode === 'urge_surfing' || mode === 'lapse_chain') && recoveryPlan.enabled && !hasThoughtConsent) {
-      setShowThoughtConsent(true)
-    }
     void setMode(mode)
   }
 
@@ -513,58 +477,36 @@ export function CoachChatPanel({
               <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
             </span>
             <h2 className="truncate text-title font-bold">
-              {memoryOpen
-                ? ru.coachAi.chat.memoryTitle
-                : formulationOpen
-                  ? ru.coachAi.chat.therapy.formulationTitle
-                  : ru.coachAi.chat.title}
+              {memoryOpen || formulationOpen ? ru.coachAi.chat.knowTitle : ru.coachAi.chat.title}
             </h2>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {!memoryOpen && !formulationOpen && turns.length > 0 && (
-              <motion.button
-                type="button"
-                whileTap={m.pressIcon.whileTap}
-                transition={m.spring}
-                onClick={() => void handleStartNewSession()}
-                aria-label={ru.coachAi.chat.therapy.newSession}
-                className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary"
-              >
-                <Icon icon={RotateCcw} size={17} />
-              </motion.button>
-            )}
+          {!memoryOpen && !formulationOpen && turns.length > 0 && (
             <motion.button
               type="button"
-              whileTap={m.press.whileTap}
+              whileTap={m.pressIcon.whileTap}
               transition={m.spring}
-              onClick={() => {
-                haptic()
-                setFormulationOpen(false)
-                toggleMemory()
-              }}
-              aria-pressed={memoryOpen}
-              className={[
-                'touch flex shrink-0 items-center gap-0.5 rounded-full px-1.5 text-caption font-semibold transition-colors',
-                memoryOpen ? 'bg-accent text-on-accent' : 'bg-fill text-accent',
-              ].join(' ')}
+              onClick={() => void handleStartNewSession()}
+              aria-label={ru.coachAi.chat.therapy.newSession}
+              className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary"
             >
-              <Icon icon={Brain} size={15} />
-              <span>{ru.coachAi.chat.memoryButton(memoryNotes.length, MAX_COACH_MEMORY)}</span>
+              <Icon icon={RotateCcw} size={17} />
             </motion.button>
-          </div>
+          )}
         </div>
       )}
 
-      {!memoryOpen && (
-        <CoachSessionBar
-          activeMode={activeMode}
-          formulationOpen={formulationOpen}
-          hasThoughtConsent={hasThoughtConsent}
-          recoveryEnabled={recoveryPlan.enabled}
-          onSelectMode={handleSelectMode}
-          onToggleFormulation={() => setFormulationOpen((v) => !v)}
-          onRequestThoughtConsent={() => setShowThoughtConsent(true)}
-        />
+      {(memoryOpen || formulationOpen) && (
+        <div className="shrink-0 pb-1">
+          <Segmented
+            options={KNOW_TABS}
+            value={memoryOpen ? 'memory' : 'formulation'}
+            onChange={(tab) => {
+              setFormulationOpen(tab === 'formulation')
+              if ((tab === 'memory') !== memoryOpen) toggleMemory()
+            }}
+            label={ru.coachAi.chat.knowTitle}
+          />
+        </div>
       )}
 
       {memoryOpen ? (
@@ -591,9 +533,14 @@ export function CoachChatPanel({
             <CrisisCard supportContact={recoveryPlan.supportContact} onClose={() => setCrisisActive(false)} />
           )}
 
+          {lastTime && turns.length === 0 && (
+            <p className="px-1 pb-1 text-caption text-label-secondary">
+              {ru.coachAi.chat.lastTime(lastTime.daysAgo, lastTime.text)}
+            </p>
+          )}
+
           <CoachMessageThread
             variant={variant}
-            activeMode={activeMode}
             thoughtContext={thoughtContext}
             inbox={inbox}
             snapshot={snapshot}
@@ -610,14 +557,49 @@ export function CoachChatPanel({
             onRunAll={(turn) => void runAllInTurn(turn)}
             onRemoveSavedNote={handleRemoveSavedNote}
             onInspectTarget={inspectTarget}
+            onFollowSource={onClose}
           />
+
+          {loop && (
+            <div className="surface flex flex-col gap-1.5 rounded-card border border-accent/20 p-1.5">
+              <div className="flex items-start gap-1.5">
+                <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                  <Icon icon={MessageCircleQuestionMark} size={18} />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-caption font-semibold uppercase text-label-secondary">
+                    {ru.coachAi.agent.loopBannerTitle}
+                  </span>
+                  <p className="text-sm leading-snug text-label">{loop.question}</p>
+                </div>
+              </div>
+              {canUseAi && !sending && (
+                <div className="flex flex-wrap gap-1">
+                  {ru.coachAi.agent.loopReplies.map((reply) => (
+                    <motion.button
+                      key={reply}
+                      type="button"
+                      whileTap={m.press.whileTap}
+                      transition={m.spring}
+                      onClick={() => {
+                        haptic()
+                        void sendMessageText(reply)
+                      }}
+                      className="touch rounded-full bg-accent/12 px-2 text-caption font-semibold text-accent"
+                    >
+                      {reply}
+                    </motion.button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <CoachComposer
             canUseAi={canUseAi}
             limitReached={limitReached}
             sending={sending}
             draft={draft}
-            chips={chips}
             textareaRef={textareaRef}
             onDraftChange={setDraft}
             onSend={(text) => void sendMessageText(text)}
@@ -625,16 +607,6 @@ export function CoachChatPanel({
           />
         </>
       )}
-
-      <ThoughtConsentSheet
-        open={showThoughtConsent}
-        onClose={() => setShowThoughtConsent(false)}
-        onAccept={() => {
-          setThoughtConsent(true)
-          setShowThoughtConsent(false)
-        }}
-        onManual={() => setShowThoughtConsent(false)}
-      />
     </div>
   )
 }

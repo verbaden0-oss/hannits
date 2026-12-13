@@ -56,7 +56,7 @@ export function PlanCard() {
           <Icon icon={CalendarCheck} size={16} />
         </span>
       )}
-      <button type="button" onClick={() => navigate('/plan')} className="touch flex min-w-0 flex-1 flex-col justify-center text-left">
+      <button type="button" onClick={() => navigate('/plan')} className="touch flex min-w-0 flex-1 flex-col items-stretch justify-center text-left">
         <span className="truncate text-caption text-label-secondary">
           {ru.plan.todayCardTitle}
           {count}

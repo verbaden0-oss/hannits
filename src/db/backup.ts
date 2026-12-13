@@ -21,6 +21,7 @@ import type {
   UrgeRecord,
 } from './types'
 import { migrateStages } from './migrations'
+import { isPrivateTable, type PrivateTable } from './changeTracking'
 import { isDistortionId } from '../engine/coach/distortions'
 
 export interface Backup {
@@ -232,7 +233,7 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
   if (!Array.isArray(urges) || urges.length > 30 || !urges.every(validUrgeRow)) return false
   if (value.urgesLog !== undefined && (!Array.isArray(value.urgesLog) || value.urgesLog.length > 1000 || !value.urgesLog.every((row) => validUrgeRow(row) && isRecord(row) && str(row.id)) || !uniqueIds(value.urgesLog))) return false
   if (value.caseFormulation !== undefined && (!Array.isArray(value.caseFormulation) || value.caseFormulation.length > 1 || !value.caseFormulation.every((row) => isRecord(row) && row.id === 'me' && str(row.stageOfChange) && Array.isArray(row.coreBeliefs) && Array.isArray(row.intermediateRules) && Array.isArray(row.activeModes) && str(row.updatedAt)))) return false
-  if (value.therapySessions !== undefined && (!Array.isArray(value.therapySessions) || value.therapySessions.length > 100 || !value.therapySessions.every((row) => isRecord(row) && str(row.id) && str(row.title) && str(row.mode) && str(row.startedAt) && str(row.updatedAt) && Array.isArray(row.turns)) || !uniqueIds(value.therapySessions))) return false
+  if (value.therapySessions !== undefined && (!Array.isArray(value.therapySessions) || value.therapySessions.length > 500 || !value.therapySessions.every((row) => isRecord(row) && str(row.id) && str(row.title) && str(row.mode) && str(row.startedAt) && str(row.updatedAt) && Array.isArray(row.turns)) || !uniqueIds(value.therapySessions))) return false
   return true
 }
 
@@ -289,8 +290,10 @@ export class BackupError extends Error {
 }
 
 /** Подходит ли запись по форме для таблицы (импорт копии и данные с сервера). */
-export function isValidRecord(table: keyof Backup['data'], value: unknown): boolean {
-  return isRecord(value) && shape[table](value)
+export function isValidRecord(table: keyof Backup['data'] | PrivateTable, value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (!isPrivateTable(table)) return shape[table](value)
+  return validPrivateData({ version: 1, recoveryPlan: [], lapseReviews: [], thoughtRecords: [], urges: [], [table]: [value] })
 }
 
 function parseBackup(value: unknown): Backup {

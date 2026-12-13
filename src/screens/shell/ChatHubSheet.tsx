@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { OPEN_CHAT_EVENT, type ChatSheetOptions, type ChatThoughtContext } from '../../design/navigation'
+import { OPEN_CHAT_EVENT, type ChatOpenLoop, type ChatSheetOptions, type ChatThoughtContext } from '../../design/navigation'
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
@@ -15,9 +15,10 @@ interface ChatHubSheetBodyProps {
   onClose: () => void
   initialPrompt: string | null
   thoughtContext: ChatThoughtContext | null
+  openLoop: ChatOpenLoop | null
 }
 
-function ChatHubSheetBody({ open, onClose, initialPrompt, thoughtContext }: ChatHubSheetBodyProps) {
+function ChatHubSheetBody({ open, onClose, initialPrompt, thoughtContext, openLoop }: ChatHubSheetBodyProps) {
   const navigate = useNavigate()
   const coach = useCoach()
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
@@ -32,10 +33,11 @@ function ChatHubSheetBody({ open, onClose, initialPrompt, thoughtContext }: Chat
         snapshot={coach.chatSnapshot}
         clinicalContext={coach.clinicalContext}
         inbox={coach.smartBridge.inbox}
-        chips={coach.smartBridge.chips}
+
         canUseAi={aiEnabled && hasSession}
         initialPrompt={initialPrompt}
         thoughtContext={thoughtContext}
+        openLoop={openLoop}
         onNavigate={(to) => navigate(to)}
         onRecordBridgeEvent={coach.recordBridgeEvent}
       />
@@ -51,6 +53,7 @@ export function ChatHubSheet() {
   const [mounted, setMounted] = useState(false)
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null)
   const [thoughtContext, setThoughtContext] = useState<ChatThoughtContext | null>(null)
+  const [openLoop, setOpenLoop] = useState<ChatOpenLoop | null>(null)
 
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -60,6 +63,7 @@ export function ChatHubSheet() {
       }
       setInitialPrompt(detail.prompt ?? null)
       setThoughtContext(detail.thoughtContext ?? null)
+      setOpenLoop(detail.openLoop ?? null)
       setMounted(true)
       setOpen(true)
     }
@@ -71,6 +75,7 @@ export function ChatHubSheet() {
     setOpen(false)
     setInitialPrompt(null)
     setThoughtContext(null)
+    setOpenLoop(null)
   }, [])
 
   if (!mounted && !open) return null
@@ -81,6 +86,7 @@ export function ChatHubSheet() {
       onClose={close}
       initialPrompt={initialPrompt}
       thoughtContext={thoughtContext}
+      openLoop={openLoop}
     />
   )
 }

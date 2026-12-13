@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand'
-import { db } from '../db/schema'
+import { db, type CoachSource } from '../db/schema'
 import { ru } from '../content/ru'
 import { today } from '../engine/dates'
 import type { AiBridgeProposal } from '../engine/coach/bridges'
@@ -15,6 +15,7 @@ import type {
   CoachMemoryItem,
   CoachMemoryUpdate,
 } from '../engine/coach/chatContext'
+import { outboxKey } from '../db/changeTracking'
 import { readJSON, writeJSON } from './local'
 
 const MEMORY_KEY = 'stride:coach-memory'
@@ -35,6 +36,9 @@ export interface StoredChatTurn {
   id: string
   role: 'user' | 'assistant'
   text: string
+  /** Реплика без личных записей и источников. */
+  basicChat?: boolean
+  sources?: CoachSource[]
   proposals?: AiBridgeProposal[]
   widgets?: unknown[]
   savedNotes?: Array<{ id: string; text: string }>
@@ -286,6 +290,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
       category,
       text: clean,
       source,
+      ...(source === 'chat' ? { basicChat: true } : {}),
       createdAt: nowDate,
       updatedAt: nowDate,
       evidenceCount: 1,
@@ -323,9 +328,10 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
             category: u.category,
             text: clean,
             source: 'chat',
+            basicChat: true,
+            reasoning: cleanReasoning,
             updatedAt: nowDate,
             evidenceCount: (old.evidenceCount ?? 1) + 1,
-            ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
           }
           workingNotes = workingNotes.map((n, idx) => (idx === targetIdx ? updated : n))
           appliedResults.push({ id: updated.id, text: updated.text, op: 'replace' })
@@ -358,6 +364,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
           category: 'contradiction',
           text: clean,
           source: 'chat',
+          basicChat: true,
           createdAt: nowDate,
           updatedAt: nowDate,
           evidenceCount: 1,
@@ -391,6 +398,7 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
           category: u.category,
           text: clean,
           source: 'chat',
+          basicChat: true,
           createdAt: nowDate,
           updatedAt: nowDate,
           evidenceCount: 1,
@@ -508,7 +516,6 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     writeJSON(APPLIED_KEY, null)
     writeJSON(HISTORY_KEY, null)
     writeJSON(CHAT_HISTORY_KEY, null)
-    db.coachMemory.clear().catch(() => undefined)
     set({
       notes: [],
       mutedAutoIds: [],
@@ -519,5 +526,27 @@ export const useCoachMemoryStore = create<CoachMemoryState>()((set, get) => ({
     })
   },
 }))
+
+/** Записи, которые можно оставить без личного контекста: свои, автоматические и из обычной беседы. */
+export function withoutPrivateNotes(notes: readonly CoachMemoryItem[]): CoachMemoryItem[] {
+  return notes
+    .filter((n) => n.source === 'user' || n.source === 'auto' || n.basicChat === true)
+    .map((n) => (n.basicChat ? n : { ...n, reasoning: undefined }))
+}
+
+/** Убрать из памяти всё, что выросло из личных бесед (вход в другой аккаунт без переноса личного). */
+export async function dropPrivateMemory(): Promise<void> {
+  const notes = await db.transaction('rw', db.coachMemory, db._outbox, db._sync, async () => {
+    const saved = await db.coachMemory.get('notes')
+    const kept = withoutPrivateNotes(isNoteList(saved?.data) ? saved.data : useCoachMemoryStore.getState().notes)
+    if (saved) await db.coachMemory.put({ ...saved, data: kept })
+    await db.coachMemory.delete('chatTurns')
+    await db._outbox.delete(outboxKey('coachMemory', 'chatTurns'))
+    return kept
+  })
+  writeJSON(CHAT_HISTORY_KEY, null)
+  writeJSON(MEMORY_KEY, notes)
+  useCoachMemoryStore.setState({ chatTurns: [], notes })
+}
 
 void useCoachMemoryStore.getState().load()

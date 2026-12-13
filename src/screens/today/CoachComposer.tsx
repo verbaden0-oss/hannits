@@ -1,55 +1,15 @@
 import { motion } from 'framer-motion'
-import {
-  BookOpen,
-  Brain,
-  Compass,
-  GitBranch,
-  HeartHandshake,
-  ListChecks,
-  NotebookPen,
-  RotateCcw,
-  ScanEye,
-  Send,
-  Shield,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Waves,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { RotateCcw, Send } from 'lucide-react'
 import type { RefObject } from 'react'
-import type { ChatChipKind } from '../../engine/coach'
 import { Button, Card, Icon } from '../../design/components'
-import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { ru } from '../../content/ru'
-
-const CHIP_ICON: Record<ChatChipKind, LucideIcon> = {
-  lightenDay: HeartHandshake,
-  splitStuckTask: ListChecks,
-  protectEvening: ShieldCheck,
-  habitForGoal: Sparkles,
-  skillCards: BookOpen,
-  anchorRoutine: Compass,
-  reviewDay: Sparkles,
-  planGoal: Target,
-  makeCopingCard: Shield,
-  analyzeThought: NotebookPen,
-  cbtTherapyPlan: ShieldCheck,
-  antiCasinoDrill: ScanEye,
-  trainDistortions: Brain,
-  surfUrgeNow: Waves,
-  unpackTrigger: Compass,
-  challengeBelief: Brain,
-  reviewLapseChain: GitBranch,
-}
 
 export interface CoachComposerProps {
   canUseAi: boolean
   limitReached: boolean
   sending: boolean
   draft: string
-  chips: ChatChipKind[]
   textareaRef: RefObject<HTMLTextAreaElement | null>
   onDraftChange: (value: string) => void
   onSend: (text: string) => void
@@ -61,40 +21,12 @@ export function CoachComposer({
   limitReached,
   sending,
   draft,
-  chips,
   textareaRef,
   onDraftChange,
   onSend,
   onStartNewSession,
 }: CoachComposerProps) {
   const m = useMotion()
-  const renderChipPills = () => {
-    if (!canUseAi || sending || limitReached || chips.length === 0) return null
-    return (
-      <div className="agenda-filter-scroll -mx-0.5 flex gap-1 overflow-x-auto px-0.5 pt-0.5">
-        {chips.map((kind) => {
-          const ChipIcon = CHIP_ICON[kind]
-          return (
-            <motion.button
-              key={kind}
-              type="button"
-              disabled={sending}
-              whileTap={m.press.whileTap}
-              transition={m.spring}
-              onClick={() => {
-                haptic()
-                onSend(ru.coachAi.chat.chips[kind].prompt)
-              }}
-              className="touch flex shrink-0 items-center gap-1 rounded-full bg-fill/75 px-2 text-caption font-medium text-label"
-            >
-              <Icon icon={ChipIcon} size={14} className="shrink-0 text-accent" />
-              <span>{ru.coachAi.chat.chips[kind].label}</span>
-            </motion.button>
-          )
-        })}
-      </div>
-    )
-  }
 
   return (
     <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-separator/40 pt-1.5">
@@ -160,7 +92,7 @@ export function CoachComposer({
           <p className="text-caption text-label-secondary">{ru.coachAi.chat.offlineNote}</p>
         </Card>
       )}
-      {renderChipPills()}
+
     </div>
   )
 }

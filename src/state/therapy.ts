@@ -1,8 +1,8 @@
 /**
  * Локальное хранилище КПТ-терапии: концептуализация случая (CaseFormulation),
  * терапевтические сессии с режимами и поведенческими экспериментами.
- * Хранится строго на устройстве в Dexie (`caseFormulation`, `therapySessions`),
- * не входит в SYNCED_TABLES и не синхронизируется с облаком.
+ * Dexie: `caseFormulation`, `therapySessions` — личные таблицы (PRIVATE_TABLES в db/changeTracking.ts).
+ * Все записи идут через одну очередь: ответ Наставника может прийти, когда человек уже правит карту.
  */
 
 import { create } from 'zustand'
@@ -26,9 +26,11 @@ import type {
 import { today } from '../engine/dates'
 import { rankCdMemory, type RankedCdTarget } from '../engine/coach/cbtStageMachine'
 import { useCoachMemoryStore, type StoredChatTurn } from './coachMemory'
+import { createSerialQueue } from './serialQueue'
 
-const MAX_SESSIONS = 30
-const MAX_TURNS_PER_SESSION = 80
+const MAX_SESSIONS = 500
+/** Длинная беседа продолжается в новой сессии с тем же названием; старые реплики не обрезаем. */
+const MAX_TURNS_PER_SESSION = 160
 const MAX_BELIEFS = 20
 const MAX_RULES = 25
 const MAX_CD_MEMORY = 30
@@ -111,6 +113,8 @@ function toTherapyTurn(turn: StoredChatTurn): TherapyTurnItem {
     ...(turn.proposals ? { proposals: turn.proposals } : {}),
     ...(turn.widgets ? { widgets: turn.widgets } : {}),
     ...(turn.savedNotes ? { savedNotes: turn.savedNotes } : {}),
+    ...(turn.basicChat !== undefined ? { basicChat: turn.basicChat } : {}),
+    ...(turn.sources?.length ? { sources: turn.sources } : {}),
   }
 }
 
@@ -120,12 +124,14 @@ interface TherapyState {
   sessions: TherapySession[]
   activeSessionId: string | null
   activeMode: TherapySessionMode
-  load(): Promise<void>
+  /** `seed = false` — перечитать после синхронизации или стирания, не создавая пустую карту и сессию. */
+  load(seed?: boolean): Promise<void>
   setMode(mode: TherapySessionMode): Promise<void>
   startNewSession(mode?: TherapySessionMode, customTitle?: string): Promise<string>
   selectSession(sessionId: string): Promise<void>
   deleteSession(sessionId: string): Promise<void>
-  appendTurn(turn: StoredChatTurn): Promise<void>
+  /** `sessionId` — в какую беседу дописать (ответ может прийти, когда открыта уже другая). */
+  appendTurn(turn: StoredChatTurn, sessionId?: string): Promise<void>
   updateTurnText(turnId: string, text: string, extras?: Partial<StoredChatTurn>): Promise<void>
   removeSavedNoteFromTurn(turnId: string, noteId: string): Promise<void>
   markProposalStatus(turnId: string, proposalId: string, status: 'idle' | 'done'): Promise<void>
@@ -166,7 +172,7 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
   activeSessionId: null,
   activeMode: 'cbt_dialogue',
 
-  async load() {
+  async load(seed = true) {
     const [savedFormulation, savedSessions] = await Promise.all([
       db.caseFormulation.get('me'),
       db.therapySessions.toArray(),
@@ -174,11 +180,11 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     let formulation = savedFormulation
     if (!formulation) {
       formulation = defaultFormulation()
-      await db.caseFormulation.put(formulation)
+      if (seed) await db.caseFormulation.put(formulation)
     }
 
     let sessions = sortSessionsDesc(savedSessions).slice(0, MAX_SESSIONS)
-    if (sessions.length === 0) {
+    if (seed && sessions.length === 0) {
       const legacyTurns = useCoachMemoryStore.getState().chatTurns
       const nowIso = new Date().toISOString()
       const initial: TherapySession = {
@@ -195,14 +201,14 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     }
 
     const storedActiveId = readActiveSessionId()
-    const active = sessions.find((s) => s.id === storedActiveId) ?? sessions[0]
-    writeActiveSessionId(active.id)
+    const active: TherapySession | undefined = sessions.find((s) => s.id === storedActiveId) ?? sessions[0]
+    writeActiveSessionId(active?.id ?? null)
     set({
       loaded: true,
       formulation,
       sessions,
-      activeSessionId: active.id,
-      activeMode: active.mode,
+      activeSessionId: active?.id ?? null,
+      activeMode: active?.mode ?? 'cbt_dialogue',
     })
   },
 
@@ -278,7 +284,7 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     const remaining = get().sessions.filter((s) => s.id !== sessionId)
     if (remaining.length === 0) {
       set({ sessions: [], activeSessionId: null })
-      await get().startNewSession(get().activeMode)
+      await direct.startNewSession(get().activeMode)
       return
     }
     const nextActive = get().activeSessionId === sessionId ? remaining[0] : remaining.find((s) => s.id === get().activeSessionId) ?? remaining[0]
@@ -286,23 +292,24 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     set({ sessions: remaining, activeSessionId: nextActive.id, activeMode: nextActive.mode })
   },
 
-  async appendTurn(turn) {
-    let { sessions, activeSessionId, activeMode } = get()
-    if (!activeSessionId || !sessions.some((s) => s.id === activeSessionId)) {
-      activeSessionId = await get().startNewSession(activeMode)
-      sessions = get().sessions
-    }
-    const nowIso = new Date().toISOString()
-    const target = sessions.find((s) => s.id === activeSessionId)
+  async appendTurn(turn, sessionId) {
+    const find = (id: string | null | undefined) => get().sessions.find((s) => s.id === id)
+    let target = find(sessionId) ?? find(get().activeSessionId)
+    if (!target) target = find(await direct.startNewSession(get().activeMode))
     if (!target) return
-    const nextTurns = [...target.turns, toTherapyTurn(turn)].slice(-MAX_TURNS_PER_SESSION)
+    // Продолжаем в новой сессии только с новой реплики человека: ответ остаётся рядом со своим вопросом.
+    if (!sessionId && turn.role === 'user' && target.turns.length >= MAX_TURNS_PER_SESSION) {
+      target = find(await direct.startNewSession(target.mode, target.title))
+      if (!target) return
+    }
+    const id = target.id
     const updated: TherapySession = {
       ...target,
-      turns: nextTurns,
-      updatedAt: nowIso,
+      turns: [...target.turns, toTherapyTurn(turn)],
+      updatedAt: new Date().toISOString(),
     }
     await db.therapySessions.put(updated)
-    set({ sessions: sortSessionsDesc(sessions.map((s) => (s.id === activeSessionId ? updated : s))) })
+    set({ sessions: sortSessionsDesc(get().sessions.map((s) => (s.id === id ? updated : s))) })
   },
 
   async updateTurnText(turnId, text, extras) {
@@ -317,6 +324,7 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
             text,
             ...(extras?.proposals !== undefined ? { proposals: extras.proposals } : {}),
             ...(extras?.widgets !== undefined ? { widgets: extras.widgets } : {}),
+            ...(extras?.sources !== undefined ? { sources: extras.sources } : {}),
             ...(extras?.savedNotes !== undefined ? { savedNotes: extras.savedNotes } : {}),
           }
         : t,
@@ -412,10 +420,22 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     set({ formulation: nextFormulation })
     return {
       id: createdId,
-      undo: async () => {
-        await db.caseFormulation.put(prev)
-        set({ formulation: prev })
-      },
+      // Откатываем только это убеждение: остальную карту могли изменить позже.
+      undo: () =>
+        enqueue(async () => {
+          const restore = <T extends { id: string }>(current: T[], before: T | undefined): T[] =>
+            before ? current.map((item) => (item.id === createdId ? before : item)) : current.filter((item) => item.id !== createdId)
+          const latest = get().formulation
+          const reverted: CaseFormulation = {
+            ...latest,
+            ...(beliefKind === 'core'
+              ? { coreBeliefs: restore(latest.coreBeliefs, prev.coreBeliefs.find((b) => b.id === createdId)) }
+              : { intermediateRules: restore(latest.intermediateRules, prev.intermediateRules.find((r) => r.id === createdId)) }),
+            updatedAt: new Date().toISOString(),
+          }
+          await db.caseFormulation.put(reverted)
+          set({ formulation: reverted })
+        }),
     }
   },
 
@@ -549,7 +569,7 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
   async addExperiment(input) {
     let { sessions, activeSessionId, activeMode } = get()
     if (!activeSessionId || !sessions.some((s) => s.id === activeSessionId)) {
-      activeSessionId = await get().startNewSession(activeMode)
+      activeSessionId = await direct.startNewSession(activeMode)
       sessions = get().sessions
     }
     const target = sessions.find((s) => s.id === activeSessionId)
@@ -615,9 +635,43 @@ export const useTherapyStore = create<TherapyState>()((set, get) => ({
     })
     writeActiveSessionId(null)
     set({ loaded: true, formulation: defaultFormulation(), sessions: [], activeSessionId: null, activeMode: 'cbt_dialogue' })
-    await get().load()
+    await direct.load()
   },
 }))
+
+/** Действия без очереди — для вызовов изнутри других действий, иначе очередь ждала бы саму себя. */
+const direct = useTherapyStore.getState()
+const enqueue = createSerialQueue()
+
+function queued<A extends unknown[], R>(action: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return (...args) => enqueue(() => action(...args))
+}
+
+useTherapyStore.setState({
+  load: queued(direct.load),
+  setMode: (mode) => {
+    // Переключатель реагирует сразу, запись в базу ждёт своей очереди.
+    useTherapyStore.setState({ activeMode: mode })
+    return enqueue(() => direct.setMode(mode))
+  },
+  startNewSession: queued(direct.startNewSession),
+  deleteSession: queued(direct.deleteSession),
+  appendTurn: queued(direct.appendTurn),
+  updateTurnText: queued(direct.updateTurnText),
+  removeSavedNoteFromTurn: queued(direct.removeSavedNoteFromTurn),
+  markProposalStatus: queued(direct.markProposalStatus),
+  upsertBelief: queued(direct.upsertBelief),
+  resolveBelief: queued(direct.resolveBelief),
+  setStageOfChange: queued(direct.setStageOfChange),
+  setPathway: queued(direct.setPathway),
+  recordGsasScore: queued(direct.recordGsasScore),
+  recordDistortionObservation: queued(direct.recordDistortionObservation),
+  toggleActiveMode: queued(direct.toggleActiveMode),
+  recordWeakSpot: queued(direct.recordWeakSpot),
+  addExperiment: queued(direct.addExperiment),
+  completeExperiment: queued(direct.completeExperiment),
+  clearAll: queued(direct.clearAll),
+})
 
 export interface OpenExperimentView {
   sessionId: string

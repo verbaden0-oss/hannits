@@ -19,6 +19,11 @@ export function SyncPanel() {
   const logout = useSyncStore((s) => s.logout)
   const toast = useUiStore((s) => s.toast)
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [confirmUnsynced, setConfirmUnsynced] = useState(false)
+
+  const eraseAndLogout = async () => {
+    if ((await logout('erase')) === 'unsynced') setConfirmUnsynced(true)
+  }
 
   const syncing = status === 'syncing'
   const problem = status === 'error'
@@ -74,7 +79,18 @@ export function SyncPanel() {
         confirmLabel={ru.sync.logoutErase}
         danger
         onClose={() => setConfirmLogout(false)}
-        onConfirm={() => void logout('erase')}
+        onConfirm={() => void eraseAndLogout()}
+      />
+      <ConfirmSheet
+        open={confirmUnsynced}
+        title={ru.sync.unsyncedTitle}
+        message={ru.sync.unsyncedHint}
+        altLabel={ru.sync.unsyncedWait}
+        onAlt={() => void syncNow()}
+        confirmLabel={ru.sync.unsyncedErase}
+        danger
+        onClose={() => setConfirmUnsynced(false)}
+        onConfirm={() => void logout('erase', { force: true })}
       />
     </>
   )

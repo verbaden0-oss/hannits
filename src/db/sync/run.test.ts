@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StrideDB } from '../schema'
 import { setChangeClock } from '../changeTracking'
 import type { Goal, Habit, Task } from '../types'
-import { dataOwner, hasLocalData, setDataOwner, syncOnce, wipeLocal } from './run'
+import { dataOwner, hasLocalData, hasUnsyncedData, setDataOwner, syncOnce, wipeLocal, wipePrivate } from './run'
 import { shouldApplyRemote } from './merge'
 import type { RemotePut, RemoteRecord, Session, SyncApi } from './api'
 
@@ -21,9 +21,18 @@ function fakeServer() {
     },
     refresh: async (s) => s,
     deleteAccount: async () => undefined,
-    async pull(session, since, page, perPage) {
-      const all = [...rows.values()].filter((r) => r.user === session.userId && (!since || r.updated > since)).sort((a, b) => a.updated.localeCompare(b.updated))
-      return all.slice((page - 1) * perPage, page * perPage).map(({ user: _user, ...r }) => r)
+    async pullCeiling(session) {
+      const stamps = [...rows.values()].filter((r) => r.user === session.userId).map((r) => r.updated).sort()
+      return stamps.at(-1) ?? null
+    },
+    async pull(session, since, afterId, perPage, _signal, ceiling) {
+      return [...rows.values()]
+        .filter((r) => r.user === session.userId)
+        .filter((r) => !since || r.updated > since || (r.updated === since && (!afterId || r.id > afterId)))
+        .filter((r) => !ceiling || r.updated <= ceiling)
+        .sort((a, b) => a.updated.localeCompare(b.updated) || (a.id < b.id ? -1 : 1))
+        .slice(0, perPage)
+        .map(({ user: _user, ...r }) => r)
     },
     async putMany(session, recs) {
       const out: boolean[] = []
@@ -445,6 +454,45 @@ describe('синхронизация: два устройства', () => {
     expect(await a.habits.count()).toBe(0)
   })
 
+  it('личные записи «Опоры» доходят до второго устройства', async () => {
+    const { api } = fakeServer()
+    await a.thoughtRecords.put({
+      id: 'th1', date: '2026-11-17', situation: 'Разговор', automaticThought: 'Меня осудят', emotions: 'Тревога',
+      evidenceFor: '', evidenceAgainst: '', balancedThought: 'Можно уточнить', action: '', createdAt: '2026-11-17',
+    })
+    await syncOnce(a, api, session, () => clock)
+    await syncOnce(b, api, session, () => clock)
+    expect((await b.thoughtRecords.get('th1'))?.balancedThought).toBe('Можно уточнить')
+  })
+
+  it('записи с одинаковым временем сервера не теряются на границе страниц', async () => {
+    const { api, rows } = fakeServer()
+    const updated = '2026-11-17 10:00:00.000Z'
+    for (let i = 0; i < 450; i++) {
+      const id = `h${String(i).padStart(3, '0')}`
+      rows.set(id, { id, tbl: 'habits', rid: id, data: { ...habit(id, id) }, deleted: false, clientUpdatedAt: 1, updated, user: 'u1' })
+    }
+    expect((await syncOnce(a, api, session, () => clock)).pulled).toBe(450)
+    expect(await a.habits.count()).toBe(450)
+  })
+
+  it('помнит о неотправленном и убирает личное с устройства, не удаляя на сервере', async () => {
+    const { api, rows } = fakeServer()
+    await a.lapseReviews.put({
+      id: 'r1', date: '2026-11-17', whatHappened: 'Сложный день', triggers: [], thoughts: [], feelings: [], whatHelped: [],
+      nextTime: '', createdAt: '2026-11-17',
+    })
+    expect(await hasUnsyncedData(a, session.userId)).toBe(true)
+    await syncOnce(a, api, session, () => clock)
+    await setDataOwner(a, session.userId)
+    expect(await hasUnsyncedData(a, session.userId)).toBe(false)
+
+    await wipePrivate(a)
+    expect(await a.lapseReviews.count()).toBe(0)
+    expect(await a._outbox.count()).toBe(0)
+    expect([...rows.values()].filter((row) => row.deleted)).toEqual([])
+  })
+
   it('правило «кто новее»: без локальных правок сервер прав; первый вход — сервер прав', () => {
     expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: false, remoteUpdatedAt: 1, initial: false })).toBe(true)
     expect(shouldApplyRemote({ localUpdatedAt: 5, localDirty: true, remoteUpdatedAt: 1, initial: false })).toBe(false)
@@ -462,12 +510,12 @@ describe('синхронизация: два устройства', () => {
     const controller = new AbortController()
     const slowApi: SyncApi = {
       ...api,
-      async pull(sess, since, page, perPage) {
+      async pull(sess, since, afterId, perPage) {
         syncStarted = true
         // Ждём сигнал, чтобы logout успел прийти
         await new Promise((r) => setTimeout(r, 50))
         syncResolved = true
-        return api.pull(sess, since, page, perPage)
+        return api.pull(sess, since, afterId, perPage)
       },
     }
 

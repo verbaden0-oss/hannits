@@ -96,7 +96,8 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
           <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity, y: smallY }} aria-hidden={!collapsed}>
             {title}
           </motion.span>
-          <div className="flex min-w-[var(--stride-touch)] flex-1 justify-end">{trailing}</div>
+          {/* Три кнопки не сжимаются: уступает место маленький заголовок */}
+          <div className="flex min-w-max flex-1 justify-end">{trailing}</div>
         </div>
       </header>
       <div
@@ -113,7 +114,14 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
           <h1 className="max-w-full break-words text-large-title font-bold">{title}</h1>
           {subtitle && <p className="text-body text-label-secondary">{subtitle}</p>}
         </motion.div>
-        <div className="mt-2 flex flex-col gap-3 px-2">{children}</div>
+        <motion.div
+          initial={m.reduced ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={m.springGentle}
+          className="stride-stagger mt-2 flex flex-col gap-3 px-2"
+        >
+          {children}
+        </motion.div>
       </div>
     </div>
   )

@@ -59,6 +59,19 @@ function nextSortOrder(tasks: readonly Task[], date: string | null): number {
   return same.reduce((max, t) => Math.max(max, t.sortOrder), -1) + 1
 }
 
+/** Задачи, которые прямо сейчас отмечаются: двойное касание не должно создать два повтора. */
+const toggling = new Set<string>()
+
+async function toggleOnce(id: string, job: () => Promise<void>): Promise<void> {
+  if (toggling.has(id)) return
+  toggling.add(id)
+  try {
+    await job()
+  } finally {
+    toggling.delete(id)
+  }
+}
+
 export const useTaskStore = create<TaskState>()((set, get) => ({
   loaded: false,
   tasks: [],
@@ -122,7 +135,7 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
     set({ tasks: upsertTask(get().tasks, saved) })
   },
 
-  async toggle(id) {
+  toggle: (id) => toggleOnce(id, async () => {
     const task = get().tasks.find((t) => t.id === id)
     if (!task) return
 
@@ -170,7 +183,7 @@ export const useTaskStore = create<TaskState>()((set, get) => ({
       }
     }
     set({ tasks: nextTasks })
-  },
+  }),
 
   async remove(id) {
     await db.tasks.delete(id)

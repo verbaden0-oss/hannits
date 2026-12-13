@@ -83,7 +83,7 @@ flowchart TD
 /recovery    Опора
 
 /profile     Профиль и настройки
-/progress    Прогресс, открывается из Профиля
+/progress    Прогресс, открывается из «Плана»
 /habit/new   Создание привычки
 /skill/new   Создание навыка
 /skill/:id   Навык
@@ -123,12 +123,15 @@ flowchart TD
   History и Coping. `ThoughtRecordSheet.tsx` владеет шагами и действиями дневника,
   а `ThoughtRecordSteps.tsx` отображает содержимое шагов.
 - `MotivationInterviewSheet.tsx` ведёт добровольный разбор в стиле MI; прогресс
-  считает чистая функция `engine/motivationInterview.ts`. Сессии остаются в
-  приватном `recoveryPlan` и переносятся только личной резервной копией.
-- Состояние и приватные данные «Опоры» остаются в прежних модулях `state/` и
-  `db/`; перенос не меняет синхронизацию, схему данных и пользовательские потоки.
+  считает чистая функция `engine/motivationInterview.ts`. Сессии хранятся в
+  `recoveryPlan` и синхронизируются вместе с ним.
+- Состояние и личные данные «Опоры» — в модулях `state/` и `db/`.
+- `screens/today/NowCard.tsx` — карточка «Сейчас»: один следующий шаг, выбирает
+  `engine/nowStep.ts`. `AgentDeskCard.tsx` показывает вопросы и предложения
+  Наставника: правила — `engine/coach/agentDesk.ts`, состояние — `state/coachAgent.ts`.
 - `screens/chat/`, `screens/today/CoachChatSheet.tsx` — вход в чат и оболочка
-  диалога с Наставником.
+  диалога с Наставником. Ответ дописывает `state/chatRun.ts`, даже если чат закрыт.
+  Память и карта КПТ открываются только по `/chat?open=formulation` и источникам.
 - `screens/profile/`, `screens/builder-habit/`, `screens/builder-skill/`,
   `screens/skills/`, `screens/session/` — настройки, конструкторы, карточка
   навыка и его сессия.
@@ -142,12 +145,13 @@ flowchart TD
 Клиент синхронизации и слияние находятся в `src/db/sync/`.
 Записи `reflections` синхронизируют настроение, энергию, стресс и заметку.
 
-Личные записи восстановления (`recoveryPlan`, `lapseReviews`,
-`thoughtRecords`, журнал тяги из `src/state/urges.ts`) не входят в
-`SYNCED_TABLES`; перенос для них выполняется через явно запрошенную приватную
-часть JSON-копии. `coachMemory`, напротив, входит в allowlist. При изменении
-границ синхронизации сначала сверять этот список с решением владельца и тестами
-приватной резервной копии.
+Личные записи (`PRIVATE_TABLES`: `recoveryPlan`, `lapseReviews`, `thoughtRecords`,
+`urgesLog`, `caseFormulation`, `therapySessions`) входят в `SYNCED_TABLES`, как и в
+рабочей версии: после входа в аккаунт они уходят на сервер. Это расходится с
+правилом `.agents/memory/private-recovery-backups.md`, где нужно отдельное согласие
+владельца: получить его до выкладки этой сборки. При входе в другой аккаунт личные
+записи переносятся только по согласию, при выходе интерфейс предупреждает о
+неотправленном. Личная часть JSON-копии остаётся.
 
 ### ИИ-Наставник
 

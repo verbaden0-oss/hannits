@@ -296,7 +296,7 @@ export type MotivationNextStep =
 
 export type MotivationFollowUp = 'done' | 'partial' | 'notNow'
 
-/** Локальная запись добровольного мотивационного интервью; не синхронизируется с сервером. */
+/** Запись добровольного мотивационного интервью; входит в план «Опоры» и синхронизируется вместе с ним. */
 export interface MotivationInterviewSession {
   id: string
   date: string
@@ -430,7 +430,7 @@ export type UrgeTriggerCategory =
 
 export type UrgeOutcome = 'surf_success' | 'delayed' | 'lapse'
 
-/** Запись журнала тяги (локально, не синхронизируется). `at` — ISO-время, если известно. */
+/** Запись журнала тяги. `at` — ISO-время, если известно. */
 export interface UrgeEntry {
   id?: string
   date: string
@@ -468,7 +468,14 @@ export type SchemaModeId =
   | 'detached_protector'
   | 'healthy_adult'
 
-export type TherapySessionMode = 'cbt_dialogue' | 'urge_surfing' | 'lapse_chain' | 'checkin'
+export type TherapySessionMode =
+  | 'cbt_dialogue'
+  | 'urge_surfing'
+  | 'lapse_chain'
+  | 'checkin'
+  | 'advisor_strategy'
+  | 'advisor_challenger'
+  | 'advisor_mentor'
 
 export type GrcsDomainId =
   | 'illusion_of_control'
@@ -554,6 +561,10 @@ export interface TherapyTurnItem {
   id: string
   role: 'user' | 'assistant'
   text: string
+  /** Реплика без личных записей и источников: её можно использовать для памяти Наставника. */
+  basicChat?: boolean
+  /** Записи, на которые опирался ответ. */
+  sources?: CoachSource[]
   createdAt?: string
   proposals?: unknown[]
   widgets?: unknown[]
@@ -561,7 +572,20 @@ export interface TherapyTurnItem {
   proposalStatuses?: Record<string, PersistedProposalStatus>
 }
 
-/** Локальная сессия живого КПТ-психолога (`therapySessions`, не синхронизируется). */
+/** Источник ответа Наставника: заметка Obsidian или запись Stride. */
+export type CoachSource =
+  | { kind: 'note'; vault: string; path: string }
+  | { kind: 'stride'; table: string; id: string }
+
+/** Вывод о человеке из карты личности (таблица схемы 8; клиент её пока не наполняет). */
+export interface PersonaClaim {
+  id: string
+  dimension: string
+  status: string
+  updatedAt: string
+}
+
+/** Сессия живого КПТ-психолога (`therapySessions`). */
 export interface TherapySession {
   id: string
   title: string

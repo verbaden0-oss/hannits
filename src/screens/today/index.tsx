@@ -3,9 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   CircleSlash,
   GraduationCap,
   History,
@@ -14,7 +12,6 @@ import {
   Lightbulb,
   Pencil,
   Play,
-  Plus,
   RotateCcw,
   Snowflake,
   Sparkles,
@@ -36,25 +33,32 @@ import {
 } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
-import { openAddSheet, openChatSheet } from '../../design/navigation'
-import { currentHour, weekday } from '../../engine/dates'
+import { openChatSheet } from '../../design/navigation'
+import { weekday } from '../../engine/dates'
+import { nowStepReason, type NowStep } from '../../engine/nowStep'
 import { useToday, type TodayHabit } from '../../state/today'
 import { useHabitStore } from '../../state/habits'
 import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
 import { WeekStrip } from './WeekStrip'
+import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
 import { useCoach, type BridgeViewItem } from '../../state/coach'
-import { executeBridgeAction } from '../../state/bridgeExecutor'
+import { executeBridgeAction, type BridgeExecutionResult } from '../../state/bridgeExecutor'
+import { useHour } from '../../state/clock'
+import { useNowStep } from '../../state/nowStep'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
 import { usePlanDay } from '../../state/planView'
 import { useTaskStore } from '../../state/tasks'
 import type { CoachAction } from '../../engine/coach'
+import type { AgentInstrument, AgentLoop } from '../../engine/coach/agentDesk'
+import { AgentDeskCard } from './AgentDeskCard'
+import { NowCard } from './NowCard'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
 import { HabitPlan } from './HabitPlan'
@@ -63,8 +67,7 @@ import { PlanCard } from './PlanCard'
 import { OverdueTasksNotice } from './OverdueTasksNotice'
 import { OverdueTasksSheet } from './OverdueTasksSheet'
 
-function greeting(): string {
-  const h = currentHour()
+function greeting(h: number): string {
   if (h < 5) return ru.today.greetingNight
   if (h < 12) return ru.today.greetingMorning
   if (h < 18) return ru.today.greetingDay
@@ -105,16 +108,85 @@ export function TodayScreen() {
   const [woopId, setWoopId] = useState<string | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [showOthers, setShowOthers] = useState(false)
-  const [showSecondary, setShowSecondary] = useState(false)
+
   const [tipOpen, setTipOpen] = useState(false)
   const [overdueOpen, setOverdueOpen] = useState(false)
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const canOpenChat = aiEnabled && hasSession
   const hasOverdueTasks = tasksLoaded && planDay.overdue.length > 0
+  const nowStep = useNowStep(view, planDay)
+  const isUrgentActive = Boolean(coach.urgent && !coach.dismissed && coach.line)
+  const nowReason =
+    nowStep && !isUrgentActive ? nowStepReason(nowStep, coach.line?.text ?? null, coach.plan?.action ?? null) : null
+
+  const runNowStep = (step: NowStep) => {
+    if (step.kind === 'habit' && step.id) void view.toggle(step.id)
+    else if (step.kind === 'task') navigate('/plan')
+    else if (step.kind === 'practice' && step.id) navigate(`/skill/${step.id}/session`)
+    else if (step.kind === 'reflection') setReviewOpen(true)
+  }
 
   const openChatWith = (prompt: string | null = null) => {
     openChatSheet({ prompt })
+  }
+
+  /** «Подробнее» под репликой: продолжить именно её, а не пустой разговор. */
+  const askAboutLine = () =>
+    openChatWith(
+      coach.smartBridge.primary?.chatSeedPrompt ?? (coach.line ? ru.coachAi.chat.detailsSeed(coach.line.text) : null),
+    )
+
+  const toastResult = (res: BridgeExecutionResult) => {
+    const undo = res.ok ? res.undo : undefined
+    toast(
+      res.label,
+      undo
+        ? {
+            label: ru.common.undo,
+            run: () => {
+              void undo()
+                .then(() => toast(ru.coachAi.chat.undoneToast))
+                .catch(() => toast(ru.common.saveError))
+            },
+          }
+        : undefined,
+    )
+  }
+
+  const loopId = coach.agentDesk?.loop?.id ?? null
+  const { markAgentLoopShown } = coach
+  useEffect(() => {
+    if (loopId) markAgentLoopShown(loopId)
+  }, [loopId, markAgentLoopShown])
+
+  const openLoop = (loop: AgentLoop) =>
+    openChatSheet({ openLoop: { id: loop.id, question: loop.question, daysAgo: loop.daysAgo, private: loop.private } })
+
+  const dismissLoop = (id: string) => {
+    const undo = coach.dismissAgentLoop(id)
+    toast(ru.coachAi.agent.loopDismissedToast, { label: ru.coachAi.agent.undoLabel, run: () => void undo() })
+  }
+
+  const applyInstrument = (instrument: AgentInstrument) => {
+    void coach
+      .applyAgentInstrument(instrument, (to) => navigate(to))
+      .then(toastResult)
+      .catch(() => toast(ru.common.saveError))
+  }
+
+  const dismissInstrument = (id: string) => {
+    coach.dismissAgentInstrument(id)
+    toast(ru.coachAi.agent.instrumentDismissedToast)
+  }
+
+  const undoAutoAction = (id: string) => {
+    void coach
+      .undoAgentAutoAction(id)
+      .then((undone) => {
+        if (undone) toast(ru.coachAi.agent.autoUndoneToast)
+      })
+      .catch(() => toast(ru.common.saveError))
   }
 
   const handleInlineBridge = (item: BridgeViewItem) => {
@@ -127,29 +199,13 @@ export function TodayScreen() {
       onNavigate: (to) => navigate(to),
       onTelemetry: coach.recordBridgeEvent,
     })
-      .then((res) => {
-        if (!res.ok) {
-          toast(res.label)
-          return
-        }
-        toast(
-          res.label,
-          res.undo
-            ? {
-                label: ru.common.undo,
-                run: () => {
-                  void res.undo?.().then(() => toast(ru.coachAi.chat.undoneToast))
-                },
-              }
-            : undefined,
-        )
-      })
+      .then(toastResult)
       .catch(() => toast(ru.common.saveError))
   }
 
   const [, mo, d] = view.date.split('-').map(Number)
   const subtitle = ru.today.date(ru.weekdaysLong[weekday(view.date) - 1], d, ru.monthsGenitive[mo - 1])
-  const title = greeting()
+  const title = greeting(useHour())
   // Кольцо привычек или все три кольца замкнулись прямо сейчас (не при открытии экрана) — конфетти и похвала.
   const wasAllHabitsDone = useRef(view.allHabitsDone)
   const wasAllRingsDone = useRef(view.allRingsDone)
@@ -258,7 +314,6 @@ export function TodayScreen() {
   }
 
   const singleScheduled = view.scheduled.length === 1 && (!showOthers || view.others.length === 0)
-  const isUrgentActive = Boolean(coach.urgent && !coach.dismissed && coach.line)
   const hasSecondary = view.proposals.length > 0 || Boolean(view.tip)
 
   const handleCoachAction = (act: CoachAction) => {
@@ -291,19 +346,7 @@ export function TodayScreen() {
       trailing={
         <div className="flex items-center">
           <ChatButton />
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              openAddSheet()
-            }}
-            aria-label={ru.add.button}
-            className="touch flex items-center justify-center text-accent"
-          >
-            <Icon icon={Plus} size={22} />
-          </motion.button>
+          <AddButton />
           <motion.button
             type="button"
             whileTap={m.pressIcon.whileTap}
@@ -320,6 +363,22 @@ export function TodayScreen() {
         </div>
       }
     >
+      {coach.agentDesk && (
+        <AgentDeskCard
+          desk={coach.agentDesk}
+          onOpenLoop={openLoop}
+          onDismissLoop={dismissLoop}
+          onAskChat={openChatWith}
+          onApplyInstrument={applyInstrument}
+          onDismissInstrument={dismissInstrument}
+          onUndoAutoAction={undoAutoAction}
+          onDismissWeeklyBrief={coach.dismissWeeklyBrief}
+          onDiscussWeeklyBrief={(question) => openChatSheet({ prompt: question, mode: 'advisor_strategy' })}
+        />
+      )}
+
+      {nowStep && <NowCard step={nowStep} reason={nowReason} onAction={runNowStep} />}
+
       <Card padding={2} className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <RingStack
@@ -457,23 +516,23 @@ export function TodayScreen() {
         </section>
       )}
 
-      {isUrgentActive && coach.line ? (
+      {isUrgentActive && !coach.agentDesk && coach.line ? (
         <CoachNudge
           line={coach.line}
           action={coach.plan?.action ?? null}
           source={coach.source}
           hasInbox={coach.smartBridge.inbox.length > 0}
-          onAsk={() => openChatWith(null)}
+          onAsk={askAboutLine}
           onAction={handleCoachAction}
           onDismiss={coach.dismissNudge}
         />
-      ) : coach.line && !hasOverdueTasks ? (
+      ) : coach.line && !coach.agentDesk && !hasOverdueTasks && !nowReason ? (
         <CoachLine
           line={coach.line}
           source={coach.source}
           bridge={coach.smartBridge.primary}
           hasInbox={coach.smartBridge.inbox.length > 0}
-          onAsk={() => openChatWith(null)}
+          onAsk={askAboutLine}
           onBridgeApply={handleInlineBridge}
           onBridgeDismiss={coach.dismissBridge}
         />
@@ -483,69 +542,47 @@ export function TodayScreen() {
 
       {hasSecondary && (
         <section className="flex flex-col gap-1">
-          <button
-            type="button"
-            aria-expanded={showSecondary}
-            aria-controls="today-secondary"
-            onClick={() => {
-              haptic()
-              setShowSecondary((open) => !open)
-            }}
-            className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
-          >
-            <span>{ru.today.secondaryTitle}</span>
-            <span className="flex shrink-0 items-center gap-0.5 text-caption font-medium text-label-secondary">
-              {view.proposals.length > 0 && ru.today.secondaryCount(view.proposals.length)}
-              <Icon icon={showSecondary ? ChevronUp : ChevronDown} size={18} />
-            </span>
-          </button>
-          <div id="today-secondary" hidden={!showSecondary} className="flex flex-col gap-1">
-            {showSecondary && (
-              <>
-              <AnimatePresence initial={false}>
-                {view.proposals.map(({ habit, action, next }) => (
-                  <motion.div key={habit.id} layout variants={m.fade} initial="initial" animate="animate" exit="exit" transition={m.spring}>
-                    <Card className="flex flex-col gap-1.5 border border-accent">
-                      <div className="flex items-start gap-1">
-                        <Icon icon={Sparkles} className="text-accent" />
-                        <p className="text-body">
-                          <span className="font-semibold">{habit.title}. </span>
-                          {action === 'up' ? ru.today.proposalUp(next) : ru.today.proposalDown(next)}
-                        </p>
-                      </div>
-                      <div className="flex gap-1">
-                        <Button className="flex-1" onClick={() => void acceptProposal(habit.id)}>
-                          {action === 'up' ? ru.today.proposalAcceptUp : ru.today.proposalAcceptDown}
-                        </Button>
-                        <Button variant="ghost" onClick={() => void declineProposal(habit.id)}>
-                          {ru.common.later}
-                        </Button>
-                      </div>
-                    </Card>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-
-              {view.tip && (
-                <Card padding={1} className="flex items-center gap-1">
-                  <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
-                    <Icon icon={Lightbulb} size={20} />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTipOpen(true)}
-                    aria-label={`${ru.today.tipOpen}: ${view.tip.title}`}
-                    className="touch flex min-w-0 flex-1 flex-col py-0.5 text-left"
-                  >
-                    <span className="text-caption font-semibold uppercase text-warning">{ru.today.tipTitle}</span>
-                    <span className="truncate text-body font-semibold">{view.tip.title}</span>
-                  </button>
-                  <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+          <AnimatePresence initial={false}>
+            {view.proposals.map(({ habit, action, next }) => (
+              <motion.div key={habit.id} layout variants={m.fade} initial="initial" animate="animate" exit="exit" transition={m.spring}>
+                <Card className="flex flex-col gap-1.5 border border-accent">
+                  <div className="flex items-start gap-1">
+                    <Icon icon={Sparkles} className="text-accent" />
+                    <p className="text-body">
+                      <span className="font-semibold">{habit.title}. </span>
+                      {action === 'up' ? ru.today.proposalUp(next) : ru.today.proposalDown(next)}
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button className="flex-1" onClick={() => void acceptProposal(habit.id)}>
+                      {action === 'up' ? ru.today.proposalAcceptUp : ru.today.proposalAcceptDown}
+                    </Button>
+                    <Button variant="ghost" onClick={() => void declineProposal(habit.id)}>
+                      {ru.common.later}
+                    </Button>
+                  </div>
                 </Card>
-              )}
-              </>
-            )}
-          </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+
+          {view.tip && (
+            <Card padding={1} className="flex items-center gap-1">
+              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+                <Icon icon={Lightbulb} size={20} />
+              </span>
+              <button
+                type="button"
+                onClick={() => setTipOpen(true)}
+                aria-label={`${ru.today.tipOpen}: ${view.tip.title}`}
+                className="touch flex min-w-0 flex-1 flex-col items-stretch py-0.5 text-left"
+              >
+                <span className="text-caption font-semibold uppercase text-warning">{ru.today.tipTitle}</span>
+                <span className="truncate text-body font-semibold">{view.tip.title}</span>
+              </button>
+              <Icon icon={ChevronRight} size={18} className="shrink-0 text-label-secondary" />
+            </Card>
+          )}
         </section>
       )}
 

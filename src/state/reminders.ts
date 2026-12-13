@@ -8,6 +8,7 @@ import { useTaskStore } from './tasks'
 import { useProfileStore } from './profile'
 import { useUiStore } from './ui'
 import { hasMatchingTaskNotification, taskNotificationTag } from './notificationTags'
+import { PUSH_SUBSCRIPTION_KEY, subscribeBrowser, syncPushSubscriptionToServer } from './pushSubscription'
 
 /**
  * Напоминания, клиентская часть (PLAN §8, задача 44): разрешение, подписка, выбор времени.
@@ -18,7 +19,7 @@ import { hasMatchingTaskNotification, taskNotificationTag } from './notification
 
 export type NotificationStatus = 'unsupported' | 'needs-install' | 'default' | 'granted' | 'denied'
 
-const SUBSCRIPTION_KEY = 'stride:push-subscription'
+
 const NOTIFIED_KEY = 'stride:notified'
 const CHECK_MS = 30_000
 
@@ -39,24 +40,15 @@ export function notificationStatus(): NotificationStatus {
   return Notification.permission
 }
 
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64.length % 4)) % 4)
-  const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'))
-  const out = new Uint8Array(new ArrayBuffer(raw.length))
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
-  return out
-}
 
 /** Подписка Web Push — только если есть публичный ключ сервера; сохраняется локально и отправляется на сервер. */
 async function subscribePush(): Promise<void> {
-  const key = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
-  if (!key || !('PushManager' in window)) return
+  if (!('PushManager' in window)) return
   try {
     const registration = await navigator.serviceWorker.ready
-    const existing = await registration.pushManager.getSubscription()
-    const subscription =
-      existing ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) }))
-    writeJSON(SUBSCRIPTION_KEY, subscription)
+    const subscription = (await registration.pushManager.getSubscription()) ?? (await subscribeBrowser(registration))
+    if (!subscription) return
+    writeJSON(PUSH_SUBSCRIPTION_KEY, subscription)
     await syncPushSubscriptionToServer(subscription)
   } catch {
     /* подписка не обязательна: локальные напоминания работают и без неё */
@@ -65,29 +57,7 @@ async function subscribePush(): Promise<void> {
 
 /** Сохранённая подписка (для сервера напоминаний). */
 export function storedSubscription(): string | null {
-  return readRaw(SUBSCRIPTION_KEY)
-}
-
-/** Отправить текущую подписку на сервер для фоновой отправки при закрытом приложении. */
-export async function syncPushSubscriptionToServer(subscriptionOverride?: unknown): Promise<boolean> {
-  const sub = subscriptionOverride ?? readJSON(SUBSCRIPTION_KEY, (v): v is Record<string, unknown> => typeof v === 'object' && v !== null)
-  if (!sub) return false
-  const sessionData = readJSON<{ token?: string }>('stride:sync-session', (v): v is { token?: string } => typeof v === 'object' && v !== null)
-  if (!sessionData?.token) return false
-  try {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    const res = await fetch('/api/telegram/push-subscription', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${sessionData.token}`,
-      },
-      body: JSON.stringify({ subscription: sub, timezone }),
-    })
-    return res.ok
-  } catch {
-    return false
-  }
+  return readRaw(PUSH_SUBSCRIPTION_KEY)
 }
 
 /** Запросить отправку тестового системного Web Push с сервера. */

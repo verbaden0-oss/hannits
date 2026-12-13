@@ -1,6 +1,7 @@
 import { BrainCircuit, Globe, ShieldCheck } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, Sheet } from '../../design/components'
+import { useCoachAiStore } from '../../state/coachAi'
 
 export interface ThoughtConsentSheetProps {
   open: boolean
@@ -14,6 +15,7 @@ export interface ThoughtConsentSheetProps {
  * Спрашивается один раз на устройство перед первым обращением к ИИ для разбора мысли.
  */
 export function ThoughtConsentSheet({ open, onClose, onAccept, onManual }: ThoughtConsentSheetProps) {
+  const notesOn = useCoachAiStore((s) => Boolean(s.settings?.notesAvailable && s.settings.notesConsentAt))
   return (
     <Sheet open={open} onClose={onClose} label={ru.coachAi.thoughtConsent.title}>
       <div className="flex flex-col gap-2 px-2 pb-3 pt-1">
@@ -29,7 +31,7 @@ export function ThoughtConsentSheet({ open, onClose, onAccept, onManual }: Thoug
             </span>
             <div className="flex flex-col">
               <span className="text-body font-semibold">{ru.coachAi.consent.factsTitle}</span>
-              <span className="text-caption text-label-secondary">{ru.coachAi.thoughtConsent.privacy(false)}</span>
+              <span className="text-caption text-label-secondary">{ru.coachAi.thoughtConsent.privacy(notesOn)}</span>
             </div>
           </Card>
 

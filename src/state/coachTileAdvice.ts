@@ -4,6 +4,7 @@ import { buildTileAdvicePrompt, type TileAdviceTarget } from '../engine/coach/ti
 import { ru } from '../content/ru'
 import { today, weekday } from '../engine/dates'
 import type { CoachChatResult } from '../db/coach'
+import type { CoachSource } from '../db/types'
 import { useCoachAiStore } from './coachAi'
 import { useCoachMemoryStore } from './coachMemory'
 import { useGoalStore } from './goals'
@@ -15,7 +16,7 @@ import { useSyncStore } from './sync'
 import { useTaskStore } from './tasks'
 
 export type TileAdviceRequestResult =
-  | { status: 'generated'; advice: string }
+  | { status: 'generated'; advice: string; sources?: CoachSource[] }
   | { status: 'disabled' | 'offline' | 'unavailable' }
 
 type TileAdviceChatParams = {
@@ -29,6 +30,8 @@ interface TileAdviceDependencies {
   enabled: () => boolean
   token: () => string | null
   owner: () => string | null
+  /** Дата согласия на заметки: после его смены старые ответы не показываем. */
+  consent?: () => string | null
   online: () => boolean
   snapshot: () => ChatSnapshotV2
   send: (params: TileAdviceChatParams, token: string) => Promise<CoachChatResult | null>
@@ -140,7 +143,7 @@ export function buildCoachTileSnapshot(): ChatSnapshotV2 {
 
 /** Создаёт кэшируемый запрос; ответы остаются только в памяти устройства и не попадают в историю чата. */
 export function createTileAdviceRequester(dependencies: TileAdviceDependencies) {
-  const cache = new Map<string, { advice: string; expiresAt: number }>()
+  const cache = new Map<string, { result: Extract<TileAdviceRequestResult, { status: 'generated' }>; expiresAt: number }>()
   const inFlight = new Map<string, Promise<TileAdviceRequestResult>>()
 
   return async (target: TileAdviceTarget): Promise<TileAdviceRequestResult> => {
@@ -157,10 +160,10 @@ export function createTileAdviceRequester(dependencies: TileAdviceDependencies) 
       return { status: 'unavailable' }
     }
 
-    const key = JSON.stringify([dependencies.owner(), target, snapshot])
+    const key = JSON.stringify([dependencies.owner(), dependencies.consent?.() ?? null, target, snapshot])
     const now = dependencies.now ?? Date.now
     const cached = cache.get(key)
-    if (cached && cached.expiresAt > now()) return { status: 'generated', advice: cached.advice }
+    if (cached && cached.expiresAt > now()) return cached.result
     if (cached) cache.delete(key)
 
     const existing = inFlight.get(key)
@@ -168,7 +171,7 @@ export function createTileAdviceRequester(dependencies: TileAdviceDependencies) 
 
     const request = (async (): Promise<TileAdviceRequestResult> => {
       try {
-        const result = await dependencies.send(
+        const reply = await dependencies.send(
           {
             message: buildTileAdvicePrompt(target, ru.coachAi.habitAdvice.tileAdvice.prompt),
             history: [],
@@ -177,17 +180,21 @@ export function createTileAdviceRequester(dependencies: TileAdviceDependencies) 
           },
           token,
         )
-        const advice = result?.reply?.replace(/\s+/g, ' ').trim()
-        if (!result || result.crisis || !advice) return { status: 'unavailable' }
+        const advice = reply?.reply?.replace(/\s+/g, ' ').trim()
+        if (!reply || reply.crisis || !advice) return { status: 'unavailable' }
 
-        const normalized = advice.slice(0, 420)
-        cache.set(key, { advice: normalized, expiresAt: now() + TILE_ADVICE_CACHE_TTL_MS })
+        const result = {
+          status: 'generated' as const,
+          advice: advice.slice(0, 420),
+          ...(reply.sources?.length ? { sources: reply.sources } : {}),
+        }
+        cache.set(key, { result, expiresAt: now() + TILE_ADVICE_CACHE_TTL_MS })
         while (cache.size > TILE_ADVICE_CACHE_LIMIT) {
           const oldestKey = cache.keys().next().value
           if (oldestKey === undefined) break
           cache.delete(oldestKey)
         }
-        return { status: 'generated', advice: normalized }
+        return result
       } catch {
         return { status: 'unavailable' }
       } finally {
@@ -204,6 +211,7 @@ const requestWithDeepSeek = createTileAdviceRequester({
   enabled: () => Boolean(useCoachAiStore.getState().settings?.enabled),
   token: () => useSyncStore.getState().session?.token ?? null,
   owner: () => useSyncStore.getState().session?.userId ?? null,
+  consent: () => useCoachAiStore.getState().settings?.notesConsentAt ?? null,
   online: () => typeof navigator === 'undefined' || navigator.onLine,
   snapshot: buildCoachTileSnapshot,
   send: (params, token) => useCoachAiStore.getState().sendChatTurn(params, token),

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { today } from '../../engine/dates'
-import { Card, EntityTile, HeatMap, Icon, Screen, SectionTitle } from '../../design/components'
+import { Card, EntityTile, HeatMap, Icon, Screen, SectionTitle, Sources } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { useProgress } from '../../state/progress'
@@ -48,7 +48,7 @@ export function ProgressScreen() {
   const moodIndex = week.mood === null ? null : Math.round(week.mood) - 1
   const year = Number(today().slice(0, 4))
   const heatDays = fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)
-  const hasAiInsights = Boolean(coach.aiInsights && coach.aiInsights.length === 3)
+  const hasAiInsights = Boolean(coach.aiInsights && coach.aiInsights.cards.length === 3)
   const hasAiMonthly = Boolean(coach.aiMonthly?.letter)
   const hasAdaptive = coach.streakRisks.length > 0 || coach.frictionItems.length > 0 || coach.habitPairs.length > 0
   const hasInsights = hasAiInsights || hasAiMonthly || hasAdaptive || coach.cards.length > 0 || moodInsight !== null || votes.length > 0
@@ -245,7 +245,7 @@ export function ProgressScreen() {
           <div id="progress-insights-details" className={showInsights ? 'flex flex-col gap-2' : 'hidden'}>
             {hasAiInsights && coach.aiInsights ? (
               <div className="flex flex-col gap-1.5">
-                {coach.aiInsights.map((card) => {
+                {coach.aiInsights.cards.map((card) => {
                   const IconComp = card.kind === 'trap' ? AlertTriangle : card.kind === 'lever' ? Zap : Trophy
                   const toneColor = card.kind === 'trap' ? 'text-warning' : card.kind === 'lever' ? 'text-accent' : 'text-ring-green'
                   const title = ru.coachAi.insights[card.kind]
@@ -264,6 +264,7 @@ export function ProgressScreen() {
                     </Card>
                   )
                 })}
+                <Sources sources={coach.aiInsights.sources} />
               </div>
             ) : coach.cards.length > 0 ? (
               <Card padding={1} className="flex flex-col">
@@ -287,6 +288,7 @@ export function ProgressScreen() {
                   </span>
                 </div>
                 <p className="text-body text-label">{coach.aiMonthly.letter}</p>
+                <Sources sources={coach.aiMonthly.sources} />
               </Card>
             )}
             {moodInsight && (

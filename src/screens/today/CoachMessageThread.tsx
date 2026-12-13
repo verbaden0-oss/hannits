@@ -2,11 +2,10 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Pin } from 'lucide-react'
 import type { RefObject } from 'react'
 import { formatDate, ru } from '../../content/ru'
-import { Icon } from '../../design/components'
+import { Icon, Sources } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import type { ChatThoughtContext } from '../../design/navigation'
-import type { TherapySessionMode } from '../../db/types'
 import type { BridgeAction, ChatSnapshotV2, ChatWidgetSpec } from '../../engine/coach'
 import type { BridgeCreatedTarget } from '../../state/bridgeExecutor'
 import type { BridgeViewItem } from '../../state/coach'
@@ -16,7 +15,7 @@ import { ActionProposalCard, countPending, type ProposalState } from './CoachPro
 
 export interface CoachMessageThreadProps {
   variant: 'page' | 'sheet'
-  activeMode?: TherapySessionMode
+
   thoughtContext: ChatThoughtContext | null
   inbox: BridgeViewItem[]
   snapshot: ChatSnapshotV2
@@ -33,11 +32,13 @@ export interface CoachMessageThreadProps {
   onRunAll: (turn: StoredChatTurn) => void
   onRemoveSavedNote: (turnId: string, noteId: string) => void
   onInspectTarget: (target: BridgeCreatedTarget) => void
+  /** Переход к записи-источнику внутри Stride. */
+  onFollowSource?: () => void
 }
 
 export function CoachMessageThread({
   variant,
-  activeMode = 'cbt_dialogue',
+
   thoughtContext,
   inbox,
   snapshot,
@@ -54,6 +55,7 @@ export function CoachMessageThread({
   onRunAll,
   onRemoveSavedNote,
   onInspectTarget,
+  onFollowSource,
 }: CoachMessageThreadProps) {
   const m = useMotion()
   return (
@@ -86,7 +88,7 @@ export function CoachMessageThread({
       <div className="flex max-w-[94%] flex-col gap-1 self-start">
         {turns.length === 0 && (
           <div className="surface rounded-card px-2 py-1.5 text-sm leading-snug text-label">
-            <p className="whitespace-pre-line">{ru.coachAi.chat.therapy.modes[activeMode].greeting}</p>
+            <p className="whitespace-pre-line">{ru.coachAi.chat.emptyGreeting}</p>
           </div>
         )}
         {inbox.length > 0 ? (
@@ -151,6 +153,7 @@ export function CoachMessageThread({
             >
               <div className="surface flex flex-col gap-1.5 rounded-card px-2 py-1.5 text-sm leading-snug text-label">
                 <p className="whitespace-pre-line">{turn.text}</p>
+                <Sources sources={turn.sources} onFollow={onFollowSource} />
                 {widgets.length > 0 && (
                   <div className="flex flex-col gap-1 pt-0.5">
                     {widgets.map((widget, wIdx) => (

@@ -8,12 +8,13 @@ import { create } from 'zustand'
 import { db } from '../db/schema'
 import { onLocalChange } from '../db/changeTracking'
 import { SyncError, createPocketBaseApi, type Session, type SyncErrorCode } from '../db/sync/api'
-import { dataOwner, forgetUser, hasLocalData, setDataOwner, syncOnce, wipeLocal } from '../db/sync/run'
+import { dataOwner, forgetUser, hasLocalData, hasUnsyncedData, setDataOwner, syncOnce, wipeLocal, wipePrivate } from '../db/sync/run'
 import { ru } from '../content/ru'
 import { clearDeviceData, readJSON, writeJSON } from './local'
 import { useCoachAiStore } from './coachAi'
-import { reloadSyncedStores } from './reload'
-import { syncPushSubscriptionToServer } from './reminders'
+import { dropPrivateMemory } from './coachMemory'
+import { reloadAllStores } from './reload'
+import { releasePushSubscription, syncPushSubscriptionToServer } from './pushSubscription'
 
 const SESSION_KEY = 'stride:sync-session'
 /** Пауза после локального изменения перед отправкой: десяток отметок подряд уйдёт одним проходом. */
@@ -25,6 +26,9 @@ export type SyncStatus = 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline'
 /** Итог входа: готово или нужно решить, что делать с данными другого аккаунта на устройстве. */
 export type LoginOutcome = 'done' | 'choose'
 
+/** Итог выхода: `unsynced` — стирание остановлено, на устройстве есть то, чего нет на сервере. */
+export type LogoutOutcome = 'done' | 'unsynced'
+
 interface SyncState {
   session: Session | null
   status: SyncStatus
@@ -34,11 +38,11 @@ interface SyncState {
   pending: Session | null
   login(email: string, password: string): Promise<LoginOutcome>
   register(email: string, password: string): Promise<LoginOutcome>
-  /** Ответ на выбор: заменить данные устройства данными аккаунта или объединить. */
-  resolvePending(mode: 'replace' | 'merge'): Promise<void>
+  /** Ответ на выбор: заменить данные устройства данными аккаунта или объединить (личное — только по согласию). */
+  resolvePending(mode: 'replace' | 'merge', options?: { includePrivate?: boolean }): Promise<void>
   cancelPending(): void
-  /** Выход: оставить данные на устройстве или стереть их (на сервере они остаются). */
-  logout(mode: 'keep' | 'erase'): Promise<void>
+  /** Выход: оставить данные на устройстве или стереть их (на сервере они остаются). `force` — стереть и неотправленное. */
+  logout(mode: 'keep' | 'erase', options?: { force?: boolean }): Promise<LogoutOutcome>
   /** Удалить аккаунт и данные на сервере; на устройстве данные остаются. */
   deleteAccount(): Promise<void>
   syncNow(): Promise<void>
@@ -89,16 +93,27 @@ async function begin(session: Session): Promise<LoginOutcome> {
   return 'done'
 }
 
-/** Аккаунта больше нет: данные устройства снова «ничьи» (курсоры, владелец, очередь — сброшены). */
-async function wipeSyncMeta(): Promise<void> {
-  await db._sync.clear()
-  await db._outbox.clear()
+/** Аккаунта больше нет: курсоры и очередь сброшены, но владелец остаётся — чужому аккаунту данные молча не достанутся. */
+async function wipeSyncMeta(userId: string): Promise<void> {
+  await db.transaction('rw', db._sync, db._outbox, async () => {
+    const owner = (await dataOwner(db)) ?? userId
+    await db._sync.clear()
+    await db._outbox.clear()
+    await setDataOwner(db, owner)
+  })
+}
+
+/** Прервать текущую синхронизацию и дождаться её завершения. */
+async function stopSync(): Promise<void> {
+  abortController?.abort()
+  if (running) await running
 }
 
 async function finish(session: Session): Promise<void> {
+  await stopSync()
+  await setDataOwner(db, session.userId)
   saveSession(session)
   refreshed = true
-  await setDataOwner(db, session.userId)
   useSyncStore.setState({ session, pending: null, status: 'idle', error: null })
   void useCoachAiStore.getState().loadSettings(session.token)
   void syncPushSubscriptionToServer().catch(() => undefined)
@@ -120,14 +135,22 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     return begin(await api.register(email.trim(), password))
   },
 
-  async resolvePending(mode) {
+  async resolvePending(mode, options) {
     const session = get().pending
     if (!session) return
+    await stopSync()
     if (mode === 'replace') {
       await wipeLocal(db)
       clearDeviceData()
       useCoachAiStore.getState().reset()
-      await reloadSyncedStores()
+      await reloadAllStores()
+    } else {
+      if (!options?.includePrivate) {
+        await wipePrivate(db)
+        await dropPrivateMemory()
+        await reloadAllStores()
+      }
+      await forgetUser(db, session.userId)
     }
     await finish(session)
   },
@@ -136,34 +159,40 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     set({ pending: null })
   },
 
-  async logout(mode) {
+  async logout(mode, options) {
     const session = get().session
-    // Прерываем текущую синхронизацию и ждём её завершения.
-    if (abortController) abortController.abort()
-    if (running) await running
+    await stopSync()
+    if (mode === 'erase' && !options?.force && (await hasUnsyncedData(db, session?.userId))) return 'unsynced'
     saveSession(null)
-    if (session) await forgetUser(db, session.userId)
-    useCoachAiStore.getState().reset()
+    await releasePushSubscription(session)
+    if (session && mode === 'keep' && (await dataOwner(db)) === null) await setDataOwner(db, session.userId)
+    useCoachAiStore.getState().reset({ keepMemory: mode === 'keep' })
     set({ session: null, status: 'signed-out', lastSyncAt: null, error: null })
     if (mode === 'erase') {
       // На сервере данные остаются; устройство — как новое (онбординг или вход).
       await wipeLocal(db)
       // Хвост в localStorage (таймеры сессий, отправленные напоминания) тоже стираем; тему оставляем.
       clearDeviceData()
-      await reloadSyncedStores()
+      await reloadAllStores()
     }
+    return 'done'
   },
 
   async deleteAccount() {
     const session = get().session
     if (!session) return
-    // Прерываем текущую синхронизацию и ждём её завершения.
-    if (abortController) abortController.abort()
-    if (running) await running
-    await api.deleteAccount(session)
+    await stopSync()
     saveSession(null)
-    await wipeSyncMeta()
-    useCoachAiStore.getState().reset()
+    try {
+      await releasePushSubscription(session)
+      await api.deleteAccount(session)
+    } catch (e) {
+      // Аккаунт не удалён — человек остаётся в нём.
+      if (get().session === session) saveSession(session)
+      throw e
+    }
+    await wipeSyncMeta(session.userId)
+    useCoachAiStore.getState().reset({ keepMemory: true })
     set({ session: null, status: 'signed-out', lastSyncAt: null, error: null })
   },
 
@@ -179,26 +208,33 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
       set({ status: 'syncing', error: null })
       try {
         if (!refreshed) {
-          session = await api.refresh(session)
+          const previous = session
+          const fresh = await api.refresh(previous)
           if (signal.aborted) return
+          if (fresh.userId !== previous.userId) throw new SyncError('auth')
+          session = fresh
           saveSession(session)
           refreshed = true
           set({ session })
+          if (session.token !== previous.token) void useCoachAiStore.getState().loadSettings(session.token)
         }
         const result = await syncOnce(db, api, session, () => Date.now(), signal)
         if (signal.aborted) return
         // Данные на устройстве теперь связаны с этим аккаунтом (и у тех, кто вошёл до появления метки).
         if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)
         // Пришли изменения с других устройств — перечитываем экранные хранилища.
-        if (result.applied > 0) await reloadSyncedStores()
+        if (result.applied > 0) await reloadAllStores()
         if (signal.aborted) return
         set({ status: 'idle', lastSyncAt: Date.now() })
       } catch (e) {
         if (signal.aborted) return
         const code: SyncErrorCode = e instanceof SyncError ? e.code : 'server'
         if (code === 'auth') {
-          // Сессия истекла — нужно войти снова; данные на устройстве остаются.
+          // Сессия истекла — нужно войти снова; данные на устройстве остаются и помнят владельца.
+          if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)
           saveSession(null)
+          await releasePushSubscription(session)
+          useCoachAiStore.getState().reset({ keepMemory: true })
           set({ session: null, status: 'signed-out', error: code })
         } else {
           set({ status: code === 'offline' ? 'offline' : 'error', error: code })
@@ -228,17 +264,24 @@ export function useSyncScheduler(ready: boolean): void {
     }
     const tok = useSyncStore.getState().session?.token ?? null
     if (tok) void useCoachAiStore.getState().loadSettings(tok)
-    sync()
+    const syncWithPush = () => {
+      void useSyncStore
+        .getState()
+        .syncNow()
+        .then(() => syncPushSubscriptionToServer())
+        .catch(() => undefined)
+    }
+    syncWithPush()
     const unsubscribe = onLocalChange(later)
     const interval = setInterval(sync, PERIOD_MS)
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', sync)
+    window.addEventListener('online', syncWithPush)
     return () => {
       unsubscribe()
       if (timer) clearTimeout(timer)
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', sync)
+      window.removeEventListener('online', syncWithPush)
     }
   }, [ready, signedIn])
 }

@@ -14,7 +14,7 @@ export interface QuickUrgeSheetProps {
   onClose: () => void
 }
 
-/** Быстрый замер тяги: сила, что тянет и что под этим. Запись остаётся на устройстве. */
+/** Быстрый замер тяги: сила, что тянет и что под этим. Запись попадает в журнал тяги. */
 export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
   const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
   const supportContact = useRecoveryStore((s) => s.plan.supportContact)

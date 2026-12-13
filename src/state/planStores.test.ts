@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/schema'
-import { SYNCED_TABLES } from '../db/changeTracking'
+import { isPrivateTable, PRIVATE_TABLES, SYNCED_TABLES } from '../db/changeTracking'
 import { useTaskStore } from './tasks'
 
 function resetTasks() {
@@ -46,12 +46,12 @@ describe('задачи: хранилище', () => {
 })
 
 describe('облачная синхронизация данных', () => {
-  it('задачи, цели и память ИИ синхронизируются, recovery-таблицы приватны', () => {
+  it('задачи, цели, память ИИ и личные записи синхронизируются; личные помечены отдельно', () => {
     expect(SYNCED_TABLES).toContain('tasks')
     expect(SYNCED_TABLES).toContain('goals')
     expect(SYNCED_TABLES).toContain('coachMemory')
-    expect(SYNCED_TABLES).not.toContain('recoveryPlan')
-    expect(SYNCED_TABLES).not.toContain('lapseReviews')
-    expect(SYNCED_TABLES).not.toContain('thoughtRecords')
+    for (const table of PRIVATE_TABLES) expect(SYNCED_TABLES).toContain(table)
+    expect(isPrivateTable('thoughtRecords')).toBe(true)
+    expect(isPrivateTable('tasks')).toBe(false)
   })
 })

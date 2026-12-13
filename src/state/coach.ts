@@ -47,7 +47,8 @@ import {
 } from '../engine/coach'
 import { buildBrief, briefKey, type CoachBriefV1 } from '../engine/coach/brief'
 import { buildMonthlyBrief, getInsightTargetMonth } from '../engine/coach/monthly'
-import { buildWeeklyBrief, getInsightTargetWeek, type WeeklyInsightCard } from '../engine/coach/weekly'
+import { buildWeeklyBrief, getInsightTargetWeek } from '../engine/coach/weekly'
+import { selectAgentDesk, type AgentDesk, type AgentInstrument } from '../engine/coach/agentDesk'
 import { ru } from '../content/ru'
 import { useGoalStore } from './goals'
 import { useHabitStore } from './habits'
@@ -57,8 +58,11 @@ import { useRecoveryStore } from './recovery'
 import { useTherapyStore } from './therapy'
 import { useTaskStore } from './tasks'
 import { useSyncStore } from './sync'
-import { useCoachAiStore, getSlot } from './coachAi'
-import { useCoachMemoryStore } from './coachMemory'
+import { useCoachAiStore, getSlot, type CachedMonthlySummary, type CachedWeeklyInsights } from './coachAi'
+import { useCoachAgentStore } from './coachAgent'
+import { useCoachMemoryStore, withoutPrivateNotes } from './coachMemory'
+import { useHourSlot } from './clock'
+import type { BridgeExecutionResult } from './bridgeExecutor'
 
 export interface CoachText {
   text: string
@@ -87,9 +91,9 @@ export interface CoachView {
   /** До трёх выводов для блока «Наставник» на «Прогрессе». */
   cards: CoachText[]
   /** ИИ-инсайты прошедшей недели (роли: trap, lever, record) или null. */
-  aiInsights: WeeklyInsightCard[] | null
+  aiInsights: CachedWeeklyInsights | null
   /** Итоговое письмо месяца («Письмо себе») или null. */
-  aiMonthly: { month: string; letter: string } | null
+  aiMonthly: CachedMonthlySummary | null
   /** Текущий агрегированный бриф для контекста диалога. */
   brief: CoachBriefV1 | null
   /** Компактный срез всех таблиц и 7-дневного лога для Чат-Диспетчера. */
@@ -120,6 +124,15 @@ export interface CoachView {
   frictionItems: FrictionItem[]
   /** Устойчивые связки привычек (co-occurrence). */
   habitPairs: HabitPair[]
+  /** «Стол» Наставника: вопрос, фокус или инструмент момента; null — показывать нечего. */
+  agentDesk: AgentDesk | null
+  markAgentLoopShown: (loopId: string) => void
+  /** Скрыть вопрос; возвращает отмену. */
+  dismissAgentLoop: (loopId: string) => () => Promise<void>
+  applyAgentInstrument: (instrument: AgentInstrument, onNavigate: (to: string) => void) => Promise<BridgeExecutionResult>
+  dismissAgentInstrument: (actionId: string) => void
+  undoAgentAutoAction: (actionId: string) => Promise<boolean>
+  dismissWeeklyBrief: (weekKey: string) => void
 }
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -341,6 +354,20 @@ export function useComputeCoach(): CoachView {
   const activeSessionId = useTherapyStore((s) => s.activeSessionId)
   const activeMode = useTherapyStore((s) => s.activeMode)
   const hasThoughtConsent = useCoachAiStore((s) => s.hasThoughtConsent)
+  const agentState = useCoachAgentStore((s) => s.agentState)
+  const dismissedLoopIds = useCoachAgentStore((s) => s.dismissedLoopIds)
+  const dismissedActionIds = useCoachAgentStore((s) => s.dismissedActionIds)
+  const appliedAutoActions = useCoachAgentStore((s) => s.appliedAutoActions)
+  const syncAgent = useCoachAgentStore((s) => s.sync)
+  const markLoopShownRaw = useCoachAgentStore((s) => s.markLoopShown)
+  const dismissLoopRaw = useCoachAgentStore((s) => s.dismissLoop)
+  const applyInstrumentRaw = useCoachAgentStore((s) => s.applyInstrument)
+  const dismissInstrumentRaw = useCoachAgentStore((s) => s.dismissInstrument)
+  const undoAutoActionRaw = useCoachAgentStore((s) => s.undoAutoAction)
+  const dismissWeeklyBriefRaw = useCoachAgentStore((s) => s.dismissWeeklyBrief)
+  const notesConsentAt = aiSettings?.notesConsentAt ?? null
+  // Дата и час читаются внутри расчёта; подписка пересчитывает его в полночь и при смене часа.
+  const hourSlot = useHourSlot()
 
   const toneSetting = aiSettings?.tone ?? 'direct'
 
@@ -409,7 +436,7 @@ export function useComputeCoach(): CoachView {
     const habitPairs = detectHabitPairs(input.habits, input.checkins, d)
 
     return { facts: f, plan: p, primary: prim, cards: c, seed: s, date: d, hour: h, streakRisks, frictionItems, habitPairs }
-  }, [habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting, outcomes])
+  }, [hourSlot, habits, checkins, streaks, sessions, reflections, recoveryPlan, reviews, urges, tasks, toneSetting, outcomes])
 
   const brief = useMemo(() => {
     if (!plan) return null
@@ -480,19 +507,19 @@ export function useComputeCoach(): CoachView {
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [brief, token, userName, aiSettings?.enabled, ensureLine])
+  }, [brief, token, userName, aiSettings?.enabled, notesConsentAt, ensureLine])
 
   // Автоматический запрос инсайтов недели (начиная с воскресенья 18:00)
   useEffect(() => {
     if (!weeklyBrief || !token || !aiSettings?.enabled) return
     void ensureWeeklyInsights(targetWeek, weeklyBrief, token)
-  }, [targetWeek, weeklyBrief, token, aiSettings?.enabled, ensureWeeklyInsights])
+  }, [targetWeek, weeklyBrief, token, aiSettings?.enabled, notesConsentAt, ensureWeeklyInsights])
 
   // Автоматический запрос итога месяца (раз в месяц, на deep-модели)
   useEffect(() => {
     if (!monthlyBrief || !token || !aiSettings?.enabled) return
     void ensureMonthlySummary(targetMonth.month, monthlyBrief, token)
-  }, [targetMonth.month, monthlyBrief, token, aiSettings?.enabled, ensureMonthlySummary])
+  }, [targetMonth.month, monthlyBrief, token, aiSettings?.enabled, notesConsentAt, ensureMonthlySummary])
 
   const detectedRiskWindows = useMemo(() => {
     if (!recoveryPlan?.enabled) return []
@@ -621,7 +648,7 @@ export function useComputeCoach(): CoachView {
         recoveryEnabled: Boolean(recoveryPlan?.enabled),
         recoveryPlan,
         riskWindows: detectedRiskWindows,
-        memory: memoryNotes,
+        memory: withoutPrivateNotes(memoryNotes),
         coachHistory: bridgeHistory,
         psychology: psychologyDigest,
         hourOfMs: (ms) => new Date(ms).getHours(),
@@ -649,7 +676,7 @@ export function useComputeCoach(): CoachView {
   )
 
   const clinicalContext = useMemo<ClinicalContextV1 | null>(() => {
-    if (!hasThoughtConsent) return null
+    if (!hasThoughtConsent && !notesConsentAt) return null
     let activeUserTurns = 0
     for (const session of therapySessions) {
       if (session.id === activeSessionId) {
@@ -675,6 +702,7 @@ export function useComputeCoach(): CoachView {
     })
   }, [
     hasThoughtConsent,
+    notesConsentAt,
     date,
     activeMode,
     plan?.pacing,
@@ -743,6 +771,18 @@ export function useComputeCoach(): CoachView {
     syncPacing(pacing, token, serverRiskWindows)
   }, [plan?.pacing, token, serverRiskWindows, syncPacing])
 
+  // «Стол» Наставника обновляется при открытии и возвращении в приложение.
+  useEffect(() => {
+    if (!token || !aiSettings?.enabled) return
+    const refresh = () => void syncAgent(token, { onTelemetry: recordBridgeEvent })
+    refresh()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [token, aiSettings?.enabled, syncAgent, recordBridgeEvent])
+
   const slot = getSlot(hour)
   const bKey = brief ? briefKey(brief) : ''
   const fullKey = brief ? `${date}:${slot}:${bKey}` : ''
@@ -769,12 +809,39 @@ export function useComputeCoach(): CoachView {
   const dismiss = useCallback(() => recordNudgeDismiss(slotKey, token), [recordNudgeDismiss, slotKey, token])
   const onNudgeAction = useCallback((actionKind: string) => recordNudgeAction(actionKind, token), [recordNudgeAction, token])
   const urgent = Boolean(plan?.urgent)
-  const aiInsightsCards = (aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
-    ? aiInsights.cards
+  const aiInsightsCards = (token && aiSettings?.enabled && aiInsights && aiInsights.week === targetWeek.week)
+    ? aiInsights
     : null
-  const aiMonthlyCard = (aiSettings?.enabled && aiMonthly && aiMonthly.month === targetMonth.month)
+  const aiMonthlyCard = (token && aiSettings?.enabled && aiMonthly && aiMonthly.month === targetMonth.month)
     ? aiMonthly
     : null
+
+  const urgentShown = urgent && !dismissed && primary?.kind !== 'firstSteps' && primary?.kind !== 'allDone'
+  const agentDesk = useMemo(
+    () =>
+      aiSettings?.enabled
+        ? selectAgentDesk({
+            agentState,
+            nowMs: Date.now(),
+            afterLapse: plan?.pacing === 'afterLapse',
+            urgentActive: urgentShown,
+            dismissedLoopIds: new Set(dismissedLoopIds),
+            dismissedActionIds: new Set(dismissedActionIds),
+            appliedAutoActions,
+          })
+        : null,
+    [hourSlot, aiSettings?.enabled, agentState, plan?.pacing, urgentShown, dismissedLoopIds, dismissedActionIds, appliedAutoActions],
+  )
+  const markAgentLoopShown = useCallback((loopId: string) => markLoopShownRaw(loopId, token), [markLoopShownRaw, token])
+  const dismissAgentLoop = useCallback((loopId: string) => dismissLoopRaw(loopId, token), [dismissLoopRaw, token])
+  const applyAgentInstrument = useCallback(
+    (instrument: AgentInstrument, onNavigate: (to: string) => void) =>
+      applyInstrumentRaw(instrument, token, { onNavigate, onTelemetry: recordBridgeEvent }),
+    [applyInstrumentRaw, token, recordBridgeEvent],
+  )
+  const dismissAgentInstrument = useCallback((actionId: string) => dismissInstrumentRaw(actionId, token), [dismissInstrumentRaw, token])
+  const undoAgentAutoAction = useCallback((actionId: string) => undoAutoActionRaw(actionId, token), [undoAutoActionRaw, token])
+  const dismissWeeklyBrief = useCallback((weekKey: string) => dismissWeeklyBriefRaw(weekKey, token), [dismissWeeklyBriefRaw, token])
 
   // Фиксируем показ активной срочной плашки один раз за слот для расчёта конверсии рычагов
   useEffect(() => {
@@ -816,6 +883,13 @@ export function useComputeCoach(): CoachView {
       streakRisks,
       frictionItems,
       habitPairs,
+      agentDesk,
+      markAgentLoopShown,
+      dismissAgentLoop,
+      applyAgentInstrument,
+      dismissAgentInstrument,
+      undoAgentAutoAction,
+      dismissWeeklyBrief,
     }),
     [
       line,
@@ -837,6 +911,13 @@ export function useComputeCoach(): CoachView {
       streakRisks,
       frictionItems,
       habitPairs,
+      agentDesk,
+      markAgentLoopShown,
+      dismissAgentLoop,
+      applyAgentInstrument,
+      dismissAgentInstrument,
+      undoAgentAutoAction,
+      dismissWeeklyBrief,
     ],
   )
 }

@@ -7,12 +7,15 @@ export interface ToggleProps {
   checked: boolean
   onChange: (checked: boolean) => void
   label: string
+  disabled?: boolean
+  /** id пояснения под строкой — его прочитает скринридер. */
+  describedBy?: string
   /** Текст строки слева от тумблера — тогда вся строка становится одной кнопкой (как в iOS Settings). */
   children?: ReactNode
 }
 
 /** Тумблер iOS (UISwitch 51×31): бегунок переезжает пружиной, зона касания ≥ 44. С текстом — строка-тумблер целиком. */
-export function Toggle({ checked, onChange, label, children }: ToggleProps) {
+export function Toggle({ checked, onChange, label, disabled, describedBy, children }: ToggleProps) {
   const m = useMotion()
   return (
     <motion.button
@@ -20,6 +23,8 @@ export function Toggle({ checked, onChange, label, children }: ToggleProps) {
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      aria-describedby={describedBy}
+      disabled={disabled}
       whileTap={m.pressSoft.whileTap}
       transition={m.spring}
       onClick={() => {
@@ -31,7 +36,7 @@ export function Toggle({ checked, onChange, label, children }: ToggleProps) {
       {children !== undefined && <span className="text-body">{children}</span>}
       <span
         className={[
-          'relative flex h-[var(--stride-toggle-height)] w-[var(--stride-toggle-width)] items-center rounded-full p-[var(--stride-control-inset)] transition-colors duration-200',
+          'relative flex shrink-0 h-[var(--stride-toggle-height)] w-[var(--stride-toggle-width)] items-center rounded-full p-[var(--stride-control-inset)] transition-colors duration-200',
           checked ? 'justify-end bg-ring-green' : 'justify-start bg-fill',
         ].join(' ')}
       >

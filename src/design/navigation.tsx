@@ -48,10 +48,20 @@ export interface ChatThoughtContext {
 
 import type { TherapySessionMode } from '../db/types'
 
+/** Вопрос из прошлого разговора, с которым открывают чат. */
+export interface ChatOpenLoop {
+  id: string
+  question: string
+  daysAgo: number
+  /** Вопрос из личных записей: без согласия на заметки на сервер не уходит. */
+  private: boolean
+}
+
 export interface ChatSheetOptions {
   prompt?: string | null
   thoughtContext?: ChatThoughtContext | null
   mode?: TherapySessionMode | null
+  openLoop?: ChatOpenLoop | null
 }
 
 export function openChatSheet(options: ChatSheetOptions = {}): void {

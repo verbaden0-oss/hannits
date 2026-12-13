@@ -9,9 +9,11 @@ import type { Lever, ServerRiskWindow } from '../engine/coach'
 import type { MungerTendencyId } from '../engine/coach/munger-tendencies'
 import type { GeneratedMungerExample } from '../engine/mungerTraining'
 import { briefKey, type CoachBriefV1 } from '../engine/coach/brief'
+import { inferChatMode } from '../engine/coach/chatMode'
 import { assessCrisisTrajectory, detectCrisis } from '../engine/coach/crisis'
 import { ru } from '../content/ru'
 import {
+  defaultCoachSettings,
   deleteCoachSettings,
   fetchCoachLine,
   fetchCoachLapseAnalysis,
@@ -34,8 +36,10 @@ import {
   type CoachSuggestHabitsResult,
   type CoachThoughtResult,
 } from '../db/coach'
+import type { CoachSource } from '../db/types'
 import type { MonthlyBriefV1 } from '../engine/coach/monthly'
 import type { WeeklyBriefV1, WeeklyInsightCard } from '../engine/coach/weekly'
+import { useCoachAgentStore } from './coachAgent'
 import { useCoachMemoryStore } from './coachMemory'
 import { readJSON, writeJSON } from './local'
 
@@ -113,15 +117,19 @@ export interface CachedCoachLine {
 export interface CachedWeeklyInsights {
   week: string
   cards: WeeklyInsightCard[]
+  sources?: CoachSource[]
 }
 
 export interface CachedMonthlySummary {
   month: string
   letter: string
+  sources?: CoachSource[]
 }
 
 interface CoachAiState {
   settings: CoachSettings | null
+  /** Идёт запись согласия: другие изменения настроек ждут ответа сервера. */
+  consentBusy: boolean
   line: CachedCoachLine | null
   pendingKey: string | null
   insights: CachedWeeklyInsights | null
@@ -135,7 +143,12 @@ interface CoachAiState {
   setThoughtConsent(accepted: boolean): void
   loadSettings(token: string | null): Promise<void>
   updateSettings(patch: Partial<CoachSettings>, token: string | null): Promise<void>
-  disableCoach(token: string | null): Promise<void>
+  /** Разрешить или запретить Наставнику читать заметки и личные записи. true — сервер подтвердил. */
+  setNotesConsent(token: string | null, allowed: boolean): Promise<boolean>
+  /** Вести «Карту личности» в Obsidian. true — сервер подтвердил. */
+  setPersonaMap(token: string | null, enabled: boolean): Promise<boolean>
+  /** Выключить Наставника и удалить его данные на сервере. false — сервер не подтвердил, всё осталось как было. */
+  disableCoach(token: string | null): Promise<boolean>
   ensureLine(brief: CoachBriefV1, token: string | null, userName?: string): Promise<void>
   ensureWeeklyInsights(targetWeek: { week: string }, brief: WeeklyBriefV1, token: string | null): Promise<void>
   ensureMonthlySummary(month: string, brief: MonthlyBriefV1, token: string | null): Promise<void>
@@ -170,18 +183,8 @@ interface CoachAiState {
     token: string | null,
   ): void
   syncPacing(pacing: string | null, token: string | null, riskWindows?: readonly ServerRiskWindow[]): void
-  reset(): void
-}
-
-function isCachedLine(v: unknown): v is CachedCoachLine {
-  if (!v || typeof v !== 'object') return false
-  const c = v as Partial<CachedCoachLine>
-  return (
-    typeof c.date === 'string' &&
-    typeof c.slot === 'string' &&
-    typeof c.key === 'string' &&
-    typeof c.text === 'string'
-  )
+  /** `keepMemory` — выход с сохранением данных на устройстве: память Наставника остаётся. */
+  reset(options?: { keepMemory?: boolean }): void
 }
 
 function isCachedInsights(v: unknown): v is CachedWeeklyInsights {
@@ -229,8 +232,35 @@ function recordLocalLeverStat(current: LeverOutcomeMap, lever: Lever | null, won
 let pacingTimeout: ReturnType<typeof setTimeout> | null = null
 let lastKnownToken: string | null = null
 
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+/** Кризис проверяем на устройстве до любого обращения к сети. */
+function crisisCheck(params: CoachChatTurnParams): CoachChatResult | null {
+  const thoughtPieces = params.thoughtContext
+    ? [params.thoughtContext.situation, params.thoughtContext.automaticThought, params.thoughtContext.emotions]
+    : []
+  const check = assessCrisisTrajectory({
+    currentText: [params.message, ...thoughtPieces].join(' '),
+    recentUserTexts: params.history.filter((m) => m.role === 'user').map((m) => m.text),
+    directPhrases: ru.coachAi.lexicon.crisis,
+    urgentPhrases: ru.coachAi.lexicon.cssrsUrgent,
+    hopelessnessPhrases: ru.coachAi.lexicon.cssrsHopelessness,
+    acuteLossPhrases: ru.coachAi.lexicon.cssrsAcuteLoss,
+  })
+  return check.crisis ? { crisis: true, crisisLevel: check.level } : null
+}
+
+function withChatMode(params: CoachChatTurnParams): CoachChatTurnParams {
+  if (!params.clinicalContext) return params
+  const mode = inferChatMode(params.message, Boolean(params.thoughtContext), ru.coachAi.lexicon.chatModes)
+  return { ...params, clinicalContext: { ...params.clinicalContext, mode } }
+}
+
 export const useCoachAiStore = create<CoachAiState>()((set, get) => {
-  const initialCache = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
+  // Реплика дня может опираться на личные записи — на диске её не держим.
+  writeJSON(COACH_LINE_KEY, null)
   const initialInsights = readJSON<CachedWeeklyInsights>(COACH_INSIGHTS_KEY, isCachedInsights)
   const initialMonthly = readJSON<CachedMonthlySummary>(COACH_MONTHLY_KEY, isCachedMonthly)
   const initialSettings = readJSON<CoachSettings>(COACH_SETTINGS_KEY, isCoachSettings)
@@ -239,9 +269,58 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
   const initialOutcomes = readJSON<LeverOutcomeMap>(COACH_OUTCOMES_KEY, isOutcomeMap) ?? {}
   const initialImpression = readJSON<LastCoachImpression>(COACH_LAST_SHOWN_KEY, isLastImpression)
 
+  /** Токен, для которого загружены настройки: ответы для прежнего аккаунта отбрасываются. */
+  let settingsToken: string | null = null
+  /** Токен, чьи настройки подтвердил сервер (а не кэш устройства). */
+  let confirmedToken: string | null = null
+  let settingsRequest = 0
+  /** Растёт при смене согласия или выходе: ответы ИИ, начатые раньше, не показываем. */
+  let epoch = 0
+
+  /** Убрать всё, что ИИ написал при прежнем согласии. */
+  const dropAiResults = () => {
+    epoch++
+    for (const key of [COACH_LINE_KEY, COACH_INSIGHTS_KEY, COACH_MONTHLY_KEY]) writeJSON(key, null)
+    set({ line: null, pendingKey: null, insights: null, pendingInsightsWeek: null, monthly: null, pendingMonthly: null })
+    useCoachAgentStore.getState().clear()
+  }
+
+  const applySettings = (next: CoachSettings) => {
+    const prev = get().settings
+    if ((prev?.notesConsentAt ?? null) !== next.notesConsentAt || (prev?.enabled && !next.enabled)) dropAiResults()
+    writeJSON(COACH_SETTINGS_KEY, next)
+    set({ settings: next })
+  }
+
+  /** Согласие меняется только по ответу сервера: до него на экране прежнее значение. */
+  const saveConsent = async (
+    token: string,
+    patch: { notesConsent: boolean } | { personaMap: boolean },
+    confirmed: (saved: CoachSettings) => boolean,
+  ): Promise<boolean> => {
+    const request = ++settingsRequest
+    set({ consentBusy: true })
+    try {
+      const saved = await saveCoachSettings(patch, token)
+      if (request !== settingsRequest || token !== settingsToken) return false
+      applySettings(saved)
+      return confirmed(saved)
+    } catch {
+      return false
+    } finally {
+      if (request === settingsRequest) set({ consentBusy: false })
+    }
+  }
+
+  /** Письма и выводы с личными источниками живут только в памяти, без записи на диск. */
+  const canCache = (token: string, settings: CoachSettings, sources: CoachSource[] | undefined) =>
+    confirmedToken === token && !settings.notesConsentAt && !sources?.length
+
   return {
-    settings: initialSettings,
-    line: initialCache,
+    // Из кэша нельзя узнать, действует ли согласие сейчас: ждём ответа сервера.
+    settings: initialSettings && { ...defaultCoachSettings, ...initialSettings, notesAvailable: false, notesConsentAt: null },
+    consentBusy: false,
+    line: null,
     pendingKey: null,
     insights: initialInsights,
     pendingInsightsWeek: null,
@@ -258,66 +337,71 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     },
 
     async loadSettings(token: string | null) {
-      if (!token) return
+      if (token !== settingsToken) {
+        settingsRequest++
+        confirmedToken = null
+        if (settingsToken || !token) {
+          dropAiResults()
+          set({ settings: null, consentBusy: false })
+          writeJSON(COACH_SETTINGS_KEY, null)
+        }
+        settingsToken = token
+      }
+      if (!token || get().consentBusy) return
       lastKnownToken = token
+      const request = ++settingsRequest
       try {
         const settings = await getCoachSettings(token)
-        writeJSON(COACH_SETTINGS_KEY, settings)
-        set({ settings })
+        if (request !== settingsRequest || token !== settingsToken) return
+        confirmedToken = token
+        applySettings(settings)
       } catch {
         // Ошибки соединения обрабатываются молча
       }
     },
 
     async updateSettings(patch: Partial<CoachSettings>, token: string | null) {
-      const current = get().settings ?? {
-        enabled: false,
-        push: false,
-        tone: 'direct',
-        consent_at: null,
-        pacing: null,
-        pacing_at: null,
-      }
-      const updated: CoachSettings = {
-        ...current,
-        ...patch,
-      }
-      set({ settings: updated })
-      writeJSON(COACH_SETTINGS_KEY, updated)
-
-      if (token) {
-        try {
-          const saved = await saveCoachSettings(patch, token)
-          writeJSON(COACH_SETTINGS_KEY, saved)
-          set({ settings: saved })
-        } catch {
-          // Локальное состояние уже обновлено
-        }
+      if (get().consentBusy || (settingsToken && token !== settingsToken)) return
+      const request = ++settingsRequest
+      applySettings({ ...(get().settings ?? defaultCoachSettings), ...patch })
+      if (!token) return
+      try {
+        const saved = await saveCoachSettings(patch, token)
+        if (request === settingsRequest) applySettings(saved)
+      } catch {
+        // Локальное состояние уже обновлено
       }
     },
 
-    async disableCoach(token: string | null) {
-      const resetSettings: CoachSettings = {
-        enabled: false,
-        push: false,
-        tone: 'direct',
-        consent_at: null,
-        pacing: null,
-        pacing_at: null,
-      }
-      set({ settings: resetSettings, line: null, insights: null, outcomes: {}, lastImpression: null })
-      writeJSON(COACH_SETTINGS_KEY, resetSettings)
-      writeJSON(COACH_LINE_KEY, null)
-      writeJSON(COACH_INSIGHTS_KEY, null)
-      writeJSON(COACH_OUTCOMES_KEY, null)
-      writeJSON(COACH_LAST_SHOWN_KEY, null)
+    async setNotesConsent(token, allowed) {
+      const settings = get().settings
+      if (!token || token !== settingsToken || !settings?.notesAvailable || (allowed && !settings.enabled) || get().consentBusy) return false
+      return saveConsent(token, { notesConsent: allowed }, (saved) => saved.notesAvailable && Boolean(saved.notesConsentAt) === allowed)
+    },
 
-      if (token) {
-        try {
-          await deleteCoachSettings(token)
-        } catch {
-          // Игнорируем сетевые ошибки при выключении
-        }
+    async setPersonaMap(token, enabled) {
+      const settings = get().settings
+      if (!token || token !== settingsToken || (enabled && !settings?.notesConsentAt) || get().consentBusy) return false
+      return saveConsent(token, { personaMap: enabled }, (saved) => saved.personaMap === enabled)
+    },
+
+    async disableCoach(token: string | null) {
+      if (get().consentBusy || (settingsToken && token !== settingsToken)) return false
+      const request = ++settingsRequest
+      set({ consentBusy: true })
+      try {
+        if (token) await deleteCoachSettings(token)
+        if (request !== settingsRequest) return true
+        dropAiResults()
+        applySettings({ ...defaultCoachSettings, notesAvailable: get().settings?.notesAvailable === true })
+        set({ outcomes: {}, lastImpression: null })
+        writeJSON(COACH_OUTCOMES_KEY, null)
+        writeJSON(COACH_LAST_SHOWN_KEY, null)
+        return true
+      } catch {
+        return false
+      } finally {
+        if (request === settingsRequest) set({ consentBusy: false })
       }
     },
 
@@ -430,7 +514,11 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       }
     },
 
-    reset() {
+    reset(options) {
+      settingsRequest++
+      epoch++
+      settingsToken = null
+      confirmedToken = null
       if (pacingTimeout) {
         clearTimeout(pacingTimeout)
         pacingTimeout = null
@@ -443,9 +531,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       writeJSON(COACH_NUDGE_DISMISSED_KEY, null)
       writeJSON(COACH_OUTCOMES_KEY, null)
       writeJSON(COACH_LAST_SHOWN_KEY, null)
-      useCoachMemoryStore.getState().resetAll()
+      writeJSON(THOUGHT_CONSENT_KEY, null)
+      if (!options?.keepMemory) useCoachMemoryStore.getState().resetAll()
+      useCoachAgentStore.getState().clear()
       set({
         settings: null,
+        consentBusy: false,
         line: null,
         pendingKey: null,
         insights: null,
@@ -485,18 +576,14 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       // 6. Проверка in-flight запроса
       if (get().pendingKey === fullKey) return
 
-      // 7. Проверка кэша на диске
-      const cached = readJSON<CachedCoachLine>(COACH_LINE_KEY, isCachedLine)
-      if (cached && cached.key === fullKey && cached.date === brief.date) {
-        set({ line: cached })
-        return
-      }
-
-      // 8. Вызов API
+      // 7. Вызов API
+      const started = epoch
+      const isCurrent = () => started === epoch && get().pendingKey === fullKey
       set({ pendingKey: fullKey })
 
       try {
         const result = await fetchCoachLine(brief, token)
+        if (!isCurrent()) return
         if (result && result.text) {
           const formatted = formatAiName(result.text, userName)
           const newLine: CachedCoachLine = {
@@ -506,13 +593,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
             text: formatted,
             lever: result.lever,
           }
-          writeJSON(COACH_LINE_KEY, newLine)
           set({ line: newLine, pendingKey: null })
         } else {
           set({ pendingKey: null })
         }
       } catch {
-        set({ pendingKey: null })
+        if (isCurrent()) set({ pendingKey: null })
       }
     },
 
@@ -525,19 +611,21 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       if (current && current.week === targetWeek.week) return
 
       if (get().pendingInsightsWeek === targetWeek.week) return
+      const started = epoch
       set({ pendingInsightsWeek: targetWeek.week })
 
       try {
         const res = await fetchCoachInsights(targetWeek.week, brief, token)
+        if (started !== epoch) return
         if (res && Array.isArray(res.cards) && res.cards.length === 3) {
-          const cached: CachedWeeklyInsights = { week: targetWeek.week, cards: res.cards }
-          writeJSON(COACH_INSIGHTS_KEY, cached)
+          const cached: CachedWeeklyInsights = { week: targetWeek.week, cards: res.cards, sources: res.sources }
+          writeJSON(COACH_INSIGHTS_KEY, canCache(token, settings, res.sources) ? cached : null)
           set({ insights: cached, pendingInsightsWeek: null })
         } else {
           set({ pendingInsightsWeek: null })
         }
       } catch {
-        set({ pendingInsightsWeek: null })
+        if (started === epoch) set({ pendingInsightsWeek: null })
       }
     },
 
@@ -549,19 +637,21 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       const current = get().monthly
       if (current && current.month === month) return
       if (get().pendingMonthly === month) return
+      const started = epoch
       set({ pendingMonthly: month })
 
       try {
         const res = await fetchCoachMonthly(month, brief, token)
+        if (started !== epoch) return
         if (res && res.letter) {
-          const cached: CachedMonthlySummary = { month, letter: res.letter }
-          writeJSON(COACH_MONTHLY_KEY, cached)
+          const cached: CachedMonthlySummary = { month, letter: res.letter, sources: res.sources }
+          writeJSON(COACH_MONTHLY_KEY, canCache(token, settings, res.sources) ? cached : null)
           set({ monthly: cached, pendingMonthly: null })
         } else {
           set({ pendingMonthly: null })
         }
       } catch {
-        set({ pendingMonthly: null })
+        if (started === epoch) set({ pendingMonthly: null })
       }
     },
 
@@ -618,29 +708,12 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       token: string | null,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
-      const thoughtPieces = params.thoughtContext
-        ? [
-            params.thoughtContext.situation,
-            params.thoughtContext.automaticThought,
-            params.thoughtContext.emotions,
-          ]
-        : []
-      const userHistory = params.history.filter((m) => m.role === 'user').map((m) => m.text)
-      const check = assessCrisisTrajectory({
-        currentText: [params.message, ...thoughtPieces].join(' '),
-        recentUserTexts: userHistory,
-        directPhrases: ru.coachAi.lexicon.crisis,
-        urgentPhrases: ru.coachAi.lexicon.cssrsUrgent,
-        hopelessnessPhrases: ru.coachAi.lexicon.cssrsHopelessness,
-        acuteLossPhrases: ru.coachAi.lexicon.cssrsAcuteLoss,
-      })
-      if (check.crisis) {
-        return { crisis: true, crisisLevel: check.level }
-      }
-      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-        return null
-      }
-      return sendCoachChatTurn(params, token, signal)
+      const crisis = crisisCheck(params)
+      if (crisis) return crisis
+      if (!token || (settingsToken && settingsToken !== token) || !get().settings?.enabled || isOffline()) return null
+      const started = epoch
+      const result = await sendCoachChatTurn(withChatMode(params), token, signal)
+      return started === epoch ? result : null
     },
 
     async streamChatTurn(
@@ -649,29 +722,15 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
       onDelta: (delta: string) => void,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
-      const thoughtPieces = params.thoughtContext
-        ? [
-            params.thoughtContext.situation,
-            params.thoughtContext.automaticThought,
-            params.thoughtContext.emotions,
-          ]
-        : []
-      const userHistory = params.history.filter((m) => m.role === 'user').map((m) => m.text)
-      const check = assessCrisisTrajectory({
-        currentText: [params.message, ...thoughtPieces].join(' '),
-        recentUserTexts: userHistory,
-        directPhrases: ru.coachAi.lexicon.crisis,
-        urgentPhrases: ru.coachAi.lexicon.cssrsUrgent,
-        hopelessnessPhrases: ru.coachAi.lexicon.cssrsHopelessness,
-        acuteLossPhrases: ru.coachAi.lexicon.cssrsAcuteLoss,
-      })
-      if (check.crisis) {
-        return { crisis: true, crisisLevel: check.level }
+      const crisis = crisisCheck(params)
+      if (crisis) return crisis
+      if (!token || (settingsToken && settingsToken !== token) || !get().settings?.enabled || isOffline()) return null
+      const started = epoch
+      const onCurrentDelta = (delta: string) => {
+        if (started === epoch) onDelta(delta)
       }
-      if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-        return null
-      }
-      return streamCoachChatTurn(params, token, onDelta, signal)
+      const result = await streamCoachChatTurn(withChatMode(params), token, onCurrentDelta, signal)
+      return started === epoch ? result : null
     },
 
     recordBridgeEvent(

@@ -1,6 +1,7 @@
 import type { RecoveryPlan } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Screen } from '../../design/components'
+import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { MoodTracker } from './MoodTracker'
@@ -25,7 +26,12 @@ export function RecoverySetupView({
       title={ru.plan.recovery.title}
       subtitle={ru.plan.recovery.subtitle}
       leading={<ProfileButton />}
-      trailing={<ChatButton />}
+      trailing={
+        <div className="flex items-center">
+          <ChatButton />
+          <AddButton />
+        </div>
+      }
       tabbed
     >
       <div className="grid grid-cols-2 gap-1">

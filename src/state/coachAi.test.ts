@@ -3,6 +3,8 @@ import { formatAiName, getSlot, useCoachAiStore } from './coachAi'
 import * as coachDb from '../db/coach'
 import type { CoachBriefV1 } from '../engine/coach/brief'
 
+const NO_NOTES = { notesAvailable: false, notesConsentAt: null, personaMap: false }
+
 class MemoryStorage {
   private values = new Map<string, string>()
   get length() { return this.values.size }
@@ -90,7 +92,7 @@ describe('CoachAi State & Engine (#101)', () => {
 
     it('does not request AI during night hours (00-05)', async () => {
       const fetchSpy = vi.spyOn(coachDb, 'fetchCoachLine')
-      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct' } })
+      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct', ...NO_NOTES } })
 
       const nightBrief: CoachBriefV1 = { ...sampleBrief, hour: 3 }
       await useCoachAiStore.getState().ensureLine(nightBrief, 'test-token', 'Дмитрий')
@@ -100,7 +102,7 @@ describe('CoachAi State & Engine (#101)', () => {
 
     it('does not request AI when settings are disabled', async () => {
       const fetchSpy = vi.spyOn(coachDb, 'fetchCoachLine')
-      useCoachAiStore.setState({ settings: { enabled: false, push: false, tone: 'direct' } })
+      useCoachAiStore.setState({ settings: { enabled: false, push: false, tone: 'direct', ...NO_NOTES } })
 
       await useCoachAiStore.getState().ensureLine(sampleBrief, 'test-token', 'Дмитрий')
 
@@ -109,7 +111,7 @@ describe('CoachAi State & Engine (#101)', () => {
 
     it('does not request AI when token is missing', async () => {
       const fetchSpy = vi.spyOn(coachDb, 'fetchCoachLine')
-      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct' } })
+      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct', ...NO_NOTES } })
 
       await useCoachAiStore.getState().ensureLine(sampleBrief, null, 'Дмитрий')
 
@@ -121,7 +123,7 @@ describe('CoachAi State & Engine (#101)', () => {
         text: '{name}, держи серию 5 дней.',
         lever: 'lossAversion',
       })
-      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct' } })
+      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct', ...NO_NOTES } })
 
       await useCoachAiStore.getState().ensureLine(sampleBrief, 'valid-token', 'Дмитрий')
 
@@ -139,7 +141,7 @@ describe('CoachAi State & Engine (#101)', () => {
     it('disables coach, resets settings and clears cache on disableCoach', async () => {
       const deleteSpy = vi.spyOn(coachDb, 'deleteCoachSettings').mockResolvedValue(undefined)
       useCoachAiStore.setState({
-        settings: { enabled: true, push: true, tone: 'hard' },
+        settings: { enabled: true, push: true, tone: 'hard', ...NO_NOTES },
         line: {
           date: '2026-11-21',
           slot: 'morning',
@@ -168,7 +170,7 @@ describe('CoachAi State & Engine (#101)', () => {
     it('records local lever outcomes on impression, action, dismiss, and 1h habit checkin (#108)', () => {
       const sendSpy = vi.spyOn(coachDb, 'sendCoachEvent').mockResolvedValue(undefined)
       useCoachAiStore.getState().reset()
-      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct' } })
+      useCoachAiStore.setState({ settings: { enabled: true, push: false, tone: 'direct', ...NO_NOTES } })
 
       const t0 = 1_700_000_000_000
       useCoachAiStore.getState().recordImpression(

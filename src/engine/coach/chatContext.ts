@@ -37,6 +37,8 @@ export type CoachMemoryCategory =
 export type CoachMemoryAction = 'add' | 'replace' | 'contradict'
 
 export interface CoachMemoryItem {
+  /** Вывод из обычной беседы, без личных записей; иначе при смене аккаунта он не переносится. */
+  basicChat?: boolean
   id: string
   category: CoachMemoryCategory
   text: string

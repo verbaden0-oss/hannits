@@ -1,12 +1,14 @@
-/** Журнал «серфинга тяги» — на устройстве (Dexie `urgesLog` + зеркало последних 30 в localStorage). Личные записи, не синхронизируются. */
+/** Журнал «серфинга тяги»: Dexie `urgesLog` (синхронизируется с аккаунтом) + зеркало последних 30 в localStorage. */
 
 import { db } from '../db/schema'
 import type { UrgeEntry, UrgeRecord } from '../db/types'
-import { readJSON, writeJSON } from './local'
+import { readJSON, readRaw, writeJSON, writeRaw } from './local'
 
 export type { UrgeEntry, UrgeRecord }
 
 const KEY = 'stride:urges'
+/** Отметка, что старый журнал из localStorage уже перенесён: пустая таблица после неё означает «всё удалено». */
+const MIGRATED_KEY = 'stride:urges-db-migrated'
 const MAX = 30
 const MAX_DB_URGES = 500
 
@@ -39,19 +41,41 @@ function urgeKey(entry: UrgeEntry): string {
   return JSON.stringify([entry.date, entry.at ?? null, entry.urge, entry.intensity, entry.emotion, entry.hour ?? null])
 }
 
-/** Загрузить полную историю тяги из Dexie `urgesLog` (с однократной миграцией из localStorage). */
-export async function loadUrgesFromDb(): Promise<UrgeRecord[]> {
+/**
+ * Загрузить полную историю тяги из Dexie `urgesLog` (с однократной миграцией из localStorage).
+ * `migrate = false` — после синхронизации или стирания: пустая таблица очищает и зеркало.
+ */
+export async function loadUrgesFromDb(migrate = true): Promise<UrgeRecord[]> {
   const localEntries = urgeLog()
   let rows = await db.urgesLog.toArray()
   if (rows.length === 0 && localEntries.length > 0) {
-    const migrated: UrgeRecord[] = localEntries.map((entry) => ({
-      ...entry,
-      id: entry.id ?? crypto.randomUUID(),
-    }))
-    await db.urgesLog.bulkPut(migrated)
-    rows = migrated
+    if (migrate && readRaw(MIGRATED_KEY) !== '1') {
+      rows = localEntries.map((entry) => ({ ...entry, id: entry.id ?? crypto.randomUUID() }))
+      await db.urgesLog.bulkPut(rows)
+    } else {
+      writeJSON(KEY, null)
+    }
   }
+  writeRaw(MIGRATED_KEY, '1')
   return sortUrgesDesc(rows).slice(0, MAX_DB_URGES)
+}
+
+/** Добавить записи из резервной копии в Dexie, пропуская уже имеющиеся. */
+export async function addMissingUrges(entries: readonly UrgeEntry[]): Promise<void> {
+  if (entries.length === 0) return
+  const existing = await db.urgesLog.toArray()
+  const keys = new Set(existing.map(urgeKey))
+  const ids = new Set(existing.map((row) => row.id))
+  const added: UrgeRecord[] = []
+  for (const entry of entries) {
+    const key = urgeKey(entry)
+    if (keys.has(key) || (entry.id && ids.has(entry.id))) continue
+    const id = entry.id ?? crypto.randomUUID()
+    keys.add(key)
+    ids.add(id)
+    added.push({ ...entry, id })
+  }
+  if (added.length > 0) await db.urgesLog.bulkPut(added)
 }
 
 /** Добавить пережитую волну в локальный журнал и Dexie `urgesLog`. Возвращает id созданной записи. */
