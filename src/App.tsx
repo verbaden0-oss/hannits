@@ -28,6 +28,7 @@ import { daypartOf } from './engine/daypart'
 import { TodayScreen } from './screens/today'
 import { PathScreen } from './screens/path'
 import { PlanScreen } from './screens/plan'
+import { JournalScreen } from './screens/journal'
 import { RecoveryScreen } from './screens/recovery/RecoveryScreen'
 import { ChatScreen } from './screens/chat'
 import { ProgressScreen } from './screens/progress'
@@ -80,7 +81,7 @@ async function loadAll(): Promise<void> {
   useDeviceStore.getState().adoptLegacyTheme()
 }
 
-const TAB_PATHS = ['/', '/today', '/plan', '/path', '/recovery']
+const TAB_PATHS = ['/', '/today', '/plan', '/path', '/journal', '/recovery']
 
 function isTabPath(pathname: string): boolean {
   return TAB_PATHS.includes(pathname)
@@ -165,6 +166,7 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
           <Route path="today" element={<TodayScreen />} />
           <Route path="plan" element={<PlanScreen />} />
           <Route path="path" element={<PathScreen />} />
+          <Route path="journal" element={<JournalScreen />} />
           <Route path="recovery" element={<RecoveryScreen />} />
           <Route path="skills" element={<Navigate to="/path" replace />} />
         </Route>

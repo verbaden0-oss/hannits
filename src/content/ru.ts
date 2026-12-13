@@ -11,6 +11,7 @@ import { ruMunger } from './ru/munger'
 import { ruCasino } from './ru/casino'
 import { ruMotivation } from './ru/motivation'
 import { ruLogic } from './ru/logic'
+import { ruJournal } from './ru/journal'
 
 export { formatDate, formatDecimal } from './ru/shared'
 
@@ -60,4 +61,5 @@ export const ru = {
   casino: ruCasino.casino,
   motivation: ruMotivation.motivation,
   logic: ruLogic.logic,
+  journal: ruJournal.journal,
 } as const

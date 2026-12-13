@@ -1483,6 +1483,156 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
   console.log('Passed explicit motivational interview handoff to Coach')
 }
 
+/** «Дневник»: запись, правка, поиск, удаление и передача в чат — с подставным сервером, без реальных данных. */
+async function verifyJournalFlow(page, baseUrl, report) {
+  const day = await page.evaluate(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  })
+  const seeded = {
+    id: 'ui-journal-seeded', date: day, time: '09:15', title: '',
+    body: `Утром вышел пройтись и вернулся спокойнее.\n${'Записал, что помогло и что хочется повторить завтра. '.repeat(6)}`,
+    mood: 4, energy: 3, stress: 2, tags: ['итоги дня', 'образовательная мастерская'], syncedAt: 1,
+  }
+  let entries = [seeded]
+  const saves = []
+  const handler = async (route) => {
+    const request = route.request()
+    const reply = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    if (request.method() === 'POST') {
+      const { context: dayContext, ...payload } = request.postDataJSON()
+      saves.push({ payload, dayContext })
+      const entry = { ...payload, syncedAt: null }
+      entries = [entry, ...entries.filter((item) => item.id !== entry.id)]
+      return reply({ entry, synced: false, syncError: null })
+    }
+    if (request.method() === 'DELETE') {
+      const id = new URL(request.url()).searchParams.get('id')
+      entries = entries.filter((item) => item.id !== id)
+      return reply({ ok: true })
+    }
+    return reply({ entries })
+  }
+  // Весь /api закрыт заглушкой: поддельный вход не должен дойти до настоящего сервера.
+  const apiStub = async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth-refresh')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'ui-regression-token', record: { id: 'ui-regression-user', email: 'ui@example.test' } }),
+      })
+    }
+    if (path.endsWith('/api/batch')) {
+      const payload = route.request().postDataJSON()
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify((payload?.requests ?? []).map(() => ({ status: 200 }))),
+      })
+    }
+    if (path.includes('/api/collections/')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
+    }
+    return route.fulfill({ status: 204, body: '' })
+  }
+  await page.route('**/api/**', apiStub)
+  await page.route('**/api/telegram/coach/journal**', handler)
+  await page.evaluate(() => localStorage.setItem(
+    'stride:sync-session',
+    JSON.stringify({ token: 'ui-regression-token', userId: 'ui-regression-user', email: 'ui@example.test' }),
+  ))
+
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme })
+    for (const textScale of ['standard', 'large']) {
+      await waitForScreen(page, baseUrl, '/journal')
+      await page.getByText('Утром вышел пройтись и вернулся спокойнее.', { exact: true }).waitFor({ state: 'visible' })
+      if (textScale === 'large') await page.addStyleTag({ content: textScaleCss })
+      await page.waitForTimeout(350)
+      const shots = process.env.STRIDE_UI_SHOTS
+      if (shots) await page.screenshot({ path: join(shots, `journal-${theme}-${textScale}.png`) })
+      report.scenarios.push(await auditLayout(page, '.overflow-y-auto', `/journal, ${theme}, ${textScale} text`))
+      report.scenarios.push(await auditLayout(page, 'nav', `tab bar, ${theme}, ${textScale} text`))
+      await page.getByRole('button', { name: 'Обсудить с наставником' }).first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(150)
+      if (shots) await page.screenshot({ path: join(shots, `journal-feed-${theme}-${textScale}.png`) })
+      report.scenarios.push(await auditLayout(page, '.overflow-y-auto', `/journal feed, ${theme}, ${textScale} text`))
+
+      await page.getByRole('button', { name: 'Новая запись' }).first().click()
+      const sheet = page.getByRole('dialog', { name: 'Новая запись' })
+      await sheet.waitFor({ state: 'visible' })
+      await page.waitForTimeout(250)
+      if (shots) await page.screenshot({ path: join(shots, `journal-form-${theme}-${textScale}.png`) })
+      report.scenarios.push(await auditLayout(page, '[role="dialog"]', `journal form, ${theme}, ${textScale} text`))
+      await sheet.getByRole('button', { name: 'Энергия, стресс, теги и дата' }).click()
+      await sheet.getByLabel('Дата записи').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(150)
+      if (shots) await page.screenshot({ path: join(shots, `journal-details-${theme}-${textScale}.png`) })
+      report.scenarios.push(await auditLayout(page, '[role="dialog"]', `journal form details, ${theme}, ${textScale} text`))
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'hidden' })
+      console.log(`Passed /journal, ${theme}, ${textScale} text`)
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await waitForScreen(page, baseUrl, '/journal')
+
+  // Заготовка → своя запись: тег, настроение и свежая карточка в ленте.
+  await page.getByRole('button', { name: /^Итоги дня\. / }).click()
+  const form = page.getByRole('dialog', { name: 'Новая запись' })
+  const text = form.getByLabel('Текст записи')
+  assert.match(await text.inputValue(), /^Что получилось: /, 'The template should prefill its questions.')
+  await form.getByRole('button', { name: 'Благодарность', exact: true }).click()
+  assert.match(await text.inputValue(), /^Я благодарен за:/, 'An untouched template should be replaced by another one.')
+  await text.fill('Проверочная запись')
+  await form.getByRole('button', { name: 'Хорошо', exact: true }).click()
+  await form.getByRole('button', { name: 'Сохранить запись' }).click()
+  await form.waitFor({ state: 'hidden' })
+  await page.getByRole('heading', { name: 'Проверочная запись' }).waitFor({ state: 'visible' })
+  assert.equal(saves.length, 1, 'Saving should send exactly one request.')
+  assert.deepEqual(saves[0].payload.tags, ['благодарность'], 'Switching templates should replace the template tag.')
+  assert.equal(saves[0].payload.mood, 4)
+  assert.equal(typeof saves[0].dayContext.openTasksToday, 'number')
+
+  // Правка обновляет ту же запись.
+  const card = page.locator('.surface').filter({ has: page.getByRole('heading', { name: 'Проверочная запись' }) })
+  await card.getByRole('button', { name: 'Редактировать' }).click()
+  const edit = page.getByRole('dialog', { name: 'Редактировать запись' })
+  await edit.getByLabel('Заголовок').fill('Исправленная запись')
+  await edit.getByRole('button', { name: 'Сохранить изменения' }).click()
+  await edit.waitFor({ state: 'hidden' })
+  assert.equal(saves[1].payload.id, saves[0].payload.id, 'Editing must keep the entry id.')
+
+  // Поиск и удаление.
+  await page.getByRole('button', { name: 'Поиск' }).click()
+  await page.getByRole('searchbox').fill('исправленная')
+  await page.getByRole('heading', { name: 'Исправленная запись' }).waitFor({ state: 'visible' })
+  assert.equal(await page.getByRole('button', { name: 'Удалить' }).count(), 1, 'Search should hide other entries.')
+  await page.getByRole('button', { name: 'Удалить' }).click()
+  await page.getByRole('dialog', { name: 'Удалить запись?' }).getByRole('button', { name: 'Удалить' }).click()
+  await page.getByText('Ничего не нашлось', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(entries.length, 1, 'Only the selected entry should be deleted.')
+
+  // Запись уходит в чат только по явной кнопке.
+  await page.getByRole('button', { name: 'Закрыть' }).first().click()
+  await page.getByRole('button', { name: 'Обсудить с наставником' }).click()
+  await page.waitForURL(/\/chat(?:$|[?#])/, { timeout: 5_000 })
+  const prompt = await page.evaluate(() => window.history.state?.usr?.prompt)
+  assert.match(prompt, /^Разберём мою запись из дневника от /)
+
+  await page.evaluate(() => {
+    localStorage.removeItem('stride:sync-session')
+    localStorage.removeItem('stride:journal-cache')
+  })
+  // Сессия живёт и в памяти: сначала перезагрузка без неё, потом снимаем заглушки.
+  await waitForScreen(page, baseUrl, '/today')
+  await page.unroute('**/api/telegram/coach/journal**', handler)
+  await page.unroute('**/api/**', apiStub)
+  report.scenarios.push({ label: 'Journal entry is created, edited, found, deleted and discussed', errors: [], checkedTextFragments: 1, checkedControls: 1 })
+  console.log('Passed journal create, edit, search, delete and discuss flow')
+}
+
 async function run() {
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -1538,7 +1688,9 @@ async function run() {
     console.log('Application initialized; inserting synthetic records…')
     await seedSyntheticData(page)
 
-    if (process.env.STRIDE_UI_RECOVERY_ONLY === '1') {
+    if (process.env.STRIDE_UI_JOURNAL_ONLY === '1') {
+      await verifyJournalFlow(page, baseUrl, report)
+    } else if (process.env.STRIDE_UI_RECOVERY_ONLY === '1') {
       await verifyRecoveryFlows(page, baseUrl, report)
     } else if (process.env.STRIDE_UI_MOTIVATION_AI_ONLY === '1') {
       await verifyDeepSeekTileAdvice(page, baseUrl, report)
@@ -1627,7 +1779,7 @@ async function run() {
             report.scenarios.push(detailsAudit)
             console.log(`Passed ${detailsAudit.label}`)
           } else {
-            const recoveryButton = page.getByRole('button', { name: /^Восстановление\./ }).first()
+            const recoveryButton = page.getByRole('button', { name: /^Опора\./ }).first()
             assert.equal(await recoveryButton.count(), 1, 'Profile should retain the recovery hub entry.')
             await recoveryButton.click()
             await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
@@ -1647,6 +1799,7 @@ async function run() {
     await verifyActionFlows(page, baseUrl, report)
     await verifyCreatorFlows(page, baseUrl, report)
     await verifyRecoveryFlows(page, baseUrl, report)
+    await verifyJournalFlow(page, baseUrl, report)
     await verifyCoachChatFlow(page, baseUrl, report)
     await verifyDeepSeekTileAdvice(page, baseUrl, report)
     await verifyOverdueTaskFlow(page, baseUrl, report)
