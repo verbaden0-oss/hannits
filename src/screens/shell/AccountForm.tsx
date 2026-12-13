@@ -10,8 +10,8 @@ export interface AccountFormProps {
   onBusyChange?: (busy: boolean) => void
 }
 
-/** Вход или регистрация по email и паролю. Поля — с автозаполнением менеджера паролей. */
-export function AccountForm({ onDone, allowRegistration = true, onBusyChange }: AccountFormProps) {
+/** Вход по email и паролю. Поля — с автозаполнением менеджера паролей. */
+export function AccountForm({ onDone, allowRegistration = false, onBusyChange }: AccountFormProps) {
   const login = useSyncStore((s) => s.login)
   const register = useSyncStore((s) => s.register)
   const [mode, setMode] = useState<'login' | 'register'>('login')

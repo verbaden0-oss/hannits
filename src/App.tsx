@@ -7,6 +7,7 @@ import { ChatHubSheet } from './screens/shell/ChatHubSheet'
 import { CreateHubSheet } from './screens/shell/CreateHubSheet'
 import { ToastHost } from './screens/shell/ToastHost'
 import { AppLockGate } from './screens/shell/AppLockGate'
+import { AuthGate } from './screens/shell/AuthGate'
 import { backdropScale, useMotion } from './design/motion'
 import { SheetDepthProvider, useSheetDepth } from './design/sheetDepth'
 import { maybeApplyUpdate, setUpdateGuard } from './pwa'
@@ -20,7 +21,7 @@ import { useGoalStore } from './state/goals'
 import { useRecoveryStore } from './state/recovery'
 import { useTherapyStore } from './state/therapy'
 import { useReminderScheduler } from './state/reminders'
-import { useSyncScheduler } from './state/sync'
+import { useSyncScheduler, useSyncStore } from './state/sync'
 import { useDeviceStore } from './state/device'
 import { useAppBadge } from './state/badge'
 import { useAppLockLifecycle } from './state/appLock'
@@ -253,11 +254,12 @@ export function App() {
   const [ready, setReady] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const session = useSyncStore((s) => s.session)
   useTheme()
   useDaypart()
   useAppBadge()
   useAppLockLifecycle()
-  useReminderScheduler(ready)
+  useReminderScheduler(ready && Boolean(session))
   useSyncScheduler(ready)
 
   useEffect(() => {
@@ -279,13 +281,17 @@ export function App() {
       <ToastHost />
       <Confetti />
       {ready ? (
-        <AppErrorBoundary>
-          <BrowserRouter>
-            <CoachProvider>
-              <AnimatedRoutes />
-            </CoachProvider>
-          </BrowserRouter>
-        </AppErrorBoundary>
+        session ? (
+          <AppErrorBoundary>
+            <BrowserRouter>
+              <CoachProvider>
+                <AnimatedRoutes />
+              </CoachProvider>
+            </BrowserRouter>
+          </AppErrorBoundary>
+        ) : (
+          <AuthGate />
+        )
       ) : loadFailed ? <AppFailure startup onRetry={() => setAttempt((value) => value + 1)} /> : <AppLoading />}
       <AppLockGate />
     </SheetDepthProvider>
