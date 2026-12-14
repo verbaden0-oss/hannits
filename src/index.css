@@ -169,10 +169,11 @@
   width: 100%;
   min-height: var(--stride-touch);
   border-radius: var(--stride-radius-button);
-  background-color: var(--color-card);
+  background-color: var(--color-fill);
   padding: var(--stride-field-pad-y) var(--stride-space-2);
   outline: none;
-  border: 1px solid transparent;
+  border: 1px solid var(--stride-color-card-edge);
+  color-scheme: inherit;
   &:focus {
     border-color: var(--color-accent);
   }

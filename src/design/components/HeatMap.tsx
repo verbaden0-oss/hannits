@@ -17,9 +17,9 @@ export interface HeatMapProps {
 
 function cellColor(value: number | null): string {
   if (value === null) return 'var(--color-fill)'
-  if (value <= 0) return 'color-mix(in srgb, var(--color-ring-red) 12%, var(--color-fill))'
+  if (value <= 0) return 'color-mix(in srgb, var(--color-accent) 12%, var(--color-fill))'
   const pct = Math.round(25 + value * 75)
-  return `color-mix(in srgb, var(--color-ring-red) ${pct}%, transparent)`
+  return `color-mix(in srgb, var(--color-accent) ${pct}%, transparent)`
 }
 
 /**

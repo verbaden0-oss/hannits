@@ -37,7 +37,7 @@
 }
 
 .splash-arc--coral {
-  stroke: var(--stride-color-ring-red);
+  stroke: var(--stride-color-accent);
   animation-delay: 0.05s;
 }
 
@@ -52,7 +52,7 @@
 }
 
 .splash-dot {
-  fill: var(--stride-color-ring-red);
+  fill: var(--stride-color-accent);
   opacity: 0;
   animation: splash-dot-reveal 0.24s ease-out 1.34s forwards;
 }
