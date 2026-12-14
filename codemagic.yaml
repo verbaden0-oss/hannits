@@ -1,0 +1,77 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Stride iOS Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      vars:
+        VITE_API_ORIGIN: "https://hannits.duckdns.org"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "claude/gracious-newton-0lu9nb"
+          include: true
+          source: true
+        - pattern: "main"
+          include: true
+          source: true
+    scripts:
+      - name: Install Bun and dependencies
+        script: |
+          set -euo pipefail
+          curl -fsSL https://bun.sh/install | bash
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun --version
+          bun install
+      - name: Build native iOS web bundle
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun run build
+      - name: Generate and sync Capacitor iOS project
+        script: |
+          set -euo pipefail
+          rm -rf ios
+          npx --no-install cap add ios
+          node scripts/prepare_ios_assets.mjs
+          npx --no-install cap sync ios
+      - name: Build unsigned iOS archive
+        script: |
+          set -euo pipefail
+          ARCHIVE_PATH="$CM_BUILD_DIR/build/Stride.xcarchive"
+          rm -rf "$CM_BUILD_DIR/build"
+          mkdir -p "$CM_BUILD_DIR/build/ios"
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            TARGET_FLAG="-workspace ios/App/App.xcworkspace"
+          else
+            TARGET_FLAG="-project ios/App/App.xcodeproj"
+          fi
+          xcodebuild $TARGET_FLAG \
+            -scheme App \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \
+            -archivePath "$ARCHIVE_PATH" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          APP_PATH="$CM_BUILD_DIR/build/Stride.xcarchive/Products/Applications/App.app"
+          test -d "$APP_PATH"
+          STAGE="$CM_BUILD_DIR/build/ipa-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/Payload"
+          cp -R "$APP_PATH" "$STAGE/Payload/App.app"
+          rm -rf "$STAGE/Payload/App.app/_CodeSignature" "$STAGE/Payload/App.app/embedded.mobileprovision"
+          (cd "$STAGE" && zip -qry "$CM_BUILD_DIR/build/ios/Stride-ios-unsigned.ipa" Payload)
+          ls -lh "$CM_BUILD_DIR/build/ios/Stride-ios-unsigned.ipa"
+    artifacts:
+      - build/ios/Stride-ios-unsigned.ipa

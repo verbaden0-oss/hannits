@@ -21,6 +21,7 @@
 - Выложено на `https://hannits.duckdns.org` (только интерфейс, сборка с `VITE_VAPID_PUBLIC_KEY`, `index-C8kDkIHh.js`, `index-Beh0WESK.css`). Серверные программы, база, синхронизация и зависимости не менялись.
 - Резервные копии до выкладки: `/srv/stride/backups/dist-before-orbita-screens-20261214_184251.tgz` и `/srv/stride/backups/nginx-before-orbita-screens-20261214_184251` (также `/srv/stride/dist.old`).
 - Проверено после выкладки: `verify_live.py` — все маршруты, PWA-файлы, ассеты `index-C8kDkIHh.js` и заголовки PASS; `nginx`, `stride-pocketbase`, `stride-telegram`, `stride-bridge` активны; `eval_gate.ts --only=live` — по Stride чисто, единственное прежнее замечание по соседнему `ccpptt.duckdns.org: 502` (не трогали).
+- iOS (`.ipa`): добавлен `codemagic.yaml` (`ios-unsigned-ipa`, `mac_mini_m2`) для сборки неподписанного `Stride-ios-unsigned.ipa` через Capacitor 8 (GitHub Actions сейчас заблокированы на уровне биллинга аккаунта).
 
 ### 2026-12-14 · Claude — Переделка экранов «Орбиты», НЕ ЗАКОНЧЕНА, НЕ ВЫКЛАДЫВАТЬ
 - Полное описание, ошибки и порядок дальнейших шагов: `HANDOFF-ORBITA.txt`.
