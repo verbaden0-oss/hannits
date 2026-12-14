@@ -206,6 +206,7 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
       let session = get().session
       if (!session) return
       set({ status: 'syncing', error: null })
+      let partial = false
       try {
         if (!refreshed) {
           const previous = session
@@ -219,7 +220,8 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
           set({ session })
           if (session.token !== previous.token) void useCoachAiStore.getState().loadSettings(session.token)
         }
-        const result = await syncOnce(db, api, session, () => Date.now(), signal)
+        const result = await syncOnce(db, api, session, () => Date.now(), signal, () => { partial = true })
+        partial = false
         if (signal.aborted) return
         // Данные на устройстве теперь связаны с этим аккаунтом (и у тех, кто вошёл до появления метки).
         if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)
@@ -230,6 +232,16 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
       } catch (e) {
         if (signal.aborted) return
         const code: SyncErrorCode = e instanceof SyncError ? e.code : 'server'
+        // Earlier pages may already be committed when a later network request fails.
+        if (partial) {
+          try {
+            if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)
+            if (!signal.aborted) await reloadAllStores()
+          } catch {
+            // Preserve the original sync error. The next pull replays uncheckpointed pages.
+          }
+          if (signal.aborted) return
+        }
         if (code === 'auth') {
           // Сессия истекла — нужно войти снова; данные на устройстве остаются и помнят владельца.
           if ((await dataOwner(db)) === null) await setDataOwner(db, session.userId)

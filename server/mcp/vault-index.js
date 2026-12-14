@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { basename, join } from "path";
-import { readdirSync, statSync, existsSync, readFileSync } from "fs";
+import { readdirSync, statSync, existsSync, readFileSync, openSync, readSync, closeSync } from "fs";
 import { isPrivateVaultPath, WIKI_VAULT_ID } from "../shared/vault-guard.js";
 
 const SCHEMA_VERSION = 2;
@@ -177,13 +177,23 @@ function walkVaultMarkdownFiles(vaultRoot, prefix = "", out = []) {
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
       try {
         const st = statSync(abs);
-        if (st.size <= MAX_FILE_BYTES) {
-          out.push({ relPath: rel, absPath: abs, mtime: Math.trunc(st.mtimeMs) });
-        }
+        out.push({ relPath: rel, absPath: abs, mtime: Math.trunc(st.mtimeMs), size: st.size });
       } catch {}
     }
   }
   return out;
+}
+
+function readIndexText(file) {
+  if (file.size <= MAX_FILE_BYTES) return readFileSync(file.absPath, "utf8");
+  const fd = openSync(file.absPath, "r");
+  try {
+    const bytes = Buffer.alloc(MAX_FILE_BYTES);
+    const length = readSync(fd, bytes, 0, bytes.length, 0);
+    return new TextDecoder().decode(bytes.subarray(0, length), { stream: true });
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function stemToken(token) {
@@ -228,6 +238,7 @@ export function openVaultIndex(db) {
       PRIMARY KEY (vault, path)
     );
     CREATE INDEX IF NOT EXISTS idx_docs_stem_norm ON docs(stem_norm);
+    CREATE INDEX IF NOT EXISTS idx_docs_path_norm ON docs(path_norm);
     CREATE INDEX IF NOT EXISTS idx_docs_vault ON docs(vault);
 
     CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
@@ -323,7 +334,7 @@ export function openVaultIndex(db) {
           }
           let content = "";
           try {
-            content = readFileSync(f.absPath, "utf8");
+            content = readIndexText(f);
           } catch {
             continue;
           }
@@ -362,6 +373,12 @@ export function openVaultIndex(db) {
     upsertDocument(vault, relPath, content, mtime = Date.now()) {
       if (isPrivateVaultPath(relPath))
         return false;
+      // Match the disk reader, including a possible incomplete UTF-8 character.
+      if (Buffer.byteLength(content) > MAX_FILE_BYTES) {
+        const bytes = Buffer.alloc(MAX_FILE_BYTES);
+        const length = bytes.write(content);
+        content = new TextDecoder().decode(bytes.subarray(0, length));
+      }
       db.transaction(() => {
         indexSingleFile(vault, relPath, content, Math.trunc(mtime));
       }).immediate();
@@ -372,9 +389,12 @@ export function openVaultIndex(db) {
       const doc = db.query("SELECT vault, path, stem, stem_norm, path_norm FROM docs WHERE vault = ? AND path = ?").get(vault, relPath);
       if (!doc)
         return { outgoing: [], incoming: [], related: [] };
-      const resolveTargetDoc = (targetNorm, preferredVault) => {
-        return db.query("SELECT vault, path, stem, title FROM docs WHERE vault = ? AND (stem_norm = ? OR path_norm = ?) LIMIT 1").get(preferredVault, targetNorm, targetNorm) ?? db.query("SELECT vault, path, stem, title FROM docs WHERE stem_norm = ? OR path_norm = ? LIMIT 1").get(targetNorm, targetNorm);
-      };
+      const outgoingQuery = db.query(`SELECT e.to_heading, d.vault, d.path, d.stem_norm, d.path_norm, d.title
+        FROM edges e JOIN docs d ON d.rowid = COALESCE(
+          (SELECT rowid FROM docs WHERE vault = e.from_vault
+            AND (stem_norm = e.to_target_norm OR path_norm = e.to_target_norm) LIMIT 1),
+          (SELECT rowid FROM docs WHERE stem_norm = e.to_target_norm OR path_norm = e.to_target_norm LIMIT 1)
+        ) WHERE e.from_vault = ? AND e.from_path = ?`);
       const visited = new Set([`${doc.vault}\x00${doc.path}`]);
       let frontier = [doc];
       const outgoing = [];
@@ -383,28 +403,21 @@ export function openVaultIndex(db) {
       for (let depth = 1;depth <= maxHops; depth += 1) {
         const nextFrontier = [];
         for (const node of frontier) {
-          const outRows = db.query("SELECT to_target_norm, to_heading FROM edges WHERE from_vault = ? AND from_path = ?").all(node.vault, node.path);
-          for (const edge of outRows) {
-            const target = resolveTargetDoc(edge.to_target_norm, node.vault);
-            if (!target)
-              continue;
+          for (const target of outgoingQuery.all(node.vault, node.path)) {
             const k = `${target.vault}\x00${target.path}`;
             if (depth === 1)
-              outgoing.push({ vault: target.vault, path: target.path, title: target.title, heading: edge.to_heading || null });
+              outgoing.push({ vault: target.vault, path: target.path, title: target.title, heading: target.to_heading || null });
             if (!visited.has(k)) {
               visited.add(k);
               related.push({ vault: target.vault, path: target.path, title: target.title, depth, via: "outgoing" });
-              const full = db.query("SELECT vault, path, stem, stem_norm, path_norm FROM docs WHERE vault = ? AND path = ?").get(target.vault, target.path);
-              if (full)
-                nextFrontier.push(full);
+              nextFrontier.push(target);
             }
           }
-          const inRows = db.query("SELECT from_vault, from_path FROM edges WHERE to_target_norm = ? OR to_target_norm = ?").all(node.stem_norm, node.path_norm);
-          for (const edge of inRows) {
-            const k = `${edge.from_vault}\x00${edge.from_path}`;
-            const src = db.query("SELECT vault, path, stem, stem_norm, path_norm, title FROM docs WHERE vault = ? AND path = ?").get(edge.from_vault, edge.from_path);
-            if (!src)
-              continue;
+          const inRows = db.query(`SELECT d.vault, d.path, d.stem, d.stem_norm, d.path_norm, d.title
+            FROM edges e JOIN docs d ON d.vault = e.from_vault AND d.path = e.from_path
+            WHERE e.to_target_norm = ? OR e.to_target_norm = ?`).all(node.stem_norm, node.path_norm);
+          for (const src of inRows) {
+            const k = `${src.vault}\x00${src.path}`;
             if (depth === 1)
               incoming.push({ vault: src.vault, path: src.path, title: src.title });
             if (!visited.has(k)) {
@@ -467,42 +480,48 @@ export function openVaultIndex(db) {
         })) : []
       }));
     },
-    validateLinks(markdown, preferredVault = WIKI_VAULT_ID, { selfPath = null } = {}) {
+    validateLinks(markdown, preferredVault = WIKI_VAULT_ID, { selfPath = null, linkCache = null } = {}) {
       const links = extractWikilinks(markdown);
-      const allDocs = db.query("SELECT vault, path, stem, stem_norm, path_norm, headings_json, aliases_json FROM docs").all();
-      const byStem = new Map;
-      const byPath = new Map;
-      const aliasMap = new Map;
-      for (const d of allDocs) {
-        const parsedHeadings = (() => {
-          try {
-            return JSON.parse(d.headings_json || "[]");
-          } catch {
-            return [];
+      const catalog = selfPath ? buildCatalog() : linkCache?.get(preferredVault) ?? buildCatalog();
+      if (!selfPath) linkCache?.set(preferredVault, catalog);
+      const { byStem, byPath, aliasMap } = catalog;
+      function buildCatalog() {
+        const allDocs = db.query("SELECT vault, path, stem, stem_norm, path_norm, headings_json, aliases_json FROM docs").all();
+        const byStem = new Map;
+        const byPath = new Map;
+        const aliasMap = new Map;
+        for (const d of allDocs) {
+          const parsedHeadings = (() => {
+            try {
+              return JSON.parse(d.headings_json || "[]");
+            } catch {
+              return [];
+            }
+          })();
+          const parsedAliases = (() => {
+            try {
+              return JSON.parse(d.aliases_json || "[]");
+            } catch {
+              return [];
+            }
+          })();
+          const entry = {
+            vault: d.vault,
+            path: d.path,
+            stem: d.stem,
+            headingsNorm: new Set(parsedHeadings.map(normKey))
+          };
+          if (!byStem.has(d.stem_norm) || d.vault === preferredVault)
+            byStem.set(d.stem_norm, entry);
+          if (!byPath.has(d.path_norm) || d.vault === preferredVault)
+            byPath.set(d.path_norm, entry);
+          for (const al of parsedAliases) {
+            const alNorm = normKey(al);
+            if (alNorm && (!aliasMap.has(alNorm) || d.vault === preferredVault))
+              aliasMap.set(alNorm, entry);
           }
-        })();
-        const parsedAliases = (() => {
-          try {
-            return JSON.parse(d.aliases_json || "[]");
-          } catch {
-            return [];
-          }
-        })();
-        const entry = {
-          vault: d.vault,
-          path: d.path,
-          stem: d.stem,
-          headingsNorm: new Set(parsedHeadings.map(normKey))
-        };
-        if (!byStem.has(d.stem_norm) || d.vault === preferredVault)
-          byStem.set(d.stem_norm, entry);
-        if (!byPath.has(d.path_norm) || d.vault === preferredVault)
-          byPath.set(d.path_norm, entry);
-        for (const al of parsedAliases) {
-          const alNorm = normKey(al);
-          if (alNorm && (!aliasMap.has(alNorm) || d.vault === preferredVault))
-            aliasMap.set(alNorm, entry);
         }
+        return { byStem, byPath, aliasMap };
       }
       const { body } = parseFrontmatter(markdown);
       const selfHeadings = new Set(chunkMarkdownCyrillic(body).headings.map(normKey));

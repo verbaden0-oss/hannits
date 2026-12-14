@@ -5,6 +5,7 @@ import type {
   CaseFormulation,
   CatalogItem,
   Checkin,
+  CoachMemoryRecord,
   Goal,
   Habit,
   LapseReview,
@@ -41,7 +42,7 @@ export interface Backup {
     tasks: unknown[]
     goals: unknown[]
     /** Нет в копиях версий < 5 — при чтении подставляется пустой список. */
-    coachMemory?: unknown[]
+    coachMemory?: CoachMemoryRecord[]
   }
   /** Локальные записи восстановления для резервной копии; поле отсутствует в старых файлах. */
   privateData?: {
@@ -58,7 +59,11 @@ export interface Backup {
 
 /** Полный снимок базы. */
 export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
-  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory, recoveryPlan, lapseReviews, thoughtRecords, urgesLog, caseFormulation, therapySessions] = await Promise.all([
+  const [catalog, habits, checkins, skills, sessions, cards, reflections, profile, tasks, goals, coachMemory, recoveryPlan, lapseReviews, thoughtRecords, urgesLog, caseFormulation, therapySessions] = await db.transaction('r', [
+    db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile,
+    db.tasks, db.goals, db.coachMemory, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog,
+    db.caseFormulation, db.therapySessions,
+  ], () => Promise.all([
     db.catalog.toArray(),
     db.habits.toArray(),
     db.checkins.toArray(),
@@ -76,7 +81,7 @@ export async function exportBackup(urges: UrgeEntry[] = []): Promise<Backup> {
     db.urgesLog.toArray(),
     db.caseFormulation.toArray(),
     db.therapySessions.toArray(),
-  ])
+  ]))
   return {
     app: 'stride',
     schemaVersion: SCHEMA_VERSION,
@@ -238,6 +243,46 @@ function validPrivateData(value: unknown): value is NonNullable<Backup['privateD
 }
 
 /** Минимальная форма каждой записи: без этих полей экраны упадут на рендере. */
+function validMemory(row: Rec): boolean {
+  const { id, data } = row
+  if (!str(id) || !id || !('data' in row)) return false
+  if (id === 'notes' || id === 'chatTurns') {
+    return Array.isArray(data) && data.every(item => isRecord(item) && str(item.id) && str(item.text) &&
+      (id === 'notes' ? str(item.category) : item.role === 'user' || item.role === 'assistant'))
+  }
+  if (id === 'mutedAuto') return strArr(data)
+  if (id === 'history') return isRecord(data) && strArr(data.acceptedKinds) && strArr(data.dismissedKinds)
+  if (id === 'dismissed' || id === 'applied') return isRecord(data) && Object.values(data).every(num)
+  return true
+}
+
+// Each memory row can hold many independent entries. Keep local-only items on merge.
+function mergeMemory(local: CoachMemoryRecord | undefined, incoming: CoachMemoryRecord): CoachMemoryRecord {
+  const prev = local?.data
+  const { id, data } = incoming
+  if (Array.isArray(prev) && Array.isArray(data)) {
+    if (id === 'mutedAuto') return { ...incoming, data: [...new Set([...prev, ...data])] }
+    if (id === 'notes' || id === 'chatTurns') {
+      const entries = new Map<string, Rec>()
+      for (const item of [...prev, ...data]) {
+        if (isRecord(item) && typeof item.id === 'string') entries.set(item.id, item)
+      }
+      return { ...incoming, data: [...entries.values()] }
+    }
+  }
+  if (isRecord(prev) && isRecord(data)) {
+    if (id === 'dismissed' || id === 'applied') return { ...incoming, data: { ...prev, ...data } }
+    if (id === 'history') {
+      const combine = (key: string) => {
+        const old = prev[key], next = data[key]
+        return [...new Set([...(Array.isArray(next) ? next : []), ...(Array.isArray(old) ? old : [])])]
+      }
+      return { ...incoming, data: { ...data, acceptedKinds: combine('acceptedKinds'), dismissedKinds: combine('dismissedKinds') } }
+    }
+  }
+  return incoming
+}
+
 const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
   catalog: (r) => str(r.id) && str(r.title) && str(r.icon) && strArr(r.progression),
   habits: (r) =>
@@ -270,7 +315,7 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
     str(r.id) && str(r.title) && GOAL_STATUSES.includes(r.status) && dateOrNull(r.targetDate) && strOrNull(r.habitId) &&
     strOrNull(r.skillId) && Array.isArray(r.milestones) &&
     r.milestones.every((m) => isRecord(m) && str(m.id) && str(m.title) && typeof m.done === 'boolean') && date(r.createdAt),
-  coachMemory: (r) => str(r.id) && 'data' in r,
+  coachMemory: validMemory,
 }
 
 /** Почему файл копии не подошёл. Текст для человека — `ru.profile.importErrors[code]` (слой данных не знает текстов). */
@@ -310,10 +355,10 @@ function parseBackup(value: unknown): Backup {
   // Копии версий < 4 не знают о «Плане»: это не повреждение, просто пустые списки.
   if (data.tasks === undefined) data.tasks = []
   if (data.goals === undefined) data.goals = []
-  // Копии версий < 5 не знают о памяти ИИ: подставляем пустой список.
-  if (data.coachMemory === undefined) data.coachMemory = []
   const keys = Object.keys(shape) as (keyof Backup['data'])[]
   for (const key of keys) {
+    // Старые копии не содержат памяти. Явный пустой список очищает её при замене.
+    if (key === 'coachMemory' && data[key] === undefined) continue
     const rows = data[key]
     if (!Array.isArray(rows) || !rows.every((r) => isRecord(r) && shape[key](r))) throw new BackupError('corrupt-table', key)
   }
@@ -360,6 +405,9 @@ async function mergeBackup(value: unknown): Promise<void> {
     await db.reflections.bulkPut(data.reflections)
     await db.goals.bulkPut(data.goals)
     await db.tasks.bulkPut(data.tasks)
+    for (const row of backup.data.coachMemory ?? []) {
+      await db.coachMemory.put(mergeMemory(await db.coachMemory.get(row.id), row))
+    }
     if (backup.privateData) {
       const privateData = backup.privateData
       await db.recoveryPlan.bulkPut(privateData.recoveryPlan)
@@ -371,9 +419,9 @@ async function mergeBackup(value: unknown): Promise<void> {
     }
   }
   if (backup.privateData) {
-    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions], apply)
+    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.coachMemory, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions], apply)
   } else {
-    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals], apply)
+    await db.transaction('rw', [db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.tasks, db.goals, db.coachMemory], apply)
   }
 }
 
@@ -395,7 +443,7 @@ async function replaceBackup(value: unknown): Promise<void> {
   const privateData = backup.privateData
   await db.transaction(
     'rw',
-    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions],
+    [db.catalog, db.habits, db.checkins, db.skills, db.sessions, db.cards, db.reflections, db.profile, db.tasks, db.goals, db.coachMemory, db.recoveryPlan, db.lapseReviews, db.thoughtRecords, db.urgesLog, db.caseFormulation, db.therapySessions],
     async () => {
       await Promise.all([
         db.catalog.clear(),
@@ -408,6 +456,7 @@ async function replaceBackup(value: unknown): Promise<void> {
         db.profile.clear(),
         db.tasks.clear(),
         db.goals.clear(),
+        ...(backup.data.coachMemory ? [db.coachMemory.clear()] : []),
         ...(privateData
           ? [db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear(), db.urgesLog.clear(), db.caseFormulation.clear(), db.therapySessions.clear()]
           : []),
@@ -422,6 +471,7 @@ async function replaceBackup(value: unknown): Promise<void> {
       await db.profile.bulkAdd(data.profile)
       await db.goals.bulkAdd(data.goals)
       await db.tasks.bulkAdd(data.tasks)
+      if (backup.data.coachMemory) await db.coachMemory.bulkAdd(backup.data.coachMemory)
       if (privateData) {
         await db.recoveryPlan.bulkAdd(privateData.recoveryPlan)
         await db.lapseReviews.bulkAdd(privateData.lapseReviews)

@@ -54,14 +54,16 @@ export function overdueTasks(tasks: readonly Task[], today: DateString): Task[] 
 
 /** Нагрузка недели: сколько задач и минут запланировано на каждый день. */
 export function weekLoad(tasks: readonly Task[], weekStart: DateString): WeekDayLoad[] {
-  return eachDay(weekStart, addDays(weekStart, 6)).map((date) => {
-    const day = tasks.filter((t) => t.status !== 'cancelled' && t.date === date)
-    return {
-      date,
-      count: day.length,
-      minutes: day.reduce((sum, t) => sum + (t.durationMin ?? 0), 0),
-    }
-  })
+  const days = eachDay(weekStart, addDays(weekStart, 6)).map(date => ({ date, count: 0, minutes: 0 }))
+  const byDate = new Map(days.map(day => [day.date, day]))
+  for (const task of tasks) {
+    if (task.status === 'cancelled' || !task.date) continue
+    const day = byDate.get(task.date)
+    if (!day) continue
+    day.count++
+    day.minutes += task.durationMin ?? 0
+  }
+  return days
 }
 
 /** Следующая дата повторяющейся задачи после `fromDate`; null — задача не повторяется. */

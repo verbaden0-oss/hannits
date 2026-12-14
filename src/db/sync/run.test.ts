@@ -465,6 +465,25 @@ describe('синхронизация: два устройства', () => {
     expect((await b.thoughtRecords.get('th1'))?.balancedThought).toBe('Можно уточнить')
   })
 
+  it('повторяет незавершённую загрузку без потери страниц', async () => {
+    const { api, rows } = fakeServer()
+    await syncOnce(a, api, session)
+    for (let i = 0; i < 201; i++) {
+      const id = `h${String(i).padStart(3, '0')}`
+      const updated = `2026-11-17 10:00:00.${id.slice(1)}Z`
+      rows.set(id, { id, tbl: 'habits', rid: id, data: { ...habit(id, id) }, deleted: false, clientUpdatedAt: 1, updated, user: 'u1' })
+    }
+    const interrupted: SyncApi = { ...api, async pull(...args) {
+      if (args[2]) throw new Error('offline')
+      return api.pull(...args)
+    } }
+    await expect(syncOnce(a, interrupted, session)).rejects.toThrow('offline')
+    expect(await a.habits.count()).toBe(200)
+    expect((await syncOnce(a, api, session)).pulled).toBe(201)
+    expect(await a.habits.count()).toBe(201)
+    expect(await a._outbox.count()).toBe(0)
+  })
+
   it('записи с одинаковым временем сервера не теряются на границе страниц', async () => {
     const { api, rows } = fakeServer()
     const updated = '2026-11-17 10:00:00.000Z'

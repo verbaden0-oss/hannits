@@ -90,8 +90,8 @@ export async function sendChatMessage({ text, token, basicChat, params, onStored
     const reply = await useCoachAiStore.getState().streamChatTurn(
       { ...params, message: text },
       currentSession()?.token ?? token,
-      (delta) => {
-        if (!controller.signal.aborted) useChatRunStore.setState((s) => ({ text: s.text + delta }))
+      (delta, reset) => {
+        if (!controller.signal.aborted) useChatRunStore.setState((s) => ({ text: reset ? delta : s.text + delta }))
       },
       controller.signal,
     )

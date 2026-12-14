@@ -226,31 +226,26 @@ export function practiceTileSummaries(
   thoughts: readonly ThoughtRecord[],
   today: DateString,
 ): PracticeTileSummary[] {
-  const history = plan.practiceHistory ?? []
+  const stats = new Map<PracticeKey, { count: number; lastDate: DateString }>()
+  function record(key: PracticeKey, date: DateString) {
+    const stat = stats.get(key) ?? { count: 0, lastDate: date }
+    stat.count++
+    if (date > stat.lastDate) stat.lastDate = date
+    stats.set(key, stat)
+  }
+  for (const entry of plan.practiceHistory ?? []) record(entry.practiceKey, entry.date)
+  for (const entry of urges) record('urge', entry.date)
+  for (const entry of thoughts) record('thought', entry.date)
+  for (const entry of reviews) record('lapse', entry.date)
   return PRACTICE_ORDER.map((key) => {
-    const dates: DateString[] = history
-      .filter((entry) => entry.practiceKey === key)
-      .map((entry) => entry.date)
-
-    if (key === 'urge') {
-      for (const entry of urges) dates.push(entry.date)
-    } else if (key === 'thought') {
-      for (const entry of thoughts) dates.push(entry.date)
-    } else if (key === 'lapse') {
-      for (const entry of reviews) dates.push(entry.date)
-    }
-
-    let lastDate: DateString | null = null
-    for (const date of dates) {
-      if (lastDate === null || date > lastDate) lastDate = date
-    }
-
+    const stat = stats.get(key)
+    const lastDate = stat?.lastDate ?? null
     return {
       key,
       doneToday: lastDate === today,
       lastDate,
       daysAgo: lastDate ? Math.max(0, diffDays(lastDate, today)) : null,
-      count: dates.length,
+      count: stat?.count ?? 0,
     }
   })
 }

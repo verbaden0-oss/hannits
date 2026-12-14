@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { JournalEntry } from '../db/journal'
 import {
   MAX_JOURNAL_TAGS,
+  journalDayContext,
   addJournalTag,
   filterJournal,
   groupJournalByDay,
@@ -90,4 +91,11 @@ describe('заголовок карточки', () => {
     const body = 'слово '.repeat(40).trim()
     expect(journalPreview(entry({ body })).rest).toBe(body)
   })
+})
+
+it('counts completion on the local day, falling back only for missing or invalid times', () => {
+  const task = { date: '2026-11-18', completedAt: '2026-11-17T10:00:00', status: 'done' } as Parameters<typeof journalDayContext>[1][number]
+  expect(journalDayContext([], [task], '2026-11-17').doneToday).toBe(1)
+  expect(journalDayContext([], [task], '2026-11-18').doneToday).toBe(0)
+  expect(journalDayContext([], [{ ...task, completedAt: 'invalid' }], '2026-11-18').doneToday).toBe(1)
 })

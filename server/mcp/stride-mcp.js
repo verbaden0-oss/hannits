@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, openSync, closeSync, unlinkSync, renameSync, statSync } from "fs";
 import { join, dirname } from "path";
 import { randomUUID } from "crypto";
 import { scrub } from "../coach/scrub.js";
@@ -195,6 +195,87 @@ export function createStrideMcp({
   now = () => Date.now(),
   tzOffsetMinutes = DEFAULT_TZ_OFFSET_MIN
 }) {
+  let wikiWrites = Promise.resolve();
+  async function writeWiki(args) {
+    // Brain and MCP can write the same repository from different processes.
+    const lock = join(vaultsDir, ".stride-wiki-write.lock");
+    let fd;
+    try {
+      fd = openSync(lock, "wx", 0o600);
+    } catch (err) {
+      if (err.code === "EEXIST") return { ok: false, error: "wiki-busy" };
+      throw err;
+    }
+    try {
+      return await writeLocked(args);
+    } finally {
+      closeSync(fd);
+      unlinkSync(lock);
+    }
+  }
+
+  async function writeLocked(args) {
+    const resolved = resolveSafeVaultPath(vaultsDir, WIKI_VAULT_ID, args.path, { forWrite: true });
+    if (!resolved.ok)
+      return { ok: false, error: resolved.reason };
+    if (typeof args.content !== "string" || !args.content.trim()) {
+      return { ok: false, error: "empty-content" };
+    }
+    vaultIndex.syncFromDisk(vaultsDir);
+    const isStaging = resolved.relPath.toLowerCase().startsWith("10_staging/");
+    const allowUnresolved = Boolean(args.allowUnresolvedLinks && isStaging);
+    if (resolved.relPath.toLowerCase().endsWith(".md") && !allowUnresolved) {
+      const validation = vaultIndex.validateLinks(args.content, WIKI_VAULT_ID, { selfPath: resolved.relPath });
+      if (!validation.ok) {
+        return {
+          ok: false,
+          error: "broken-wikilinks",
+          validationErrors: validation.errors
+        };
+      }
+    }
+    const commit = async (message) => {
+      if (!gitCommit) return false;
+      try {
+        return await gitCommit(resolved.relPath, message);
+      } catch {
+        return false;
+      }
+    };
+    if (existsSync(resolved.absPath))
+      await commit(`snapshot: before ${resolved.relPath}`);
+    mkdirSync(dirname(resolved.absPath), { recursive: true });
+    const tmp = join(dirname(resolved.absPath), `.stride-${randomUUID()}.tmp`);
+    const mode = statSync(resolved.absPath, { throwIfNoEntry: false })?.mode ?? 0o600;
+    try {
+      writeFileSync(tmp, args.content, { encoding: "utf8", flag: "wx", mode: mode & 0o777 });
+      renameSync(tmp, resolved.absPath);
+    } finally {
+      if (existsSync(tmp)) unlinkSync(tmp);
+    }
+    if (resolved.relPath.toLowerCase().endsWith(".md")) {
+      vaultIndex.upsertDocument(WIKI_VAULT_ID, resolved.relPath, args.content, now());
+    }
+    const msg = typeof args.commitMessage === "string" && args.commitMessage.trim() ? args.commitMessage.trim().slice(0, 100) : `wiki: update ${resolved.relPath}`;
+    const committed = await commit(msg);
+    return {
+      ok: true,
+      vault: WIKI_VAULT_ID,
+      path: resolved.relPath,
+      bytes: Buffer.byteLength(args.content, "utf8"),
+      committed,
+      ...(gitCommit && !committed ? { warning: "wiki-commit-not-created" } : {})
+    };
+  }
+
+  // Coalesce read-only requests in the same turn. Writes and validation always refresh.
+  let refreshed = false;
+  function refreshForRead() {
+    if (refreshed) return;
+    vaultIndex.syncFromDisk(vaultsDir);
+    refreshed = true;
+    queueMicrotask(() => { refreshed = false; });
+  }
   const toolHandlers = {
     async stride_get_context(args = {}) {
       const nowMs = now();
@@ -207,7 +288,7 @@ export function createStrideMcp({
       let strideSummary = null;
       if (reader && typeof reader.all === "function") {
         try {
-          const rows = await reader.all();
+          const rows = await reader.all({ tables: ["goals", "skills", "tasks", "habits"] });
           strideSummary = summarizeStrideRecords(rows, nowMs, tzOffsetMinutes);
         } catch {
           strideSummary = { error: "pocketbase-unavailable" };
@@ -286,7 +367,7 @@ export function createStrideMcp({
       const query = typeof args.query === "string" ? args.query.trim() : "";
       if (!query)
         return { results: [] };
-      vaultIndex.syncFromDisk(vaultsDir);
+      refreshForRead();
       const vault = typeof args.vault === "string" && args.vault.trim() ? args.vault.trim() : null;
       const limit = Math.max(1, Math.min(15, Number(args.limit) || 6));
       const hops = Math.max(0, Math.min(2, Number(args.hops ?? 1)));
@@ -316,7 +397,7 @@ export function createStrideMcp({
       const resolved = resolveSafeVaultPath(vaultsDir, args.vault, args.path, { forWrite: false });
       if (!resolved.ok)
         return { ok: false, error: resolved.reason };
-      vaultIndex.syncFromDisk(vaultsDir);
+      refreshForRead();
       const hops = Math.max(1, Math.min(2, Number(args.hops) || 1));
       return {
         ok: true,
@@ -325,43 +406,11 @@ export function createStrideMcp({
         ...vaultIndex.getNeighbors(resolved.vault, resolved.relPath, hops)
       };
     },
-    async wiki_stage_write(args = {}) {
-      const resolved = resolveSafeVaultPath(vaultsDir, WIKI_VAULT_ID, args.path, { forWrite: true });
-      if (!resolved.ok)
-        return { ok: false, error: resolved.reason };
-      if (typeof args.content !== "string" || !args.content.trim()) {
-        return { ok: false, error: "empty-content" };
-      }
-      vaultIndex.syncFromDisk(vaultsDir);
-      const isStaging = resolved.relPath.toLowerCase().startsWith("10_staging/");
-      const allowUnresolved = Boolean(args.allowUnresolvedLinks && isStaging);
-      if (resolved.relPath.toLowerCase().endsWith(".md") && !allowUnresolved) {
-        const validation = vaultIndex.validateLinks(args.content, WIKI_VAULT_ID, { selfPath: resolved.relPath });
-        if (!validation.ok) {
-          return {
-            ok: false,
-            error: "broken-wikilinks",
-            validationErrors: validation.errors
-          };
-        }
-      }
-      const commit = (message) => gitCommit ? Promise.resolve(gitCommit(resolved.relPath, message)).catch(() => false) : false;
-      if (existsSync(resolved.absPath))
-        await commit(`snapshot: before ${resolved.relPath}`);
-      mkdirSync(dirname(resolved.absPath), { recursive: true });
-      writeFileSync(resolved.absPath, args.content, "utf8");
-      if (resolved.relPath.toLowerCase().endsWith(".md")) {
-        vaultIndex.upsertDocument(WIKI_VAULT_ID, resolved.relPath, args.content, now());
-      }
-      const msg = typeof args.commitMessage === "string" && args.commitMessage.trim() ? args.commitMessage.trim().slice(0, 100) : `wiki: update ${resolved.relPath}`;
-      const committed = await commit(msg);
-      return {
-        ok: true,
-        vault: WIKI_VAULT_ID,
-        path: resolved.relPath,
-        bytes: Buffer.byteLength(args.content, "utf8"),
-        committed
-      };
+    wiki_stage_write(args = {}) {
+      // Snapshots and commits share the vault's Git index.
+      const result = wikiWrites.then(() => writeWiki(args));
+      wikiWrites = result.catch(() => {});
+      return result;
     },
     async wiki_validate_links(args = {}) {
       vaultIndex.syncFromDisk(vaultsDir);
@@ -373,10 +422,11 @@ export function createStrideMcp({
       const report = [];
       const orphans = [];
       const frontmatterIssues = [];
+      const linkCache = new Map();
       let checkedLinks = 0;
       for (const f of files) {
         const content = readFileSync(f.abs, "utf8");
-        const res = vaultIndex.validateLinks(content, WIKI_VAULT_ID);
+        const res = vaultIndex.validateLinks(content, WIKI_VAULT_ID, { linkCache });
         checkedLinks += res.checkedCount;
         if (!res.ok)
           report.push({ path: f.rel, errors: res.errors });

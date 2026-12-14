@@ -1,3 +1,4 @@
+import { lapseDates } from './riskWindows'
 import { describe, expect, it } from 'vitest'
 import {
   buildWeeklyBrief,
@@ -74,6 +75,8 @@ describe('weekly engine', () => {
         ],
         lapses: [{ date: '2026-11-21' }],
         thoughts: [
+          { date: '2026-11-15', distortions: ['previous'] },
+          { date: '2026-11-23', distortions: ['next'] },
           { date: '2026-11-17', distortions: ['allOrNothing', 'catastrophizing'] },
           { date: '2026-11-20', distortions: ['allOrNothing', 'fortuneTelling'] },
         ],
@@ -188,4 +191,18 @@ describe('weekly engine', () => {
       expect(banned.reason).toContain('banned_word_срыв')
     }
   })
+})
+
+it('keeps separate reviews without duplicating their plan date', () => {
+  const date = '2026-11-16'
+  expect(lapseDates([date], [{ date }])).toEqual([date])
+  expect(lapseDates([date], [{ date }, { date }])).toEqual([date, date])
+})
+
+it('limits flexible targets to eligible days', () => {
+  const brief = buildWeeklyBrief({ targetDate: '2026-11-22', today: '2026-11-18', streaks: {},
+    habits: [{ id: 'h', title: 'Walk', createdAt: '2026-11-17', schedule: [], weeklyTarget: 3 }],
+    checkins: [{ habitId: 'h', date: '2026-11-17', status: 'mini' }],
+  })
+  expect(brief.habits[0]).toMatchObject({ plannedDays: 2, doneDays: 1 })
 })

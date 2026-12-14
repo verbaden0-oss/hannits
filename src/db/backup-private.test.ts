@@ -236,3 +236,36 @@ describe('локальные записи в резервной копии', () 
     expect(() => validateBackup(corrupt)).toThrow('corrupt-private-data')
   })
 })
+
+it('restores memory atomically and distinguishes legacy from empty backups', async () => {
+  const backup = await exportBackup()
+  const record = { id: 'mutedAuto', data: ['a'] }
+  await db.coachMemory.put(record)
+  delete backup.data.coachMemory
+  await importBackup(validateBackup(backup), 'replace')
+  expect(await db.coachMemory.get(record.id)).toMatchObject(record)
+  backup.data.coachMemory = [{ id: 'dismissed', data: {} }]
+  await importBackup(backup, 'merge')
+  expect(await db.coachMemory.count()).toBe(2)
+  await importBackup(backup, 'replace')
+  expect(await db.coachMemory.toArray()).toMatchObject(backup.data.coachMemory!)
+  backup.data.coachMemory = [{ id: 'notes', data: [{}] }]
+  await expect(importBackup(backup)).rejects.toThrow()
+  backup.data.coachMemory = [record, record]
+  await expect(importBackup(backup)).rejects.toThrow()
+  expect(await db.coachMemory.get('dismissed')).toBeDefined()
+  backup.data.coachMemory = []
+  await importBackup(backup)
+  expect(await db.coachMemory.count()).toBe(0)
+})
+
+it('merges memory items by id without losing local notes', async () => {
+  const backup = await exportBackup()
+  const a = { id: 'a', text: 'first', category: 'goal' }
+  const b = { ...a, id: 'b' }
+  await db.coachMemory.put({ id: 'notes', data: [a, b] })
+  const updated = { ...b, text: 'updated' }
+  backup.data.coachMemory = [{ id: 'notes', data: [updated] }]
+  await importBackup(backup, 'merge')
+  expect((await db.coachMemory.get('notes'))?.data).toEqual([a, updated])
+})

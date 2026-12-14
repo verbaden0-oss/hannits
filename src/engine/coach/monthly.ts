@@ -3,7 +3,7 @@
  * Privacy invariant: no diary/note/reflection strings leave the device — only anonymized numbers & habit titles.
  */
 
-import { eachDay, weekday } from '../dates'
+import { eachDay, isoToLocalDate, weekday } from '../dates'
 import { validateCoachText, type ValidationResult } from './validate'
 
 export interface MonthlyBriefV1 {
@@ -28,7 +28,8 @@ export interface MonthlyBriefV1 {
 
 export interface MonthlyBriefInput {
   targetMonth: string
-  habits: readonly { id: string; title: string; schedule: readonly number[]; archived?: boolean }[]
+  today?: string
+  habits: readonly { id: string; title: string; schedule: readonly number[]; createdAt?: string; weeklyTarget?: number | null; archived?: boolean }[]
   checkins: readonly { habitId: string; date: string; status: 'done' | 'mini' | 'skip' | 'miss' | 'progress' | 'freeze' }[]
   streaks: Record<string, { current: number; best: number }>
   sessions?: readonly { date: string; minutes: number }[]
@@ -78,7 +79,8 @@ export function getInsightTargetMonth(todayStr: string): { month: string; startD
 
 /** Build deterministic anonymized monthly summary brief. */
 export function buildMonthlyBrief(input: MonthlyBriefInput): MonthlyBriefV1 {
-  const { startDate, endDate } = monthDateRange(input.targetMonth)
+  const { startDate, endDate: monthEnd } = monthDateRange(input.targetMonth)
+  const endDate = input.today && input.today < monthEnd ? input.today : monthEnd
   const days = eachDay(startDate, endDate)
 
   const checkinMap = new Map<string, string>()
@@ -86,9 +88,6 @@ export function buildMonthlyBrief(input: MonthlyBriefInput): MonthlyBriefV1 {
   for (const c of input.checkins) {
     if (c.date < startDate || c.date > endDate) continue
     checkinMap.set(`${c.habitId}:${c.date}`, c.status)
-    if (c.status === 'done' || c.status === 'mini') {
-      doneDates.add(c.date)
-    }
   }
 
   let totalPlanned = 0
@@ -103,11 +102,26 @@ export function buildMonthlyBrief(input: MonthlyBriefInput): MonthlyBriefV1 {
 
     let planned = 0
     let done = 0
+    let weekPlanned = 0
+    let weekDone = 0
     for (const dayStr of days) {
+      if (h.createdAt && dayStr < h.createdAt) continue
       const wd = weekday(dayStr)
-      if (h.schedule.includes(wd)) planned += 1
-      const st = checkinMap.get(`${h.id}:${dayStr}`)
-      if (st === 'done' || st === 'mini') done += 1
+      if (wd === 1) weekPlanned = weekDone = 0
+      const target = h.weeklyTarget && h.weeklyTarget >= 1 ? h.weeklyTarget : null
+      if (!target && !h.schedule.includes(wd)) continue
+      if (!target || weekPlanned < target) {
+        weekPlanned++
+        planned++
+      }
+      const status = checkinMap.get(`${h.id}:${dayStr}`)
+      if (status === 'done' || status === 'mini') {
+        doneDates.add(dayStr)
+        if (!target || weekDone < target) {
+          weekDone++
+          done++
+        }
+      }
     }
     totalPlanned += planned
     totalDone += done
@@ -124,8 +138,8 @@ export function buildMonthlyBrief(input: MonthlyBriefInput): MonthlyBriefV1 {
   let tasksDone = 0
   for (const t of input.tasks ?? []) {
     if (t.status === 'done' && typeof t.completedAt === 'string') {
-      const cDate = t.completedAt.slice(0, 10)
-      if (cDate >= startDate && cDate <= endDate) tasksDone += 1
+      const cDate = isoToLocalDate(t.completedAt)
+      if (cDate && cDate >= startDate && cDate <= endDate) tasksDone += 1
     }
   }
 

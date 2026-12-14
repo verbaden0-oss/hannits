@@ -52,3 +52,21 @@ describe('Monthly Coach Summary (#112e)', () => {
     })
   })
 })
+
+it('caps weekly goals and ignores off-schedule, future and pre-creation checkins', () => {
+  const brief = buildMonthlyBrief({ targetMonth: '2026-11', today: '2026-11-18', streaks: {},
+    habits: [
+      { id: 'fixed', title: 'Read', schedule: [1], createdAt: '2026-11-16' },
+      { id: 'flex', title: 'Run', schedule: [], weeklyTarget: 1, createdAt: '2026-11-15' },
+    ],
+    checkins: [
+      { habitId: 'fixed', date: '2026-11-09', status: 'done' },
+      { habitId: 'fixed', date: '2026-11-18', status: 'done' },
+      { habitId: 'fixed', date: '2026-11-23', status: 'done' },
+      { habitId: 'flex', date: '2026-11-15', status: 'done' },
+      { habitId: 'flex', date: '2026-11-16', status: 'done' },
+      { habitId: 'flex', date: '2026-11-17', status: 'mini' },
+    ],
+  })
+  expect(brief).toMatchObject({ totalPlanned: 3, totalDone: 2, daysCompleted: 3 })
+})

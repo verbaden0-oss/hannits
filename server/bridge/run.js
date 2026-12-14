@@ -1,7 +1,10 @@
 import { diffMirror } from "../shared/mirror-diff.js";
 import { buildMirror } from "./layout.js";
 
-const LAYOUT_VERSION = 1;
+const LAYOUT_VERSION = 2;
+// Only keep data for this reader in memory. A restart always rebuilds from live rows.
+const snapshots = new WeakMap();
+const keyOf = row => JSON.stringify([row.tbl, row.rid]);
 export async function runBridgeCycle({ reader, obsidian, state, vaultName = "Stride", forceReconcile = false }) {
   const saved = await state.load();
   const cursor = typeof saved?.cursor === "string" ? saved.cursor : "";
@@ -10,6 +13,7 @@ export async function runBridgeCycle({ reader, obsidian, state, vaultName = "Str
   const checkpoint = () => state.save({ cursor, files, pending: true, pendingWrites: [...pendingWrites] });
   const skipped = { writes: 0, deletes: 0, skipped: true };
   const owner = await reader.ownerStatus();
+  if (owner !== "present") snapshots.delete(reader);
   if (owner !== "present" && owner !== "absent")
     return skipped;
   if (owner === "absent") {
@@ -36,19 +40,46 @@ export async function runBridgeCycle({ reader, obsidian, state, vaultName = "Str
     await checkpoint();
   }
   const reconcile = forceReconcile || emptyMirror || saved?.layoutVersion !== LAYOUT_VERSION || saved?.pending === true || pendingWrites.size > 0;
-  const change = await reader.changedSince(reconcile ? "" : cursor);
-  if (reconcile && cursor && !change.changed)
-    throw new Error("Owner history unavailable; keeping the previous mirror");
-  if (!reconcile && !change.changed && Object.keys(files).length)
-    return skipped;
-  const records = await reader.all();
+  const cached = snapshots.get(reader);
+  let nextCursor = cursor;
+  let rows;
+  if (!reconcile && cursor && cached?.cursor === cursor) {
+    // Include the cursor timestamp: another record can share its millisecond.
+    const boundary = await reader.changedSince(cursor);
+    const delta = await reader.all({ since: cursor });
+    const changed = delta.filter(row => {
+      const prev = cached.rows.get(keyOf(row));
+      return row.deleted ? !!prev : !prev || JSON.stringify(prev) !== JSON.stringify(row);
+    });
+    if (!changed.length) return skipped;
+    rows = new Map(cached.rows);
+    for (const row of changed) {
+      if (row.deleted) rows.delete(keyOf(row));
+      else rows.set(keyOf(row), row);
+    }
+    // Use the pre-read boundary so a concurrent change behind the last page is replayed.
+    nextCursor = boundary.cursor;
+  } else {
+    const change = await reader.changedSince("");
+    if (cursor && !change.changed) throw new Error("Owner history unavailable; keeping the previous mirror");
+    nextCursor = change.cursor;
+    rows = new Map((await reader.all()).map(row => [keyOf(row), row]));
+  }
   const known = { ...files };
   for (const path of pendingWrites)
     known[path] = "";
   if (forceReconcile)
     for (const path of Object.keys(known))
       known[path] = "";
-  const { writes, deletes } = diffMirror(known, buildMirror(records, Object.keys(known)));
+  const { writes, deletes } = diffMirror(known, buildMirror([...rows.values()], Object.keys(known)));
+  if (deletes.length) {
+    // Never remove a file based only on a partial or moving snapshot.
+    const verified = buildMirror(await reader.all(), Object.keys(known));
+    if (deletes.some(path => verified.has(path))) {
+      snapshots.delete(reader);
+      throw new Error("Mirror changed during reconciliation");
+    }
+  }
   if (writes.length) {
     for (const w of writes)
       pendingWrites.add(w.path);
@@ -69,6 +100,7 @@ export async function runBridgeCycle({ reader, obsidian, state, vaultName = "Str
     await checkpoint();
     throw e;
   }
-  await state.save({ cursor: change.cursor, files, layoutVersion: LAYOUT_VERSION });
+  await state.save({ cursor: nextCursor, files, layoutVersion: LAYOUT_VERSION });
+  snapshots.set(reader, { cursor: nextCursor, rows });
   return { writes: writes.length, deletes: deletes.length, skipped: false };
 }

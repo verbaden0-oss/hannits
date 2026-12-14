@@ -1,5 +1,18 @@
 const RETRY_DELAYS_MS = [5000, 20000, 60000, 180000];
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  });
+}
 function guardIdle(body, idleMs) {
   const reader = body.getReader();
   return new ReadableStream({
@@ -26,8 +39,9 @@ function guardIdle(body, idleMs) {
 }
 
 export function resilientFetch({ fetcher = fetch, wait = sleep, idleMs = 180000, log = () => {} } = {}) {
-  return async (url, init) => {
+  return async (url, init = {}) => {
     for (let attempt = 0;; attempt++) {
+      init.signal?.throwIfAborted();
       let reason = "network";
       const last = attempt >= RETRY_DELAYS_MS.length || init.signal?.aborted;
       try {
@@ -42,7 +56,7 @@ export function resilientFetch({ fetcher = fetch, wait = sleep, idleMs = 180000,
           throw err;
       }
       log(`brain: повтор запроса ${attempt + 1} через ${RETRY_DELAYS_MS[attempt] / 1000} с: ${reason}`);
-      await wait(RETRY_DELAYS_MS[attempt]);
+      await wait(RETRY_DELAYS_MS[attempt], init.signal);
     }
   };
 }

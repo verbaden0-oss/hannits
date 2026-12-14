@@ -1,5 +1,5 @@
-import { resolve, relative, isAbsolute, dirname, sep } from "path";
-import { existsSync, realpathSync } from "fs";
+import { resolve, relative, isAbsolute, sep } from "path";
+import { existsSync, realpathSync, lstatSync } from "fs";
 
 const READ_ONLY_MIRROR_VAULTS = new Set(["stride", "личность"]);
 export const WIKI_VAULT_ID = "мозг-наставника";
@@ -86,6 +86,7 @@ export function resolveSafeVaultPath(vaultsDir, vaultId, relPath, { forWrite = f
   }
   let vaultReal = vaultAbs;
   try {
+    if (lstatSync(vaultAbs, { throwIfNoEntry: false })?.isSymbolicLink()) return { ok: false, reason: "vault-symlink-escape" };
     if (existsSync(vaultAbs)) {
       vaultReal = realpathSync(vaultAbs);
       const relRealVault = relative(rootReal, vaultReal);
@@ -101,24 +102,21 @@ export function resolveSafeVaultPath(vaultsDir, vaultId, relPath, { forWrite = f
   if (!relTarget || relTarget.startsWith("..") || isAbsolute(relTarget)) {
     return { ok: false, reason: "path-escape" };
   }
-  let probe = targetAbs;
-  while (probe && probe !== vaultReal) {
-    if (existsSync(probe)) {
-      try {
-        const probeReal = realpathSync(probe);
-        const check = relative(vaultReal, probeReal);
-        if (check.startsWith("..") || isAbsolute(check)) {
-          return { ok: false, reason: "symlink-escape" };
-        }
-      } catch {
-        return { ok: false, reason: "realpath-error" };
+  // Work only with ordinary files and directories inside the selected vault.
+  let probe = vaultReal;
+  try {
+    for (const part of relTarget.split(sep)) {
+      probe = resolve(probe, part);
+      const entry = lstatSync(probe, { throwIfNoEntry: false });
+      if (!entry) break;
+      if (entry.isSymbolicLink()) return { ok: false, reason: "symlink-escape" };
+      const actual = relative(vaultReal, realpathSync(probe));
+      if (!actual || actual.startsWith("..") || isAbsolute(actual) || isPrivateVaultPath(actual)) {
+        return { ok: false, reason: "private-or-invalid-path" };
       }
-      break;
     }
-    const parent = dirname(probe);
-    if (parent === probe)
-      break;
-    probe = parent;
+  } catch {
+    return { ok: false, reason: "realpath-error" };
   }
   const safeCheck = targetAbs.startsWith(vaultReal + sep);
   if (!safeCheck)

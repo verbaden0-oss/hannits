@@ -11,9 +11,17 @@ export function createWikiCommit(vaultsDir) {
     try {
       const git = (...args) => execFileSync("git", ["-c", `safe.directory=${wikiRoot}`, "-c", "core.hooksPath=/dev/null", "-C", wikiRoot, ...args], { stdio: "ignore", timeout: 15000 });
       git("add", "--", relPath);
+      // An unchanged snapshot needs no commit.
+      try {
+        git("diff", "--cached", "--quiet", "--", relPath);
+        return false;
+      } catch (err) {
+        if (err.status !== 1) throw err;
+      }
       git("commit", "-q", "-m", message, "--", relPath);
       return true;
-    } catch {
+    } catch (err) {
+      console.warn("wiki: Git commit failed", err.status ?? err.code);
       return false;
     }
   };

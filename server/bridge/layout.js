@@ -29,7 +29,8 @@ function note(meta, body) {
 `);
 }
 
-const link = (path, label) => `[[${path.replace(/\.md$/, "")}|${label}]]`;
+const inline = value => str(value).replace(/[\r\n]+/g, " ").trim();
+const link = (path, label) => `[[${path.replace(/\.md$/, "")}|${inline(label).replace(/[|\[\]]/g, " ")}]]`;
 const bullet = (label, value) => value ? `- **${label}:** ${value}` : null;
 const lines = (...items) => items.filter((x) => x !== null && x !== undefined && x !== "").join(`
 `);
@@ -123,6 +124,19 @@ export function buildMirror(records, previousPaths = []) {
   const titledPaths = (folder, items) => assignPaths(folder, items, (r) => r.data.title, previous);
   const datedPaths = (folder, items, dateOf) => assignPaths(folder, items, (r) => `${dateOf(r)} ${r.rid.slice(0, 6)}`, previous);
   const t = byTable(records);
+  function group(table, field) {
+    const groups = new Map();
+    for (const row of t(table)) {
+      const key = row.data[field];
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    return id => groups.get(id) ?? [];
+  }
+  const byHabit = group("checkins", "habitId");
+  const bySkill = group("sessions", "skillId");
+  const cardsBySkill = group("cards", "skillId");
+  const byGoal = group("tasks", "goalId");
   const files = new Map;
   const days = new Map;
   const day = (date) => {
@@ -136,6 +150,7 @@ export function buildMirror(records, previousPaths = []) {
   const skillPath = titledPaths("Навыки", skills);
   const goals = t("goals");
   const goalPath = titledPaths("Цели", goals);
+  const goalTitle = new Map(goals.map(r => [r.rid, inline(r.data.title)]));
   const habitTitle = new Map(habits.map((r) => [r.rid, str(r.data.title)]));
   const skillTitle = new Map(skills.map((r) => [r.rid, str(r.data.title)]));
   for (const r of t("checkins")) {
@@ -170,7 +185,7 @@ export function buildMirror(records, previousPaths = []) {
     if (date !== "без даты")
       day(date).thoughts.push(r);
     const d = r.data;
-    files.set(path, note({ stride_table: "thoughtRecords", stride_id: r.rid, updated: r.updated, date, distortions: arr(d.distortions) }, lines(`# Мысль: ${str(d.automaticThought) || "без текста"}`, date !== "без даты" ? `День: ${link(`Дни/${date}`, date)}` : null, "", bullet("Ситуация", str(d.situation)), bullet("Автоматическая мысль", str(d.automaticThought)), bullet("Эмоции", str(d.emotions)), bullet("За", str(d.evidenceFor)), bullet("Против", str(d.evidenceAgainst)), bullet("Сбалансированная мысль", str(d.balancedThought)), bullet("Действие", str(d.action)), bullet("Выгода мысли", str(d.payoff)), num(d.convictionBefore) !== null ? bullet("Вера до/после", `${num(d.convictionBefore)}% → ${num(d.convictionAfter) ?? "?"}%`) : null)));
+    files.set(path, note({ stride_table: "thoughtRecords", stride_id: r.rid, updated: r.updated, date, distortions: arr(d.distortions) }, lines(`# Мысль: ${inline(d.automaticThought) || "без текста"}`, date !== "без даты" ? `День: ${link(`Дни/${date}`, date)}` : null, "", bullet("Ситуация", str(d.situation)), bullet("Автоматическая мысль", str(d.automaticThought)), bullet("Эмоции", str(d.emotions)), bullet("За", str(d.evidenceFor)), bullet("Против", str(d.evidenceAgainst)), bullet("Сбалансированная мысль", str(d.balancedThought)), bullet("Действие", str(d.action)), bullet("Выгода мысли", str(d.payoff)), num(d.convictionBefore) !== null ? bullet("Вера до/после", `${num(d.convictionBefore)}% → ${num(d.convictionAfter) ?? "?"}%`) : null)));
   }
   const reviewDate = (r) => datePart(r.data.date) || "без даты";
   const reviewPath = datedPaths("Разборы", t("lapseReviews"), reviewDate);
@@ -187,7 +202,7 @@ export function buildMirror(records, previousPaths = []) {
     const d = r.data;
     const date = therapyDate(r), path = therapyPath.get(r.rid);
     const turns = arr(d.turns).map((turn) => `**${turn?.role === "user" ? "Я" : "Наставник"}:** ${str(turn?.text)}`);
-    files.set(path, note({ stride_table: "therapySessions", stride_id: r.rid, updated: r.updated, date, mode: str(d.mode), archived: d.archived === true }, lines(`# ${str(d.title) || "Сессия"}`, date !== "без даты" ? `День: ${link(`Дни/${date}`, date)}` : null, d.summary ? `
+    files.set(path, note({ stride_table: "therapySessions", stride_id: r.rid, updated: r.updated, date, mode: str(d.mode), archived: d.archived === true }, lines(`# ${inline(d.title) || "Сессия"}`, date !== "без даты" ? `День: ${link(`Дни/${date}`, date)}` : null, d.summary ? `
 ## Итог
 ${str(d.summary)}` : null, arr(d.keyInsights).length ? `
 ## Инсайты
@@ -204,8 +219,8 @@ ${turns.join(`
   for (const r of habits) {
     const d = r.data;
     const path = habitPath.get(r.rid);
-    const dates = t("checkins").filter((c) => c.data.habitId === r.rid).map((c) => datePart(c.data.date)).filter(Boolean).sort().reverse().slice(0, 30);
-    files.set(path, note({ stride_table: "habits", stride_id: r.rid, updated: r.updated, level: num(d.level), archived: d.archived === true, days: arr(d.days), time: str(d.time) || null }, lines(`# ${str(d.title)}`, "", bullet("Мини-версия", str(d.mini)), bullet("Полная версия", str(d.full)), bullet("Якорь", str(d.anchor)), bullet("Кем я становлюсь", str(d.identity)), bullet("Где", str(d.place)), bullet("Запасной план", str(d.fallback)), dates.length ? `
+    const dates = byHabit(r.rid).map((c) => datePart(c.data.date)).filter(Boolean).sort().reverse().slice(0, 30);
+    files.set(path, note({ stride_table: "habits", stride_id: r.rid, updated: r.updated, level: num(d.level), archived: d.archived === true, days: arr(d.days), time: str(d.time) || null }, lines(`# ${inline(d.title)}`, "", bullet("Мини-версия", str(d.mini)), bullet("Полная версия", str(d.full)), bullet("Якорь", str(d.anchor)), bullet("Кем я становлюсь", str(d.identity)), bullet("Где", str(d.place)), bullet("Запасной план", str(d.fallback)), dates.length ? `
 ## Последние отметки
 ${dates.map((x) => `- ${link(`Дни/${x}`, x)}`).join(`
 `)}` : null)));
@@ -213,9 +228,9 @@ ${dates.map((x) => `- ${link(`Дни/${x}`, x)}`).join(`
   for (const r of skills) {
     const d = r.data;
     const path = skillPath.get(r.rid);
-    const sessions = t("sessions").filter((s) => s.data.skillId === r.rid).sort((a, b) => cmp(str(b.data.date), str(a.data.date)));
-    const cards = t("cards").filter((c) => c.data.skillId === r.rid);
-    files.set(path, note({ stride_table: "skills", stride_id: r.rid, updated: r.updated, kind: str(d.kind), stage: num(d.currentStage), xp: num(d.xp) }, lines(`# ${str(d.title)}`, "", bullet("Цель", str(d.goal)), bullet("Минут за сессию", num(d.minutesPerSession) !== null ? String(d.minutesPerSession) : ""), bullet("Карточек повторения", cards.length ? String(cards.length) : ""), sessions.length ? `
+    const sessions = bySkill(r.rid).sort((a, b) => cmp(str(b.data.date), str(a.data.date)));
+    const cards = cardsBySkill(r.rid);
+    files.set(path, note({ stride_table: "skills", stride_id: r.rid, updated: r.updated, kind: str(d.kind), stage: num(d.currentStage), xp: num(d.xp) }, lines(`# ${inline(d.title)}`, "", bullet("Цель", str(d.goal)), bullet("Минут за сессию", num(d.minutesPerSession) !== null ? String(d.minutesPerSession) : ""), bullet("Карточек повторения", cards.length ? String(cards.length) : ""), sessions.length ? `
 ## Сессии
 ${sessions.slice(0, 50).map((s) => `- ${link(`Дни/${datePart(s.data.date)}`, datePart(s.data.date))}: ${num(s.data.minutes) ?? "?"} мин, оценка ${num(s.data.rating) ?? "?"}${s.data.focus ? ` — ${str(s.data.focus)}` : ""}`).join(`
 `)}` : null)));
@@ -223,13 +238,13 @@ ${sessions.slice(0, 50).map((s) => `- ${link(`Дни/${datePart(s.data.date)}`, 
   for (const r of goals) {
     const d = r.data;
     const path = goalPath.get(r.rid);
-    const tasks = t("tasks").filter((x) => x.data.goalId === r.rid);
-    files.set(path, note({ stride_table: "goals", stride_id: r.rid, updated: r.updated, status: str(d.status), target: str(d.targetDate) || null }, lines(`# ${str(d.title)}`, "", bullet("Зачем", str(d.why)), d.habitId && habitPath.has(d.habitId) ? bullet("Привычка", link(habitPath.get(d.habitId), habitTitle.get(d.habitId))) : null, d.skillId && skillPath.has(d.skillId) ? bullet("Навык", link(skillPath.get(d.skillId), skillTitle.get(d.skillId))) : null, arr(d.milestones).length ? `
+    const tasks = byGoal(r.rid);
+    files.set(path, note({ stride_table: "goals", stride_id: r.rid, updated: r.updated, status: str(d.status), target: str(d.targetDate) || null }, lines(`# ${inline(d.title)}`, "", bullet("Зачем", str(d.why)), d.habitId && habitPath.has(d.habitId) ? bullet("Привычка", link(habitPath.get(d.habitId), habitTitle.get(d.habitId))) : null, d.skillId && skillPath.has(d.skillId) ? bullet("Навык", link(skillPath.get(d.skillId), skillTitle.get(d.skillId))) : null, arr(d.milestones).length ? `
 ## Вехи
 ${arr(d.milestones).map((m) => `- [${m?.done ? "x" : " "}] ${str(m?.title)}`).join(`
 `)}` : null, tasks.length ? `
 ## Задачи
-${tasks.map((x) => `- ${TASK_STATUS[x.data.status] ?? "[ ]"} ${str(x.data.title)}${datePart(x.data.date) ? ` (${link(`Дни/${datePart(x.data.date)}`, datePart(x.data.date))})` : ""}`).join(`
+${tasks.map((x) => `- ${TASK_STATUS[x.data.status] ?? "[ ]"} ${inline(x.data.title)}${datePart(x.data.date) ? ` (${link(`Дни/${datePart(x.data.date)}`, datePart(x.data.date))})` : ""}`).join(`
 `)}` : null)));
   }
   for (const [date, info] of days) {
@@ -238,7 +253,7 @@ ${tasks.map((x) => `- ${TASK_STATUS[x.data.status] ?? "[ ]"} ${str(x.data.title)
     const urges = [...info.urges].sort((a, b) => cmp(str(a.data.at), str(b.data.at)) || cmp(a.rid, b.rid));
     files.set(`Тяга/${date}.md`, note({ stride_table: "urgesLog", stride_id: date, updated: urges.map((u) => u.updated).sort().at(-1), date, count: urges.length, max_intensity: Math.max(...urges.map((u) => num(u.data.intensity) ?? 0)) }, lines(`# Тяга ${date}`, `День: ${link(`Дни/${date}`, date)}`, "", ...urges.map((u) => {
       const x = u.data;
-      return lines(`## ${str(x.at).slice(11, 16) || "Эпизод"} — ${str(x.urge)} (${num(x.intensity) ?? "?"}/10)`, bullet("Эмоция", str(x.emotion)), bullet("Что предшествовало", str(x.antecedent)), bullet("Мысль", str(x.automaticThought)), bullet("Что помогло", str(x.copingUsed)), num(x.intensityAfter) !== null ? bullet("Сила после", `${x.intensityAfter}/10`) : null);
+      return lines(`## ${str(x.at).slice(11, 16) || "Эпизод"} — ${inline(x.urge)} (${num(x.intensity) ?? "?"}/10)`, bullet("Эмоция", str(x.emotion)), bullet("Что предшествовало", str(x.antecedent)), bullet("Мысль", str(x.automaticThought)), bullet("Что помогло", str(x.copingUsed)), num(x.intensityAfter) !== null ? bullet("Сила после", `${x.intensityAfter}/10`) : null);
     }))));
   }
   for (const [date, info] of [...days.entries()].sort((a, b) => cmp(a[0], b[0]))) {
@@ -267,7 +282,7 @@ ${checkinLines.join(`
 ${lines(bullet("Настроение", num(refl.mood) !== null ? `${refl.mood}/5` : ""), bullet("Энергия", num(refl.energy) !== null ? `${refl.energy}/5` : ""), bullet("Стресс", num(refl.stress) !== null ? `${refl.stress}/5` : ""), refl.note ? `
 ${str(refl.note)}` : null)}` : null, info.tasks.length ? `
 ## Задачи
-${[...info.tasks].sort((a, b) => cmp(a.rid, b.rid)).map((x) => `- ${TASK_STATUS[x.data.status] ?? "[ ]"} ${str(x.data.title)}${x.data.goalId && goalPath.has(x.data.goalId) ? ` → ${link(goalPath.get(x.data.goalId), str(goals.find((g) => g.rid === x.data.goalId)?.data.title))}` : ""}`).join(`
+${[...info.tasks].sort((a, b) => cmp(a.rid, b.rid)).map((x) => `- ${TASK_STATUS[x.data.status] ?? "[ ]"} ${inline(x.data.title)}${x.data.goalId && goalPath.has(x.data.goalId) ? ` → ${link(goalPath.get(x.data.goalId), goalTitle.get(x.data.goalId))}` : ""}`).join(`
 `)}` : null, info.sessions.length ? `
 ## Практика
 ${[...info.sessions].sort((a, b) => cmp(a.rid, b.rid)).map((s) => `- ${skillPath.has(s.data.skillId) ? link(skillPath.get(s.data.skillId), skillTitle.get(s.data.skillId)) : "навык"}: ${num(s.data.minutes) ?? "?"} мин`).join(`

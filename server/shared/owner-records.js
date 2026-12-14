@@ -64,10 +64,20 @@ export function createOwnerRecordsReader({ pocketbaseUrl, email, password, owner
     updated: r.updated
   });
   return {
-    async all() {
+    async all({ tables, since } = {}) {
+      const scope = [`user = "${ownerId}"`];
+      if (!since) scope.push("deleted = false");
+      else scope.push(`updated >= ${JSON.stringify(since)}`);
+      if (tables?.length) scope.push(`(${tables.map(t => `tbl = ${JSON.stringify(t)}`).join(" || ")})`);
+      let after = "";
       const out = [];
       for (let page = 1;page <= MAX_PAGES; page++) {
-        const items = await list({ page: String(page), perPage: String(PAGE), sort: "id", skipTotal: "1", filter: `user = "${ownerId}" && deleted = false` });
+        const filter = scope.join(" && ") + (after ? ` && id > ${JSON.stringify(after)}` : "");
+        const items = await list({ page: "1", perPage: String(PAGE), sort: "id", skipTotal: "1", filter });
+        for (const item of items) {
+          if (!item.id || item.id <= after) throw new Error("Invalid owner record order");
+          after = item.id;
+        }
         out.push(...items.map(toRecord));
         if (items.length < PAGE)
           return out;
