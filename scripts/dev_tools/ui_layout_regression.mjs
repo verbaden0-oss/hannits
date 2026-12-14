@@ -531,7 +531,7 @@ async function stubAccount(context) {
 async function verifyAuthGate(page, baseUrl, report) {
   await page.goto(`${baseUrl}/today`, { waitUntil: 'domcontentloaded' })
   await page.locator('.splash').waitFor({ state: 'detached' })
-  await page.getByRole('heading', { name: 'Вход в Stride' }).waitFor({ state: 'visible' })
+  await page.getByRole('heading', { name: 'Вход в OpenEyes' }).waitFor({ state: 'visible' })
   assert.equal(await page.locator('nav').count(), 0, 'Tabs must stay hidden until sign-in.')
   report.scenarios.push(await auditLayout(page, '[role="main"]', 'sign-in gate'))
   const submit = page.getByRole('button', { name: 'Войти', exact: true })

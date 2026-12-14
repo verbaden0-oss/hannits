@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import {
   LocalNotifications,
   Weekday as CapacitorWeekday,
+  type ActionPerformed,
   type LocalNotificationSchema,
   type Schedule,
 } from '@capacitor/local-notifications'
@@ -10,15 +11,23 @@ import type { Weekday } from '../db/types'
 import { today } from '../engine/dates'
 import { planReminders, type PlannedReminder, type ReminderTrigger } from '../engine/reminderPlan'
 import { ru } from '../content/ru'
+import { countOpenTodayHabits } from './badge'
 import { readRaw, writeRaw } from './local'
 import { useHabitStore } from './habits'
+import { sanitizeNativeRoute, setNativeAppBadge } from './nativeIos'
 import { useProfileStore } from './profile'
 import { useTaskStore } from './tasks'
 import type { NotificationStatus } from './reminders'
 
 const PERM_KEY = 'stride:native-notify-perm'
 const SCHEDULE_ID_MIN = 100_000
+const SNOOZE_ID_MIN = 90_000
 const MAX_PENDING_IOS = 60
+const SNOOZE_DELAY_MS = 30 * 60_000
+
+export const ACTION_TYPE_HABIT = 'STRIDE_HABIT'
+export const ACTION_TYPE_TASK = 'STRIDE_TASK'
+export const ACTION_TYPE_COACH = 'STRIDE_COACH'
 
 const STRIDE_TO_CAP_WEEKDAY: Record<Weekday, CapacitorWeekday> = {
   1: CapacitorWeekday.Monday,
@@ -31,6 +40,7 @@ const STRIDE_TO_CAP_WEEKDAY: Record<Weekday, CapacitorWeekday> = {
 }
 
 let cachedPerm: NotificationStatus | null = null
+let actionTypesRegistered = false
 
 export function isNativeRemindersPlatform(): boolean {
   return typeof window !== 'undefined' && Capacitor.isNativePlatform()
@@ -68,12 +78,48 @@ export async function refreshNativeNotificationStatus(): Promise<NotificationSta
   }
 }
 
+export async function registerNativeNotificationActions(): Promise<void> {
+  if (!isNativeRemindersPlatform() || actionTypesRegistered) return
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ACTION_TYPE_HABIT,
+          actions: [
+            { id: 'done', title: ru.reminders.actions.done, foreground: false },
+            { id: 'snooze30', title: ru.reminders.actions.snooze30, foreground: false },
+          ],
+        },
+        {
+          id: ACTION_TYPE_TASK,
+          actions: [
+            { id: 'done', title: ru.reminders.actions.done, foreground: false },
+            { id: 'snooze30', title: ru.reminders.actions.snooze30, foreground: false },
+          ],
+        },
+        {
+          id: ACTION_TYPE_COACH,
+          actions: [
+            { id: 'open', title: ru.reminders.actions.openChat, foreground: true },
+          ],
+        },
+      ],
+    })
+    actionTypesRegistered = true
+  } catch {
+    /* Системные ограничения категорий не должны ломать уведомления */
+  }
+}
+
 export async function enableNativeNotifications(): Promise<NotificationStatus> {
   if (!isNativeRemindersPlatform()) return 'unsupported'
   try {
     const res = await LocalNotifications.requestPermissions()
     const mapped = persistPermission(mapPermission(res.display))
-    if (mapped === 'granted') void syncNativeReminderSchedule()
+    if (mapped === 'granted') {
+      await registerNativeNotificationActions()
+      void syncNativeReminderSchedule()
+    }
     return mapped
   } catch {
     return persistPermission('denied')
@@ -86,13 +132,15 @@ function hashTag(tag: string): number {
     h ^= tag.charCodeAt(i)
     h = Math.imul(h, 16777619)
   }
-  return (Math.abs(h) % 99_000) + 1
+  return (Math.abs(h) % 89_000) + 1
 }
 
 export async function showNativeInstantNotification(title: string, body: string, tag: string): Promise<void> {
   if (!isNativeRemindersPlatform()) return
   const status = await refreshNativeNotificationStatus()
   if (status !== 'granted') return
+  const { habits, checkins } = useHabitStore.getState()
+  const openCount = countOpenTodayHabits(habits, checkins, today())
   await LocalNotifications.schedule({
     notifications: [
       {
@@ -100,6 +148,8 @@ export async function showNativeInstantNotification(title: string, body: string,
         title,
         body,
         sound: 'default',
+        badge: Math.max(1, openCount),
+        extra: { kind: 'daily', route: '/today' },
         schedule: { at: new Date(Date.now() + 400) },
       },
     ],
@@ -124,9 +174,34 @@ function reminderText(item: PlannedReminder): { title: string; body: string } {
   }
 }
 
-/** Без поля sound iOS показывает напоминание беззвучно. */
-function toNotification(item: PlannedReminder, id: number): LocalNotificationSchema {
-  return { id, ...reminderText(item), sound: 'default', schedule: toSchedule(item.trigger) }
+function reminderMeta(item: PlannedReminder): Pick<LocalNotificationSchema, 'actionTypeId' | 'extra'> {
+  if (item.kind === 'habit') {
+    return {
+      actionTypeId: ACTION_TYPE_HABIT,
+      extra: { kind: 'habit', id: item.habit.id, route: '/today' },
+    }
+  }
+  if (item.kind === 'task') {
+    return {
+      actionTypeId: ACTION_TYPE_TASK,
+      extra: { kind: 'task', id: item.task.id, route: `/plan?task=${encodeURIComponent(item.task.id)}` },
+    }
+  }
+  return {
+    extra: { kind: 'daily', route: '/today' },
+  }
+}
+
+/** Без поля sound iOS показывает напоминание беззвучно; badge обновляет счётчик даже когда приложение закрыто. */
+function toNotification(item: PlannedReminder, id: number, badgeCount: number): LocalNotificationSchema {
+  return {
+    id,
+    ...reminderText(item),
+    ...reminderMeta(item),
+    sound: 'default',
+    badge: badgeCount,
+    schedule: toSchedule(item.trigger),
+  }
 }
 
 /** Пересобирает автономное расписание локальных уведомлений iOS (в пределах лимита 64 pending). */
@@ -136,6 +211,7 @@ export async function syncNativeReminderSchedule(): Promise<void> {
   if (status !== 'granted') return
 
   try {
+    await registerNativeNotificationActions()
     const pending = await LocalNotifications.getPending()
     const ours = pending.notifications.filter((n) => n.id >= SCHEDULE_ID_MIN)
     if (ours.length > 0) {
@@ -143,21 +219,119 @@ export async function syncNativeReminderSchedule(): Promise<void> {
     }
 
     const { habits, checkins } = useHabitStore.getState()
+    const date = today()
+    const openCount = countOpenTodayHabits(habits, checkins, date)
+    void setNativeAppBadge(openCount)
+    const badgeForReminder = Math.max(1, openCount)
+
     const items = planReminders({
       habits,
       checkins,
       tasks: useTaskStore.getState().tasks,
       reminderTime: useProfileStore.getState().profile.settings.reminderTime,
-      date: today(),
+      date,
       nowMs: Date.now(),
       limit: MAX_PENDING_IOS,
-    }).map((item, index) => toNotification(item, SCHEDULE_ID_MIN + index))
+    }).map((item, index) => toNotification(item, SCHEDULE_ID_MIN + index, badgeForReminder))
     if (items.length > 0) {
       await LocalNotifications.schedule({ notifications: items })
     }
   } catch {
     /* системные ошибки планирования не должны ломать приложение */
   }
+}
+
+interface NotificationExtra {
+  kind?: string
+  id?: string
+  route?: string
+}
+
+/** Обрабатывает кнопки уведомлений iOS («Выполнить», «Через 30 мин») и переход по нажатию. */
+export async function handleNativeNotificationAction(
+  event: ActionPerformed,
+  onNavigate: (route: string) => void,
+  nowMs = Date.now(),
+): Promise<void> {
+  const extra = (event.notification?.extra ?? {}) as NotificationExtra
+  const actionId = event.actionId
+
+  if (actionId === 'done') {
+    if (extra.kind === 'habit' && extra.id) {
+      const date = today()
+      const habitStore = useHabitStore.getState()
+      const alreadyDone = habitStore.checkins.some(
+        (c) => c.habitId === extra.id && c.date === date && (c.status === 'done' || c.status === 'mini'),
+      )
+      if (!alreadyDone) {
+        await habitStore.mark(extra.id, 'done')
+      }
+      const next = useHabitStore.getState()
+      await setNativeAppBadge(countOpenTodayHabits(next.habits, next.checkins, date))
+      return
+    }
+    if (extra.kind === 'task' && extra.id) {
+      const taskStore = useTaskStore.getState()
+      const task = taskStore.tasks.find((t) => t.id === extra.id)
+      if (task?.status === 'open') {
+        await taskStore.toggle(extra.id)
+      }
+      return
+    }
+  }
+
+  if (actionId === 'snooze30') {
+    const title = event.notification?.title || ru.reminders.dailyTitle
+    const body = event.notification?.body || ru.reminders.dailyNativeBody
+    const { habits, checkins } = useHabitStore.getState()
+    const openCount = countOpenTodayHabits(habits, checkins, today())
+    const snoozeId = SNOOZE_ID_MIN + (Math.abs(event.notification?.id ?? 1) % 8_000)
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: snoozeId,
+          title,
+          body,
+          sound: 'default',
+          badge: Math.max(1, openCount),
+          actionTypeId: event.notification?.actionTypeId,
+          extra,
+          schedule: { at: new Date(nowMs + SNOOZE_DELAY_MS), allowWhileIdle: true },
+        },
+      ],
+    })
+    return
+  }
+
+  const route = sanitizeNativeRoute(extra.route)
+  if (route) onNavigate(route)
+}
+
+export function useNativeNotificationActions(onNavigate: (route: string) => void): void {
+  useEffect(() => {
+    if (!isNativeRemindersPlatform()) return
+    void registerNativeNotificationActions()
+    let active = true
+    let handle: PluginListenerHandle | null = null
+
+    void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      void handleNativeNotificationAction(event, onNavigate).catch(() => undefined)
+    })
+      .then((listener) => {
+        if (!active) void listener.remove().catch(() => undefined)
+        else handle = listener
+      })
+      .catch(() => undefined)
+
+    return () => {
+      active = false
+      if (handle) {
+        const current = handle
+        handle = null
+        void current.remove().catch(() => undefined)
+      }
+    }
+  }, [onNavigate])
 }
 
 export function useNativeReminderSync(ready: boolean): void {

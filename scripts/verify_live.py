@@ -49,7 +49,7 @@ for r in routes:
 
 print("\n=== 2. PWA & SERVICE WORKER FILES ===")
 pwa_files = [
-    ("/manifest.webmanifest", 200, "application/manifest+json", b'"short_name":"Stride"'),
+    ("/manifest.webmanifest", 200, "application/manifest+json", b'"short_name":"OpenEyes"'),
     ("/sw.js", 200, "javascript", b'workbox'),
     ("/sw-notify.js", 200, "javascript", b'notificationclick'),
     ("/icons/icon-192.png", 200, "image/png", None),

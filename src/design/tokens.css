@@ -223,6 +223,10 @@
   --stride-splash-size: 120px;
   --stride-splash-gap: 12px;
   --stride-splash-stroke: 11px; /* в единицах viewBox 120 — как пропорции иконки */
+  --stride-splash-eye-bg: #000000;
+  --stride-splash-eye-ink: #ffffff;
+  --stride-splash-eye-muted: rgba(255, 255, 255, 0.72);
+  --stride-splash-eye-width: min(76vw, 300px);
 }
 
 /* Тёмная «Орбита»: чернильно-фиолетовый фон со свечением сверху, карточки светлее фона

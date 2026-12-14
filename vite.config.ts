@@ -30,8 +30,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/icon.svg'],
       manifest: {
-        name: 'Stride — тренер привычек',
-        short_name: 'Stride',
+        name: 'OpenEyes — тренер привычек',
+        short_name: 'OpenEyes',
         description: 'Маленькие шаги — большие перемены: привычки, навыки и хобби.',
         lang: 'ru',
         start_url: '/',

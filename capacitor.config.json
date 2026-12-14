@@ -1,6 +1,6 @@
 {
   "appId": "org.hannits.stride",
-  "appName": "Stride",
+  "appName": "OpenEyes",
   "webDir": "dist",
   "ios": {
     "contentInset": "never",

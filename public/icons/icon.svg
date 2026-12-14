@@ -1,17 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1C1C1E"/>
-      <stop offset="1" stop-color="#000000"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g fill="none" stroke-width="32" stroke-linecap="round" transform="rotate(-90 256 256)">
-    <circle cx="256" cy="256" r="159" stroke="#FF375F" stroke-opacity="0.28"/>
-    <circle cx="256" cy="256" r="159" stroke="#FF375F" pathLength="360" stroke-dasharray="300 360"/>
-    <circle cx="256" cy="256" r="119" stroke="#30D158" stroke-opacity="0.28"/>
-    <circle cx="256" cy="256" r="119" stroke="#30D158" pathLength="360" stroke-dasharray="250 360"/>
-    <circle cx="256" cy="256" r="79" stroke="#64D2FF" stroke-opacity="0.28"/>
-    <circle cx="256" cy="256" r="79" stroke="#64D2FF" pathLength="360" stroke-dasharray="320 360"/>
+  <rect width="512" height="512" rx="112" fill="#000000"/>
+  <g stroke="#ffffff" stroke-linecap="round" opacity="0.92">
+    <line x1="256" y1="68" x2="256" y2="164" stroke-width="5"/>
+    <line x1="256" y1="348" x2="256" y2="444" stroke-width="5"/>
+    <line x1="56" y1="256" x2="120" y2="256" stroke-width="5"/>
+    <line x1="392" y1="256" x2="456" y2="256" stroke-width="5"/>
+    <line x1="180" y1="102" x2="212" y2="176" stroke-width="4"/>
+    <line x1="332" y1="102" x2="300" y2="176" stroke-width="4"/>
+    <line x1="180" y1="410" x2="212" y2="336" stroke-width="4"/>
+    <line x1="332" y1="410" x2="300" y2="336" stroke-width="4"/>
+    <line x1="112" y1="168" x2="164" y2="212" stroke-width="4"/>
+    <line x1="400" y1="168" x2="348" y2="212" stroke-width="4"/>
+    <line x1="112" y1="344" x2="164" y2="300" stroke-width="4"/>
+    <line x1="400" y1="344" x2="348" y2="300" stroke-width="4"/>
   </g>
+  <path d="M108 256C148 186 200 162 256 162C312 162 364 186 404 256C364 326 312 350 256 350C200 350 148 326 108 256Z" fill="#000000" stroke="#ffffff" stroke-width="10"/>
+  <circle cx="256" cy="256" r="56" fill="#ffffff"/>
+  <circle cx="256" cy="256" r="16" fill="#000000"/>
 </svg>

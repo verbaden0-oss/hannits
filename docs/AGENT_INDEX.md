@@ -13,13 +13,13 @@
 | `server/mcp` | 4 | 1203 |
 | `server/shared` | 5 | 428 |
 | `server/telegram` | 15 | 2472 |
-| `src/` | 4 | 367 |
-| `src/content` | 16 | 4597 |
+| `src/` | 4 | 380 |
+| `src/content` | 16 | 4602 |
 | `src/db` | 15 | 2906 |
 | `src/design` | 36 | 3662 |
 | `src/engine` | 52 | 8561 |
-| `src/screens` | 130 | 22231 |
-| `src/state` | 45 | 9468 |
+| `src/screens` | 130 | 22217 |
+| `src/state` | 46 | 9778 |
 
 ## Крупные модули
 
@@ -42,7 +42,7 @@
 | `server/mcp/stride-mcp.js` | 513 | 20.8 KB | STRIDE_MCP_TOOLS, createStrideMcp |
 | `server/mcp/vault-index.js` | 579 | 23.4 KB | openVaultIndex |
 | `server/telegram/assistant-actions.js` | 345 | 12.7 KB | applyTelegramCoachAction, undoTelegramCoachAction |
-| `src/App.tsx` | 301 | 13.4 KB | App |
+| `src/App.tsx` | 314 | 14.0 KB | App |
 | `src/content/ru/casino.ts` | 443 | 34.4 KB | CasinoBridgeStepCopy, CasinoDrillCopy, CasinoTrapCopy, ReframeBeliefCopy, TapeStageCopy, ruCasino |
 | `src/content/ru/coach-ai.ts` | 866 | 59.8 KB | ruCoachAi |
 | `src/content/ru/logic.ts` | 614 | 47.2 KB | LogicConceptCopy, LogicDeductionCaseCopy, LogicFallacyDrillCopy, LogicRazorItemCopy, LogicSchemaCopy, LogicSchemaSideCopy, ruLogic |
@@ -82,6 +82,7 @@
 | `src/state/coachAi.ts` | 794 | 31.5 KB | CachedCoachLine, CachedMonthlySummary, CachedWeeklyInsights, CoachSlot, LastCoachImpression, LeverOutcomeMap, LeverOutcomeStat, THOUGHT_CONSENT_KEY, acceptThoughtConsent, formatAiName, getSlot, hasThoughtConsent, useCoachAiStore |
 | `src/state/coachMemory.ts` | 552 | 20.2 KB | MAX_COACH_MEMORY, StoredChatTurn, dropPrivateMemory, useCoachMemoryStore, withoutPrivateNotes |
 | `src/state/habits.ts` | 506 | 23.0 KB | NewCustomHabit, afterCheckin, checkinId, useHabitStore |
+| `src/state/nativeReminders.ts` | 360 | 12.2 KB | ACTION_TYPE_COACH, ACTION_TYPE_HABIT, ACTION_TYPE_TASK, enableNativeNotifications, getNativeNotificationStatus, handleNativeNotificationAction, isNativeRemindersPlatform, refreshNativeNotificationStatus, registerNativeNotificationActions, showNativeInstantNotification, syncNativeReminderSchedule, useNativeNotificationActions, useNativeReminderSync |
 | `src/state/recovery.ts` | 352 | 12.9 KB | CopingCardInput, defaultRecoveryPlan, useRecoveryStore |
 | `src/state/skills.ts` | 365 | 14.9 KB | NewSessionInput, NewSkillInput, SkillEdit, previewPlan, useSkillStore |
 | `src/state/sync.ts` | 313 | 13.7 KB | LoginOutcome, LogoutOutcome, SyncStatus, describeSyncError, syncErrorText, syncLatest, useSyncScheduler, useSyncStore |

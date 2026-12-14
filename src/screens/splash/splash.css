@@ -1,4 +1,4 @@
-/* Выбранные владельцем открытые дуги проявляются по очереди. */
+/* Заставка OpenEyes: глаз смотрит в стороны, затем фокусируется в центр. */
 
 .splash {
   position: fixed;
@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--stride-splash-gap);
-  background-color: var(--stride-color-background);
+  background-color: var(--stride-splash-eye-bg);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -20,72 +20,83 @@
   transition: opacity var(--stride-splash-leave) ease-out;
 }
 
-.splash-mark {
-  width: var(--stride-splash-size);
-  height: var(--stride-splash-size);
-  overflow: visible;
-  animation: splash-mark-in 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+.splash-eye {
+  position: relative;
+  width: var(--stride-splash-eye-width);
+  aspect-ratio: 478 / 381;
+  overflow: hidden;
+  animation: splash-eye-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.splash-arc {
-  fill: none;
-  stroke-width: 5.1;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: splash-arc-reveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.splash-eye-iris {
+  position: absolute;
+  left: 50.2%;
+  top: 48.8%;
+  width: 15.8%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  animation: splash-iris-look 2.15s cubic-bezier(0.37, 0, 0.23, 1) forwards;
 }
 
-.splash-arc--coral {
-  stroke: var(--stride-color-accent);
-  animation-delay: 0.05s;
+.splash-eye-frame {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 
-.splash-arc--green {
-  stroke: var(--stride-color-ring-green);
-  animation-delay: 0.48s;
-}
-
-.splash-arc--cyan {
-  stroke: var(--stride-color-ring-blue);
-  animation-delay: 0.91s;
-}
-
-.splash-dot {
-  fill: var(--stride-color-accent);
-  opacity: 0;
-  animation: splash-dot-reveal 0.24s ease-out 1.34s forwards;
-}
-
-@keyframes splash-arc-reveal {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes splash-mark-in {
+@keyframes splash-eye-reveal {
   from {
-    opacity: 0.55;
-    transform: scale(0.94);
+    opacity: 0;
+    transform: scale(0.92);
   }
-  to { opacity: 1; transform: scale(1); }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Взгляд: влево → вправо → чуть вверх-влево → прямо в центр. */
+@keyframes splash-iris-look {
+  0% {
+    transform: translate(-50%, -50%) translate3d(0%, 0%, 0) scale(0.94);
+  }
+  16%, 28% {
+    transform: translate(-50%, -50%) translate3d(-35%, -4%, 0) scale(0.98);
+  }
+  44%, 56% {
+    transform: translate(-50%, -50%) translate3d(35%, -3%, 0) scale(0.98);
+  }
+  68% {
+    transform: translate(-50%, -50%) translate3d(-15%, -10%, 0) scale(0.99);
+  }
+  84%, 100% {
+    transform: translate(-50%, -50%) translate3d(0%, 0%, 0) scale(1);
+  }
 }
 
 .splash-title {
   font-size: var(--stride-text-large-title);
   line-height: var(--stride-text-large-title-line);
   font-weight: 700;
-  color: var(--stride-color-label);
+  letter-spacing: 0.02em;
+  color: var(--stride-splash-eye-ink);
   opacity: 0;
-  animation: splash-fade-in 0.34s ease-out 1.43s forwards;
+  animation: splash-fade-in 0.36s ease-out 1.5s forwards;
 }
 
 .splash-slogan {
   font-size: var(--stride-text-caption);
   line-height: var(--stride-text-caption-line);
-  color: var(--stride-color-label-secondary);
+  color: var(--stride-splash-eye-muted);
   opacity: 0;
-  animation: splash-fade-in 0.34s ease-out 1.58s forwards;
+  animation: splash-fade-in 0.36s ease-out 1.66s forwards;
 }
 
 @keyframes splash-fade-in {
@@ -98,24 +109,13 @@
   }
 }
 
-@keyframes splash-dot-reveal {
-  to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .splash--leaving {
     transition: none;
   }
-  .splash-mark {
+  .splash-eye,
+  .splash-eye-iris {
     animation: none;
-  }
-  .splash-arc {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-  .splash-dot {
-    animation: none;
-    opacity: 1;
   }
   .splash-title,
   .splash-slogan {

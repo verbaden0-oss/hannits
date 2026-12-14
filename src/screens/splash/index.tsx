@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import './splash.css'
 import { ru } from '../../content/ru'
 
-const SPLASH_MS = 2400
+const SPLASH_MS = 2500
 const REDUCED_SPLASH_MS = 400
 /** Длительность исчезновения; то же значение — в токене --stride-splash-leave. */
 const LEAVE_MS = 280
 
-/** Заставка с выбранными открытыми дугами; касание пропускает показ. */
+/** Заставка OpenEyes: глаз смотрит по сторонам и фокусируется в центр; касание пропускает показ. */
 export function Splash({ onDone }: { onDone: () => void }) {
   const done = useRef(false)
   const onDoneRef = useRef(onDone)
@@ -34,24 +34,10 @@ export function Splash({ onDone }: { onDone: () => void }) {
 
   return (
     <div className={leaving ? 'splash splash--leaving' : 'splash'} onPointerDown={finish}>
-      <svg className="splash-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-        <path
-          className="splash-arc splash-arc--coral"
-          d="M17.1 44.6A21.8 21.8 0 1 1 47.6 15.8"
-          pathLength="1"
-        />
-        <path
-          className="splash-arc splash-arc--green"
-          d="M13.4 31.4A18.7 18.7 0 0 1 48.7 24"
-          pathLength="1"
-        />
-        <path
-          className="splash-arc splash-arc--cyan"
-          d="M21.1 48.1A18.7 18.7 0 0 0 50 34.5"
-          pathLength="1"
-        />
-        <circle className="splash-dot" cx="49.1" cy="14.7" r="4.2" />
-      </svg>
+      <div className="splash-eye" aria-hidden="true">
+        <img className="splash-eye-iris" src="/icons/splash-eye-iris.png" alt="" decoding="sync" />
+        <img className="splash-eye-frame" src="/icons/splash-eye-frame.png" alt="" decoding="sync" />
+      </div>
       <div className="splash-title">{ru.appName}</div>
       <div className="splash-slogan">{ru.slogan}</div>
     </div>

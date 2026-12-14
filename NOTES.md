@@ -11,6 +11,16 @@
 
 ## Журнал
 
+### 2026-12-14 · Antigravity — Ребрендинг в OpenEyes, анимированная заставка глаза, нативные iOS-фишки и сборка `.ipa` в Bitrise
+- **Ребрендинг в OpenEyes и иконка глаза** (`public/icons/*`, `index.html`, `vite.config.ts`, `capacitor.config.json`, `src/content/ru/*`, `scripts/verify_live.py`, `scripts/dev_tools/ui_layout_regression.mjs`): пользовательское название изменено на **OpenEyes** (внутренние ключи БД, синхронизация и `org.hannits.stride` сохранены без ломки данных), иконки приложения (`180`, `192`, `512`, `maskable-512`, `icon.svg`) и iOS AppIcon/LaunchScreen собраны из загруженного изображения глаза.
+- **Анимированная заставка запуска** (`src/screens/splash/index.tsx`, `splash.css`, `public/icons/splash-eye-frame.png`, `splash-eye-iris.png`, `src/design/tokens.css`): при запуске глаз смотрит влево, вправо, вверх-влево и фиксируется в центр с плавным появлением названия OpenEyes; при `prefers-reduced-motion: reduce` показывается статичный взгляд в центр.
+- **Нативные фишки iOS** (`src/state/nativeIos.ts`, `src/state/badge.ts`, `src/state/nativeReminders.ts`, `src/state/nativeBackgroundTask.ts`, `src/state/appLock.ts`, `src/App.tsx`, `scripts/prepare_ios_assets.mjs`, `src/state/nativeIos.test.ts`):
+  - Нативный счётчик на иконке приложения (`UNUserNotificationCenter.setBadgeCount` / `applicationIconBadgeNumber`), синхронизированный с числом открытых привычек дня как в вебе и в локальных уведомлениях.
+  - Интерактивные уведомления iOS с кнопками «Выполнить» и «Через 30 мин» прямо на экране блокировки, плюс переход в нужный раздел по нажатию (`/today`, `/plan?task=...`, `/chat`).
+  - Быстрые действия по долгому нажатию на иконку OpenEyes (`UIApplicationShortcutItems`: SOS, Наставник, Новая запись, План на сегодня).
+  - Размытие экрана в списке недавних приложений при включённой защите Face ID (`UIVisualEffectView`) и синхронизация системной темы клавиатуры и статус-бара (`overrideUserInterfaceStyle`).
+- **Bitrise CI** (`bitrise.yml` в приложении `hannits` / `a4bc0852-7e6f-4b0e-9b57-36d141e72a56`): добавлен шаг `deploy-to-bitrise-io@2`, собирается `OpenEyes-ios-unsigned.ipa` на macOS.
+
 ### 2026-12-14 · Antigravity — Реализованы 10 пунктов аудита «Орбиты», обновлён Наставник и выложено на VPS
 - Коммит `0fc48f5` отправлен в ветку `claude/gracious-newton-0lu9nb`.
 - Реализованы все 10 пунктов плана `docs/audit/2026-12-14-stride-design-plan.txt`:

@@ -4,6 +4,7 @@ import { BiometricAuth, BiometryType } from '@aparajita/capacitor-biometric-auth
 import { create } from 'zustand'
 import { ru } from '../content/ru'
 import { readRaw, writeRaw } from './local'
+import { setNativePrivacyBlur } from './nativeIos'
 
 export const BIOMETRIC_LOCK_KEY = 'stride:biometric-lock'
 /** Пауза перед повторной блокировкой после ухода в фон: чтобы системные диалоги iOS не зацикливали экран входа. */
@@ -57,6 +58,7 @@ export const useAppLockStore = create<AppLockState>()((set, get) => ({
         biometryKind,
         locked: supported ? state.locked : false,
       }))
+      void setNativePrivacyBlur(supported && get().enabled)
     } catch {
       set({ supported: false, locked: false })
     }
@@ -92,6 +94,7 @@ export const useAppLockStore = create<AppLockState>()((set, get) => ({
         allowDeviceCredential: true,
       })
       writeRaw(BIOMETRIC_LOCK_KEY, next ? 'true' : 'false')
+      void setNativePrivacyBlur(next)
       set({ enabled: next, locked: false, authenticating: false, backgroundedAt: null })
       return 'ok'
     } catch {

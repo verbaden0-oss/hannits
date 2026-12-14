@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { EdgeSwipe, TabBar, mainTabs } from './design/components'
 import { Confetti } from './screens/shell/Confetti'
 import { ChatHubSheet } from './screens/shell/ChatHubSheet'
@@ -26,6 +26,8 @@ import { useSyncScheduler, useSyncStore } from './state/sync'
 import { useDeviceStore } from './state/device'
 import { useAppBadge } from './state/badge'
 import { useAppLockLifecycle } from './state/appLock'
+import { consumePendingNativeRoute, setNativeAppearance, subscribeNativeShortcuts } from './state/nativeIos'
+import { useNativeNotificationActions } from './state/nativeReminders'
 import { loadCatalog } from './state/catalog'
 import { currentHour } from './engine/dates'
 import { daypartOf } from './engine/daypart'
@@ -107,6 +109,7 @@ function useTheme(): void {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && media.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      void setNativeAppearance(dark ? 'dark' : 'light')
       // Строка состояния и панель браузера — цветом фона текущей темы.
       const background = getComputedStyle(document.body).backgroundColor
       document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
@@ -208,8 +211,18 @@ function RouteView({ routeKey, location }: { routeKey: string; location: ReturnT
  */
 function AnimatedRoutes() {
   const location = useLocation()
+  const navigate = useNavigate()
   const navType = useNavigationType()
   const m = useMotion()
+
+  useNativeNotificationActions(navigate)
+
+  useEffect(() => {
+    void consumePendingNativeRoute().then((route) => {
+      if (route) navigate(route)
+    })
+    return subscribeNativeShortcuts((route) => navigate(route))
+  }, [navigate])
   // Назад: системный жест/кнопка (POP) или переход «вернуться» после сохранения (state.dir = 'back').
   const isBack = navType === 'POP' || (location.state as { dir?: string } | null)?.dir === 'back'
   const direction = isBack ? -1 : 1

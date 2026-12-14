@@ -31,7 +31,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       if (!await pushAllowed(data)) return
-      const message = data.notification, title = message.title || 'Stride', tag = message.tag || 'stride-reminder'
+      const message = data.notification, title = message.title || 'OpenEyes', tag = message.tag || 'stride-reminder'
       let existing = []
       try {
         existing = await self.registration.getNotifications({ tag })
