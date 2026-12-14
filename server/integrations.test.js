@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { resilientFetch } from './brain/resilient-fetch.js'
 import { runBridgeCycle } from './bridge/run.js'
@@ -55,4 +58,38 @@ it('keeps multiline thoughts in one heading and one wiki label', async () => {
   const text = [...files.values()].join('\n')
   expect(text).toContain('one two|three]]')
   expect(text).toContain('|one two three  ]]')
+})
+
+it('keeps the wiki write lock inside the repository and recovers a stale one', async () => {
+  const { createStrideMcp } = await import('./mcp/stride-mcp.js')
+  const { WIKI_VAULT_ID } = await import('./shared/vault-guard.js')
+  const vaultsDir = mkdtempSync(join(tmpdir(), 'stride-wiki-'))
+  const wiki = join(vaultsDir, WIKI_VAULT_ID)
+  const lock = join(wiki, '.git', 'stride-wiki-write.lock')
+  try {
+    mkdirSync(join(wiki, '.git'), { recursive: true })
+    writeFileSync(join(wiki, 'index.md'), 'old')
+    let duringWrite
+    const vaultIndex = {
+      syncFromDisk: () => { duringWrite = [existsSync(lock), readdirSync(vaultsDir)] },
+      validateLinks: () => ({ ok: true, errors: [] }),
+      upsertDocument: () => {},
+    }
+    const mcp = createStrideMcp({ vaultIndex, vaultsDir })
+    const write = () => mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'wiki_stage_write', arguments: { path: 'index.md', content: 'new' } } })
+    expect(JSON.stringify(await write())).not.toContain('wiki-busy')
+    expect(duringWrite).toEqual([true, [WIKI_VAULT_ID]])
+    expect(readFileSync(join(wiki, 'index.md'), 'utf8')).toBe('new')
+    expect(readdirSync(wiki).sort()).toEqual(['.git', 'index.md'])
+    expect(existsSync(lock)).toBe(false)
+    writeFileSync(lock, '')
+    expect(JSON.stringify(await write())).toContain('wiki-busy')
+    const old = new Date(Date.now() - 3_600_000)
+    utimesSync(lock, old, old)
+    expect(JSON.stringify(await write())).not.toContain('wiki-busy')
+    expect(existsSync(lock)).toBe(false)
+  } finally {
+    rmSync(vaultsDir, { recursive: true, force: true })
+  }
 })

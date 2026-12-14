@@ -10,7 +10,7 @@
 | `server/brain` | 4 | 261 |
 | `server/bridge` | 3 | 539 |
 | `server/coach` | 42 | 8270 |
-| `server/mcp` | 4 | 1200 |
+| `server/mcp` | 4 | 1203 |
 | `server/shared` | 5 | 428 |
 | `server/telegram` | 15 | 2472 |
 | `src/` | 4 | 367 |
@@ -39,7 +39,7 @@
 | `server/coach/routes.js` | 484 | 19.3 KB | createCoachRoutes |
 | `server/coach/routesP4-chat.js` | 656 | 28.7 KB | createCoachChatHandler |
 | `server/coach/weekly-brief.js` | 306 | 13.1 KB | maybeRunWeeklyBrief |
-| `server/mcp/stride-mcp.js` | 510 | 20.4 KB | STRIDE_MCP_TOOLS, createStrideMcp |
+| `server/mcp/stride-mcp.js` | 513 | 20.8 KB | STRIDE_MCP_TOOLS, createStrideMcp |
 | `server/mcp/vault-index.js` | 579 | 23.4 KB | openVaultIndex |
 | `server/telegram/assistant-actions.js` | 345 | 12.7 KB | applyTelegramCoachAction, undoTelegramCoachAction |
 | `src/App.tsx` | 301 | 13.4 KB | App |

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, openSync, closeSync, unlinkSync, renameSync, statSync } from "fs";
+import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, openSync, closeSync, rmSync, statSync } from "fs";
 import { join, dirname } from "path";
 import { randomUUID } from "crypto";
 import { scrub } from "../coach/scrub.js";
@@ -8,6 +8,7 @@ import { validateFollowUp, computeNotBefore, LOOP_TTL_MS } from "../coach/open-l
 
 const PROTOCOL_VERSION = "2024-11-05";
 const SERVER_INFO = { name: "stride-mcp", version: "1.0.0" };
+const STALE_LOCK_MS = 10 * 60 * 1000;
 const VALID_REVIEW_DAYS = new Set([7, 14, 30]);
 const DEFAULT_TZ_OFFSET_MIN = 180;
 const REQUIRED_FRONTMATTER = ["id", "type", "status", "created", "updated", "tags", "summary"];
@@ -198,7 +199,14 @@ export function createStrideMcp({
   let wikiWrites = Promise.resolve();
   async function writeWiki(args) {
     // Brain and MCP can write the same repository from different processes.
-    const lock = join(vaultsDir, ".stride-wiki-write.lock");
+    // The brain sandbox may only write inside the wiki, and the wiki root belongs to root: keep the lock in .git.
+    const wikiRoot = join(vaultsDir, WIKI_VAULT_ID);
+    const gitDir = join(wikiRoot, ".git");
+    const lock = join(existsSync(gitDir) ? gitDir : wikiRoot, "stride-wiki-write.lock");
+    mkdirSync(wikiRoot, { recursive: true });
+    const held = statSync(lock, { throwIfNoEntry: false });
+    // A crashed process leaves its lock behind; a live write never takes this long.
+    if (held && Date.now() - held.mtimeMs > STALE_LOCK_MS) rmSync(lock, { force: true });
     let fd;
     try {
       fd = openSync(lock, "wx", 0o600);
@@ -210,7 +218,7 @@ export function createStrideMcp({
       return await writeLocked(args);
     } finally {
       closeSync(fd);
-      unlinkSync(lock);
+      rmSync(lock, { force: true });
     }
   }
 
@@ -245,14 +253,9 @@ export function createStrideMcp({
     if (existsSync(resolved.absPath))
       await commit(`snapshot: before ${resolved.relPath}`);
     mkdirSync(dirname(resolved.absPath), { recursive: true });
-    const tmp = join(dirname(resolved.absPath), `.stride-${randomUUID()}.tmp`);
-    const mode = statSync(resolved.absPath, { throwIfNoEntry: false })?.mode ?? 0o600;
-    try {
-      writeFileSync(tmp, args.content, { encoding: "utf8", flag: "wx", mode: mode & 0o777 });
-      renameSync(tmp, resolved.absPath);
-    } finally {
-      if (existsSync(tmp)) unlinkSync(tmp);
-    }
+    // Write in place: it keeps the owner and mode, and the brain cannot create files next to index.md and log.md.
+    // The previous text is already in the snapshot commit.
+    writeFileSync(resolved.absPath, args.content, "utf8");
     if (resolved.relPath.toLowerCase().endsWith(".md")) {
       vaultIndex.upsertDocument(WIKI_VAULT_ID, resolved.relPath, args.content, now());
     }
