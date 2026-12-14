@@ -12,12 +12,12 @@ export interface ButtonProps
 }
 
 const styles: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-accent text-on-accent',
-  secondary: 'bg-card text-accent',
+  primary: 'bg-accent text-on-accent accent-glow',
+  secondary: 'bg-accent-soft text-accent',
   ghost: 'text-accent',
 }
 
-/** Кнопка в стиле iOS: минимум 50, растёт под текст, зона касания ≥ 44. */
+/** Кнопка «Орбиты»: пилюля, главная — акцентная со свечением; минимум 50, растёт под текст, зона касания ≥ 44. */
 export function Button({ variant = 'primary', className = '', type = 'button', ...rest }: ButtonProps) {
   const m = useMotion()
   return (
@@ -29,7 +29,7 @@ export function Button({ variant = 'primary', className = '', type = 'button', .
       }}
       transition={m.spring}
       className={[
-        'touch inline-flex min-h-[var(--stride-button-height)] shrink-0 items-center justify-center gap-1 rounded-button px-3 py-1',
+        'touch inline-flex min-h-[var(--stride-button-height)] shrink-0 items-center justify-center gap-1 rounded-full px-3 py-1',
         'select-none text-center text-body font-semibold whitespace-normal break-words active:opacity-80 disabled:opacity-40 disabled:pointer-events-none [&>svg]:shrink-0',
         styles[variant],
         className,

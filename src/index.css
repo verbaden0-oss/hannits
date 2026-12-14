@@ -31,6 +31,8 @@
   --color-card-raised: var(--stride-color-card-raised);
   --color-glow: var(--stride-color-glow);
   --color-check-on: var(--stride-color-check-on);
+  --color-segment-active: var(--stride-color-segment-active);
+  --color-card-edge: var(--stride-color-card-edge);
   --color-ring-red: var(--stride-color-ring-red);
   --color-ring-green: var(--stride-color-ring-green);
   --color-ring-blue: var(--stride-color-ring-blue);
@@ -47,6 +49,7 @@
   --radius-tile: var(--stride-radius-tile);
   --radius-card: var(--stride-radius-card);
   --radius-button: var(--stride-radius-button);
+  --radius-icon: var(--stride-radius-icon);
 }
 
 /* Матовое стекло: таб-бар, шторки (SPEC) */
@@ -197,6 +200,11 @@
   box-shadow: var(--stride-shadow-tabbar);
 }
 
+/* Главная кнопка «Орбиты»: акцентная пилюля с мягким свечением своего цвета */
+@utility accent-glow {
+  box-shadow: var(--stride-shadow-accent);
+}
+
 @utility tab-pill {
   box-shadow: var(--stride-shadow-tab-pill);
 }
@@ -283,6 +291,12 @@
   [class*='size-[var(--stride-list-icon)]'] {
     box-shadow: var(--stride-shadow-icon-badge);
   }
+}
+
+/* Плашки иконок в строках и на плитках — скруглённые квадраты «Орбиты», а не круги.
+   Вне слоёв: должно перекрывать утилиту rounded-full у тех же элементов. */
+[class*='size-[var(--stride-list-icon)]'][class*='rounded-full'] {
+  border-radius: var(--stride-radius-icon);
 }
 
 /* Карточки экрана появляются по очереди, с шестой — вместе */

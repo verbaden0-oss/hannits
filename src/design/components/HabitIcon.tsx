@@ -24,13 +24,13 @@ export interface HabitIconProps {
   size?: number
 }
 
-/** Иконка привычки в цветной круглой плашке. */
+/** Иконка привычки в цветной плашке — скруглённый квадрат «Орбиты». */
 export function HabitIcon({ name, color, size = 40 }: HabitIconProps) {
   const IconComponent = catalogIcons[name] ?? Circle
   const c = habitColor(color)
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full"
+      className="flex shrink-0 items-center justify-center rounded-icon"
       style={{ width: size, height: size, color: c, backgroundColor: `color-mix(in srgb, ${c} 16%, transparent)` }}
     >
       <Icon icon={IconComponent} size={Math.round(size * 0.55)} />

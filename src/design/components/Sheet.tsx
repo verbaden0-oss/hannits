@@ -71,7 +71,7 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
                 ? 'absolute inset-0 flex h-[100dvh] flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
                 : centered
                   ? 'absolute left-1/2 top-1/2 flex max-h-[80dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
-                  : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                  : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card border-t border-card-edge bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
             }
             variants={centered ? m.sheetCenter : m.sheet}
             initial="initial"

@@ -152,6 +152,7 @@
   --stride-toggle-knob: 27px;
   --stride-control-inset: 2px;
   --stride-radius-segment: 14px;
+  --stride-radius-icon: 12px;     /* плашка иконки — скруглённый квадрат, как в «Орбите» */
   --stride-slider-track: 4px;
   --stride-slider-thumb: 28px;
   --stride-sheet-handle-height: 5px;
@@ -159,6 +160,8 @@
   --stride-field-pad-y: 12px;
   --stride-color-knob: #ffffff;
   --stride-color-check-on: #ffffff; /* галочка на цветном кружке привычки */
+  --stride-color-segment-active: #ffffff; /* активный сегмент: светлее дорожки */
+  --stride-shadow-accent: 0 8px 22px color-mix(in srgb, var(--stride-color-accent) 30%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 22%, transparent);
   --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
   /* Тень края экрана при свайпе назад (доля задаётся в компоненте через color-mix) */
   --stride-color-shadow: #000000;
@@ -220,6 +223,7 @@
   --stride-color-ai: #7c5cf6;
   --stride-color-orb-from: #b3a5ff;
   --stride-color-orb-to: #6d4df2;
+  --stride-color-segment-active: #34315a;
   --stride-color-fill: rgba(160, 150, 240, 0.15);
   --stride-color-danger: #ff6b6b;
   --stride-color-warning: #ffb347;

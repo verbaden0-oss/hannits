@@ -29,7 +29,7 @@ export function TabBar({ tabs }: TabBarProps) {
   const m = useMotion()
   return (
     <nav className="pointer-events-none fixed inset-x-0 bottom-tabbar z-40 flex items-center px-2">
-      <div className="glass pointer-events-auto flex h-[var(--stride-tabbar-height)] flex-1 items-stretch rounded-full border border-separator p-0.5 tabbar-depth">
+      <div className="glass pointer-events-auto flex h-[var(--stride-tabbar-height)] flex-1 items-stretch rounded-full border border-card-edge p-0.5 tabbar-depth">
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}
@@ -57,7 +57,7 @@ export function TabBar({ tabs }: TabBarProps) {
                   transition={m.springBounce}
                   className="relative -mt-[var(--stride-tab-orb-lift)] flex size-[var(--stride-tab-orb)]"
                 >
-                  <span className="ai-orb flex size-full items-center justify-center rounded-full text-on-accent">
+                  <span className="ai-orb flex size-full items-center justify-center rounded-full">
                     <Icon icon={tab.icon} size={18} strokeWidth={2.1} />
                   </span>
                 </motion.span>
@@ -66,7 +66,7 @@ export function TabBar({ tabs }: TabBarProps) {
             ) : (
               <>
                 {isActive && (
-                  <motion.span layoutId="tabbar-capsule" transition={m.springSnappy} className="tab-pill absolute inset-0 rounded-full bg-accent/15" aria-hidden="true" />
+                  <motion.span layoutId="tabbar-capsule" transition={m.springSnappy} className="tab-pill absolute inset-0 rounded-full bg-accent-soft" aria-hidden="true" />
                 )}
                 <motion.span
                   className="relative flex"

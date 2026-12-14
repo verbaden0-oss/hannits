@@ -30,7 +30,7 @@ export function Chip({ selected = false, className = '', children, ...rest }: Ch
       <span
         className={[
           'inline-flex h-[var(--stride-chip-height)] items-center rounded-full px-2 transition-colors duration-200',
-          selected ? 'bg-accent text-on-accent' : 'bg-card text-label',
+          selected ? 'bg-accent text-on-accent' : 'bg-fill text-label',
         ].join(' ')}
       >
         {children}

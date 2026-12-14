@@ -12,3 +12,19 @@ describe('shared button layout', () => {
     expect(html).not.toContain('inline-flex h-[')
   })
 })
+
+describe('Orbita button shapes', () => {
+  it('draws the main action as an accent pill', () => {
+    const html = renderToStaticMarkup(<Button>Отметить</Button>)
+    expect(html).toContain('rounded-full')
+    expect(html).toContain('bg-accent')
+    expect(html).toContain('text-on-accent')
+  })
+
+  it('draws the secondary action as a soft tonal pill', () => {
+    const html = renderToStaticMarkup(<Button variant="secondary">Позже</Button>)
+    expect(html).toContain('rounded-full')
+    expect(html).toContain('bg-accent-soft')
+    expect(html).toContain('text-accent')
+  })
+})
