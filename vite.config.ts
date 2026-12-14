@@ -17,6 +17,8 @@ export default defineConfig({
   },
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', '**/ios/**', '**/.claude/**', '**/.cache/**'],
+    // Тест палитры читает токены как текст (?raw); без этого Vitest отдаёт CSS пустым.
+    css: { include: [/src\/design\/tokens\.css/, /src\/index\.css/] },
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -36,8 +38,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#F2F2F7',
-        background_color: '#F2F2F7',
+        theme_color: '#F3F1FA',
+        background_color: '#F3F1FA',
         categories: ['health', 'lifestyle', 'productivity'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

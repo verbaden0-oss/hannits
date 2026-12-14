@@ -26,6 +26,11 @@
   --color-separator: var(--stride-color-separator);
   --color-accent: var(--stride-color-accent);
   --color-on-accent: var(--stride-color-on-accent);
+  --color-accent-soft: var(--stride-color-accent-soft);
+  --color-highlight: var(--stride-color-highlight);
+  --color-card-raised: var(--stride-color-card-raised);
+  --color-glow: var(--stride-color-glow);
+  --color-check-on: var(--stride-color-check-on);
   --color-ring-red: var(--stride-color-ring-red);
   --color-ring-green: var(--stride-color-ring-green);
   --color-ring-blue: var(--stride-color-ring-blue);
@@ -211,7 +216,10 @@
 }
 
 @utility ai-orb {
-  background: linear-gradient(135deg, var(--color-accent), color-mix(in oklab, var(--color-accent) 68%, var(--stride-color-ai)));
+  background:
+    radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--color-highlight) 38%, transparent), transparent 46%),
+    linear-gradient(140deg, var(--stride-color-orb-from), var(--stride-color-orb-to));
+  color: var(--color-highlight);
   box-shadow: var(--stride-shadow-orb);
   animation: ai-breathe 4.6s ease-in-out infinite;
   will-change: transform;
@@ -239,6 +247,7 @@
 /* Материал карточки: цвет card, волосок-граница, мягкая тень */
 @utility surface {
   background-color: var(--color-card);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-highlight) 3%, transparent), transparent 40%);
   border: 1px solid var(--stride-color-card-edge);
   box-shadow: var(--stride-shadow-card), var(--stride-shadow-edge);
 }

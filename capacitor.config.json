@@ -6,7 +6,7 @@
     "contentInset": "never",
     "allowsLinkPreview": false,
     "scrollEnabled": false,
-    "backgroundColor": "#0E1016"
+    "backgroundColor": "#11101F"
   },
   "plugins": {
     "LocalNotifications": {

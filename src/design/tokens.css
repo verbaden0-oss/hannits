@@ -24,33 +24,39 @@
   --stride-text-input: 16px;
   --stride-text-input-line: 22px;
 
-  /* Фон и текст (светлая тема) */
-  --stride-color-background: #f2f1f7;
+  /* «Орбита», светлая тема: молочно-лавандовый фон, белые карточки, фиолетовый акцент */
+  --stride-color-background: #f3f1fa;
   --stride-color-card: #ffffff;
-  --stride-color-scrim: rgba(0, 0, 0, 0.4);
-  --stride-color-label: #000000;
-  --stride-color-label-secondary: rgba(60, 60, 67, 0.72);
-  --stride-color-separator: rgba(60, 60, 67, 0.29);
+  --stride-color-card-raised: #f6f4ff; /* вложенный блок внутри карточки */
+  --stride-color-scrim: rgba(17, 16, 31, 0.45);
+  --stride-color-label: #15132b;
+  --stride-color-label-secondary: rgba(52, 46, 92, 0.72);
+  --stride-color-separator: rgba(84, 72, 160, 0.2);
 
-  /* Материал карточек: волосок-граница и мягкая тень дают глубину без серой мути */
-  --stride-color-card-edge: rgba(60, 60, 67, 0.08);
-  --stride-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  /* Материал карточек: лавандовый волосок и мягкое фиолетовое свечение вместо серой тени */
+  --stride-color-card-edge: rgba(91, 70, 214, 0.1);
+  --stride-color-glow: rgba(91, 70, 214, 0.16);
+  --stride-shadow-card: 0 1px 2px rgba(40, 30, 110, 0.05), 0 10px 30px rgba(70, 50, 170, 0.08);
 
   /* Живой фон: два мягких световых пятна вверху, цвет — по времени суток (data-daypart) */
-  --stride-ambient-strength: 18%;
-  --stride-ambient-a: var(--stride-color-habit-blue);
-  --stride-ambient-b: var(--stride-color-habit-teal);
+  --stride-ambient-strength: 22%;
+  --stride-ambient-a: #7c6cff;
+  --stride-ambient-b: #4cc9f0;
 
   /* Акцент и кольца */
-  --stride-color-accent: #007aff;
+  --stride-color-accent: #5b46d6;
   --stride-color-on-accent: #ffffff;
-  --stride-color-ai: #8b5cf6; /* второй цвет градиента Наставника */
+  --stride-color-accent-soft: color-mix(in srgb, var(--stride-color-accent) 13%, transparent);
+  --stride-color-highlight: #ffffff; /* блик по краю стекла и плашек — белый в обеих темах */
+  --stride-color-ai: #a78bfa; /* второй цвет градиента Наставника */
+  --stride-color-orb-from: #8f7dff; /* шар Наставника: градиент от лаванды к фиолету */
+  --stride-color-orb-to: #5b46d6;
   --stride-color-ring-red: #ff375f;
   --stride-color-ring-green: #30d158;
   --stride-color-ring-blue: #64d2ff;
 
   /* Заливки контролов: дорожки колец, сегменты, поля ввода */
-  --stride-color-fill: rgba(120, 120, 128, 0.16);
+  --stride-color-fill: rgba(104, 92, 176, 0.12);
   /* Текстовые варианты системных цветов: в светлой теме темнее (контраст ≥ 4.5:1, как accessible colors iOS) */
   --stride-color-danger: #d70015;
   --stride-color-warning: #c93400;
@@ -104,9 +110,9 @@
   --stride-tabbar-inset: 12px;
 
   /* Скругления */
-  --stride-radius-tile: 24px;
-  --stride-radius-card: 20px;
-  --stride-radius-button: 14px;
+  --stride-radius-tile: 26px;
+  --stride-radius-card: 24px;
+  --stride-radius-button: 16px;
 
   /* Отступы: шаг 8 — 8 / 16 / 24 / 32 */
   --stride-space-1: 8px;
@@ -124,13 +130,13 @@
   --stride-tabbar-height: 56px;
   --stride-tab-orb: 34px;        /* круглая кнопка «Наставник» в таб-баре */
   --stride-tab-orb-lift: 11px;   /* насколько она выступает над строкой иконок */
-  --stride-shadow-tabbar: 0 8px 28px color-mix(in srgb, var(--stride-color-shadow) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 18%, transparent);
-  --stride-shadow-tab-pill: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 22%, transparent), 0 1px 6px color-mix(in srgb, var(--stride-color-accent) 16%, transparent);
-  --stride-shadow-orb: 0 4px 14px color-mix(in srgb, var(--stride-color-accent) 36%, transparent), 0 0 0 3px color-mix(in srgb, var(--stride-color-card) 86%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-on-accent) 32%, transparent);
-  --stride-shadow-orb-raised: 0 7px 20px color-mix(in srgb, var(--stride-color-accent) 48%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--stride-color-card) 92%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-on-accent) 40%, transparent);
-  --stride-shadow-icon-badge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 24%, transparent), 0 1px 3px color-mix(in srgb, var(--stride-color-shadow) 6%, transparent);
+  --stride-shadow-tabbar: 0 10px 32px var(--stride-color-glow), 0 2px 8px color-mix(in srgb, var(--stride-color-shadow) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 18%, transparent);
+  --stride-shadow-tab-pill: inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 22%, transparent), 0 1px 6px color-mix(in srgb, var(--stride-color-accent) 16%, transparent);
+  --stride-shadow-orb: 0 4px 14px color-mix(in srgb, var(--stride-color-accent) 36%, transparent), 0 0 0 3px color-mix(in srgb, var(--stride-color-card) 86%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-highlight) 32%, transparent);
+  --stride-shadow-orb-raised: 0 7px 20px color-mix(in srgb, var(--stride-color-accent) 48%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--stride-color-card) 92%, transparent), inset 0 1px 1px color-mix(in srgb, var(--stride-color-highlight) 40%, transparent);
+  --stride-shadow-icon-badge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 24%, transparent), 0 1px 3px color-mix(in srgb, var(--stride-color-shadow) 6%, transparent);
   --stride-shadow-glyph: 0 1px 2px color-mix(in srgb, currentColor 18%, transparent);
-  --stride-shadow-edge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-on-accent) 14%, transparent);
+  --stride-shadow-edge: inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 14%, transparent);
   --stride-shadow-spark: 0 1px 3px color-mix(in srgb, var(--stride-color-accent) 28%, transparent);
   --stride-add-button-size: 56px;
   --stride-add-button-overlap: 20px;
@@ -145,13 +151,14 @@
   --stride-toggle-height: 31px;
   --stride-toggle-knob: 27px;
   --stride-control-inset: 2px;
-  --stride-radius-segment: 12px;
+  --stride-radius-segment: 14px;
   --stride-slider-track: 4px;
   --stride-slider-thumb: 28px;
   --stride-sheet-handle-height: 5px;
   --stride-progress-height: 4px;
   --stride-field-pad-y: 12px;
   --stride-color-knob: #ffffff;
+  --stride-color-check-on: #ffffff; /* галочка на цветном кружке привычки */
   --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
   /* Тень края экрана при свайпе назад (доля задаётся в компоненте через color-mix) */
   --stride-color-shadow: #000000;
@@ -193,42 +200,50 @@
   --stride-splash-stroke: 11px; /* в единицах viewBox 120 — как пропорции иконки */
 }
 
-/* Тёмная тема: глубокий чернильно-синий фон со свечением сверху, карточки светлее фона
-   с подсвеченным краем — глубина за счёт света, а не просто инверсии. */
+/* Тёмная «Орбита»: чернильно-фиолетовый фон со свечением сверху, карточки светлее фона
+   с подсвеченным краем, лавандовый акцент с тёмным текстом на нём. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --stride-color-background: #0e1016;
-  --stride-color-card: #1b1e27;
+  --stride-color-background: #11101f;
+  --stride-color-card: #1d1b33;
+  --stride-color-card-raised: #26243f;
+  --stride-color-scrim: rgba(5, 4, 14, 0.6);
   --stride-color-label: #ffffff;
-  --stride-color-label-secondary: rgba(235, 235, 245, 0.62);
-  --stride-color-separator: rgba(84, 84, 88, 0.6);
-  --stride-color-card-edge: rgba(255, 255, 255, 0.07);
-  --stride-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --stride-ambient-strength: 26%;
-  --stride-color-accent: #0a84ff;
-  --stride-color-fill: rgba(120, 120, 128, 0.32);
-  --stride-color-danger: #ff453a;
-  --stride-color-warning: #ff9f0a;
-  --stride-color-success: #30d158;
-  --stride-color-ring-red-label: #ff375f;
-  --stride-color-ring-green-label: #30d158;
-  --stride-color-ring-blue-label: #64d2ff;
+  --stride-color-label-secondary: rgba(222, 218, 255, 0.64);
+  --stride-color-separator: rgba(170, 160, 255, 0.16);
+  --stride-color-card-edge: rgba(190, 180, 255, 0.1);
+  --stride-color-glow: rgba(124, 104, 255, 0.18);
+  --stride-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.42), 0 0 28px rgba(110, 90, 255, 0.06);
+  --stride-ambient-strength: 30%;
+  --stride-color-accent: #b4a7ff;
+  --stride-color-on-accent: #16142c;
+  --stride-color-ai: #7c5cf6;
+  --stride-color-orb-from: #b3a5ff;
+  --stride-color-orb-to: #6d4df2;
+  --stride-color-fill: rgba(160, 150, 240, 0.15);
+  --stride-color-danger: #ff6b6b;
+  --stride-color-warning: #ffb347;
+  --stride-color-success: #4ade80;
+  --stride-color-ring-red-label: #ff6b8b;
+  --stride-color-ring-green-label: #4ade80;
+  --stride-color-ring-blue-label: #7dd8ff;
 }
 
-/* Свет фона по времени суток: утро — рассвет, день — небо, вечер — закат, ночь — сумерки. */
+/* Свет фона по времени суток в гамме «Орбиты»: утро — персик, день — лаванда и небо,
+   вечер — сирень и роза, ночь — индиго. */
 :root[data-daypart='morning'] {
-  --stride-ambient-a: var(--stride-color-habit-orange);
-  --stride-ambient-b: var(--stride-color-habit-yellow);
+  --stride-ambient-a: #ff9f6e;
+  --stride-ambient-b: #8b7bff;
 }
 :root[data-daypart='day'] {
-  --stride-ambient-a: var(--stride-color-habit-blue);
-  --stride-ambient-b: var(--stride-color-habit-teal);
+  --stride-ambient-a: #7c6cff;
+  --stride-ambient-b: #4cc9f0;
 }
 :root[data-daypart='evening'] {
-  --stride-ambient-a: var(--stride-color-habit-purple);
-  --stride-ambient-b: var(--stride-color-habit-red);
+  --stride-ambient-a: #b76cff;
+  --stride-ambient-b: #ff6b9d;
 }
 :root[data-daypart='night'] {
-  --stride-ambient-a: var(--stride-color-habit-indigo);
-  --stride-ambient-b: var(--stride-color-habit-blue);
+  --stride-ambient-a: #5b46d6;
+  --stride-ambient-b: #3a5bd8;
 }
