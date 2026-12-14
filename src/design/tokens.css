@@ -80,6 +80,7 @@
   --stride-ring-stroke: 13px;
   --stride-ring-gap: 3px;
   --stride-ring-small: 52px; /* кольцо этапа в списке навыков */
+  --stride-dial-size: 128px; /* кольцо-циферблат «Орбиты» на «Сегодня» */
 
   /* Тепловая карта */
   --stride-heat-cell: 12px;

@@ -110,6 +110,16 @@ export const ruToday = {
     nowReflectionAction: "Записать",
     nowRestTitle: "На сегодня всё",
     nowRestHint: "План дня закрыт. Отдыхай.",
+    dialHabits: 'привычки',
+    dialLabel: (done: number, planned: number, practice: string, reflection: string) =>
+      planned > 0
+        ? `Привычки: ${done} из ${planned}. Практика: ${practice}. Рефлексия: ${reflection}`
+        : `Привычек на сегодня нет. Практика: ${practice}. Рефлексия: ${reflection}`,
+    heroDoneLabel: 'Готово',
+    heroOpenJournal: 'Дневник',
+    heroIdleLabel: 'Сегодня',
+    heroIdleTitle: 'Свободный день',
+    heroIdleHint: 'Добавь привычку или задачу через «+»',
     tipTitle: 'Совет дня',
     tipWhy: 'Почему это работает',
     tipHint: 'Коснись — почему это работает',

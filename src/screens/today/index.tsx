@@ -22,7 +22,6 @@ import {
   Card,
   EntityTile,
   Icon,
-  RingStack,
   Screen,
   SectionTitle,
   Sheet,
@@ -41,7 +40,6 @@ import { useHabitStore } from '../../state/habits'
 import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
-import { WeekStrip } from './WeekStrip'
 import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
@@ -58,12 +56,11 @@ import { useTaskStore } from '../../state/tasks'
 import type { CoachAction } from '../../engine/coach'
 import type { AgentInstrument, AgentLoop } from '../../engine/coach/agentDesk'
 import { AgentDeskCard } from './AgentDeskCard'
-import { NowCard } from './NowCard'
+import { TodayHero } from './TodayHero'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
 import { HabitPlan } from './HabitPlan'
 import { ReviewSheet } from './ReviewSheet'
-import { PlanCard } from './PlanCard'
 import { OverdueTasksNotice } from './OverdueTasksNotice'
 import { OverdueTasksSheet } from './OverdueTasksSheet'
 
@@ -72,15 +69,6 @@ function greeting(h: number): string {
   if (h < 12) return ru.today.greetingMorning
   if (h < 18) return ru.today.greetingDay
   return ru.today.greetingEvening
-}
-
-function RingLegend({ className, label, value }: { className: string; label: string; value: string }) {
-  return (
-    <div className="flex flex-col">
-      <span className={['text-caption font-semibold', className].join(' ')}>{label}</span>
-      <span className="text-body font-semibold tabular-nums">{value}</span>
-    </div>
-  )
 }
 
 export function TodayScreen() {
@@ -345,8 +333,6 @@ export function TodayScreen() {
       leading={<ProfileButton />}
       trailing={
         <div className="flex items-center">
-          <ChatButton />
-          <AddButton />
           <motion.button
             type="button"
             whileTap={m.pressIcon.whileTap}
@@ -356,10 +342,15 @@ export function TodayScreen() {
               navigate('/sos')
             }}
             aria-label={ru.today.sosOpen}
-            className="touch flex items-center justify-center text-ring-blue-label"
+            className="touch flex items-center justify-center"
           >
-            <Icon icon={LifeBuoy} size={22} />
+            <span className="flex h-[var(--stride-chip-height)] items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-bold text-label">
+              <Icon icon={LifeBuoy} size={18} />
+              {ru.today.sosQuick}
+            </span>
           </motion.button>
+          <ChatButton />
+          <AddButton />
         </div>
       }
     >
@@ -377,39 +368,7 @@ export function TodayScreen() {
         />
       )}
 
-      {nowStep && <NowCard step={nowStep} reason={nowReason} onAction={runNowStep} />}
-
-      <Card padding={2} className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <RingStack
-            label={`${ru.today.ringHabits}, ${ru.today.ringPractice}, ${ru.today.ringReflection}`}
-            rings={[
-              { ...view.rings.red, color: 'var(--color-ring-red)' },
-              { ...view.rings.green, color: 'var(--color-ring-green)' },
-              { ...view.rings.blue, color: 'var(--color-ring-blue)' },
-            ]}
-            size={68}
-          />
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-2 gap-y-1">
-            <RingLegend
-              className="text-ring-red-label"
-              label={ru.today.ringHabits}
-              value={view.rings.red.hasPlan ? ru.today.ringOf(view.doneHabits, view.plannedHabits) : ru.today.ringNothing}
-            />
-            <RingLegend
-              className="text-ring-green-label"
-              label={ru.today.ringPractice}
-              value={view.rings.green.hasPlan ? ru.today.ringMinutes(view.doneMinutes, view.plannedMinutes) : ru.today.ringNothing}
-            />
-          </div>
-        </div>
-        {view.hasWeekHistory && (
-          <div className="row-separator pt-1.5">
-            <WeekStrip days={view.week} />
-          </div>
-        )}
-        <PlanCard />
-      </Card>
+      <TodayHero view={view} nowStep={nowStep} nowReason={nowReason} onNowAction={runNowStep} />
 
       {hasOverdueTasks && (
         <OverdueTasksNotice count={planDay.overdue.length} onOpen={() => setOverdueOpen(true)} />
