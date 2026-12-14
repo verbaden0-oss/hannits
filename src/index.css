@@ -205,6 +205,12 @@
   box-shadow: var(--stride-shadow-accent);
 }
 
+/* Горизонтальная лента: края мягко тают, обрезанный день не выглядит ошибкой */
+@utility edge-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black var(--stride-space-3), black calc(100% - var(--stride-space-3)), transparent);
+  mask-image: linear-gradient(90deg, transparent, black var(--stride-space-3), black calc(100% - var(--stride-space-3)), transparent);
+}
+
 @utility tab-pill {
   box-shadow: var(--stride-shadow-tab-pill);
 }

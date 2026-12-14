@@ -51,9 +51,9 @@
   --stride-color-ai: #a78bfa; /* второй цвет градиента Наставника */
   --stride-color-orb-from: #8f7dff; /* шар Наставника: градиент от лаванды к фиолету */
   --stride-color-orb-to: #5b46d6;
-  --stride-color-ring-red: #ff375f;
-  --stride-color-ring-green: #30d158;
-  --stride-color-ring-blue: #64d2ff;
+  --stride-color-ring-red: #ff5c8a;
+  --stride-color-ring-green: #34d399;
+  --stride-color-ring-blue: #5cc8ff;
 
   /* Заливки контролов: дорожки колец, сегменты, поля ввода */
   --stride-color-fill: rgba(104, 92, 176, 0.12);
@@ -65,15 +65,15 @@
   --stride-color-ring-green-label: #248a3d;
   --stride-color-ring-blue-label: #0071a4;
 
-  /* Цвета привычек (выбор в конструкторе) */
-  --stride-color-habit-blue: #007aff;
-  --stride-color-habit-red: #ff375f;
-  --stride-color-habit-green: #30d158;
-  --stride-color-habit-orange: #ff9f0a;
-  --stride-color-habit-yellow: #ffcc00;
-  --stride-color-habit-purple: #bf5af2;
-  --stride-color-habit-teal: #40c8e0;
-  --stride-color-habit-indigo: #5e5ce6;
+  /* Цвета привычек (выбор в конструкторе) — сочные, но мягче системных, под лавандовую палитру */
+  --stride-color-habit-blue: #4f8bff;
+  --stride-color-habit-red: #ff5c8a;
+  --stride-color-habit-green: #34d399;
+  --stride-color-habit-orange: #ff9f43;
+  --stride-color-habit-yellow: #ffd23f;
+  --stride-color-habit-purple: #b07cff;
+  --stride-color-habit-teal: #38d3e0;
+  --stride-color-habit-indigo: #7b6cff;
 
   /* Кольца дня */
   --stride-ring-size: 132px;

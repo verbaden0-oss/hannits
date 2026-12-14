@@ -186,7 +186,7 @@ export function EntityTile({
         initial={false}
         animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
         transition={m.springBounce}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-on-accent"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-check-on"
         style={{ backgroundColor: color ?? 'var(--color-accent)' }}
       >
         <Icon icon={Check} size={20} strokeWidth={3} />
@@ -203,7 +203,7 @@ export function EntityTile({
         animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
         transition={m.springBounce}
         className={[
-          'flex items-center justify-center rounded-full text-on-accent',
+          'flex items-center justify-center rounded-full text-check-on',
           isCompact ? 'size-8' : 'size-[var(--stride-tile-check)]',
         ].join(' ')}
         style={{ backgroundColor: color ?? 'var(--color-accent)' }}

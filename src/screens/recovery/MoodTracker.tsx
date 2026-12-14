@@ -166,16 +166,17 @@ export function MoodTracker() {
                     entry?.stress,
                   )}
                   className={[
-                    'flex min-w-0 flex-col items-center gap-0.25 rounded-button bg-background px-0.25 py-0.5',
-                    day === date ? 'border border-accent' : '',
+                    'flex min-w-0 flex-col items-center gap-0.25 rounded-button px-0.25 py-0.5',
+                    day === date ? 'bg-accent-soft ring-1 ring-accent/40' : 'bg-card-raised',
                   ].join(' ')}
                 >
                   <span aria-hidden="true" className="text-caption text-label-secondary">{ru.weekdaysShort[weekday(day) - 1]}</span>
-                  <span aria-hidden="true" className="min-h-[1.4rem] text-[length:var(--stride-text-emoji)] leading-tight">{moodEmoji}</span>
-                  <span aria-hidden="true" className="text-caption tabular-nums text-label-secondary">
+                  <span aria-hidden="true" className={['text-body font-bold tabular-nums', day === date ? 'text-accent' : ''].join(' ')}>{Number(day.slice(-2))}</span>
+                  <span aria-hidden="true" className={['min-h-[1.4rem] text-[length:var(--stride-text-emoji)] leading-tight', entry ? '' : 'text-label-secondary opacity-50'].join(' ')}>{moodEmoji}</span>
+                  {/* Пустой день: оценки не печатаем «—/—», но место держим, чтобы столбцы были ровными */}
+                  <span aria-hidden="true" className={['text-caption tabular-nums text-label-secondary', entry ? '' : 'invisible'].join(' ')}>
                     {ru.plan.recovery.moodTracker.weekScores(entry?.energy, entry?.stress)}
                   </span>
-                  <span aria-hidden="true" className="text-caption tabular-nums text-label-secondary">{Number(day.slice(-2))}</span>
                 </div>
               )
             })}

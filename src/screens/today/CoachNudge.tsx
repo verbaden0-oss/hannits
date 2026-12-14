@@ -74,7 +74,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
             >
               <Icon icon={cfg.icon} size={20} />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-[var(--stride-list-icon)] min-w-0 flex-1 flex-col justify-center">
               <span className="flex items-center gap-1 text-caption font-semibold uppercase text-label-secondary">
                 <span>{ru.coach.title}</span>
                 {source === 'ai' && (
@@ -83,7 +83,6 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
                   </span>
                 )}
               </span>
-              <p className="text-body font-medium leading-snug">{line.text}</p>
             </div>
           </div>
           <div className="-my-1 -mr-1 flex shrink-0 items-center">
@@ -116,6 +115,8 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
             </button>
           </div>
         </div>
+
+        <p className="text-body font-medium leading-snug">{line.text}</p>
 
         {action && onAction && (
           <div className="flex justify-end">

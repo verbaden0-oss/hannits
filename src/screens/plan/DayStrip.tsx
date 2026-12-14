@@ -38,7 +38,7 @@ export function DayStrip({ start, days, selectedDate, onSelect }: DayStripProps)
       onWheel={(event) => {
         if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY
       }}
-      className="agenda-filter-scroll relative flex snap-x gap-1 overflow-x-auto px-0.5 py-0.5"
+      className="agenda-filter-scroll edge-fade relative flex snap-x gap-1 overflow-x-auto px-0.5 py-1"
     >
       {days.map(({ date, openCount }) => {
         const active = date === selectedDate
@@ -58,7 +58,7 @@ export function DayStrip({ start, days, selectedDate, onSelect }: DayStripProps)
             aria-current={isToday ? 'date' : undefined}
             className={[
               'agenda-strip-day touch flex snap-center flex-col items-center justify-center gap-0.5 rounded-button py-1 transition-colors',
-              active ? 'bg-accent text-on-accent' : isToday ? 'bg-accent/10 text-accent' : 'text-label',
+              active ? 'bg-accent text-on-accent accent-glow' : isToday ? 'bg-accent-soft text-accent' : 'text-label',
             ].join(' ')}
           >
             <span className={['text-tab-label font-medium', active || isToday ? '' : 'text-label-secondary'].join(' ')}>
