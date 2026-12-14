@@ -549,3 +549,13 @@ describe('ChatSnapshotV2 & SmartBridge (#113)', () => {
     expect(validProposals).toHaveLength(3)
   })
 })
+
+it('only a habit scheduled for this date covers the risk window', () => {
+  const habit = { ...makeInput().habits[0], time: '20:00' }
+  const gap = (days: (1 | 6)[], createdAt = habit.createdAt) => buildChatSnapshot(makeInput({
+    habits: [{ ...habit, days, createdAt }], tasks: [],
+  })).recoveryMeta?.hasRiskWindowGap
+  expect(gap([1])).toBe(true)
+  expect(gap([6])).toBe(false)
+  expect(gap([6], '2027-01-01')).toBe(true)
+})

@@ -441,7 +441,9 @@ ${JSON.stringify(contextBlock)}` },
             }
           };
           const emit = (event, payload) => send(sseFrame(event, payload))
+          let sentText = false
           const emitText = (text) => {
+            sentText = true
             timing.mark("firstTextMs");
             emit("delta", { delta: sanitizeStreamChunk(text) });
           };
@@ -510,6 +512,7 @@ ${JSON.stringify(contextBlock)}` },
                 modelUsed = models.fast
                 fallback = errorCode(primaryErr);
                 pendingHold = ''
+                if (sentText) emit('reset', {})
                 streamed = await deepseek.streamChat({
                   kind: 'chat',
                   model: models.fast,

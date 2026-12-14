@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { BackupError, exportBackup, importBackup, validateBackup } from '../db/backup'
 import { today } from '../engine/dates'
 import { ru } from '../content/ru'
+import { useCoachMemoryStore } from './coachMemory'
 import { reloadSyncedStores } from './reload'
 import { useRecoveryStore } from './recovery'
 import { useTherapyStore } from './therapy'
@@ -65,6 +66,7 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
     }
     throw error
   }
+  if (mode === 'replace' && backup.data.coachMemory) useCoachMemoryStore.getState().resetAll()
   await reloadSyncedStores()
   if (backup.privateData) {
     // В старых копиях журнал тяги лежит только списком из localStorage: переносим его в базу.

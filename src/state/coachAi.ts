@@ -178,7 +178,7 @@ interface CoachAiState {
   streamChatTurn(
     params: CoachChatTurnParams,
     token: string | null,
-    onDelta: (delta: string) => void,
+    onDelta: (delta: string, reset?: boolean) => void,
     signal?: AbortSignal,
   ): Promise<CoachChatResult | null>
   recordBridgeEvent(
@@ -744,15 +744,15 @@ export const useCoachAiStore = create<CoachAiState>()((set, get) => {
     async streamChatTurn(
       params: CoachChatTurnParams,
       token: string | null,
-      onDelta: (delta: string) => void,
+      onDelta: (delta: string, reset?: boolean) => void,
       signal?: AbortSignal,
     ): Promise<CoachChatResult | null> {
       const crisis = crisisCheck(params)
       if (crisis) return crisis
       if (!token || (settingsToken && settingsToken !== token) || !get().settings?.enabled || isOffline()) return null
       const started = epoch
-      const onCurrentDelta = (delta: string) => {
-        if (started === epoch) onDelta(delta)
+      const onCurrentDelta = (delta: string, reset?: boolean) => {
+        if (started === epoch) onDelta(delta, reset)
       }
       const result = await streamCoachChatTurn(withChatMode(params), token, onCurrentDelta, signal)
       return started === epoch ? result : null

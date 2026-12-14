@@ -1,3 +1,4 @@
+import { lapseDates } from '../engine/coach/riskWindows'
 /**
  * «Наставник» — состояние. Собирает данные из хранилищ, прогоняет через движок (engine/coach)
  * и отдаёт готовую реплику дня и карточки-выводы. Экран ничего не считает (слой screens → state → engine).
@@ -394,10 +395,7 @@ export function useComputeCoach(): CoachView {
     }
 
     const pausedHabitsCount = habits.filter((h) => streaks[h.id]?.paused).length
-    const lapses: string[] = [
-      ...(recoveryPlan?.relapses ?? []),
-      ...reviews.map((r) => r.date),
-    ]
+    const lapses = lapseDates(recoveryPlan?.relapses ?? [], reviews)
 
     const signals: PacingSignals = {
       recoveryEnabled: Boolean(recoveryPlan?.enabled),
@@ -453,10 +451,13 @@ export function useComputeCoach(): CoachView {
   const weeklyBrief = useMemo(() => {
     if (!aiSettings?.enabled) return null
     return buildWeeklyBrief({
+      today: date,
       targetDate: targetWeek.endDate,
       habits: habits.filter((h) => !h.archived).map((h) => ({
         id: h.id,
         title: h.title,
+        createdAt: h.createdAt,
+        weeklyTarget: h.weeklyTarget,
         schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
         targetCount: h.targetCount,
       })),
@@ -466,23 +467,23 @@ export function useComputeCoach(): CoachView {
         ? {
             enabled: true,
             urges: urges.map((u) => ({ date: u.date, intensity: u.intensity, hour: u.hour })),
-            lapses: [
-              ...(recoveryPlan.relapses ?? []).map((d) => ({ date: d })),
-              ...reviews.map((r) => ({ date: r.date })),
-            ],
+            lapses: lapseDates(recoveryPlan.relapses ?? [], reviews).map(date => ({ date })),
             thoughts: thoughts.map((t) => ({ date: t.date, distortions: t.distortions })),
           }
         : undefined,
     })
-  }, [aiSettings?.enabled, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts, urges])
+  }, [aiSettings?.enabled, date, targetWeek.endDate, habits, checkins, streaks, recoveryPlan, reviews, thoughts, urges])
 
   const monthlyBrief = useMemo(() => {
     if (!aiSettings?.enabled) return null
     const brief = buildMonthlyBrief({
+      today: date,
       targetMonth: targetMonth.month,
       habits: habits.map((h) => ({
         id: h.id,
         title: h.title,
+        createdAt: h.createdAt,
+        weeklyTarget: h.weeklyTarget,
         schedule: h.weeklyTarget && h.weeklyTarget >= 1 ? [] : h.days,
         archived: h.archived,
       })),
@@ -493,7 +494,7 @@ export function useComputeCoach(): CoachView {
       reflections: reflections.map((r) => ({ date: r.date, mood: r.mood })),
     })
     return brief.daysCompleted > 0 || brief.practiceMinutes > 0 || brief.tasksDone > 0 ? brief : null
-  }, [aiSettings?.enabled, targetMonth.month, habits, checkins, streaks, sessions, tasks, reflections])
+  }, [aiSettings?.enabled, date, targetMonth.month, habits, checkins, streaks, sessions, tasks, reflections])
 
   // Автоматический запрос ИИ-реплики при изменении брифа или возврате из фона
   useEffect(() => {
@@ -526,7 +527,7 @@ export function useComputeCoach(): CoachView {
     return detectRiskWindows(
       {
         urges: urges.map((u) => ({ date: u.date, hour: u.hour ?? null, intensity: u.intensity })),
-        lapses: [...(recoveryPlan.relapses ?? []), ...reviews.map((r) => r.date)],
+        lapses: lapseDates(recoveryPlan.relapses ?? [], reviews),
       },
       date,
     )

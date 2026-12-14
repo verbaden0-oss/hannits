@@ -103,16 +103,36 @@ export async function wipeLocal(db: StrideDB): Promise<void> {
 }
 
 /** Применяет пачку записей с сервера в одной транзакции «с сервера» (без постановки в очередь). */
-async function applyBatch(db: StrideDB, batch: readonly RemoteRecord[], initial: boolean, seen: Set<string>, now: number): Promise<number> {
+async function applyBatch(db: StrideDB, batch: readonly RemoteRecord[], initial: boolean, seen: Set<string> | null, now: number): Promise<number> {
   let applied = 0
   await db.transaction('rw', [...SYNCED_TABLES.map((t) => db.table(t)), db._outbox, db._sync], async () => {
+    // Checkins can displace a different id. Read them and repeated keys in order.
+    const ids = new Map<SyncedTable, string[]>()
+    for (const row of batch) {
+      if (!isSyncedTable(row.tbl) || row.tbl === 'checkins') continue
+      const group = ids.get(row.tbl) ?? []
+      group.push(row.rid)
+      ids.set(row.tbl, group)
+    }
+    const localRows = new Map<string, unknown>()
+    const dirtyRows = new Map<string, OutboxEntry | undefined>()
+    await Promise.all([...ids].map(async ([name, keys]) => {
+      const outboxKeys = keys.map(id => outboxKey(name, id))
+      const [rows, changes] = await Promise.all([db.table(name).bulkGet(keys), db._outbox.bulkGet(outboxKeys)])
+      outboxKeys.forEach((key, i) => {
+        localRows.set(key, rows[i])
+        dirtyRows.set(key, changes[i])
+      })
+    }))
     for (const r of batch) {
       if (!isSyncedTable(r.tbl)) continue
       const table = db.table(r.tbl)
       const key = outboxKey(r.tbl, r.rid)
-      seen.add(key)
-      const local: unknown = await table.get(r.rid)
-      const dirty = await db._outbox.get(key)
+      seen?.add(key)
+      const cached = localRows.has(key)
+      const local: unknown = cached ? localRows.get(key) : await table.get(r.rid)
+      const dirty = cached ? dirtyRows.get(key) : await db._outbox.get(key)
+      localRows.delete(key)
       // У локально удалённой записи нет метки в таблице; её время живёт в outbox tombstone.
       // Иначе отстающий сервер мог бы воскресить запись и очистить очередь удаления.
       const localUpdatedAt = rowStamp(r.tbl, local) ?? dirty?.at ?? null
@@ -190,14 +210,13 @@ async function toRemote(db: StrideDB, session: Session, e: OutboxEntry): Promise
 /** Убрать из очереди отправленное — только если запись не менялась, пока шла отправка. */
 async function settle(db: StrideDB, entries: readonly OutboxEntry[]): Promise<void> {
   await db.transaction('rw', db._outbox, async () => {
-    for (const e of entries) {
-      const current = await db._outbox.get(e.key)
-      if (current && current.at === e.at) await db._outbox.delete(e.key)
-    }
+    const current = await db._outbox.bulkGet(entries.map(e => e.key))
+    const settled = entries.filter((e, i) => current[i]?.at === e.at).map(e => e.key)
+    if (settled.length) await db._outbox.bulkDelete(settled)
   })
 }
 
-export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now: () => number = () => Date.now(), signal?: AbortSignal): Promise<SyncResult> {
+export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now: () => number = () => Date.now(), signal?: AbortSignal, onApplied?: () => void): Promise<SyncResult> {
   if (signal?.aborted) return { pulled: 0, applied: 0, pushed: 0, rejected: 0 }
 
   const cursorKey = `cursor:${session.userId}`
@@ -212,7 +231,9 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
   const returning = initial && (v5Pending || privatePending) && (await dataOwner(db)) === session.userId
 
   // 1. Подтянуть всё новое с сервера: страницы по ключу «updated + id» до зафиксированной границы.
-  const remote: RemoteRecord[] = []
+  const seen = initial || v5Pending || privatePending ? new Set<string>() : null
+  let pulled = 0
+  let applied = 0
   let since = privatePending ? '' : cursor
   let afterId = ''
   try {
@@ -228,27 +249,24 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
         since = item.updated
         afterId = item.id
       }
-      remote.push(...items)
+      // Keep at most one page. Publish the cursor only after the full pull succeeds.
+      pulled += items.length
+      for (let i = 0; i < items.length; i += APPLY_BATCH) {
+        if (signal?.aborted) break
+        const batch = items.slice(i, i + APPLY_BATCH)
+        const count = await applyBatch(db, batch, initial && !returning, seen, now())
+        if (count && !applied) onApplied?.()
+        applied += count
+        cursor = nextCursor(cursor, batch.map(r => r.updated))
+      }
       if (items.length < PAGE) break
     }
   } catch (e) {
     if (!signal?.aborted) throw e
   }
-  if (signal?.aborted) return { pulled: 0, applied: 0, pushed: 0, rejected: 0 }
-
-  // 2. Применить пачками; курсор двигаем после каждой пачки.
-  const seen = new Set<string>()
-  let applied = 0
-  for (let i = 0; i < remote.length; i += APPLY_BATCH) {
-    if (signal?.aborted) return { pulled: remote.length, applied, pushed: 0, rejected: 0 }
-    const batch = remote.slice(i, i + APPLY_BATCH)
-    applied += await applyBatch(db, batch, initial && !returning, seen, now())
-    cursor = nextCursor(cursor, batch.map((r) => r.updated))
-    await setMeta(db, cursorKey, cursor)
-  }
-
-  if (signal?.aborted) return { pulled: remote.length, applied, pushed: 0, rejected: 0 }
-  if (initial || v5Pending || privatePending) {
+  if (signal?.aborted) return { pulled, applied, pushed: 0, rejected: 0 }
+  if (pulled) await setMeta(db, cursorKey, cursor)
+  if (seen) {
     await enqueueLocalOnly(db, seen, now())
     if (initial) await setMeta(db, initialKey, String(now()))
     if (v5Pending) await setMeta(db, v5Key, String(now()))
@@ -260,7 +278,7 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
   let pushed = 0
   let rejected = 0
   for (let i = 0; i < queue.length; i += BATCH_LIMIT) {
-    if (signal?.aborted) return { pulled: remote.length, applied, pushed, rejected }
+    if (signal?.aborted) return { pulled, applied, pushed, rejected }
     const entries = queue.slice(i, i + BATCH_LIMIT)
     const records = await Promise.all(entries.map((e) => toRemote(db, session, e)))
     const results = await api.putMany(session, records)
@@ -272,5 +290,5 @@ export async function syncOnce(db: StrideDB, api: SyncApi, session: Session, now
     }
   }
 
-  return { pulled: remote.length, applied, pushed, rejected }
+  return { pulled, applied, pushed, rejected }
 }

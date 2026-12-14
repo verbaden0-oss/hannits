@@ -82,9 +82,17 @@ function average(values: number[]): number | null {
 
 /** Среднее настроение по каждому из последних 14 дней. */
 export function journalMoodTrend(entries: JournalEntry[], today: DateString): JournalTrendDay[] {
+  const moods = new Map<string, number[]>()
+  const from = addDays(today, 1 - JOURNAL_TREND_DAYS)
+  for (const entry of entries) {
+    if (!entry.mood || entry.date < from || entry.date > today) continue
+    const values = moods.get(entry.date) ?? []
+    values.push(entry.mood)
+    moods.set(entry.date, values)
+  }
   return Array.from({ length: JOURNAL_TREND_DAYS }, (_, index) => {
     const date = addDays(today, index - JOURNAL_TREND_DAYS + 1)
-    return { date, average: average(entries.flatMap((entry) => (entry.date === date && entry.mood ? [entry.mood] : []))) }
+    return { date, average: average(moods.get(date) ?? []) }
   })
 }
 
@@ -111,6 +119,6 @@ export function journalDayContext(goals: Goal[], tasks: Task[], today: DateStrin
     activeGoals: goals.filter((goal) => goal.status === 'active').map((goal) => goal.title).slice(0, 6),
     openTasksToday: tasks.filter((task) => task.status === 'open' && task.date === today).length,
     doneToday: tasks.filter((task) =>
-      task.status === 'done' && (isoToLocalDate(task.completedAt) === today || task.date === today)).length,
+      task.status === 'done' && (isoToLocalDate(task.completedAt) ?? task.date) === today).length,
   }
 }

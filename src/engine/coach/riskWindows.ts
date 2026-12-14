@@ -114,3 +114,10 @@ export function toServerRiskWindows(windows: readonly RiskWindow[]): ServerRiskW
     hour: w.startHour,
   }))
 }
+
+/** The plan stores unique dates. Separate reviews on the same date are separate events. */
+export function lapseDates(plan: readonly string[], reviews: readonly { date: string }[]): string[] {
+  const dates = reviews.map(review => review.date)
+  const reviewed = new Set(dates)
+  return [...plan.filter(date => !reviewed.has(date)), ...dates]
+}

@@ -417,7 +417,7 @@ export async function sendCoachChatTurn(
 export async function streamCoachChatTurn(
   params: CoachChatTurnParams,
   token: string,
-  onDelta: (delta: string) => void,
+  onDelta: (delta: string, reset?: boolean) => void,
   signal?: AbortSignal,
 ): Promise<CoachChatResult | null> {
   let response: Response
@@ -490,6 +490,10 @@ export async function streamCoachChatTurn(
     if (!parsed || typeof parsed !== 'object') return
     const obj = parsed as Record<string, unknown>
 
+    if (eventName === 'reset') {
+      onDelta('', true)
+      return
+    }
     if (eventName === 'delta' && typeof obj.delta === 'string') {
       onDelta(obj.delta)
     } else if (eventName === 'done') {

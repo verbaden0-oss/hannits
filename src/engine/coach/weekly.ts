@@ -56,10 +56,13 @@ export interface WeeklyInsightCard {
 export interface WeeklyBriefInput {
   /** Дата конца недели (воскресенье) или любая дата недели */
   targetDate: string
+  today?: string
   habits: Array<{
     id: string
     title: string
     schedule: number[]
+    weeklyTarget?: number | null
+    createdAt?: string
     targetCount?: number | null
   }>
   checkins: Array<{
@@ -141,7 +144,12 @@ export function buildWeeklyBrief(input: WeeklyBriefInput): WeeklyBriefV1 {
 
     for (const d of weekDays) {
       const wd = weekday(d)
-      if (h.schedule.includes(wd)) {
+      if ((h.createdAt && d < h.createdAt) || (input.today && d > input.today)) continue
+      if (h.weeklyTarget && h.weeklyTarget >= 1) {
+        plannedDays = Math.min(plannedDays + 1, h.weeklyTarget)
+        const status = checkinMap.get(`${h.id}:${d}`)
+        if (status === 'done' || status === 'mini') doneDays = Math.min(doneDays + 1, h.weeklyTarget)
+      } else if (h.schedule.includes(wd)) {
         plannedDays++
         weekdayPlanned[wd]++
 
@@ -216,6 +224,7 @@ export function buildWeeklyBrief(input: WeeklyBriefInput): WeeklyBriefV1 {
 
     const distortionCounts = new Map<string, number>()
     for (const t of input.recovery.thoughts) {
+      if (t.date < monday || t.date > sunday) continue
       if (t.distortions && t.distortions.length > 0) {
         for (const dist of t.distortions) {
           distortionCounts.set(dist, (distortionCounts.get(dist) ?? 0) + 1)

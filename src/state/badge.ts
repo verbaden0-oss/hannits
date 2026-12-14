@@ -23,13 +23,18 @@ export function useAppBadge(): void {
   useEffect(() => {
     const date = today()
     const wd = weekday(date)
-    const done = new Set(checkins.filter((c) => c.date === date && (c.status === 'done' || c.status === 'mini')).map((c) => c.habitId))
     const monday = startOfWeek(date)
-    const weekDone = (id: string) => new Set(checkins.filter((c) => c.habitId === id && c.date >= monday && c.date <= date && (c.status === 'done' || c.status === 'mini')).map((c) => c.date)).size
+    const week = new Map<string, Set<string>>()
+    for (const c of checkins) {
+      if (c.date < monday || c.date > date || (c.status !== 'done' && c.status !== 'mini')) continue
+      const dates = week.get(c.habitId) ?? new Set<string>()
+      dates.add(c.date)
+      week.set(c.habitId, dates)
+    }
     const open = habits.filter((h) => {
-      if (h.archived || h.createdAt > date || done.has(h.id)) return false
+      if (h.archived || h.createdAt > date || week.get(h.id)?.has(date)) return false
       // «N раз в неделю»: открыта, пока цель недели не добрана
-      if (h.weeklyTarget && h.weeklyTarget >= 1) return weekDone(h.id) < h.weeklyTarget
+      if (h.weeklyTarget && h.weeklyTarget >= 1) return (week.get(h.id)?.size ?? 0) < h.weeklyTarget
       return h.days.includes(wd)
     }).length
     applyBadge(open)

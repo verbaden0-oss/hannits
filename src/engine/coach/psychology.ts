@@ -114,12 +114,14 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
   const cutoff14d = addDays(input.today, -13)
   const cutoff7d = addDays(input.today, -6)
 
-  const recentThoughts = input.thoughts.filter((t) => diffDays(cutoff14d, t.date) >= 0)
+  let recentThoughtsCount = 0
   const distortionCounts = new Map<DistortionId, number>()
   let reframedThoughtsCount = 0
 
   for (const t of input.thoughts) {
-    const isRecent = diffDays(cutoff14d, t.date) >= 0
+    if (t.date > input.today) continue
+    const isRecent = t.date >= cutoff14d
+    if (isRecent) recentThoughtsCount++
     const weight = isRecent ? 2 : 1
     for (const d of t.distortions) {
       if (!isDistortionId(d)) continue
@@ -148,12 +150,13 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
   const openTasks = input.tasks.filter((t) => t.status === 'open')
   const postponedOpenCount = openTasks.filter((t) => t.postponedCount >= 2).length
   const activeGoalsCount = input.goals.filter((g) => g.status === 'active').length
-  const hasHighUrgeRecent = input.urges.some(
-    (u) => diffDays(cutoff14d, u.date) >= 0 && u.intensity >= 7,
-  )
-  const urges7d = input.urges.filter(
-    (u) => diffDays(cutoff7d, u.date) >= 0 && diffDays(u.date, input.today) >= 0,
-  ).length
+  let hasHighUrgeRecent = false
+  let urges7d = 0
+  for (const urge of input.urges) {
+    if (urge.date > input.today || urge.date < cutoff14d) continue
+    if (urge.intensity >= 7) hasHighUrgeRecent = true
+    if (urge.date >= cutoff7d) urges7d++
+  }
   const hasEveningRisk = input.riskWindows.some((rw) => rw.startHour >= 18)
   const hasEveningActivity =
     input.habits.some((h) => !h.archived && typeof h.time === 'string' && h.time >= '18:00') ||
@@ -193,7 +196,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
 
   if (
     input.copingCardsCount === 0 &&
-    (hasHighUrgeRecent || (recentThoughts.length >= 2 && topDistortions.length > 0))
+    (hasHighUrgeRecent || (recentThoughtsCount >= 2 && topDistortions.length > 0))
   ) {
     contradictions.push('high_urge_no_coping')
   }
@@ -247,7 +250,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
             : undefined,
     })
   }
-  if (recentThoughts.length >= 2 && reframedThoughtsCount >= 2) {
+  if (recentThoughtsCount >= 2 && reframedThoughtsCount >= 2) {
     factSeeds.push({
       id: 'psych:pattern:reframe-boost',
       category: 'pattern',
@@ -265,14 +268,12 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
 
   let practiceCadence: PracticeCadence | undefined
   if (input.practiceHistory !== undefined) {
-    const history = input.practiceHistory
+    const latestByPractice = new Map<string, DateString>()
+    for (const entry of input.practiceHistory) {
+      if (entry.date > (latestByPractice.get(entry.practiceKey) ?? '')) latestByPractice.set(entry.practiceKey, entry.date)
+    }
     const lastDateFor = (key: string, extraDates: readonly DateString[] = []): DateString | null => {
-      let latest: DateString | null = null
-      for (const e of history) {
-        if (e.practiceKey === key && (latest === null || e.date > latest)) {
-          latest = e.date
-        }
-      }
+      let latest: DateString | null = latestByPractice.get(key) ?? null
       for (const d of extraDates) {
         if (latest === null || d > latest) latest = d
       }
@@ -363,7 +364,7 @@ export function analyzePsychology(input: PsychologyInput): PsychologyDigest {
     contradictions,
     recommendedTactic,
     copingCardsCount: input.copingCardsCount,
-    recentThoughtsCount: recentThoughts.length,
+    recentThoughtsCount,
     reframedThoughtsCount,
     factSeeds: factSeeds.slice(0, 4),
     ...(practiceCadence ? { practiceCadence } : {}),

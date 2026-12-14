@@ -20,7 +20,7 @@ import type {
   ThoughtRecord,
   UrgeEntry,
 } from '../../db/types'
-import { diffDays, type DateString } from '../dates'
+import { diffDays, isoToLocalDate, type DateString } from '../dates'
 import { bestCleanPeriod, cumulativeResilience, lastRelapse, sobrietyDays } from '../recovery'
 import {
   inferCbtSessionState,
@@ -256,7 +256,7 @@ export function buildClinicalContext(input: BuildClinicalContextInput): Clinical
     if (session.id === input.activeSessionId) continue
     if (!session.summary || !session.summary.trim()) continue
     sessionSummaries.push({
-      date: session.updatedAt.slice(0, 10),
+      date: isoToLocalDate(session.updatedAt) ?? session.updatedAt.slice(0, 10),
       mode: session.mode,
       title: clip(session.title, 80),
       summary: clip(session.summary, 240),

@@ -112,6 +112,9 @@ server {
         return 404;
     }
 
+    # Отдельный инструмент владельца (vps-desk): файл лежит только на сервере, подключение не удалять.
+    include /etc/nginx/snippets/vps-desk*.conf;
+
     # SPA: маршруты React Router отдают index.html
     location / {
         include /etc/nginx/snippets/stride-security.conf;

@@ -16,7 +16,7 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: ['**/node_modules/**', '**/dist/**', '**/ios/**', '**/.claude/**', '**/.cache/**'],
+    exclude: ['obsidian-web/**', '**/node_modules/**', '**/dist/**', '**/ios/**', '**/.claude/**', '**/.cache/**'],
     // Тест палитры читает токены как текст (?raw); без этого Vitest отдаёт CSS пустым.
     css: { include: [/src\/design\/tokens\.css/, /src\/index\.css/] },
   },

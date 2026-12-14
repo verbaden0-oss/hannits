@@ -5,7 +5,7 @@
  */
 
 import type { PracticeKey, RecoveryPlan, SkillKind, Weekday } from '../../db/types'
-import { addDays, diffDays, eachDay, type DateString } from '../dates'
+import { addDays, diffDays, eachDay, isoToLocalDate, startOfWeek, type DateString } from '../dates'
 import { bestCleanPeriod, lastRelapse, sobrietyDays } from '../recovery'
 import type { CoachCheckin, CoachHabit } from './analyze'
 import type { HabitPair } from './friction'
@@ -299,10 +299,21 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
     }
   }
 
-  const activeHabits = input.habits.filter((h) => !h.archived)
+  const activeHabits = input.habits.filter((h) => !h.archived && h.createdAt <= input.today)
+  const monday = startOfWeek(input.today)
+  const scheduled = (h: typeof activeHabits[number]) => {
+    if (!h.weeklyTarget) return h.days.length === 0 || h.days.includes(input.weekday)
+    let completed = 0
+    for (const day of days7) {
+      if (day < monday || day < h.createdAt) continue
+      const status = checkinByKey.get(`${h.id}:${day}`)
+      if (status === 'done' || status === 'mini') completed++
+    }
+    return completed < h.weeklyTarget
+  }
   const habits: SnapshotHabit[] = activeHabits.slice(0, 30).map((h) => {
     const todayStatus = checkinByKey.get(`${h.id}:${input.today}`)
-    const scheduledToday = h.days.length === 0 || h.days.includes(input.weekday)
+    const scheduledToday = scheduled(h)
     const openToday = scheduledToday && todayStatus !== 'done' && todayStatus !== 'mini' && todayStatus !== 'miss' && todayStatus !== 'freeze'
     const log7d = days7.map((d) => statusChar(checkinByKey.get(`${h.id}:${d}`))).join('')
     const hours = hoursByHabit.get(h.id) ?? []
@@ -351,7 +362,10 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
   }))
 
   const done7d = input.tasks.filter(
-    (t) => t.status === 'done' && typeof t.completedAt === 'string' && t.completedAt.slice(0, 10) >= days7[0],
+    (t) => {
+      const date = isoToLocalDate(t.completedAt) ?? t.date
+      return t.status === 'done' && date !== null && date >= days7[0] && date <= input.today
+    },
   )
 
   const openTaskCountByGoal = new Map<string, number>()
@@ -378,12 +392,18 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
       }
     })
 
+  const sessionStats = new Map<string, { latest: typeof input.sessions[number]; count: number }>()
+  for (const session of input.sessions) {
+    if (session.date > input.today) continue
+    const stats = sessionStats.get(session.skillId) ?? { latest: session, count: 0 }
+    if (session.date >= days7[0]) stats.count++
+    if (session.date > stats.latest.date) stats.latest = session
+    sessionStats.set(session.skillId, stats)
+  }
   const skills: SnapshotSkill[] = input.skills.slice(0, 20).map((s) => {
-    const skillSessions = input.sessions
-      .filter((sess) => sess.skillId === s.id)
-      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0))
-    const sessions7d = skillSessions.filter((sess) => sess.date >= days7[0]).length
-    const latest = skillSessions[0] ?? null
+    const stats = sessionStats.get(s.id)
+    const sessions7d = stats?.count ?? 0
+    const latest = stats?.latest
     const stageMinutes = s.stages[s.currentStage]?.minutes ?? s.minutesPerSession
     return {
       id: s.id,
@@ -452,6 +472,7 @@ export function buildChatSnapshot(input: ChatSnapshotInput): ChatSnapshotV2 {
         return m !== null && Math.abs(m - windowMin) <= 45
       })
       const hasScheduledHabit = activeHabits.some((h) => {
+        if (!scheduled(h)) return false
         const m = parseMinutes(h.time)
         return m !== null && Math.abs(m - windowMin) <= 45
       })

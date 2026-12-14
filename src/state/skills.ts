@@ -114,6 +114,15 @@ export function previewPlan(input: Pick<NewSkillInput, 'kind' | 'startLevel' | '
 /** Шаг сокращения сессии при замедлении, минут. */
 const SHORTEN_STEP = 5
 
+// Preserve the primary-key order of Dexie toArray(), including ties in review queues.
+function upsertById<T extends { id: string }>(rows: T[], row: T): T[] {
+  const next = rows.slice()
+  const i = next.findIndex(item => item.id >= row.id)
+  if (i < 0) next.push(row)
+  else next.splice(i, next[i].id === row.id ? 1 : 0, row)
+  return next
+}
+
 export const useSkillStore = create<SkillState>()((set, get) => ({
   loaded: false,
   skills: [],
@@ -190,7 +199,9 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
 
     // Опыт (XP) не копится в записи навыка, а считается из сессий (skillXp): иначе при синхронизации
     // двух устройств прибавка одного терялась бы — запись навыка побеждает целиком.
-    const sessions = await db.sessions.toArray()
+    const saved = await db.sessions.get(session.id)
+    if (!saved) return
+    const sessions = get().loaded ? upsertById(get().sessions, saved) : await db.sessions.toArray()
     set({
       sessions,
       stageReady: { ...get().stageReady, [skillId]: computeStageReady(skill, sessions, date) },
@@ -211,13 +222,14 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
       createdAt: date,
     }
     await db.cards.add(card)
-    set({ cards: await db.cards.toArray() })
+    const saved = await db.cards.get(card.id)
+    if (saved) set({ cards: get().loaded ? upsertById(get().cards, saved) : await db.cards.toArray() })
     return card.id
   },
 
   async removeCard(cardId) {
     await db.cards.delete(cardId)
-    set({ cards: await db.cards.toArray() })
+    set({ cards: get().loaded ? get().cards.filter(c => c.id !== cardId) : await db.cards.toArray() })
   },
 
   async reviewCard(cardId, success) {
@@ -225,7 +237,8 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
     if (!card) return
     const next = scheduleCard(card.intervalDays, success, today())
     await db.cards.put({ ...card, intervalDays: next.intervalDays, dueDate: next.dueDate })
-    set({ cards: await db.cards.toArray() })
+    const saved = await db.cards.get(card.id)
+    if (saved) set({ cards: get().loaded ? upsertById(get().cards, saved) : await db.cards.toArray() })
   },
 
   async advanceStage(skillId) {
