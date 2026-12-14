@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Bell,
@@ -45,9 +45,20 @@ export function ProfileScreen() {
   const recovery = useRecoveryView()
 
   const avatarInput = useRef<HTMLInputElement>(null)
+  const [search, setSearch] = useSearchParams()
+  const sectionParam = search.get('settings')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('root')
   const [savingAvatar, setSavingAvatar] = useState(false)
+
+  useEffect(() => {
+    if (sectionParam !== 'coach' && sectionParam !== 'account') return
+    setSettingsSection(sectionParam)
+    setSettingsOpen(true)
+    const next = new URLSearchParams(search)
+    next.delete('settings')
+    setSearch(next, { replace: true })
+  }, [sectionParam, search, setSearch])
 
   const openSettings = (section: SettingsSectionId = 'root') => {
     setSettingsSection(section)

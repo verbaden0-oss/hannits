@@ -31,7 +31,12 @@ export function HabitIcon({ name, color, size = 40 }: HabitIconProps) {
   return (
     <span
       className="flex shrink-0 items-center justify-center rounded-icon"
-      style={{ width: size, height: size, color: c, backgroundColor: `color-mix(in srgb, ${c} 16%, transparent)` }}
+      style={{
+        width: size,
+        height: size,
+        color: `color-mix(in srgb, ${c} var(--stride-habit-icon-color), var(--color-label))`,
+        backgroundColor: `color-mix(in srgb, ${c} var(--stride-habit-icon-tint), transparent)`,
+      }}
     >
       <Icon icon={IconComponent} size={Math.round(size * 0.55)} />
     </span>

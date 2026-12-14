@@ -4,6 +4,7 @@ import { Check, LoaderCircle, MessageCircle, Sparkles } from 'lucide-react'
 import { ActionMenu, type ActionMenuProps } from './ActionMenu'
 import { Button } from './Button'
 import { FlipTile } from './FlipTile'
+import { HABIT_COLORS, habitColor } from './HabitIcon'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 import { Sources } from './Sources'
@@ -12,6 +13,9 @@ import { ru } from '../../content/ru'
 import { haptic } from '../haptics'
 import { useMotion } from '../motion'
 import { openChatSheet } from '../navigation'
+
+// У колец и привычек яркая заливка в обеих темах. Акцент и предупреждения меняют тон вместе с темой.
+const brightFills = new Set([...HABIT_COLORS.map(habitColor), 'var(--color-ring-red)', 'var(--color-ring-green)', 'var(--color-ring-blue)'])
 
 export interface EntityAdvice {
   /** Полный заголовок / текст сущности. */
@@ -149,11 +153,13 @@ export function EntityTile({
       }
     : undefined
 
+  // Приглушаем только заголовок и насыщенность значка. Общая прозрачность снижала контраст даже у отметки.
+  const titleStyle = [muted ? '[color:var(--stride-color-tile-caption)]' : '', strikethrough ? 'line-through' : ''].join(' ')
   const frontFace = isMini ? (
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
-      <div className="shrink-0">{leading}</div>
+      <div className={muted ? 'shrink-0 saturate-50' : 'shrink-0'}>{leading}</div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={['truncate text-body font-semibold', strikethrough ? 'line-through opacity-75' : ''].join(' ')}>
+        <span className={['truncate text-body font-semibold', titleStyle].join(' ')}>
           {title}
         </span>
         <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
@@ -161,8 +167,8 @@ export function EntityTile({
     </div>
   ) : (
     <>
-      <div className="flex items-start pr-5">{leading}</div>
-      <span className={['mt-auto line-clamp-2 text-body font-semibold', strikethrough ? 'line-through opacity-75' : ''].join(' ')}>
+      <div className={['flex items-start pr-5', muted ? 'saturate-50' : ''].join(' ')}>{leading}</div>
+      <span className={['mt-auto line-clamp-2 text-body font-semibold', titleStyle].join(' ')}>
         {title}
       </span>
       <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
@@ -180,38 +186,40 @@ export function EntityTile({
     </>
   )
 
+  const checkFill = color ?? 'var(--color-accent)'
+  const check = (
+    <motion.span
+      initial={false}
+      animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
+      transition={m.springBounce}
+      className={[
+        'flex shrink-0 items-center justify-center rounded-full',
+        brightFills.has(checkFill) ? 'text-check-on' : 'text-on-accent',
+        isMini || isCompact ? 'size-8' : 'size-[var(--stride-tile-check)]',
+      ].join(' ')}
+      style={{ backgroundColor: checkFill }}
+    >
+      <Icon icon={Check} size={isMini || isCompact ? 20 : 26} strokeWidth={3} />
+    </motion.span>
+  )
+  const doneCaption = doneMeta && (
+    <span className="flex items-center gap-1 text-caption [color:var(--stride-color-tile-caption)] [--color-warning:var(--stride-color-tile-streak)]">
+      {doneMeta}
+    </span>
+  )
   const defaultBack = isMini ? (
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
-      <motion.span
-        initial={false}
-        animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
-        transition={m.springBounce}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-check-on"
-        style={{ backgroundColor: color ?? 'var(--color-accent)' }}
-      >
-        <Icon icon={Check} size={20} strokeWidth={3} />
-      </motion.span>
+      {check}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body font-semibold">{title}</span>
-        {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
+        {doneCaption}
       </div>
     </div>
   ) : (
     <>
-      <motion.span
-        initial={false}
-        animate={flipped && !m.reduced ? { scale: [0.6, 1.08, 1], rotate: [-12, 0, 0] } : { scale: 1, rotate: 0 }}
-        transition={m.springBounce}
-        className={[
-          'flex items-center justify-center rounded-full text-check-on',
-          isCompact ? 'size-8' : 'size-[var(--stride-tile-check)]',
-        ].join(' ')}
-        style={{ backgroundColor: color ?? 'var(--color-accent)' }}
-      >
-        <Icon icon={Check} size={isCompact ? 20 : 26} strokeWidth={3} />
-      </motion.span>
+      {check}
       <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
-      {doneMeta && <span className="flex items-center gap-1 text-caption text-label-secondary">{doneMeta}</span>}
+      {doneCaption}
     </>
   )
 
@@ -221,7 +229,6 @@ export function EntityTile({
         flipped={flipped}
         toggle={toggle}
         pressed={pressed}
-        muted={muted}
         wide={wide}
         size={size}
         color={color}

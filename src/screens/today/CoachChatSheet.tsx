@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, ChevronLeft, MessageCircle, MessageCircleQuestionMark, RotateCcw } from 'lucide-react'
+import { ChevronLeft, MessageCircleQuestionMark, MessageSquarePlus, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { TherapySessionMode } from '../../db/types'
 import { Button, Icon, IconButton, Segmented, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
-import type { ChatOpenLoop, ChatThoughtContext } from '../../design/navigation'
+import { useSwipeBack, type ChatOpenLoop, type ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage, CoachThoughtPayload } from '../../db/coach'
 import type {
   AiBridgeProposal,
@@ -32,6 +32,8 @@ import { CoachComposer } from './CoachComposer'
 import { CoachFormulationPanel } from './CoachFormulationPanel'
 import { CoachMemoryPanel } from './CoachMemoryPanel'
 import { CoachMessageThread } from './CoachMessageThread'
+import { CoachTimeline } from './CoachTimeline'
+import { CoachWelcome } from './CoachWelcome'
 import { type ProposalState } from './CoachProposalCard'
 
 const MAX_USER_TURNS = 80
@@ -46,8 +48,7 @@ export interface CoachChatPanelProps {
   variant?: 'page' | 'sheet'
   /** Сразу открыть карту КПТ (ссылка на источник ответа). */
   initialFormulationOpen?: boolean
-  memoryOpen?: boolean
-  onToggleMemory?: () => void
+  onBack?: () => void
   onClose?: () => void
   brief: CoachBriefV1 | null
   snapshot: ChatSnapshotV2
@@ -81,8 +82,7 @@ export function CoachChatPanel({
   active,
   variant = 'sheet',
   initialFormulationOpen = false,
-  memoryOpen: controlledMemoryOpen,
-  onToggleMemory,
+  onBack,
   onClose,
   brief,
   snapshot,
@@ -161,17 +161,23 @@ export function CoachChatPanel({
   const [draft, setDraft] = useState('')
 
   const [crisisActive, setCrisisActive] = useState(false)
-  const [localMemoryOpen, setLocalMemoryOpen] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const [formulationOpen, setFormulationOpen] = useState(initialFormulationOpen)
+  useEffect(() => {
+    if (initialFormulationOpen) setFormulationOpen(true)
+  }, [initialFormulationOpen])
   const [loopAnswered, setLoopAnswered] = useState(false)
   const [newMemoryDraft, setNewMemoryDraft] = useState('')
   const [manualCategory, setManualCategory] = useState<CoachMemoryCategory>('like')
   const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({})
 
-  const memoryOpen = controlledMemoryOpen ?? localMemoryOpen
-  const toggleMemory = onToggleMemory ?? (() => setLocalMemoryOpen((v) => !v))
+  const showingKnowledge = memoryOpen || formulationOpen
+  const backToChat = () => {
+    setMemoryOpen(false)
+    setFormulationOpen(false)
+  }
+  useSwipeBack(variant === 'page' && showingKnowledge ? backToChat : undefined)
 
-  const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lastSeedRef = useRef<string | null>(null)
 
@@ -205,7 +211,7 @@ export function CoachChatPanel({
     if (variant === 'sheet') {
       setDraft('')
       setCrisisActive(false)
-      setLocalMemoryOpen(false)
+      setMemoryOpen(false)
       setFormulationOpen(false)
       setNewMemoryDraft('')
     }
@@ -216,12 +222,6 @@ export function CoachChatPanel({
     setCrisisActive(true)
     run.clearCrisis()
   }, [active, run.crisis, run.clearCrisis])
-
-  useEffect(() => {
-    if (active && !memoryOpen && !formulationOpen) {
-      bottomRef.current?.scrollIntoView({ block: 'end' })
-    }
-  }, [active, memoryOpen, formulationOpen, turns.length, sending, streamingText.length])
 
   const handleStartNewSession = async (nextMode?: TherapySessionMode) => {
     haptic()
@@ -298,8 +298,7 @@ export function CoachChatPanel({
         ...(attachThought ? { thoughtContext: attachThought } : {}),
       },
       onStored: () => {
-        setDraft('')
-        if (textareaRef.current) textareaRef.current.style.height = 'auto'
+        setDraft((current) => current === rawText ? '' : current)
       },
     })
   }
@@ -438,67 +437,60 @@ export function CoachChatPanel({
   }
 
   const handleSelectMode = (mode: TherapySessionMode) => {
-    setFormulationOpen(false)
-    if (memoryOpen) toggleMemory()
+    backToChat()
     void setMode(mode)
   }
 
+  const showWelcome = !turns.length && !sending && !thoughtContext && !loop && !crisisActive
+  const previous = lastTime && !turns.length ? ru.coachAi.chat.lastTime(lastTime.daysAgo, lastTime.text) : undefined
+  const closeSheet = variant === 'sheet' && !showingKnowledge
+  const Heading = variant === 'sheet' ? 'h2' : 'h1'
+
   return (
-    <div
-      className={
-        variant === 'sheet'
-          ? 'flex min-h-0 flex-1 flex-col justify-between gap-1.5'
-          : 'flex min-h-[calc(100dvh-var(--stride-chat-chrome)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col justify-between gap-1.5'
-      }
-    >
-      {variant === 'sheet' && (
-        <div className="flex shrink-0 items-center justify-between gap-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {(memoryOpen || formulationOpen) && (
-              <IconButton
-                icon={ChevronLeft}
-                tone="muted"
-                label={ru.common.back}
-                onClick={() => {
-                  if (memoryOpen) toggleMemory()
-                  if (formulationOpen) setFormulationOpen(false)
-                }}
-              />
-            )}
-            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-              <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
-            </span>
-            <h2 className="truncate text-title font-bold">
-              {memoryOpen || formulationOpen ? ru.coachAi.chat.knowTitle : ru.coachAi.chat.title}
-            </h2>
-          </div>
-          {!memoryOpen && !formulationOpen && turns.length > 0 && (
-            <IconButton
-              icon={RotateCcw}
-              iconSize={17}
-              tone="muted"
-              label={ru.coachAi.chat.therapy.newSession}
-              onClick={() => void handleStartNewSession()}
-            />
+    <div className="mentor-panel mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col pb-1.5">
+      <header className="flex shrink-0 items-center gap-1 px-1 py-1">
+        <IconButton
+          icon={closeSheet ? X : ChevronLeft}
+          label={closeSheet ? ru.common.close : ru.common.back}
+          onClick={showingKnowledge ? backToChat : closeSheet ? onClose : onBack}
+        />
+        <div className="min-w-0 flex-1 text-center">
+          <Heading className="text-balance text-title font-bold">
+            {showingKnowledge ? ru.coachAi.chat.knowTitle : ru.coachAi.chat.title}
+          </Heading>
+          {!showingKnowledge && canUseAi && (
+            <p className="text-caption text-label-secondary">{ru.coachAi.chat.subtitle}</p>
           )}
         </div>
-      )}
+        {!showingKnowledge && turns.length > 0 && !limitReached && !crisisActive ? (
+          <IconButton
+            icon={MessageSquarePlus}
+            disabled={run.sending}
+            label={ru.coachAi.chat.therapy.newSession}
+            onClick={() => void handleStartNewSession()}
+          />
+        ) : (
+          <span className="w-[var(--stride-touch)] shrink-0" />
+        )}
+      </header>
 
-      {(memoryOpen || formulationOpen) && (
-        <div className="shrink-0 pb-1">
+      {showingKnowledge && (
+        <div className="shrink-0 px-2 pb-1">
           <Segmented
             options={KNOW_TABS}
             value={memoryOpen ? 'memory' : 'formulation'}
             onChange={(tab) => {
               setFormulationOpen(tab === 'formulation')
-              if ((tab === 'memory') !== memoryOpen) toggleMemory()
+              setMemoryOpen(tab === 'memory')
             }}
             label={ru.coachAi.chat.knowTitle}
           />
         </div>
       )}
 
-      {memoryOpen ? (
+      {showingKnowledge ? (
+        <div className="flex min-h-0 flex-1 flex-col px-2">
+        {memoryOpen ? (
         <CoachMemoryPanel
           variant={variant}
           memoryNotes={memoryNotes}
@@ -510,26 +502,32 @@ export function CoachChatPanel({
           onRemove={removeNote}
           onClear={clearMemory}
         />
-      ) : formulationOpen ? (
+      ) : (
         <CoachFormulationPanel
-          variant={variant}
           onClosePanel={() => setFormulationOpen(false)}
           onSelectMode={handleSelectMode}
         />
+        )}
+        </div>
+      ) : crisisActive ? (
+        <div role="alert" className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
+          <CrisisCard supportContact={recoveryPlan.supportContact} onClose={() => setCrisisActive(false)} />
+        </div>
       ) : (
         <>
-          {crisisActive && (
-            <CrisisCard supportContact={recoveryPlan.supportContact} onClose={() => setCrisisActive(false)} />
-          )}
-
-          {lastTime && turns.length === 0 && (
-            <p className="px-1 pb-1 text-caption text-label-secondary">
-              {ru.coachAi.chat.lastTime(lastTime.daysAgo, lastTime.text)}
-            </p>
-          )}
-
+          <CoachTimeline hasMessages={turns.length > 0 || sending} sessionId={activeSessionId} sending={sending}>
+          {showWelcome ? (
+            <CoachWelcome
+              canUseAi={canUseAi}
+              previous={previous}
+              draft={draft}
+              onChoose={(prompt) => {
+                setDraft(prompt)
+                textareaRef.current?.focus({ preventScroll: true })
+              }}
+            />
+          ) : previous && <p className="text-caption text-label-secondary">{previous}</p>}
           <CoachMessageThread
-            variant={variant}
             thoughtContext={thoughtContext}
             inbox={inbox}
             snapshot={snapshot}
@@ -538,7 +536,6 @@ export function CoachChatPanel({
             proposalStates={mergedProposalStates}
             sending={sending}
             streamingText={streamingText}
-            bottomRef={bottomRef}
             onRunInboxItem={runInboxItem}
             onRunProposal={(key, action) => void runProposal(key, action)}
             onApplyWidgetAction={runWidgetAction}
@@ -574,16 +571,33 @@ export function CoachChatPanel({
             </div>
           )}
 
-          <CoachComposer
-            canUseAi={canUseAi}
-            limitReached={limitReached}
-            sending={sending}
-            draft={draft}
-            textareaRef={textareaRef}
-            onDraftChange={setDraft}
-            onSend={(text) => void sendMessageText(text)}
-            onStartNewSession={() => void handleStartNewSession()}
-          />
+          {!canUseAi && (
+            <div className="mx-auto flex max-w-md flex-col gap-1.5 pb-1 text-center">
+              <p className="text-caption text-label-secondary">
+                {token ? ru.coachAi.chat.offlineNote : ru.coachAi.chat.signInHint}
+              </p>
+              <Button onClick={() => {
+                onClose?.()
+                onNavigate(token ? '/profile?settings=coach' : '/profile?settings=account')
+              }}>
+                {token ? ru.coachAi.chat.settings : ru.coachAi.chat.signIn}
+              </Button>
+            </div>
+          )}
+          </CoachTimeline>
+          {canUseAi && (
+            <div className="shrink-0 px-2 pt-1">
+              <CoachComposer
+                limitReached={limitReached}
+                sending={run.sending}
+                draft={draft}
+                textareaRef={textareaRef}
+                onDraftChange={setDraft}
+                onSend={(text) => void sendMessageText(text)}
+                onStartNewSession={() => void handleStartNewSession()}
+              />
+            </div>
+          )}
         </>
       )}
     </div>
@@ -593,10 +607,8 @@ export function CoachChatPanel({
 /** Чат с живым КПТ-психологом в полноэкранном режиме шторки (Sheet fullScreen). */
 export function CoachChatSheet(props: CoachChatSheetProps) {
   return (
-    <Sheet open={props.open} onClose={props.onClose} fullScreen label={ru.coachAi.chat.title}>
-      <div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
-        <CoachChatPanel active={props.open} variant="sheet" {...props} />
-      </div>
+    <Sheet open={props.open} onClose={props.onClose} fullScreen ownHeader label={ru.coachAi.chat.title}>
+      <CoachChatPanel active={props.open} variant="sheet" {...props} />
     </Sheet>
   )
 }

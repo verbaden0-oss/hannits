@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import css from './tokens.css?raw'
 import indexCss from '../index.css?raw'
+import { HABIT_COLORS } from './components/HabitIcon'
 
 /** Значения custom properties из блока с данным селектором. */
 function block(selector: string): Map<string, string> {
@@ -27,6 +28,15 @@ function rgb(hex: string): [number, number, number] {
   if (!m) throw new Error(`Expected #rrggbb, got ${hex}`)
   const n = parseInt(m[1], 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+/** Наложение полупрозрачного цвета на сплошную поверхность в sRGB. */
+function mix(foreground: string, background: string, percent: number): string {
+  const base = rgb(background)
+  return '#' + rgb(foreground).map((channel, i) => {
+    const value = base[i] + (channel - base[i]) * percent / 100
+    return Math.round(value).toString(16).padStart(2, '0')
+  }).join('')
 }
 
 function luminance(hex: string): number {
@@ -77,6 +87,46 @@ describe.each([
   it('keeps status colors distinguishable on cards', () => {
     for (const name of ['danger', 'warning', 'success', 'ring-red-label', 'ring-green-label', 'ring-blue-label']) {
       expect(contrast(t(name), t('card')), name).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('keeps green text readable on plain surfaces and translucent badges', () => {
+    for (const surface of ['card', 'background', 'inset', 'card-raised']) {
+      for (const [label, tint] of [['success', 'success'], ['ring-green-label', 'ring-green']]) {
+        for (const opacity of [0, 10, 15, 20]) {
+          const background = mix(t(tint), t(surface), opacity)
+          expect(contrast(t(label), background), `${label} on ${surface} + ${opacity}%`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+  })
+
+  it('keeps checkmarks and captions readable on every completed tile', () => {
+    const mixedToken = (name: string) => {
+      const match = /^color-mix\(in srgb, var\(([^)]+)\) (\d+)%, var\(([^)]+)\)\)$/.exec(t(name))
+      if (!match) throw new Error(`Expected a color mix for ${name}`)
+      return mix(resolve(theme, match[1]), resolve(theme, match[3]), Number(match[2]))
+    }
+    const fills = [...HABIT_COLORS.map((color) => `habit-${color}`), 'ring-red', 'ring-green', 'ring-blue']
+    for (const fill of [...fills, 'accent', 'warning']) {
+      const check = fills.includes(fill) ? t('check-on') : t('on-accent')
+      expect(contrast(check, t(fill)), fill).toBeGreaterThanOrEqual(3)
+      const back = mix(t(fill), t('card'), parseFloat(resolve(theme, '--stride-tile-tint')))
+      for (const name of ['tile-caption', 'tile-streak']) {
+        expect(contrast(mixedToken(name), back), `${name} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('keeps habit glyphs distinct on their translucent plates', () => {
+    const amount = parseFloat(resolve(theme, '--stride-habit-icon-color'))
+    const tint = parseFloat(resolve(theme, '--stride-habit-icon-tint'))
+    for (const color of HABIT_COLORS) {
+      const fill = t(`habit-${color}`)
+      const glyph = mix(fill, t('label'), amount)
+      for (const surface of ['card', 'inset', 'background']) {
+        expect(contrast(glyph, mix(fill, t(surface), tint)), `${color} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
     }
   })
 

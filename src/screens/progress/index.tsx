@@ -40,7 +40,7 @@ export function ProgressScreen() {
         <Card padding={2}>
           <HeatMap
             days={fullHeat ? heat : heat.slice(-HEAT_RECENT_DAYS)}
-            label={ru.progress.heatTitle}
+            label={fullHeat ? ru.progress.heatTitle : ru.progress.heatRecentLabel}
             stretch={!fullHeat}
             action={
               <Button size="small" variant="secondary" aria-pressed={fullHeat} onClick={() => setFullHeat((v) => !v)}>

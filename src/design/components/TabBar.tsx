@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { CalendarCheck, NotebookPen, ShieldCheck, Sparkles, Sun } from 'lucide-react'
@@ -7,6 +8,7 @@ import { hapticSelection } from '../haptics'
 import { useMotion } from '../motion'
 import { SCROLL_TOP_EVENT } from '../navigation'
 import { ru } from '../../content/ru'
+import './TabBar.css'
 
 interface Tab {
   to: string
@@ -27,13 +29,31 @@ export interface TabBarProps {
  */
 export function TabBar({ tabs }: TabBarProps) {
   const m = useMotion()
+  const bar = useRef<HTMLElement>(null)
+
+  // pb-tabbar оставляет место под реальную высоту панели, в том числе под второй ряд.
+  useLayoutEffect(() => {
+    const nav = bar.current
+    if (!nav) return
+    const root = document.documentElement.style
+    const measure = () => root.setProperty('--stride-tabbar-height', `${nav.offsetHeight}px`)
+    const observer = new ResizeObserver(measure)
+    observer.observe(nav)
+    measure()
+    return () => {
+      observer.disconnect()
+      root.removeProperty('--stride-tabbar-height')
+    }
+  }, [])
+
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-tabbar z-40 flex items-center px-2">
-      <div className="glass pointer-events-auto flex h-[var(--stride-tabbar-height)] flex-1 items-stretch rounded-full border border-card-edge p-0.5 tabbar-depth">
+    <nav ref={bar} className="stride-tabs pointer-events-none fixed inset-x-0 bottom-tabbar z-40 px-2 text-tab-label">
+      <div className="stride-tabs-track glass pointer-events-auto grid items-stretch rounded-full border border-card-edge p-0.5 tabbar-depth">
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}
+            aria-label={tab.orb ? ru.tabs.chatLabel : undefined}
             onClick={(e) => {
               const active = e.currentTarget.getAttribute('aria-current') === 'page'
               hapticSelection()
@@ -44,7 +64,8 @@ export function TabBar({ tabs }: TabBarProps) {
             }}
             className={({ isActive }) =>
               [
-                'touch relative flex flex-1 flex-col items-center justify-center no-underline transition-colors duration-200',
+                'touch relative flex flex-col items-center justify-center whitespace-nowrap no-underline transition-colors duration-200',
+                tab.orb ? 'stride-tabs-chat' : '',
                 isActive || tab.orb ? 'text-accent' : 'text-label-secondary',
               ].join(' ')
             }
@@ -61,7 +82,8 @@ export function TabBar({ tabs }: TabBarProps) {
                     <Icon icon={tab.icon} size={18} strokeWidth={2.1} />
                   </span>
                 </motion.span>
-                <span className="relative max-w-full truncate text-tab-label font-semibold">{tab.label}</span>
+                <span className="stride-tabs-full relative font-semibold" aria-hidden="true">{tab.label}</span>
+                <span className="stride-tabs-short relative font-semibold" aria-hidden="true">{ru.tabs.chat}</span>
               </>
             ) : (
               <>
@@ -76,7 +98,7 @@ export function TabBar({ tabs }: TabBarProps) {
                 >
                   <Icon icon={tab.icon} size={22} strokeWidth={isActive ? 2.35 : 1.85} />
                 </motion.span>
-                <span className={['relative max-w-full truncate text-tab-label', isActive ? 'font-semibold' : 'font-medium'].join(' ')}>{tab.label}</span>
+                <span className={isActive ? 'relative font-semibold' : 'relative font-medium'}>{tab.label}</span>
               </>
             )}
           </NavLink>

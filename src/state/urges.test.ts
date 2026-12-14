@@ -1,5 +1,7 @@
+import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { importUrges, urgeLog } from './urges'
+import { db } from '../db/schema'
+import { importUrges, saveUrge, urgeLog } from './urges'
 import type { UrgeEntry } from '../db/types'
 
 class MemoryStorage {
@@ -21,6 +23,37 @@ const saved: UrgeEntry = {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('запись из SOS и Опоры', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await db.urgesLog.clear()
+  })
+
+  it('при сбое основного журнала не создаёт локальную запись, после повтора сохраняет одну', async () => {
+    vi.stubGlobal('localStorage', new MemoryStorage())
+    vi.spyOn(db.urgesLog, 'put').mockRejectedValueOnce(new Error('write failed'))
+    await expect(saveUrge(saved)).rejects.toThrow('write failed')
+    expect(urgeLog()).toEqual([])
+    expect(await db.urgesLog.count()).toBe(0)
+
+    await saveUrge(saved)
+    const records = await db.urgesLog.toArray()
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject(saved)
+    expect(records[0]).not.toHaveProperty('outcome')
+    expect(urgeLog()).toEqual([expect.objectContaining({ ...saved, id: records[0]?.id })])
+  })
+
+  it('не предлагает дублировать запись, если недоступно только зеркало', async () => {
+    const storage = new MemoryStorage()
+    vi.spyOn(storage, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    vi.stubGlobal('localStorage', storage)
+    await expect(saveUrge(saved)).resolves.toBeUndefined()
+    expect(await db.urgesLog.count()).toBe(1)
+    expect(urgeLog()).toEqual([])
+  })
+})
 
 describe('импорт локального журнала тяги', () => {
   it('заменяет текущие записи полной копией', () => {

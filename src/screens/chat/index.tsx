@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { RotateCcw } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { TherapySessionMode } from '../../db/types'
-import { IconButton, Screen } from '../../design/components'
-import type { ChatThoughtContext } from '../../design/navigation'
+import { useGoBack, type ChatThoughtContext } from '../../design/navigation'
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
@@ -30,10 +28,8 @@ export function ChatScreen() {
   const sessionMissing = useTherapyStore(
     (s) => Boolean(sessionId && s.loaded && !s.sessions.some((item) => item.id === sessionId)),
   )
-  const startNewSession = useTherapyStore((s) => s.startNewSession)
+  const goBack = useGoBack('/today')
   const setMode = useTherapyStore((s) => s.setMode)
-  const activeMode = useTherapyStore((s) => s.activeMode)
-  const [memoryOpen, setMemoryOpen] = useState(false)
 
   const state = (location.state as ChatLocationState | null) ?? null
   const initialPrompt = state?.prompt ?? null
@@ -52,21 +48,9 @@ export function ChatScreen() {
   }, [sessionId, sessionMissing, selectSession])
 
   return (
-    <Screen
-      title={memoryOpen ? ru.coachAi.chat.memoryTitle : ru.screens.chat}
-      subtitle={ru.coachAi.chat.subtitle}
-      back={memoryOpen ? () => setMemoryOpen(false) : '/today'}
-      trailing={
-        <IconButton
-          icon={RotateCcw}
-          iconSize={17}
-          label={ru.coachAi.chat.therapy.newSession}
-          onClick={() => void startNewSession(activeMode)}
-        />
-      }
-    >
+    <div className="flex h-full min-h-0 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {sessionMissing && (
-        <p role="status" className="text-caption text-label-secondary">
+        <p role="status" className="mx-auto w-full max-w-2xl px-2 pt-1 text-caption text-label-secondary">
           {ru.coachAi.sources.sessionMissing}
         </p>
       )}
@@ -75,8 +59,7 @@ export function ChatScreen() {
         active
         variant="page"
         initialFormulationOpen={sessionMissing || search.get('open') === 'formulation'}
-        memoryOpen={memoryOpen}
-        onToggleMemory={() => setMemoryOpen((v) => !v)}
+        onBack={goBack}
         brief={coach.brief}
         snapshot={coach.chatSnapshot}
         clinicalContext={coach.clinicalContext}
@@ -87,6 +70,6 @@ export function ChatScreen() {
         onNavigate={(to) => navigate(to)}
         onRecordBridgeEvent={coach.recordBridgeEvent}
       />
-    </Screen>
+    </div>
   )
 }

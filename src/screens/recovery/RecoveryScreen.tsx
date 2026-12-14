@@ -26,7 +26,6 @@ import { useUiStore } from '../../state/ui'
 import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
-import { MoodTracker } from './MoodTracker'
 import { RecoveryHero } from './RecoveryHero'
 import { RecoveryToolsSection } from './RecoveryToolsSection'
 import { RecoveryPlanSection } from './RecoveryPlanSection'
@@ -261,6 +260,7 @@ export function RecoveryScreen() {
     setSettingsOpen(true)
   }
 
+  const openSos = () => navigate('/sos', { state: { from: '/recovery' } })
   const thoughtPractice = view.practices[0]
   const otherPractices = view.practices.slice(1)
 
@@ -269,7 +269,7 @@ export function RecoveryScreen() {
       {!plan.enabled ? (
         <RecoverySetupView
           plan={plan}
-          onOpenSos={() => navigate('/sos')}
+          onOpenSos={openSos}
           onEnable={() => {
             void setEnabled(true)
               .then(() => toast(ru.plan.recovery.enabledToast))
@@ -280,7 +280,6 @@ export function RecoveryScreen() {
       ) : (
         <Screen
           title={ru.plan.recovery.title}
-          subtitle={ru.plan.recovery.subtitle}
           leading={<ProfileButton />}
           tabbed
           trailing={
@@ -295,7 +294,7 @@ export function RecoveryScreen() {
             resilience={view.resilience}
             supportName={plan.supportContact?.name}
             supportPhone={plan.supportContact?.phone}
-            onOpenSos={() => navigate('/sos')}
+            onOpenSos={openSos}
             onRecordUrge={() => setUrgeOpen(true)}
             onOpenSettings={() => openSettings()}
           />
@@ -322,8 +321,6 @@ export function RecoveryScreen() {
             onOpenLogicTrainer={() => setLogicOpen(true)}
             logicTrainerRounds={view.logicTrainerRounds}
           />
-
-          <MoodTracker />
 
           <RecoveryPlanSection
             view={view}

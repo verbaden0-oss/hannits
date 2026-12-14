@@ -10,6 +10,8 @@ import { Icon } from './Icon'
 
 export interface ScreenProps {
   title: string
+  /** Компактная шапка с коротким названием при прокрутке. */
+  compactTitle?: string
   /** Строка под заголовком (дата, подсказка). */
   subtitle?: string
   /** Куда вести «Назад»; без него кнопки нет. */
@@ -29,7 +31,7 @@ const COLLAPSE_AT = 36
  * Экран с крупным заголовком iOS: при прокрутке крупный заголовок плавно тает и уменьшается,
  * а в стеклянной шапке проявляется маленький.
  */
-export function Screen({ title, subtitle, back, leading, trailing, tabbed = false, children }: ScreenProps) {
+export function Screen({ title, compactTitle, subtitle, back, leading, trailing, tabbed = false, children }: ScreenProps) {
   const m = useMotion()
   const [collapsed, setCollapsed] = useState(false)
   const scrollY = useMotionValue(0)
@@ -94,7 +96,7 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
             )}
           </div>
           <motion.span className="truncate text-body font-semibold" style={{ opacity: smallOpacity, y: smallY }} aria-hidden={!collapsed}>
-            {title}
+            {compactTitle ?? title}
           </motion.span>
           {/* Три кнопки не сжимаются: уступает место маленький заголовок */}
           <div className="flex min-w-max flex-1 justify-end">{trailing}</div>
@@ -111,14 +113,14 @@ export function Screen({ title, subtitle, back, leading, trailing, tabbed = fals
         }}
       >
         <motion.div className="origin-left px-2 pt-[calc(env(safe-area-inset-top)+var(--stride-touch))]" style={{ opacity: largeOpacity, scale: largeScale, y: largeY }}>
-          <h1 className="max-w-full break-words text-large-title font-bold">{title}</h1>
-          {subtitle && <p className="text-body text-label-secondary">{subtitle}</p>}
+          <h1 className={['max-w-full break-words font-bold', compactTitle ? 'text-title' : 'text-large-title'].join(' ')}>{title}</h1>
+          {subtitle && <p className={compactTitle ? 'text-caption text-label-secondary' : 'text-body text-label-secondary'}>{subtitle}</p>}
         </motion.div>
         <motion.div
           initial={m.reduced ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={m.springGentle}
-          className="stride-stagger mt-2 flex flex-col gap-3 px-2"
+          className={['stride-stagger flex flex-col gap-3 px-2', compactTitle ? 'mt-1' : 'mt-2'].join(' ')}
         >
           {children}
         </motion.div>

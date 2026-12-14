@@ -1,98 +1,81 @@
 import { motion } from 'framer-motion'
-import { RotateCcw, Send } from 'lucide-react'
-import type { RefObject } from 'react'
-import { Button, Card, Icon } from '../../design/components'
+import { ArrowUp, MessageSquarePlus } from 'lucide-react'
+import { useLayoutEffect, type RefObject } from 'react'
+import { Button, Icon } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { ru } from '../../content/ru'
 
 export interface CoachComposerProps {
-  canUseAi: boolean
   limitReached: boolean
   sending: boolean
   draft: string
   textareaRef: RefObject<HTMLTextAreaElement | null>
   onDraftChange: (value: string) => void
   onSend: (text: string) => void
-  onStartNewSession?: () => void
+  onStartNewSession: () => void
 }
 
 export function CoachComposer({
-  canUseAi,
-  limitReached,
-  sending,
-  draft,
-  textareaRef,
-  onDraftChange,
-  onSend,
-  onStartNewSession,
+  limitReached, sending, draft, textareaRef, onDraftChange, onSend, onStartNewSession,
 }: CoachComposerProps) {
   const m = useMotion()
+  const ready = !sending && draft.trim().length >= 2
+  const chat = ru.coachAi.chat
+
+  // Черновик может появиться и по нажатию на подсказку, без события ввода.
+  useLayoutEffect(() => {
+    const field = textareaRef.current
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = `${field.scrollHeight}px`
+  }, [draft, textareaRef, limitReached])
+
+  if (limitReached) {
+    return (
+      <div className="flex max-h-[40%] shrink-0 flex-col gap-1 overflow-y-auto">
+        <p className="text-caption text-label-secondary">{chat.therapy.sessionLimitReached}</p>
+        <Button variant="secondary" disabled={sending} onClick={onStartNewSession}>
+          <Icon icon={MessageSquarePlus} size={17} />
+          <span>{chat.therapy.newSession}</span>
+        </Button>
+      </div>
+    )
+  }
 
   return (
-    <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-separator/40 pt-1.5">
-      {canUseAi ? (
-        limitReached ? (
-          <Card padding={2} className="flex flex-col gap-1">
-            <p className="text-caption text-label-secondary">{ru.coachAi.chat.therapy.sessionLimitReached}</p>
-            {onStartNewSession && (
-              <Button variant="secondary" onClick={onStartNewSession}>
-                <Icon icon={RotateCcw} size={15} />
-                <span>{ru.coachAi.chat.therapy.startNewSessionCta}</span>
-              </Button>
-            )}
-          </Card>
-        ) : (
-          <form
-            className="surface flex items-center gap-1 rounded-card p-1"
-            onSubmit={(e) => {
-              e.preventDefault()
-              onSend(draft)
-            }}
-          >
-            <textarea
-              ref={textareaRef}
-              style={{ fontSize: '16px', touchAction: 'manipulation' }}
-              className="min-h-[var(--stride-touch)] max-h-36 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug outline-none"
-              rows={1}
-              maxLength={3000}
-              value={draft}
-              onChange={(e) => {
-                const val = e.target.value
-                onDraftChange(val)
-                const el = e.target
-                if (el.scrollHeight > el.clientHeight || val.includes('\n') || val.length === 0) {
-                  el.style.height = 'auto'
-                  el.style.height = `${Math.min(el.scrollHeight, 144)}px`
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  onSend(draft)
-                }
-              }}
-              placeholder={ru.coachAi.chat.placeholder}
-              aria-label={ru.coachAi.chat.placeholder}
-            />
-            <motion.button
-              type="submit"
-              disabled={draft.trim().length < 2 || sending}
-              whileTap={draft.trim().length < 2 || sending ? undefined : m.pressIcon.whileTap}
-              animate={m.reduced ? undefined : { scale: draft.trim().length >= 2 && !sending ? 1 : 0.94 }}
-              transition={m.spring}
-              aria-label={ru.coachAi.chat.send}
-              className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent control-primary"
-            >
-              <Icon icon={Send} size={18} />
-            </motion.button>
-          </form>
-        )
-      ) : (
-        <Card padding={2}>
-          <p className="text-caption text-label-secondary">{ru.coachAi.chat.offlineNote}</p>
-        </Card>
-      )}
-
-    </div>
+    <form
+      className="mentor-composer flex shrink-0 items-end gap-1 p-0.5 pl-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (ready) onSend(draft)
+      }}
+    >
+      <textarea
+        ref={textareaRef}
+        className="min-h-[var(--stride-touch)] min-w-0 flex-1 resize-none bg-transparent py-1.5 leading-snug outline-none placeholder:text-label-secondary"
+        rows={1}
+        maxLength={3000}
+        value={draft}
+        onChange={(event) => onDraftChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            if (ready) onSend(draft)
+          }
+        }}
+        placeholder={chat.placeholder}
+        aria-label={chat.placeholder}
+      />
+      <motion.button
+        type="submit"
+        disabled={!ready}
+        whileTap={ready ? m.pressIcon.whileTap : undefined}
+        transition={m.spring}
+        aria-label={chat.send}
+        className={`touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full ${ready ? 'control-primary bg-accent text-on-accent' : 'bg-fill text-label-secondary'}`}
+      >
+        <Icon icon={ArrowUp} size={22} strokeWidth={2.5} />
+      </motion.button>
+    </form>
   )
 }

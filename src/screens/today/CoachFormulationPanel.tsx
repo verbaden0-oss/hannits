@@ -17,13 +17,11 @@ import { useUiStore } from '../../state/ui'
 const PATHWAYS: readonly GamblingPathwayId[] = ['conditioned', 'emotional', 'impulsive']
 
 export interface CoachFormulationPanelProps {
-  variant: 'page' | 'sheet'
   onClosePanel: () => void
   onSelectMode: (mode: TherapySessionMode) => void
 }
 
 export function CoachFormulationPanel({
-  variant,
   onClosePanel,
 }: CoachFormulationPanelProps) {
   const m = useMotion()
@@ -69,13 +67,7 @@ export function CoachFormulationPanel({
   }
 
   return (
-    <div
-      className={
-        variant === 'sheet'
-          ? 'flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5'
-          : 'flex flex-col gap-1.5 py-0.5'
-      }
-    >
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5">
       {recoveryView.plan.enabled && resilience.totalDays > 0 && (
         <Card padding={1} className="flex items-center justify-between gap-1.5">
           <span className="inline-flex items-center gap-1 text-caption font-semibold text-ring-green-label">

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Flame, Plus, RotateCcw, Search, X } from 'lucide-react'
+import { Plus, RotateCcw, Search, X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Chip, ConfirmSheet, EntityTile, HabitIcon, Icon, IconButton, Screen, habitColor } from '../../design/components'
+import { Button, Card, Chip, ConfirmSheet, Icon, IconButton, Screen } from '../../design/components'
 import { addDays, currentHour, today } from '../../engine/dates'
 import { daypartOf } from '../../engine/daypart'
 import { filterJournal, groupJournalByDay, journalAverage, journalMoodTrend, journalStreak, journalTags } from '../../engine/journal'
@@ -12,9 +12,9 @@ import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { JournalComposer, type JournalComposerStart } from './JournalComposer'
 import { JournalEntryCard } from './JournalEntryCard'
+import { JournalQuickEntry } from './JournalQuickEntry'
 import { JournalTrend } from './JournalTrend'
 import { MoodPicker } from './MoodPicker'
-import { JOURNAL_TEMPLATES } from './templates'
 
 /** Сколько текста записи уходит Наставнику в разбор. */
 const DISCUSS_LENGTH = 900
@@ -29,8 +29,8 @@ export function JournalScreen() {
   const removeEntry = useJournalStore((s) => s.remove)
 
   const [composer, setComposer] = useState<{ open: boolean; key: number; start: JournalComposerStart }>({ open: false, key: 0, start: {} })
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [query, setQuery] = useState<string | null>(null)
   const [tag, setTag] = useState<string | null>(null)
   const [removing, setRemoving] = useState<JournalEntry | null>(null)
 
@@ -38,7 +38,8 @@ export function JournalScreen() {
   const tags = useMemo(() => journalTags(entries), [entries])
   // Тег мог исчезнуть вместе с последней записью — тогда показываем все.
   const activeTag = tag !== null && tags.includes(tag) ? tag : null
-  const groups = useMemo(() => groupJournalByDay(filterJournal(entries, query, activeTag)), [entries, query, activeTag])
+  const searchOpen = query !== null && entries.length > 0
+  const groups = useMemo(() => groupJournalByDay(filterJournal(entries, query ?? '', activeTag)), [entries, query, activeTag])
   const streak = useMemo(() => journalStreak(entries, date), [entries, date])
   const trend = useMemo(() => journalMoodTrend(entries, date), [entries, date])
   const averages = useMemo(() => ({
@@ -59,13 +60,23 @@ export function JournalScreen() {
     if (outcome === 'signed-out') toast(ru.journal.signedOut)
     else if (outcome === 'failed') toast(ru.common.saveError)
     else {
+      // Новая запись может не пройти текущий фильтр. При правке остаёмся в результатах.
+      if (!composer.start.entry) {
+        setQuery(null)
+        setTag(null)
+      }
       closeComposer()
       toast(outcome === 'synced' ? ru.journal.saved : ru.journal.savedUnsynced)
     }
   }
 
   const remove = async (entry: JournalEntry) => {
-    toast((await removeEntry(entry.id)) === 'removed' ? ru.journal.removed : ru.journal.removeError)
+    const removed = (await removeEntry(entry.id)) === 'removed'
+    if (removed && entries.length === 1) {
+      setQuery(null)
+      setTag(null)
+    }
+    toast(removed ? ru.journal.removed : ru.journal.removeError)
   }
 
   const discuss = (entry: JournalEntry) => {
@@ -86,8 +97,8 @@ export function JournalScreen() {
               tone={searchOpen ? 'muted' : 'accent'}
               label={searchOpen ? ru.common.close : ru.common.search}
               onClick={() => {
-                setSearchOpen(!searchOpen)
-                setQuery('')
+                setTemplatesOpen(false)
+                setQuery(searchOpen ? null : '')
               }}
             />
           )}
@@ -96,72 +107,42 @@ export function JournalScreen() {
         </div>
       }
     >
-      {searchOpen && (
-        <input
-          type="search"
-          value={query}
-          autoFocus
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={ru.journal.searchPlaceholder}
-          aria-label={ru.common.search}
-          className="field"
-        />
-      )}
-
-      {overview && (
-        <>
-          <Card className="flex flex-col gap-1.5">
-            <div className="flex items-baseline justify-between gap-1">
-              <h2 className="text-body font-semibold">{ru.journal.greeting[daypartOf(currentHour())]}</h2>
-              {streak > 0 && (
-                <span
-                  role="img"
-                  aria-label={ru.journal.streakAria(streak)}
-                  className="inline-flex shrink-0 items-center gap-0.5 text-caption font-semibold text-warning"
-                >
-                  <Icon icon={Flame} size={14} />
-                  {ru.journal.streak(streak)}
-                </span>
-              )}
-            </div>
+      <div className="flex flex-col gap-1.5">
+        {overview && (
+          <Card padding={1} className="flex flex-col gap-1">
+            <h2 className="px-1 text-body font-semibold">{ru.journal.greeting[daypartOf(currentHour())]}</h2>
             <MoodPicker captions value={null} onPick={(mood) => openComposer({ mood })} />
           </Card>
-
-          <div className="grid grid-cols-2 gap-1">
-            {JOURNAL_TEMPLATES.map(({ key, icon, color }) => {
-              const { title, meta } = ru.journal.templates[key]
-              return (
-                <EntityTile
-                  key={key}
-                  size="compact"
-                  flipped={false}
-                  color={habitColor(color)}
-                  label={`${title}. ${meta}`}
-                  leading={<HabitIcon name={icon} color={color} size={36} />}
-                  title={title}
-                  meta={<span className="truncate">{meta}</span>}
-                  onPress={() => openComposer({ template: key })}
-                />
-              )
-            })}
-          </div>
-
-          {averages.mood !== null && <JournalTrend days={trend} averages={averages} dayLabel={dayLabel} />}
-        </>
-      )}
-
-      {tags.length > 0 && (
-        <div className="no-scrollbar -mx-2 -my-1 flex gap-1 overflow-x-auto px-2 py-1">
-          <Chip selected={activeTag === null} onClick={() => setTag(null)} className="text-caption font-semibold">
-            {ru.journal.allTags}
-          </Chip>
-          {tags.map((item) => (
-            <Chip key={item} selected={activeTag === item} onClick={() => setTag(activeTag === item ? null : item)} className="text-caption font-semibold">
-              {ru.journal.tag(item)}
+        )}
+        <JournalQuickEntry
+          expanded={templatesOpen}
+          onToggle={() => setTemplatesOpen((open) => !open)}
+          onTemplate={(template) => openComposer({ template })}
+        />
+        {searchOpen && (
+          <input
+            type="search"
+            value={query}
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={ru.journal.searchPlaceholder}
+            aria-label={ru.common.search}
+            className="field"
+          />
+        )}
+        {tags.length > 0 && (
+          <div className="no-scrollbar -mx-2 -my-1 flex gap-1 overflow-x-auto px-2 py-1">
+            <Chip selected={activeTag === null} onClick={() => setTag(null)} className="text-caption font-semibold">
+              {ru.journal.allTags}
             </Chip>
-          ))}
-        </div>
-      )}
+            {tags.map((item) => (
+              <Chip key={item} selected={activeTag === item} onClick={() => setTag(activeTag === item ? null : item)} className="text-caption font-semibold">
+                {ru.journal.tag(item)}
+              </Chip>
+            ))}
+          </div>
+        )}
+      </div>
 
       {failed && (
         <Card className="flex flex-col items-center gap-1 text-center">
@@ -174,21 +155,16 @@ export function JournalScreen() {
       )}
 
       {entries.length > 0 && groups.length === 0 && (
-        <Card className="text-center text-label-secondary">{ru.journal.nothingFound}</Card>
+        <Card role="status" className="text-center text-label-secondary">{ru.journal.nothingFound}</Card>
       )}
       {entries.length === 0 && loading && (
-        <Card className="text-center text-label-secondary">{ru.journal.loading}</Card>
+        <Card role="status" className="text-center text-label-secondary">{ru.journal.loading}</Card>
       )}
       {entries.length === 0 && !loading && !failed && (
-        <Card padding={3} className="flex flex-col items-center gap-1.5 text-center">
-          <HabitIcon name="notebook-pen" color="blue" size={48} />
-          <strong className="text-body">{ru.journal.emptyTitle}</strong>
+        <div className="flex flex-col gap-0.5 px-1 text-center">
+          <h2 className="text-body font-semibold">{ru.journal.emptyTitle}</h2>
           <p className="text-caption text-label-secondary">{ru.journal.emptyText}</p>
-          <Button onClick={() => openComposer()}>
-            <Icon icon={Plus} size={17} />
-            {ru.journal.emptyAction}
-          </Button>
-        </Card>
+        </div>
       )}
 
       {groups.length > 0 && (
@@ -210,6 +186,8 @@ export function JournalScreen() {
           ))}
         </div>
       )}
+
+      {overview && averages.mood !== null && <JournalTrend days={trend} averages={averages} dayLabel={dayLabel} />}
 
       <JournalComposer key={composer.key} open={composer.open} start={composer.start} onClose={closeComposer} onSave={save} />
       <ConfirmSheet

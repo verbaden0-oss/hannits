@@ -3,7 +3,7 @@ import type { HabitColor } from '../../design/components'
 
 export type JournalTemplateKey = keyof typeof ru.journal.templates
 
-/** Заготовки записи: плитки на экране и чипы в форме. Тексты — в словаре, здесь вид и порядок. */
+/** Заготовки записи: быстрый ввод, раскрываемый список и чипы в форме. Тексты — в словаре, здесь вид и порядок. */
 export const JOURNAL_TEMPLATES: readonly { key: JournalTemplateKey; icon: string; color: HabitColor }[] = [
   { key: 'thought', icon: 'brain', color: 'purple' },
   { key: 'day', icon: 'sunset', color: 'orange' },

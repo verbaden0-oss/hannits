@@ -20,6 +20,8 @@ export interface SheetProps {
   footer?: ReactNode
   /** Открыть во весь экран (для Чата Наставника и полноэкранного просмотра Coping-карты). */
   fullScreen?: boolean
+  /** Полноэкранная панель содержит собственную шапку с кнопкой закрытия. */
+  ownHeader?: boolean
   /** Показать диалог по центру, не меняя раскладку плиток под ним. */
   centered?: boolean
   /** Кнопка «Назад» в шапке шторки: позволяет вернуться на предыдущий шаг без полного закрытия окна. */
@@ -30,7 +32,7 @@ export interface SheetProps {
  * Шторка снизу: тянется за «ручку» (зона 44 px сверху), закрывается свайпом вниз,
  * касанием фона и клавишей Esc. Поля и прокрутка внутри не утаскивают шторку.
  */
-export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false, centered = false, onBack }: SheetProps) {
+export function Sheet({ open, onClose, onExitComplete, children, label, footer, fullScreen = false, ownHeader = false, centered = false, onBack }: SheetProps) {
   const m = useMotion()
   const controls = useDragControls()
   const panel = useRef<HTMLDivElement>(null)
@@ -87,7 +89,7 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
               if (!fullScreen && !centered && (info.offset.y > 100 || info.velocity.y > 500)) onClose()
             }}
           >
-            {fullScreen || centered ? (
+            {fullScreen && ownHeader ? null : fullScreen || centered ? (
               <div className="flex h-[var(--stride-touch)] shrink-0 items-center justify-between px-1">
                 {onBack ? (
                   <motion.button

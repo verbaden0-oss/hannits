@@ -13,12 +13,12 @@ export const ruJournal = {
       day: 'Добрый день! Как ты?',
       evening: 'Добрый вечер! Как ты?',
     },
-    streak: (days: number) => `${days} дн.`,
-    streakAria: (days: number) => `Дней подряд с записями: ${days}`,
 
     moodWords: ['Тяжело', 'Так себе', 'Норм', 'Хорошо', 'Отлично'],
     moodTitle: 'Как ты сейчас?',
 
+    writeThought: 'Записать мысль',
+    otherTemplates: 'Другие шаблоны',
     templates: {
       thought: {
         title: 'Мысль',
@@ -93,8 +93,7 @@ export const ruJournal = {
     loading: 'Загружаю записи…',
     loadError: 'Не получилось загрузить записи. Проверь интернет.',
     emptyTitle: 'Здесь будут твои записи',
-    emptyText: 'Пиши как есть: мысли, итоги дня, что помогло. Наставник сможет разобрать любую запись вместе с тобой.',
-    emptyAction: 'Написать первую запись',
+    emptyText: 'Начни с одной мысли. Любую запись можно обсудить с Наставником.',
 
     notInObsidian: 'не в Obsidian',
     readAll: 'Читать полностью',

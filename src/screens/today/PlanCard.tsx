@@ -1,69 +1,84 @@
+import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
-import { CalendarCheck, Check, Plus } from 'lucide-react'
+import { CalendarCheck, Check, ChevronRight, Plus } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Icon, IconButton } from '../../design/components'
-import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { openAddSheet } from '../../design/navigation'
-import { usePlanDay } from '../../state/planView'
-import { useTaskStore } from '../../state/tasks'
-import { useUiStore } from '../../state/ui'
+import type { PlanDayView } from '../../state/planView'
+import { completeTodayTask } from '../plan/taskCompletion'
+import { planButtonId, taskButtonId } from './todayTaskLink'
 
-/** Компактная строка ближайшей задачи внутри карточки сводки дня на «Сегодня». */
-export function PlanCard() {
+interface PlanCardProps {
+  day: PlanDayView
+  currentTaskId: string | null
+  onOpenTask: (id: string) => void
+}
+
+/** Только отличающаяся от «Сейчас» задача получает отдельную строку. */
+export function PlanCard({ day, currentTaskId, onOpenTask }: PlanCardProps) {
   const navigate = useNavigate()
-  const day = usePlanDay()
-  const toggleTask = useTaskStore((s) => s.toggle)
-  const toast = useUiStore((s) => s.toast)
+  const m = useMotion()
   const next = day.next[0]
   const todayOpen = day.overdue.length + day.timed.length + day.anytime.length
-  const count = todayOpen > 0 ? ` · ${ru.plan.taskCount(todayOpen)}` : ''
-  const nextOverdue = Boolean(next && next.date !== null && next.date < day.date)
-
-  const completeNext = () => {
-    if (!next) return
-    const taskId = next.id
-    haptic(HAPTIC_SUCCESS)
-    void toggleTask(taskId)
-      .then(() =>
-        toast(ru.plan.task.doneToast, {
-          label: ru.common.undo,
-          run: () => void toggleTask(taskId).catch(() => toast(ru.common.saveError)),
-        }),
-      )
-      .catch(() => toast(ru.common.saveError))
-  }
+  const overdue = next?.date && next.date < day.date
 
   return (
-    <div className="row-separator flex items-center gap-1 pt-1.5">
-      {next ? (
-        <button
-          type="button"
-          onClick={completeNext}
-          aria-label={ru.plan.task.toggleLabel(next.title)}
-          className="touch -ml-1 flex shrink-0 items-center justify-center"
-        >
-          <span
-            className={[
-              'flex size-[var(--stride-check)] items-center justify-center rounded-full border-2 transition-colors duration-200',
-              nextOverdue ? 'border-warning/70 bg-warning/10 text-warning' : 'border-accent/60 bg-accent/10 text-accent',
-            ].join(' ')}
+    <div className="row-separator flex w-full flex-col pt-0.5">
+      {next && next.id !== currentTaskId && (
+        <div className="flex items-center gap-0.5">
+          <motion.button
+            type="button"
+            whileTap={m.pressIcon.whileTap}
+            transition={m.spring}
+            onClick={() => void completeTodayTask(next.id)}
+            aria-label={ru.plan.task.toggleLabel(next.title)}
+            className="touch -ml-1 flex shrink-0 items-center justify-center"
           >
-            <Icon icon={Check} size={16} strokeWidth={2.5} />
-          </span>
-        </button>
-      ) : (
-        <span className="flex size-[var(--stride-check)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <Icon icon={CalendarCheck} size={16} />
-        </span>
+            <span className={[
+              'flex size-[var(--stride-check)] items-center justify-center rounded-full border-2',
+              overdue ? 'border-warning/70 bg-warning/10 text-warning' : 'border-accent/60 bg-accent/10 text-accent',
+            ].join(' ')}>
+              <Icon icon={Check} size={16} strokeWidth={2.5} />
+            </span>
+          </motion.button>
+          <motion.button
+            type="button"
+            id={taskButtonId(next.id)}
+            whileTap={m.press.whileTap}
+            transition={m.spring}
+            onClick={() => onOpenTask(next.id)}
+            className="touch flex min-w-0 flex-1 items-center gap-0.5 py-0.5 text-left"
+          >
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {(overdue || next.time) && (
+                <span className={['block text-caption', overdue ? 'text-warning' : 'text-label-secondary'].join(' ')}>
+                  {overdue ? ru.plan.task.overdueShort : next.time}
+                </span>
+              )}
+              <span className="text-body font-semibold">{next.title}</span>
+            </span>
+            <Icon icon={ChevronRight} className="shrink-0 text-label-secondary" size={16} />
+          </motion.button>
+        </div>
       )}
-      <button type="button" onClick={() => navigate('/plan')} className="touch flex min-w-0 flex-1 flex-col items-stretch justify-center text-left">
-        <span className="truncate text-caption text-label-secondary">
-          {ru.plan.todayCardTitle}
-          {count}
-        </span>
-        <span className="truncate text-body font-semibold">{next ? next.title : ru.plan.todayCardEmpty}</span>
-      </button>
-      <IconButton icon={Plus} label={ru.plan.addTask} className="-mr-0.5" onClick={() => openAddSheet({ create: 'task' })} />
+      <div className="flex items-center gap-1">
+        <motion.button
+          type="button"
+          id={planButtonId}
+          whileTap={m.press.whileTap}
+          transition={m.spring}
+          onClick={() => navigate('/plan')}
+          className="touch flex min-w-0 flex-1 items-center gap-1 text-left text-caption font-semibold text-accent"
+        >
+          <Icon icon={CalendarCheck} size={18} className="shrink-0" />
+          <span>
+            {ru.plan.todayCardTitle}
+            {todayOpen > 0 ? ` · ${ru.plan.taskCount(todayOpen)}` : <span className="block font-normal text-label-secondary">{ru.plan.todayCardEmpty}</span>}
+          </span>
+        </motion.button>
+        <IconButton icon={Plus} label={ru.plan.addTask} className="-mr-0.5" onClick={() => openAddSheet({ create: 'task', date: day.date })} />
+      </div>
     </div>
   )
 }

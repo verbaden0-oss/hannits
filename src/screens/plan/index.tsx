@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
   CalendarCheck,
@@ -17,7 +17,7 @@ import {
 import type { Goal, PracticeKey, Task } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
 import { Button, Card, Chip, ConfirmSheet, Icon, IconButton, Screen, Segmented, Sheet } from '../../design/components'
-import { openAddSheet } from '../../design/navigation'
+import { openAddSheet, useGoBack } from '../../design/navigation'
 import { addDays, isValidDate, today, weekday } from '../../engine/dates'
 import { planSectionFromRoute, type AgendaGoalFilter, type PlanSection } from '../../engine/agenda'
 import { useGoalView, usePlanLabels } from '../../state/planView'
@@ -42,6 +42,8 @@ import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { TaskSheet } from './TaskSheet'
 import { TaskRow } from './TaskRow'
+import { offerTaskUndo } from './taskCompletion'
+import { resolveTaskLink } from './taskLink'
 import './plan.css'
 
 const SECTIONS = [
@@ -80,6 +82,8 @@ function practiceRoute(key: PracticeKey): string {
 /** Вкладка «План»: задачи по дням, а рядом — цели, привычки и навыки. Раздел хранится в адресе (?tab=). */
 export function PlanScreen() {
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const backToToday = useGoBack('/today')
   const [searchParams, setSearchParams] = useSearchParams()
   const section = planSectionFromRoute({
     tab: searchParams.get('tab'),
@@ -99,6 +103,7 @@ export function PlanScreen() {
   const [planTab, setPlanTab] = useState<'tasks' | 'done'>('tasks')
   const [doneScope, setDoneScope] = useState<'day' | 'all'>('day')
   const [taskOpen, setTaskOpen] = useState(false)
+  const [returnToToday, setReturnToToday] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [taskDate, setTaskDate] = useState<string | null>(today())
   const [taskGoalId, setTaskGoalId] = useState<string | null>(null)
@@ -125,22 +130,6 @@ export function PlanScreen() {
     if (contextGoalId !== null && goalsLoaded && goalView === null) setContextGoalId(null)
   }, [contextGoalId, goalView, goalsLoaded])
 
-  // Открытие задачи по прямой ссылке ?task=<id> (например, по иконке глазика из Чата Наставника).
-  useEffect(() => {
-    const taskId = searchParams.get('task')
-    if (!taskId || !tasksLoaded) return
-    const found = allTasks.find((t) => t.id === taskId)
-    if (found) {
-      setEditingTask(found)
-      setTaskDate(found.date)
-      setTaskGoalId(found.goalId)
-      setTaskOpen(true)
-    }
-    const next = new URLSearchParams(searchParams)
-    next.delete('task')
-    setSearchParams(next, { replace: true })
-  }, [searchParams, setSearchParams, allTasks, tasksLoaded])
-
   const reschedule = useTaskStore((state) => state.reschedule)
   const updateTask = useTaskStore((state) => state.update)
   const toggleTask = useTaskStore((state) => state.toggle)
@@ -161,13 +150,25 @@ export function PlanScreen() {
 
     const invalidDate = rawDate !== null && !isValidDate(rawDate)
     const invalidGoal = resolvedGoal.invalid
-    if (invalidDate || invalidGoal) {
+    const link = resolveTaskLink(searchParams, state, allTasks, tasksLoaded)
+    if (link?.task) {
+      setEditingTask(link.task)
+      setTaskDate(link.task.date)
+      setTaskGoalId(link.task.goalId)
+      setReturnToToday(link.fromToday)
+      setTaskOpen(true)
+    } else if (link) {
+      toast(ru.plan.task.missing)
+    }
+    // Убираем обработанную ссылку без отдельной записи в истории.
+    if (link || invalidDate || invalidGoal) {
       const params = new URLSearchParams(searchParams)
+      if (link) params.delete('task')
       if (invalidDate) params.set('date', today())
       if (invalidGoal) params.delete('goal')
-      setSearchParams(params, { replace: true })
+      setSearchParams(params, { replace: true, state: link ? null : state })
     }
-  }, [searchParams, setSearchParams, goals, goalsLoaded])
+  }, [searchParams, setSearchParams, goals, goalsLoaded, state, allTasks, tasksLoaded, toast])
 
   const updateRoute = (date: string, filter: AgendaGoalFilter) => {
     setSelectedDate(date)
@@ -206,6 +207,16 @@ export function PlanScreen() {
     setTaskDate(task.date)
     setTaskGoalId(task.goalId)
     setTaskOpen(true)
+  }
+  const closeTask = () => {
+    setTaskOpen(false)
+    setReturnToGoalId(null)
+    if (returnToToday) {
+      setReturnToToday(false)
+      // TaskForm вызывает onClose и после быстрой отметки внутри формы.
+      if (editingTask?.status === 'open') offerTaskUndo(editingTask.id)
+      backToToday()
+    }
   }
   const openGoalEditor = (goal: Goal) => {
     setReturnToGoalId(goal.id)
@@ -322,7 +333,7 @@ export function PlanScreen() {
       }
       tabbed
     >
-      <Segmented label={ru.screens.plan} value={section} onChange={openSection} options={SECTIONS} />
+      <Segmented wrapAtLarge label={ru.screens.plan} value={section} onChange={openSection} options={SECTIONS} />
 
       {section === 'tasks' ? (
         <>
@@ -530,12 +541,9 @@ export function PlanScreen() {
 
       <TaskSheet
         open={taskOpen}
-        onClose={() => {
-          setTaskOpen(false)
-          setReturnToGoalId(null)
-        }}
+        onClose={closeTask}
         onBack={
-          returnToGoalId
+          returnToToday ? closeTask : returnToGoalId
             ? () => {
                 const gid = returnToGoalId
                 setTaskOpen(false)

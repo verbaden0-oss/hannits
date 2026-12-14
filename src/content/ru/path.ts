@@ -1,5 +1,9 @@
 import { plural } from './shared'
 
+const startSession = 'Начать сессию'
+const saveSession = 'Сохранить сессию'
+const sessionCount = (done: number, target: number) => `${done} из ${target} ${plural(target, 'сессии', 'сессий', 'сессий')}`
+
 export const ruPath = {
   pathLayout: {
     eyebrow: 'Моё развитие',
@@ -110,15 +114,17 @@ export const ruPath = {
     stageOf: (i: number, total: number) => `Этап ${i} из ${total}`,
     finished: 'План пройден',
     // «из 1 сессии», «из 21 сессии», «из 3 сессий», «из 5 сессий»
-    sessionsProgress: (done: number, target: number) => `${done} из ${target} ${plural(target, 'сессии', 'сессий', 'сессий')} этапа`,
+    sessionsProgress: (done: number, target: number) => `${sessionCount(done, target)} этапа`,
+    sessionSummary: (stage: string, done: number, target: number, duration: string) =>
+      `${stage} · ${sessionCount(done, target)} · ${duration}`,
     dueCards: (n: number) => `${n} ${plural(n, 'карточка', 'карточки', 'карточек')} на повтор`,
-    startSession: 'Начать сессию',
+    startSession,
     add: 'Новый навык',
     coachGuide: {
-      title: 'Подсказка Наставника: как тренировать',
-      step1: '1. Запусти сессию: жми иконку игры для практики по таймеру.',
-      step2: '2. Оцени сессию: после фокуса поставь оценку — опыт (XP) начислится сразу.',
-      step3: '3. Закрывай этапы: по мере набора сессий откроется переход на следующий уровень.',
+      title: 'Как проходит тренировка',
+      step1: `Нажми «${startSession}», выбери одну цель и запусти таймер.`,
+      step2: `После практики оцени занятие и нажми «${saveSession}».`,
+      step3: 'В плане появится результат. Когда этап завершится, ты сможешь перейти к следующему.',
       askCoach: 'Спросить Наставника о навыке',
       coachPrompt: (title: string) => `Расскажи, как правильно выстроить тренировочные сессии и развивать навык «${title}»?`,
       gameplayIconAria: (title: string) => `Быстрый старт сессии (игра): ${title}`,
@@ -223,7 +229,7 @@ export const ruPath = {
     rateHint: 'Честная оценка помогает плану подстроиться под тебя.',
     rateLow: 'Тяжело',
     rateHigh: 'Отлично',
-    save: 'Сохранить сессию',
+    save: saveSession,
     saved: (min: number) => `Сессия записана: ${min} мин практики`,
     tooShort: 'Меньше минуты — такую сессию не засчитаю. Продолжи ещё немного.',
     backToTimer: 'Вернуться к таймеру',

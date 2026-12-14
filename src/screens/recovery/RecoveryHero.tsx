@@ -2,6 +2,7 @@ import { Pencil, Phone, Settings, Waves } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, OrbitDial } from '../../design/components'
 import type { RecoveryView } from '../../state/planView'
+import { MoodTracker } from './MoodTracker'
 
 type Resilience = RecoveryView['resilience']
 
@@ -54,7 +55,7 @@ export interface RecoveryHeroProps {
   onOpenSettings?: () => void
 }
 
-/** Герой «Опоры»: кольцо устойчивости, рядом — SOS в одно касание, ниже — запись тяги, звонок близкому, настройка плана. */
+/** Срочная помощь и отметка самочувствия доступны в том же порядке с планом и без него. */
 export function RecoveryHero({
   resilience,
   supportName,
@@ -71,53 +72,50 @@ export function RecoveryHero({
         ? copy.hero.startHint
         : copy.hero.emptyHint
 
+  const phone = supportPhone?.trim()
+  const recordUrge = (
+    <Button variant="secondary" size="small" className="w-full" onClick={onRecordUrge}>
+      <Icon icon={Pencil} size={16} />
+      {copy.tile.sosRecordUrge}
+    </Button>
+  )
+
   return (
-    <Card padding={2} className="flex flex-col gap-2">
-      {/* Крупный шрифт: кнопка уходит под кольцо, а не сжимается рядом с ним */}
-      <div className="flex flex-wrap items-center gap-2">
-        {resilience && <ResilienceDial resilience={resilience} />}
-        <div className="flex min-w-[calc(var(--stride-text-body)*8.5)] flex-1 flex-col items-center gap-0.5 text-center">
-          <span className="text-caption font-semibold uppercase text-accent">{copy.sosEyebrow}</span>
-          <Button className="w-full" aria-label={`${copy.sosTitle}. ${copy.sosHint}`} onClick={onOpenSos}>
-            <span className="flex flex-col items-center py-0.5">
-              <span className="flex items-center gap-1 text-title font-bold">
-                <Icon icon={Waves} size={24} />
-                {copy.hero.sos}
-              </span>
-              <span className="text-caption font-medium">{copy.hero.sosName}</span>
-            </span>
-          </Button>
-          <span className="text-caption text-label-secondary">{copy.tile.sosMeta}</span>
-        </div>
-      </div>
-
-      {hint && <p className="text-caption text-label-secondary">{hint}</p>}
-
-      <div className="flex flex-wrap gap-1">
-        {supportPhone && supportName && (
-          <Button
-            variant="secondary"
-            size="small"
-            className="max-w-full grow"
-            onClick={() => {
-              window.location.href = `tel:${supportPhone}`
-            }}
-          >
-            <Icon icon={Phone} size={16} />
-            {copy.tile.sosCallContact(supportName)}
-          </Button>
-        )}
-        <Button variant="secondary" size="small" className="max-w-full grow" onClick={onRecordUrge}>
-          <Icon icon={Pencil} size={16} />
-          {copy.tile.sosRecordUrge}
+    <div className="flex flex-col gap-1.5">
+      <Card role="group" aria-labelledby="recovery-help-heading" className="flex flex-col gap-1">
+        <h2 id="recovery-help-heading" className="text-body font-semibold">{copy.sosEyebrow}</h2>
+        <Button aria-label={`${copy.sosTitle}. ${copy.sosHint}`} onClick={onOpenSos}>
+          <Icon icon={Waves} size={24} />
+          <span className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-1">
+            <span className="text-title font-bold">{copy.hero.sos}</span>
+            <span className="text-body">{copy.hero.sosName}</span>
+          </span>
         </Button>
-        {onOpenSettings && (
-          <Button variant="secondary" size="small" className="max-w-full grow" onClick={onOpenSettings}>
-            <Icon icon={Settings} size={16} />
-            {copy.editPlan}
+        {phone && /\d/.test(phone) && (
+          <Button variant="secondary" onClick={() => { window.location.href = `tel:${phone}` }}>
+            <Icon icon={Phone} size={20} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{copy.tile.sosCallContact(supportName?.trim() || phone)}</span>
           </Button>
         )}
-      </div>
-    </Card>
+      </Card>
+
+      <MoodTracker />
+
+      {resilience || onOpenSettings ? (
+        <Card className="flex flex-wrap items-center gap-1.5">
+          {resilience && <ResilienceDial resilience={resilience} />}
+          <div className="flex min-w-0 flex-1 basis-[calc(var(--stride-text-caption)*12)] flex-col gap-1">
+            {hint && <p className="text-caption text-label-secondary">{hint}</p>}
+            {recordUrge}
+            {onOpenSettings && (
+              <Button variant="ghost" size="small" onClick={onOpenSettings}>
+                <Icon icon={Settings} size={16} />
+                {copy.editPlan}
+              </Button>
+            )}
+          </div>
+        </Card>
+      ) : recordUrge}
+    </div>
   )
 }

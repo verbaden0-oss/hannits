@@ -78,21 +78,35 @@ export async function addMissingUrges(entries: readonly UrgeEntry[]): Promise<vo
   if (added.length > 0) await db.urgesLog.bulkPut(added)
 }
 
-/** Добавить пережитую волну в локальный журнал и Dexie `urgesLog`. Возвращает id созданной записи. */
-export function addUrge(entry: Omit<UrgeEntry, 'at' | 'hour'> & { at?: string; hour?: number }): string {
+function urgeRecord(entry: UrgeEntry): UrgeRecord {
   const now = new Date()
-  const id = entry.id ?? crypto.randomUUID()
-  const full: UrgeRecord = {
+  return {
     ...entry,
-    id,
+    id: entry.id ?? crypto.randomUUID(),
     at: entry.at ?? now.toISOString(),
     hour: entry.hour ?? now.getHours(),
   }
-  writeJSON(KEY, [full, ...urgeLog()].slice(0, MAX))
+}
+
+function mirrorUrge(full: UrgeRecord) {
+  writeJSON(KEY, [full, ...urgeLog().filter((item) => item.id !== full.id)].slice(0, MAX))
+}
+
+/** Формы подтверждают запись только после успешной записи в основной журнал. */
+export async function saveUrge(entry: UrgeEntry): Promise<void> {
+  const full = urgeRecord(entry)
+  await db.urgesLog.put(full)
+  mirrorUrge(full)
+}
+
+/** Синхронный вызов из Наставника возвращает id сразу для отмены действия. */
+export function addUrge(entry: UrgeEntry): string {
+  const full = urgeRecord(entry)
+  mirrorUrge(full)
   void db.urgesLog.put(full).catch(() => {
     // IndexedDB может быть недоступна в тестовом окружении без Dexie — localStorage уже сохранён
   })
-  return id
+  return full.id
 }
 
 /** Удалить запись волны по id (для Undo или очистки). */

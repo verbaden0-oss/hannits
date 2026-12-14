@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, Gamepad2, Layers, MessageCircle, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Layers, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, IconButton, RingBadge, Screen, SectionTitle, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
-import { openChatSheet, useGoBack } from '../../design/navigation'
+import { useGoBack } from '../../design/navigation'
 import { useUiStore } from '../../state/ui'
 import { today } from '../../engine/dates'
 import { useSkillStore } from '../../state/skills'
 import { useSkillView } from '../../state/skillViews'
 import { ChatButton } from '../shell/ChatButton'
 import { SkillEditSheet } from './SkillEditSheet'
+import { SkillGuide } from './SkillGuide'
 
 export function SkillScreen() {
   const { id = '' } = useParams<{ id: string }>()
@@ -50,6 +51,9 @@ export function SkillScreen() {
   const { skill, stage, xp, stageSessions, stageAvg, history, due, cards: skillCards } = view
   const year = Number(today().slice(0, 4))
   const card = due[0]
+  const sessionSummary = stage
+    ? ru.skills.sessionSummary(ru.stages[stage.key], stageSessions, stage.targetSessions, ru.common.minutes(stage.minutes))
+    : null
 
   const review = async (success: boolean) => {
     if (!card) return
@@ -82,44 +86,45 @@ export function SkillScreen() {
       }
     >
       {(stage || skill.goal) && (
-        <div className="grid grid-cols-2 gap-1">
+        <Card padding={1} className="flex flex-col gap-1">
           {stage && (
-            <EntityTile
-              wide={!skill.goal}
-              flipped={false}
-              color="var(--color-ring-green)"
-              label={`${ru.skills.startSession} · ${ru.stages[stage.key]}. ${ru.skills.sessionsProgress(stageSessions, stage.targetSessions)}`}
-              onPress={() => navigate(`/skill/${skill.id}/session`)}
-              leading={
-                <RingBadge
-                  size="var(--stride-list-icon)"
-                  value={{ ratio: stageSessions / Math.max(1, stage.targetSessions), hasPlan: true, color: 'var(--color-ring-green)' }}
-                  label={ru.skills.sessionsProgress(stageSessions, stage.targetSessions)}
-                >
-                  <Icon icon={Play} size={16} className="text-ring-green-label" />
-                </RingBadge>
-              }
-              title={ru.skills.startSession}
-              meta={<span className="truncate tabular-nums">{`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`}</span>}
-            />
+            <Button
+              size="small"
+              variant="ghost"
+              aria-label={`${ru.skills.startSession} · ${sessionSummary}`}
+              onClick={() => navigate(`/skill/${skill.id}/session`)}
+            >
+              <RingBadge
+                size="var(--stride-list-icon)"
+                value={{ ratio: stageSessions / Math.max(1, stage.targetSessions), hasPlan: true, color: 'var(--color-ring-green)' }}
+                label={ru.skills.sessionsProgress(stageSessions, stage.targetSessions)}
+              >
+                <Icon icon={Play} size={16} className="text-ring-green-label" />
+              </RingBadge>
+              <span className="flex flex-1 flex-col gap-0.5 text-left">
+                <span className="text-body text-ring-green-label">{ru.skills.startSession}</span>
+                <span className="text-caption font-normal text-pretty tabular-nums text-label-secondary">{sessionSummary}</span>
+              </span>
+            </Button>
           )}
           {skill.goal && (
-            <EntityTile
-              wide={!stage}
-              flipped={false}
-              color="var(--color-accent)"
-              label={`${ru.skill.goal}: ${skill.goal}`}
-              onPress={() => setEditing(true)}
-              leading={
-                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
-                  <Icon icon={Target} size={20} />
-                </span>
-              }
-              title={skill.goal}
-              meta={<span className="truncate">{ru.skill.goal}</span>}
-            />
+            <Button
+              size="small"
+              variant="ghost"
+              className={stage ? 'row-separator' : ''}
+              aria-label={`${ru.skill.goal}: ${skill.goal}`}
+              onClick={() => setEditing(true)}
+            >
+              <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <Icon icon={Target} size={20} />
+              </span>
+              <span className="flex flex-1 flex-col text-left">
+                <span className="text-caption text-label-secondary">{ru.skill.goal}</span>
+                <span className="break-words text-body text-label">{skill.goal}</span>
+              </span>
+            </Button>
           )}
-        </div>
+        </Card>
       )}
 
       {stageReady && stage && (
@@ -150,26 +155,7 @@ export function SkillScreen() {
         </Card>
       )}
 
-      <Card padding={2} className="flex flex-col gap-1.5 border border-ring-green/30 bg-ring-green/5">
-        <p className="flex items-center gap-1 text-caption font-bold text-ring-green-label">
-          <Icon icon={Gamepad2} size={16} className="shrink-0" />
-          <span>{ru.skills.coachGuide.title}</span>
-        </p>
-        <div className="flex flex-col gap-1 text-caption leading-relaxed text-label">
-          <p>{ru.skills.coachGuide.step1}</p>
-          <p>{ru.skills.coachGuide.step2}</p>
-          <p>{ru.skills.coachGuide.step3}</p>
-        </div>
-        <Button
-          size="small"
-          variant="secondary"
-          className="max-w-full self-start"
-          onClick={() => openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })}
-        >
-          <Icon icon={MessageCircle} size={16} />
-          {ru.skills.coachGuide.askCoach}
-        </Button>
-      </Card>
+      <SkillGuide key={skill.id} title={skill.title} canStart={stage !== null} />
 
       <SectionTitle>{ru.skill.plan}</SectionTitle>
       <Card padding={2}>

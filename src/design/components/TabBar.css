@@ -1,0 +1,45 @@
+.stride-tabs {
+  container: stride-tabs / inline-size;
+}
+
+.stride-tabs-track {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  min-height: var(--stride-tabbar-min-height);
+}
+
+.stride-tabs-short {
+  display: none;
+}
+
+/* Ширину сравниваем с кеглем подписей, а не с шириной устройства. */
+@container stride-tabs (width < 24em) {
+  .stride-tabs-full {
+    display: none;
+  }
+
+  .stride-tabs-short {
+    display: block;
+  }
+
+  /* Больше места для «Сегодня» и «Дневник», одинаковая ширина половин панели. */
+  .stride-tabs-track {
+    grid-template-columns: minmax(max-content, 1.3fr) minmax(max-content, 1fr) minmax(max-content, 0.85fr)
+      minmax(max-content, 1.3fr) minmax(max-content, 1fr);
+  }
+}
+
+/* При 200% на телефоне оставляем центр на месте, боковые вкладки читаются сверху вниз. */
+@container stride-tabs (width < 19.5em) {
+  .stride-tabs-track {
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: repeat(2, minmax(var(--stride-touch), auto));
+    row-gap: var(--stride-space-1);
+    border-radius: var(--stride-radius-tile);
+  }
+
+  .stride-tabs-chat {
+    grid-row: span 2;
+    padding-inline: var(--stride-space-1);
+  }
+}

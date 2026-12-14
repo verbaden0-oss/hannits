@@ -96,6 +96,7 @@ export const ruCommon = {
     journal: 'Дневник',
     recovery: 'Опора',
     chat: 'Чат',
+    chatLabel: 'Чат с Наставником',
     progress: 'Прогресс',
     profile: 'Профиль',
   },

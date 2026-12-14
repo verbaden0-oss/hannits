@@ -57,6 +57,7 @@ import type { CoachAction } from '../../engine/coach'
 import type { AgentInstrument, AgentLoop } from '../../engine/coach/agentDesk'
 import { AgentDeskCard } from './AgentDeskCard'
 import { TodayHero } from './TodayHero'
+import { useTodayTaskLink } from './todayTaskLink'
 import { HabitEditSheet } from './HabitEditSheet'
 import { WoopSheet } from './WoopSheet'
 import { HabitPlan } from './HabitPlan'
@@ -76,6 +77,7 @@ export function TodayScreen() {
   const m = useMotion()
   const view = useToday()
   const planDay = usePlanDay(view.date)
+  const openTask = useTodayTaskLink()
   const tasksLoaded = useTaskStore((state) => state.loaded)
   const coach = useCoach()
   const acceptProposal = useHabitStore((s) => s.acceptProposal)
@@ -110,7 +112,7 @@ export function TodayScreen() {
 
   const runNowStep = (step: NowStep) => {
     if (step.kind === 'habit' && step.id) void view.toggle(step.id)
-    else if (step.kind === 'task') navigate('/plan')
+    else if (step.kind === 'task' && step.id) openTask(step.id)
     else if (step.kind === 'practice' && step.id) navigate(`/skill/${step.id}/session`)
     else if (step.kind === 'reflection') setReviewOpen(true)
   }
@@ -328,6 +330,7 @@ export function TodayScreen() {
   return (
     <Screen
       title={title}
+      compactTitle={ru.screens.today}
       subtitle={subtitle}
       tabbed
       leading={<ProfileButton />}
@@ -354,6 +357,15 @@ export function TodayScreen() {
         </div>
       }
     >
+      <TodayHero
+        view={view}
+        day={planDay}
+        nowStep={nowStep}
+        nowReason={nowReason}
+        onNowAction={runNowStep}
+        onOpenTask={openTask}
+      />
+
       {coach.agentDesk && (
         <AgentDeskCard
           desk={coach.agentDesk}
@@ -367,8 +379,6 @@ export function TodayScreen() {
           onDiscussWeeklyBrief={(question) => openChatSheet({ prompt: question, mode: 'advisor_strategy' })}
         />
       )}
-
-      <TodayHero view={view} nowStep={nowStep} nowReason={nowReason} onNowAction={runNowStep} />
 
       {hasOverdueTasks && (
         <OverdueTasksNotice count={planDay.overdue.length} onOpen={() => setOverdueOpen(true)} />

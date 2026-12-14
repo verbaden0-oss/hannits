@@ -111,7 +111,7 @@ export function FlipTile({
   const face = `absolute inset-0 flex flex-col overflow-hidden rounded-tile ${padClass} backface-hidden`
 
   return (
-    <motion.div layout="position" transition={m.spring} className={['relative', wide ? 'col-span-2' : '', muted ? 'opacity-60' : ''].join(' ')} style={style}>
+    <motion.div layout="position" transition={m.spring} className={['relative', wide ? 'col-span-2' : '', muted ? 'saturate-50 [color:var(--stride-color-tile-caption)]' : ''].join(' ')} style={style}>
       <motion.div
         role="button"
         tabIndex={0}

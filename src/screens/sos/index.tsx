@@ -1,15 +1,14 @@
 import { useCallback, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Icon, IconButton, Screen, Slider } from '../../design/components'
+import { Button, IconButton, Screen, Slider } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { warmUpAudio } from '../../design/haptics'
 import { useWakeLock } from '../../design/wakeLock'
 import { useGoBack } from '../../design/navigation'
-import { today } from '../../engine/dates'
-import { useRecoveryStore } from '../../state/recovery'
-import { addUrge } from '../../state/urges'
+import { SosResult } from './SosResult'
 import { BreathWord, BreathingOrb, OrbSpace } from './BreathingOrb'
 import { StepProgress } from './StepProgress'
 import { WaitTimer } from './WaitTimer'
@@ -46,21 +45,23 @@ function StepText({ title, hint }: { title: string; hint: string }) {
 /** Экран «Серфинг тяги»: 4 шага вокруг дышащего шара, на каждом — одно действие; назад по шагам и быстрый выход. */
 export function SosScreen() {
   const goBack = useGoBack('/recovery')
-  const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
+  const navigate = useNavigate()
+  const fromRecovery = (useLocation().state as { from?: string } | null)?.from === '/recovery'
   const m = useMotion()
   const [phase, setPhase] = useState<Phase>('name')
   const [urge, setUrge] = useState('')
   const [intensity, setIntensity] = useState(6)
   const [emotion, setEmotion] = useState('')
   const [minutes, setMinutes] = useState(DEFAULT_MIN)
-  const waveOver = useCallback(() => setPhase('done'), [])
+  const endPause = useCallback(() => {
+    setPhase((current) => current === 'wait' ? 'done' : current)
+  }, [])
 
   useWakeLock(phase === 'breathe' || phase === 'wait')
 
-  const finish = () => {
-    addUrge({ date: today(), urge: urge.trim() || '—', intensity, emotion: emotion.trim() || null })
-    refreshUrges()
-    goBack()
+  const closeToRecovery = () => {
+    if (fromRecovery) goBack()
+    else navigate('/recovery', { replace: true, state: { dir: 'back' } })
   }
 
   const handleBack = () => {
@@ -77,8 +78,10 @@ export function SosScreen() {
     <Screen
       title={ru.sos.title}
       subtitle={stepNumber ? ru.plan.recovery.stepper.step(stepNumber, ACTIVE_PHASES.length) : undefined}
-      back={handleBack}
-      trailing={phase !== 'name' ? <IconButton icon={X} label={ru.common.close} tone="muted" onClick={() => goBack()} /> : undefined}
+      back={phase === 'done' ? undefined : handleBack}
+      trailing={phase !== 'name' && phase !== 'done' ? (
+        <IconButton icon={X} label={ru.sos.closeWithoutSaving} tone="muted" onClick={goBack} />
+      ) : undefined}
     >
       <StepProgress step={stepNumber ?? ACTIVE_PHASES.length} total={ACTIVE_PHASES.length} />
 
@@ -166,7 +169,7 @@ export function SosScreen() {
 
           {phase === 'wait' && (
             <>
-              <WaitTimer minutes={minutes} onDone={waveOver} />
+              <WaitTimer minutes={minutes} onDone={endPause} />
               <StepText title={ru.sos.waitTitle} hint={ru.sos.waitHint} />
               <Slider
                 label={ru.sos.minutesLabel}
@@ -176,24 +179,21 @@ export function SosScreen() {
                 onChange={setMinutes}
                 valueText={ru.common.minutes(minutes)}
               />
-              <Button variant="secondary" onClick={waveOver}>
+              <Button variant="secondary" onClick={endPause}>
                 {ru.sos.finishEarly}
               </Button>
             </>
           )}
 
           {phase === 'done' && (
-            <>
-              <OrbSpace size="var(--stride-dial-size-large)">
-                <BreathingOrb still={0.8}>
-                  <motion.span className="flex" variants={m.checkPop} initial="initial" animate="animate" transition={m.springGentle}>
-                    <Icon icon={Check} size={56} />
-                  </motion.span>
-                </BreathingOrb>
-              </OrbSpace>
-              <StepText title={ru.sos.doneTitle} hint={ru.sos.doneHint} />
-              <Button onClick={finish}>{ru.sos.finish}</Button>
-            </>
+            <SosResult
+              urge={urge}
+              intensity={intensity}
+              emotion={emotion}
+              onSaved={goBack}
+              onRepeat={() => setPhase('name')}
+              onClose={closeToRecovery}
+            />
           )}
         </motion.div>
       </AnimatePresence>

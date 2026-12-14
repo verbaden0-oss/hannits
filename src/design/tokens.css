@@ -61,9 +61,9 @@
   /* Текстовые варианты системных цветов: в светлой теме темнее (контраст ≥ 4.5:1, как accessible colors iOS) */
   --stride-color-danger: #d70015;
   --stride-color-warning: #c93400;
-  --stride-color-success: #248a3d;
+  --stride-color-success: #14652f;
   --stride-color-ring-red-label: #d30f45;
-  --stride-color-ring-green-label: #248a3d;
+  --stride-color-ring-green-label: var(--stride-color-success);
   --stride-color-ring-blue-label: #0071a4;
 
   /* Цвета привычек (выбор в конструкторе) — сочные, но мягче системных, под лавандовую палитру */
@@ -111,6 +111,10 @@
   --stride-tile-perspective: 900px;
   --stride-tile-check: 44px;     /* большая галочка на обороте плитки */
   --stride-tile-tint: 18%;       /* доля цвета привычки в фоне оборота */
+  --stride-habit-icon-tint: 16%;
+  --stride-habit-icon-color: 52%; /* остальное — цвет текста, чтобы знак читался на плашке */
+  --stride-color-tile-caption: color-mix(in srgb, var(--stride-color-label) 78%, var(--stride-color-card));
+  --stride-color-tile-streak: color-mix(in srgb, var(--stride-color-warning) 80%, var(--stride-color-label));
 
   /* Плавающий таб-бар: капсула над краем экрана и отдельная круглая «+» */
   --stride-tabbar-inset: 12px;
@@ -133,7 +137,8 @@
   /* Минимальная зона касания и высоты контролов */
   --stride-touch: 44px;
   --stride-button-height: 50px;
-  --stride-tabbar-height: 56px;
+  --stride-tabbar-min-height: max(56px, calc(var(--stride-space-4) + var(--stride-space-1) + var(--stride-text-tab-label-line)));
+  --stride-tabbar-height: var(--stride-tabbar-min-height);
   --stride-tab-orb: 34px;        /* круглая кнопка «Наставник» в таб-баре */
   --stride-tab-orb-lift: 11px;   /* насколько она выступает над строкой иконок */
   --stride-shadow-tabbar: 0 10px 32px var(--stride-color-glow), 0 2px 8px color-mix(in srgb, var(--stride-color-shadow) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 18%, transparent);
@@ -176,7 +181,7 @@
   --stride-shadow-track: inset 0 0 0 1px color-mix(in srgb, var(--stride-color-accent) 9%, transparent), inset 0 1px 2px color-mix(in srgb, var(--stride-color-shadow) 5%, transparent);
   --stride-shadow-segment: 0 0 0 1px var(--stride-color-control-edge), 0 3px 10px var(--stride-color-glow), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 20%, transparent);
   --stride-color-knob: #ffffff;
-  --stride-color-check-on: #ffffff; /* галочка на цветном кружке привычки */
+  --stride-color-check-on: #15132b; /* яркие цвета привычек и колец одинаковы в обеих темах */
   --stride-color-segment-active: #ffffff; /* активный сегмент: светлее дорожки */
   --stride-shadow-accent: 0 8px 22px color-mix(in srgb, var(--stride-color-accent) 30%, transparent), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 22%, transparent);
   --stride-shadow-knob: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12);
@@ -250,8 +255,9 @@
   --stride-color-danger: #ff6b6b;
   --stride-color-warning: #ffb347;
   --stride-color-success: #4ade80;
+  --stride-habit-icon-color: 78%;
   --stride-color-ring-red-label: #ff6b8b;
-  --stride-color-ring-green-label: #4ade80;
+  --stride-color-ring-green-label: var(--stride-color-success);
   --stride-color-ring-blue-label: #7dd8ff;
 }
 

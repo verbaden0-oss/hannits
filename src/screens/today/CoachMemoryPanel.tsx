@@ -44,10 +44,7 @@ export function CoachMemoryPanel({
     <div className="flex min-h-0 flex-1 flex-col justify-between gap-1.5">
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-0.5">
         {variant === 'page' && (
-          <div className="px-0.5">
-            <h2 className="text-title font-bold">{ru.coachAi.chat.memoryTitle}</h2>
-            <p className="text-caption text-label-secondary">{ru.coachAi.chat.memoryHint}</p>
-          </div>
+          <p className="px-0.5 text-caption text-label-secondary">{ru.coachAi.chat.memoryHint}</p>
         )}
         {memoryNotes.length === 0 ? (
           <Card padding={2}>

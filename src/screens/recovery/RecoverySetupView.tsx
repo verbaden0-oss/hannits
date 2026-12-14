@@ -4,7 +4,6 @@ import { Screen } from '../../design/components'
 import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
-import { MoodTracker } from './MoodTracker'
 import { RecoveryHero } from './RecoveryHero'
 import { EnableRecoveryTile } from './RecoveryTiles'
 
@@ -25,7 +24,6 @@ export function RecoverySetupView({
   return (
     <Screen
       title={ru.plan.recovery.title}
-      subtitle={ru.plan.recovery.subtitle}
       leading={<ProfileButton />}
       trailing={
         <div className="flex items-center">
@@ -43,7 +41,6 @@ export function RecoverySetupView({
         onRecordUrge={onOpenUrge}
       />
       <EnableRecoveryTile onEnable={onEnable} />
-      <MoodTracker />
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.intro}</p>
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
     </Screen>

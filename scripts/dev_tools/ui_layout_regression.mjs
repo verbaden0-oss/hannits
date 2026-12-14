@@ -1139,11 +1139,32 @@ async function verifyRecoveryFlows(page, baseUrl, report) {
   await moodTracker.getByText('Энергия: 3/5', { exact: true }).waitFor({ state: 'visible' })
   await moodTracker.getByText('Стресс: 2/5', { exact: true }).waitFor({ state: 'visible' })
 
+  const initialUrgeCount = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return db.urgesLog.count()
+  })
   await page.getByRole('button', { name: /^SOS · Серфинг тяги/ }).click()
   await page.waitForURL(/\/sos(?:$|[?#])/, { timeout: 5_000 })
   await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
-  await page.goBack()
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Завершить раньше', exact: true }).click()
+  await page.getByRole('heading', { name: 'Пауза завершена', exact: true }).waitFor({ state: 'visible', timeout: 5_000 })
+  report.scenarios.push(await auditLayout(page, '.overflow-y-auto', 'SOS neutral pause completion'))
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+  await page.getByText('Назови импульс', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 })
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Дальше', exact: true }).click()
+  await page.getByRole('button', { name: 'Завершить раньше', exact: true }).click()
+  await page.getByRole('button', { name: 'Закрыть без записи', exact: true }).click()
   await page.waitForURL(/\/recovery(?:$|[?#])/, { timeout: 5_000 })
+  const urgeCountAfterClose = await page.evaluate(async () => {
+    const { db } = await import('/src/db/schema.ts')
+    return db.urgesLog.count()
+  })
+  assert.equal(urgeCountAfterClose, initialUrgeCount, 'Repeating and closing SOS without saving must not create urge records.')
 
   await openTrainers(page)
   const trainersAudit = await auditLayout(page, '.overflow-y-auto', 'recovery trainers expanded')
@@ -1400,6 +1421,8 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
 
   const box = await chatDialog.boundingBox()
   assert.ok(box && box.height >= 840 && box.width >= 370, `Coach chat sheet should be full-screen (got ${JSON.stringify(box)}).`)
+  await chatDialog.getByRole('heading', { name: 'Давай знакомиться', exact: true }).waitFor({ state: 'visible', timeout: 5_000 })
+  assert.ok(await chatDialog.locator('.mentor-orbit[data-state="welcome"]').isVisible(), 'Coach welcome should display the orbit visual.')
 
   const chatAudit = await auditLayout(page, '[role="dialog"]', 'fullscreen coach chat sheet')
   report.scenarios.push(chatAudit)
@@ -1423,6 +1446,28 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
   await page.keyboard.press('Escape')
   await chatDialog.waitFor({ state: 'hidden', timeout: 5_000 })
 
+  // Страница /chat в обеих темах, при крупном шрифте и на компактной высоте 375×667.
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme })
+    for (const textScale of ['standard', 'large']) {
+      await page.goto(`${baseUrl}/chat`, { waitUntil: 'domcontentloaded' })
+      await page.locator('.mentor-panel').waitFor({ state: 'visible', timeout: 10_000 })
+      if (textScale === 'large') await page.addStyleTag({ content: textScaleCss })
+      await page.waitForTimeout(200)
+      if (shots) await page.screenshot({ path: join(shots, `chat-page-${theme}-${textScale}.png`) })
+      const pageAudit = await auditLayout(page, '.mentor-panel', `/chat page, ${theme}, ${textScale} text`)
+      report.scenarios.push(pageAudit)
+      console.log(`Passed ${pageAudit.label}`)
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.goto(`${baseUrl}/chat`, { waitUntil: 'domcontentloaded' })
+  await page.locator('.mentor-panel').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(200)
+  report.scenarios.push(await auditLayout(page, '.mentor-panel', '/chat page, compact 375x667'))
+  await page.setViewportSize({ width: 375, height: 844 })
+
   // Карта КПТ и память открываются по ссылке на источник ответа.
   await page.goto(`${baseUrl}/chat?open=formulation`, { waitUntil: 'domcontentloaded' })
   await page.getByRole('radio', { name: 'Память', exact: true }).click()
@@ -1430,7 +1475,7 @@ async function verifyCoachChatFlow(page, baseUrl, report) {
   await page.getByLabel('Например: по средам созвоны до 21:00').fill('Люблю короткие утренние шаги')
   await page.getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByText('Люблю короткие утренние шаги').first().waitFor({ state: 'visible', timeout: 5_000 })
-  const memoryAudit = await auditLayout(page, '.overflow-y-auto', 'coach memory page')
+  const memoryAudit = await auditLayout(page, '.mentor-panel', 'coach memory page')
   report.scenarios.push(memoryAudit)
   console.log(`Passed ${memoryAudit.label}`)
 }
@@ -1559,8 +1604,19 @@ async function verifyDeepSeekTileAdvice(page, baseUrl, report) {
   await page.getByRole('button', { name: 'Открыть чат с Наставником' }).first().click()
   const chatDialog = page.getByRole('dialog', { name: 'Наставник' })
   await chatDialog.waitFor({ state: 'visible', timeout: 5_000 })
-  // Быстрых кнопок под полем ввода в чате нет: вопрос человек пишет сам.
-  await chatDialog.locator('textarea').fill('Составь реалистичный план на сегодня из моих задач и привычек')
+  // Стартовые подсказки заполняют редактируемый черновик без автоотправки и не затирают свой текст.
+  const planStarter = chatDialog.getByRole('button', { name: 'Спланировать день', exact: true })
+  const thoughtStarter = chatDialog.getByRole('button', { name: 'Разобрать мысль', exact: true })
+  await planStarter.click()
+  const composer = chatDialog.locator('textarea')
+  assert.match(await composer.inputValue(), /^Помоги выбрать главное на сегодня/, 'Starter chip should populate editable draft.')
+  assert.equal(await planStarter.getAttribute('aria-pressed'), 'true', 'Active starter should report aria-pressed.')
+  assert.equal(adviceRequests.length, 1, 'Clicking a starter chip must not send a network request.')
+  await thoughtStarter.click()
+  assert.match(await composer.inputValue(), /^Хочу разобраться в одной мысли/, 'Switching starter should replace an untouched starter draft.')
+  assert.equal(adviceRequests.length, 1, 'Switching starter chips must not send a network request.')
+  await composer.fill('Составь реалистичный план на сегодня из моих задач и привычек')
+  assert.equal(await planStarter.isDisabled(), true, 'Custom draft text should protect against accidental starter overwrite.')
   await chatDialog.getByRole('button', { name: 'Отправить', exact: true }).click()
   await chatDialog.getByText(/Составь реалистичный план на сегодня/).waitFor({ state: 'visible', timeout: 5_000 })
   await chatDialog
@@ -1682,6 +1738,9 @@ async function verifyJournalFlow(page, baseUrl, report) {
       const shots = process.env.STRIDE_UI_SHOTS
       if (shots) await page.screenshot({ path: join(shots, `journal-${theme}-${textScale}.png`) })
       report.scenarios.push(await auditLayout(page, '.overflow-y-auto', `/journal, ${theme}, ${textScale} text`))
+      for (const word of ['Тяжело', 'Так себе', 'Норм', 'Хорошо', 'Отлично']) {
+        assert.equal(await page.getByRole('button', { name: word, exact: true }).isVisible(), true, `Mood option "${word}" must remain visible (${theme}, ${textScale}).`)
+      }
       report.scenarios.push(await auditLayout(page, 'nav', `tab bar, ${theme}, ${textScale} text`))
       await page.getByRole('button', { name: 'Обсудить с наставником' }).first().scrollIntoViewIfNeeded()
       await page.waitForTimeout(150)
@@ -1708,6 +1767,7 @@ async function verifyJournalFlow(page, baseUrl, report) {
   await waitForScreen(page, baseUrl, '/journal')
 
   // Заготовка → своя запись: тег, настроение и свежая карточка в ленте.
+  await page.getByRole('button', { name: 'Другие шаблоны', exact: true }).click()
   await page.getByRole('button', { name: /^Итоги дня\. / }).click()
   const form = page.getByRole('dialog', { name: 'Новая запись' })
   const text = form.getByLabel('Текст записи')
@@ -1883,6 +1943,15 @@ async function run() {
             const heatToggle = page.getByRole('button', { name: 'Весь год' })
             await heatToggle.click()
             assert.equal(await page.getByRole('button', { name: '12 недель' }).getAttribute('aria-pressed'), 'true', 'The activity map should switch to the full year.')
+            if (theme === 'light' && textScale === 'standard') {
+              const prevDay = page.getByRole('button', { name: 'Предыдущий день', exact: true })
+              const nextDay = page.getByRole('button', { name: 'Следующий день', exact: true })
+              assert.equal(await nextDay.isDisabled(), true, 'Future date next-day button must be disabled on today.')
+              await prevDay.click()
+              assert.equal(await nextDay.isDisabled(), false, 'Next-day button should become enabled after stepping back.')
+              await nextDay.click()
+              assert.equal(await nextDay.isDisabled(), true, 'Returning to today should disable next-day again.')
+            }
 
             const insightsToggle = page.getByRole('button', { name: 'Показать наблюдения' })
             if (await insightsToggle.count()) {

@@ -78,7 +78,7 @@ export function SafetyPlanSheet({ open, onClose, onUrge, practiceKey = 'safety' 
         <Button
           onClick={() => {
             onClose()
-            navigate('/sos')
+            navigate('/sos', { state: { from: '/recovery' } })
           }}
         >
           <Icon icon={Waves} size={20} />

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ru } from '../../content/ru'
 import { OrbitDial } from '../../design/components'
-import { hapticSuccess, playCompletionChime } from '../../design/haptics'
+import { hapticSelection, playCompletionChime } from '../../design/haptics'
 import { BreathWord, BreathingOrb, OrbSpace } from './BreathingOrb'
 
-/** Таймер ожидания спада волны: шар дышит внутри циферблата, дуга тает вместе со временем. */
+/** Таймер паузы сообщает только об истечении времени. */
 export function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void }) {
   const total = minutes * 60
   const [left, setLeft] = useState(total)
@@ -20,7 +20,7 @@ export function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => 
       if (rest === 0 && !done.current) {
         done.current = true
         clearInterval(id)
-        hapticSuccess()
+        hapticSelection()
         playCompletionChime()
         onDone()
       }

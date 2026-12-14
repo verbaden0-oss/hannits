@@ -2,8 +2,12 @@ import { useNavigate } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Icon, OrbitDial } from '../../design/components'
+import { openAddSheet } from '../../design/navigation'
 import type { NowStep, NowStepKind } from '../../engine/nowStep'
+import type { PlanDayView } from '../../state/planView'
 import type { TodayView } from '../../state/today'
+import { completeTodayTask } from '../plan/taskCompletion'
+import { taskButtonId } from './todayTaskLink'
 import { PlanCard } from './PlanCard'
 import { WeekStrip } from './WeekStrip'
 
@@ -21,14 +25,17 @@ function stepTitle(step: NowStep): string {
   return step.title
 }
 
-function stepHint(step: NowStep): string {
+function stepHint(step: NowStep): string | null {
+  if (step.kind === 'task' && step.at) return null
   if (step.kind === 'reflection') return ru.today.nowReflectionHint
   if (step.kind === 'rest') return ru.today.nowRestHint
   return step.at ? ru.today.nowAt(step.at) : ru.today.nowAnytime
 }
 
 export interface TodayHeroProps {
-  view: TodayView
+  view: Pick<TodayView, 'rings' | 'doneMinutes' | 'plannedMinutes' | 'doneHabits' | 'plannedHabits' | 'hasWeekHistory' | 'week'>
+  day: PlanDayView
+  onOpenTask: (id: string) => void
   /** Один шаг дня «Сейчас / Дальше»; rest — всё сделано; null — на сегодня ничего не запланировано. */
   nowStep: NowStep | null
   /** Совет Наставника именно к этому шагу. */
@@ -38,19 +45,20 @@ export interface TodayHeroProps {
 
 function Legend({ tone, label, value }: { tone: string; label: string; value: string }) {
   return (
-    <span className="flex min-w-0 items-center gap-0.5 text-caption">
-      <span className={['size-[var(--stride-history-dot)] shrink-0 rounded-full', tone].join(' ')} aria-hidden="true" />
-      <span className="text-label-secondary">{label}</span>
+    <span className="flex min-w-0 flex-wrap items-center gap-x-0.5 text-caption">
+      <span className="flex items-center gap-0.5 text-label-secondary">
+        <span className={['size-[var(--stride-history-dot)] shrink-0 rounded-full', tone].join(' ')} aria-hidden="true" />
+        {label}
+      </span>
       <span className="font-semibold tabular-nums">{value}</span>
     </span>
   )
 }
 
 /**
- * Герой «Сегодня» в стиле «Орбита»: кольцо-циферблат привычек (внутри — практика и рефлексия),
- * рядом один главный шаг дня с кнопкой, ниже — неделя и ближайшая задача.
+ * Шаг идёт первым и в порядке чтения. При нехватке места кольца переходят под него.
  */
-export function TodayHero({ view, nowStep, nowReason = null, onNowAction }: TodayHeroProps) {
+export function TodayHero({ view, day, nowStep, nowReason = null, onNowAction, onOpenTask }: TodayHeroProps) {
   const navigate = useNavigate()
   const { red, green, blue } = view.rings
   const practice = green.hasPlan ? ru.today.ringMinutes(view.doneMinutes, view.plannedMinutes) : ru.today.ringNothing
@@ -59,13 +67,62 @@ export function TodayHero({ view, nowStep, nowReason = null, onNowAction }: Toda
   const rest = nowStep?.kind === 'rest'
   const label = !nowStep ? ru.today.heroIdleLabel : rest ? ru.today.heroDoneLabel : nowStep.due ? ru.today.nowTitle : ru.today.nowLaterTitle
   const title = nowStep ? stepTitle(nowStep) : ru.today.heroIdleTitle
-  const hint = nowStep ? stepHint(nowStep) : ru.today.heroIdleHint
+  const hint = nowStep ? stepHint(nowStep) : null
   const action = nowStep ? STEP_ACTION[nowStep.kind] : null
+  const taskId = nowStep?.kind === 'task' ? nowStep.id : null
+  const plan = <PlanCard day={day} currentTaskId={taskId} onOpenTask={onOpenTask} />
 
   return (
-    <Card padding={2} className="flex flex-col gap-2">
-      {/* Крупный шрифт и длинный шаг не наезжают на кольцо: блок шага уходит под него */}
-      <div className="flex flex-wrap items-center gap-2">
+    <Card padding={2} className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <div className={['flex flex-col items-start gap-0.5', taskId ? 'w-full' : 'min-w-1/2 flex-1'].join(' ')}>
+          <span className="text-caption font-semibold uppercase text-accent">
+            {taskId && nowStep?.at ? ru.today.nowTaskTime(label, nowStep.at) : label}
+          </span>
+          <h2 id="today-step-title" className="max-w-full text-body font-bold wrap-anywhere">{title}</h2>
+          {hint && <span className="text-caption text-label-secondary">{hint}</span>}
+          <div className="mt-0.5 flex w-full flex-wrap gap-1">
+            {nowStep && action && (
+              <Button
+                id={taskId ? taskButtonId(taskId) : undefined}
+                aria-describedby="today-step-title"
+                size="small"
+                className="max-w-full grow"
+                onClick={() => onNowAction(nowStep)}
+              >
+                {action}
+              </Button>
+            )}
+            {taskId && (
+              <Button
+                variant="secondary"
+                size="small"
+                className="max-w-full grow"
+                aria-describedby="today-step-title"
+                onClick={() => void completeTodayTask(taskId)}
+              >
+                {ru.today.nowTaskDone}
+              </Button>
+            )}
+            {rest && (
+              <Button size="small" className="max-w-full grow" onClick={() => navigate('/journal')}>
+                {ru.today.heroOpenJournal}
+              </Button>
+            )}
+            {!nowStep && (
+              <Button size="small" className="max-w-full grow" onClick={() => openAddSheet({ create: 'task', date: day.date })}>
+                {ru.today.heroAddTask}
+              </Button>
+            )}
+          </div>
+          {nowReason && (
+            <span className="mt-0.5 flex items-start gap-0.5 text-caption text-label-secondary">
+              <Icon icon={Sparkles} size={14} className="mt-0.5 shrink-0 text-accent" />
+              <span>{nowReason}</span>
+            </span>
+          )}
+        </div>
+        {taskId && plan}
         <OrbitDial
           size="max(var(--stride-dial-size), calc(var(--stride-text-body) * 7.5))"
           main={{ ...red, color: 'var(--color-accent)' }}
@@ -89,36 +146,13 @@ export function TodayHero({ view, nowStep, nowReason = null, onNowAction }: Toda
             )
           }
         />
-        <div className="flex min-w-1/2 flex-1 flex-col items-start gap-0.5">
-          <span className="text-caption font-semibold uppercase text-accent">{label}</span>
-          <span className={['break-words font-bold', rest || !nowStep ? 'text-title' : 'text-body'].join(' ')}>{title}</span>
-          <span className="text-caption text-label-secondary">{hint}</span>
-          {nowReason && (
-            <span className="mt-0.5 flex items-start gap-0.5 text-caption text-label-secondary">
-              <Icon icon={Sparkles} size={14} className="mt-0.5 shrink-0 text-accent" />
-              <span>{nowReason}</span>
-            </span>
-          )}
-          {nowStep && action && (
-            <Button className="mt-1" onClick={() => onNowAction(nowStep)}>
-              {action}
-            </Button>
-          )}
-          {rest && (
-            <Button className="mt-1" onClick={() => navigate('/journal')}>
-              {ru.today.heroOpenJournal}
-            </Button>
-          )}
+        <div className="flex min-w-[min(100%,calc(var(--stride-text-caption)*7))] flex-1 flex-wrap gap-x-2 gap-y-0.5">
+          <Legend tone="bg-ring-green" label={ru.today.ringPractice} value={practice} />
+          <Legend tone="bg-ring-blue" label={ru.today.ringReflection} value={reflection} />
         </div>
       </div>
-
-      <div className="flex flex-wrap gap-x-2 gap-y-0.5">
-        <Legend tone="bg-ring-green" label={ru.today.ringPractice} value={practice} />
-        <Legend tone="bg-ring-blue" label={ru.today.ringReflection} value={reflection} />
-      </div>
-
+      {!taskId && plan}
       {view.hasWeekHistory && <WeekStrip days={view.week} />}
-      <PlanCard />
     </Card>
   )
 }

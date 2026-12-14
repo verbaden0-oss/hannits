@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
 import { hapticSelection } from '../haptics'
+import './Segmented.css'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -13,14 +14,21 @@ export interface SegmentedProps<T extends string> {
   value: T
   onChange: (value: T) => void
   label: string
+  /** Для четырёх разделов плана — два ряда, если подписи не помещаются в один. */
+  wrapAtLarge?: boolean
 }
 
 /** Сегментированный переключатель iOS: подложка переезжает пружиной. */
-export function Segmented<T extends string>({ options, value, onChange, label }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ options, value, onChange, label, wrapAtLarge }: SegmentedProps<T>) {
   const m = useMotion()
   const id = useId()
-  return (
-    <div role="radiogroup" aria-label={label} className="control-track flex rounded-full bg-fill p-0.5">
+  const responsive = wrapAtLarge && options.length === 4
+  const group = (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={['control-track rounded-full bg-fill p-0.5', responsive ? 'grid grid-cols-4' : 'flex'].join(' ')}
+    >
       {options.map((option) => {
         const active = option.value === value
         return (
@@ -52,7 +60,8 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
               onChange(option.value)
             }}
             className={[
-              'touch relative min-w-0 flex-1 rounded-full px-0.5 py-0.5 text-caption font-semibold whitespace-normal break-words transition-colors duration-200',
+              'touch relative min-w-0 flex-1 rounded-full px-0.5 py-0.5 text-caption font-semibold transition-colors duration-200',
+              responsive ? 'whitespace-nowrap' : 'whitespace-normal break-words',
               active ? 'text-segment-label' : 'text-label-secondary',
             ].join(' ')}
           >
@@ -69,4 +78,5 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
       })}
     </div>
   )
+  return responsive ? <div className="stride-sections text-caption">{group}</div> : group
 }

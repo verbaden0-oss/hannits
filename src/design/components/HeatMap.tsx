@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
+import { IconButton } from './IconButton'
 
 export interface HeatDay {
   date: string
@@ -19,6 +21,30 @@ export interface HeatMapProps {
   action?: ReactNode
 }
 
+/** Соседи определяются по календарю карты, включая дни без плана. Даты в будущем не участвуют. */
+export function heatSelection(days: readonly HeatDay[], selection?: string) {
+  const available = days.filter((day) => !day.future)
+  const max = available.at(-1)?.date
+  // До первого выбора показываем сегодняшний день. Пустая строка — поле очищено вручную.
+  const date = selection ?? max
+  const index = available.findIndex((day) => day.date === date)
+  const selectedDay = index < 0 ? undefined : available[index]
+  const formatted = date && max ? formatDate(date, Number(max.slice(0, 4))) : ''
+  const status = selectedDay
+    ? selectedDay.value === null
+      ? ru.progress.heatSelectedNone(formatted)
+      : ru.progress.heatSelected(formatted, `${Math.round(selectedDay.value * 100)}%`)
+    : date && max ? ru.progress.heatOutside(formatted) : ru.progress.heatHint
+  return {
+    min: available[0]?.date,
+    max,
+    selectedDay,
+    previous: index > 0 ? available[index - 1].date : undefined,
+    next: index >= 0 ? available[index + 1]?.date : undefined,
+    status,
+  }
+}
+
 function cellColor(value: number | null): string {
   if (value === null) return 'var(--color-fill)'
   if (value <= 0) return 'color-mix(in srgb, var(--color-accent) 12%, var(--color-fill))'
@@ -34,16 +60,27 @@ function cellColor(value: number | null): string {
 export function HeatMap({ days, label, stretch = false, action }: HeatMapProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState<HeatDay | null>(null)
+  const selectedCell = useRef<HTMLSpanElement>(null)
+  const [date, setDate] = useState<string>()
   const statusId = useId()
   const dateId = useId()
-  const selectedDay = days.find((day) => day.date === selected?.date) ?? null
-  const availableDays = days.filter((day) => !day.future)
+  const { min, max, selectedDay, previous, next, status } = heatSelection(days, date)
 
-  useEffect(() => {
+  // Двигаем только горизонтальную ленту, сохраняя позицию экрана и фокус на кнопке.
+  useLayoutEffect(() => {
     const el = scroller.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [days.length])
+    if (!el || stretch) return
+    const cell = selectedCell.current
+    if (!cell) {
+      el.scrollLeft = el.scrollWidth
+      return
+    }
+    const view = el.getBoundingClientRect()
+    const rect = cell.getBoundingClientRect()
+    if (rect.left < view.left + rect.width || rect.right > view.right - rect.width) {
+      el.scrollLeft += rect.left - view.left - (view.width - rect.width) / 2
+    }
+  }, [stretch, days.length, selectedDay?.date])
 
   const weeks: HeatDay[][] = []
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7))
@@ -64,7 +101,7 @@ export function HeatMap({ days, label, stretch = false, action }: HeatMapProps) 
       }
     }
     const day = days.find((d) => d.date === best?.dataset.day)
-    if (day && !day.future) setSelected(day)
+    if (day && !day.future) setDate(day.date)
   }
 
   return (
@@ -86,18 +123,25 @@ export function HeatMap({ days, label, stretch = false, action }: HeatMapProps) 
                 className={['flex flex-col', stretch ? 'flex-1 gap-0.5' : 'w-[var(--stride-heat-cell)] gap-[var(--stride-heat-gap)]'].join(' ')}
               >
                 {/* Название месяца шире клетки: оно не должно раздвигать колонку */}
-                <span className="h-[var(--stride-text-tab-label-line)] w-0 whitespace-nowrap text-tab-label text-label-secondary" aria-hidden="true">
+                <span
+                  className={[
+                    'h-[var(--stride-text-tab-label-line)] w-0 whitespace-nowrap text-tab-label text-label-secondary',
+                    stretch && wi >= weeks.length - 2 ? 'flex justify-end self-end' : '',
+                  ].join(' ')}
+                  aria-hidden="true"
+                >
                   {showMonth ? ru.months[Number(first.date.slice(5, 7)) - 1] : ''}
                 </span>
                 {week.map((day) => (
                   <span
                     key={day.date}
+                    ref={selectedDay === day ? selectedCell : undefined}
                     data-day={day.date}
                     className={[
                       stretch
                         ? 'aspect-square w-full rounded-[calc(var(--stride-heat-radius)*2)]'
                         : 'size-[var(--stride-heat-cell)] rounded-[var(--stride-heat-radius)]',
-                      selected?.date === day.date ? 'ring-2 ring-label' : '',
+                      selectedDay === day ? 'ring-2 ring-label' : '',
                       day.future ? 'opacity-40' : '',
                     ].join(' ')}
                     style={{ backgroundColor: cellColor(day.value) }}
@@ -109,8 +153,45 @@ export function HeatMap({ days, label, stretch = false, action }: HeatMapProps) 
         </div>
       </div>
 
+      <div className="flex flex-col gap-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <label htmlFor={dateId} className="flex-1 px-0.5 text-caption text-label-secondary">
+            {ru.progress.heatDate}
+          </label>
+          {action}
+        </div>
+        <div className="flex items-center gap-1">
+          <IconButton
+            icon={ChevronLeft}
+            label={ru.progress.heatPrevious}
+            disabled={!previous}
+            onClick={() => previous && setDate(previous)}
+          />
+          <input
+            id={dateId}
+            type="date"
+            className="field min-w-0 flex-1 px-1 text-center"
+            min={min}
+            max={max}
+            value={selectedDay?.date ?? ''}
+            disabled={!max}
+            aria-describedby={statusId}
+            onChange={(event) => {
+              const value = event.currentTarget.value
+              if (!value || days.some((day) => !day.future && day.date === value)) setDate(value)
+            }}
+          />
+          <IconButton
+            icon={ChevronRight}
+            label={ru.progress.heatNext}
+            disabled={!next}
+            onClick={() => next && setDate(next)}
+          />
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-        <p id={statusId} className="flex min-w-0 items-center gap-1 text-caption" aria-live="polite">
+        <p id={statusId} className="flex min-w-0 items-center gap-1 text-caption" role="status" aria-live="polite" aria-atomic="true">
           {selectedDay && (
             <span
               className="size-[var(--stride-heat-cell)] shrink-0 rounded-[var(--stride-heat-radius)]"
@@ -119,41 +200,16 @@ export function HeatMap({ days, label, stretch = false, action }: HeatMapProps) 
             />
           )}
           <span className={selectedDay ? 'font-medium' : 'text-label-secondary'}>
-            {selectedDay
-              ? selectedDay.value === null
-                ? ru.progress.heatSelectedNone(formatDate(selectedDay.date))
-                : ru.progress.heatSelected(formatDate(selectedDay.date), `${Math.round(selectedDay.value * 100)}%`)
-              : ru.progress.heatHint}
+            {status}
           </span>
         </p>
 
-        <div className="ml-auto flex shrink-0 items-center gap-0.5 text-caption text-label-secondary" aria-hidden="true">
+        <div className="ml-auto flex max-w-full items-center gap-0.5 text-caption text-label-secondary" aria-hidden="true">
           <span className="mr-0.5">{ru.progress.heatLegendLess}</span>
           {[0, 0.25, 0.5, 0.75, 1].map((v) => (
             <span key={v} className="size-[var(--stride-heat-cell)] rounded-[var(--stride-heat-radius)]" style={{ backgroundColor: cellColor(v) }} />
           ))}
           <span className="ml-0.5">{ru.progress.heatLegendMore}</span>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-0.5">
-        <label htmlFor={dateId} className="px-0.5 text-caption text-label-secondary">
-          {ru.progress.heatDate}
-        </label>
-        {/* Поле и кнопка одной высоты; крупному шрифту не хватило ширины — кнопка уходит ниже */}
-        <div className="flex flex-wrap items-stretch gap-1">
-          <input
-            id={dateId}
-            type="date"
-            className="field min-w-1/2 flex-1"
-            min={availableDays[0]?.date}
-            max={availableDays.at(-1)?.date}
-            value={selectedDay?.date ?? ''}
-            disabled={availableDays.length === 0}
-            aria-describedby={statusId}
-            onChange={(event) => setSelected(availableDays.find((day) => day.date === event.target.value) ?? null)}
-          />
-          {action}
         </div>
       </div>
     </div>

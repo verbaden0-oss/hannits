@@ -3,11 +3,10 @@ import { ru } from '../../content/ru'
 import { Button, Sheet, Slider } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
 import { detectCrisis } from '../../engine/coach/crisis'
-import { today } from '../../engine/dates'
 import { useRecoveryStore } from '../../state/recovery'
-import { addUrge } from '../../state/urges'
 import { useUiStore } from '../../state/ui'
 import { CrisisCard } from './CrisisCard'
+import { useUrgeSave } from './useUrgeSave'
 
 export interface QuickUrgeSheetProps {
   open: boolean
@@ -16,7 +15,8 @@ export interface QuickUrgeSheetProps {
 
 /** Быстрый замер тяги: сила, что тянет и что под этим. Запись попадает в журнал тяги. */
 export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
-  const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
+  const copy = ru.plan.recovery.urge
+  const { save, reset, status, busy } = useUrgeSave()
   const supportContact = useRecoveryStore((s) => s.plan.supportContact)
   const toast = useUiStore((s) => s.toast)
   const [intensity, setIntensity] = useState(5)
@@ -30,43 +30,25 @@ export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
     setUrge('')
     setEmotion('')
     setCrisisActive(false)
-  }, [open])
+    reset()
+  }, [open, reset])
 
-  const save = async () => {
+  const submit = async (withChat: boolean) => {
     const what = urge.trim()
-    if (!what) return
-    const em = emotion.trim() || null
-    await addUrge({ date: today(), urge: what, intensity, emotion: em })
-    refreshUrges()
-    if (detectCrisis([what, em ?? ''].join(' '), ru.coachAi.lexicon.crisis)) {
-      setCrisisActive(true)
-      return
-    }
-    toast(ru.plan.recovery.urge.saved)
+    if (!what || busy) return
+    const crisis = detectCrisis(`${what} ${emotion.trim()}`, ru.coachAi.lexicon.crisis)
+    setCrisisActive(crisis)
+    if (!(await save(what, intensity, emotion))) return
+    toast(copy.saved)
+    if (crisis) return
     onClose()
-  }
-
-  const saveAndChat = async () => {
-    const what = urge.trim()
-    if (!what) return
-    const em = emotion.trim() || null
-    await addUrge({ date: today(), urge: what, intensity, emotion: em })
-    refreshUrges()
-    if (detectCrisis([what, em ?? ''].join(' '), ru.coachAi.lexicon.crisis)) {
-      setCrisisActive(true)
-      return
-    }
-    toast(ru.plan.recovery.urge.saved)
-    onClose()
-    openChatSheet({
-      mode: 'urge_surfing',
-      prompt: ru.plan.recovery.urge.chatPrompt(intensity, what),
-    })
+    if (withChat) openChatSheet({ mode: 'urge_surfing', prompt: copy.chatPrompt(intensity, what) })
   }
 
   return (
-    <Sheet open={open} onClose={onClose} label={ru.plan.recovery.urge.title}>
+    <Sheet open={open} onClose={() => { if (status !== 'saving') onClose() }} label={copy.title}>
       <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-1.5">
         <h2 className="text-title font-bold">{ru.plan.recovery.urge.title}</h2>
         <p className="text-body text-label-secondary">{ru.plan.recovery.urge.hint}</p>
         <Slider
@@ -100,15 +82,19 @@ export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
             aria-label={ru.plan.recovery.urge.emotionLabel}
           />
         </label>
-        {crisisActive && <CrisisCard supportContact={supportContact} onClose={() => setCrisisActive(false)} />}
-        <div className="flex flex-col gap-1">
-          <Button onClick={() => void save()} disabled={!urge.trim()}>
-            {ru.plan.recovery.urge.save}
-          </Button>
-          <Button variant="secondary" onClick={() => void saveAndChat()} disabled={!urge.trim()}>
-            {ru.plan.recovery.urge.saveAndChat}
-          </Button>
-        </div>
+        </fieldset>
+        {crisisActive && <CrisisCard supportContact={supportContact} onClose={status === 'saved' ? onClose : undefined} />}
+        {status === 'failed' && <p role="alert" className="text-body text-danger">{copy.saveFailed}</p>}
+        {status !== 'saved' && (
+          <div className="flex flex-col gap-1">
+            <Button onClick={() => void submit(false)} disabled={busy || !urge.trim()} aria-busy={busy}>
+              {busy ? copy.saving : status === 'failed' ? copy.retrySave : copy.save}
+            </Button>
+            <Button variant="secondary" onClick={() => void submit(true)} disabled={busy || !urge.trim()}>
+              {copy.saveAndChat}
+            </Button>
+          </div>
+        )}
       </div>
     </Sheet>
   )
