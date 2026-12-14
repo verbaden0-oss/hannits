@@ -81,7 +81,7 @@ export function CoachComposer({
               animate={m.reduced ? undefined : { scale: draft.trim().length >= 2 && !sending ? 1 : 0.94 }}
               transition={m.spring}
               aria-label={ru.coachAi.chat.send}
-              className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40"
+              className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent control-primary"
             >
               <Icon icon={Send} size={18} />
             </motion.button>

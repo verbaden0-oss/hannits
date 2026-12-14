@@ -58,7 +58,7 @@ export function SyncPanel() {
               </span>
             </div>
             <div className="flex gap-1">
-              <Button variant="secondary" className="flex-1 bg-card" disabled={syncing} onClick={() => void syncNow()}>
+              <Button variant="secondary" className="flex-1" disabled={syncing} onClick={() => void syncNow()}>
                 <Icon icon={RefreshCw} size={18} />
                 {ru.sync.syncNow}
               </Button>

@@ -14,7 +14,6 @@ export function LogicTrainerTile({
   const meta = copy.tileMeta(completedRounds)
   return (
     <EntityTile
-      size="compact"
       flipped={false}
       color="var(--color-ring-green)"
       label={`${copy.tileTitle}. ${meta}`}
@@ -24,7 +23,7 @@ export function LogicTrainerTile({
         </span>
       }
       title={copy.tileTitle}
-      meta={<span className="line-clamp-2">{meta}</span>}
+      meta={<span className="line-clamp-2">{ru.plan.recovery.tile.trainerLogicMeta(completedRounds)}</span>}
       onPress={() => {
         haptic()
         onOpen()

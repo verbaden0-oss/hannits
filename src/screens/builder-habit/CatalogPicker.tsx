@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import type { CatalogItem, Category } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Chip, HabitIcon, Icon } from '../../design/components'
+import { Button, Chip, HabitIcon, Icon } from '../../design/components'
 import type { HabitGoalSeed } from '../../engine/creatorSuggestions'
 import { CATEGORY_ORDER, categoryColor, searchCatalog, useCatalog } from '../../state/catalog'
 
@@ -38,13 +38,13 @@ export function CatalogPicker({ selectedId, onSelect, onCustom, limit = 40, sear
   return (
     <div className="flex flex-col gap-2">
       {goalSeeds.length > 0 && (
-        <section className="flex flex-col gap-1 rounded-card bg-fill p-1.5" aria-label={ru.habitBuilder.goalSeedTitle}>
+        <section className="surface flex flex-col gap-1 rounded-card p-2" aria-label={ru.habitBuilder.goalSeedTitle}>
           <div>
             <p className="text-body font-semibold">{ru.habitBuilder.goalSeedTitle}</p>
             <p className="text-caption text-label-secondary">{ru.habitBuilder.goalSeedHint}</p>
           </div>
           <select
-            className="field bg-card"
+            className="field bg-inset"
             value={selectedGoalId}
             onChange={(event) => setSelectedGoalId(event.target.value)}
             aria-label={ru.habitBuilder.goalSeedSelect}
@@ -55,30 +55,21 @@ export function CatalogPicker({ selectedId, onSelect, onCustom, limit = 40, sear
             ))}
           </select>
           {selectedGoalSeed && (
-            <div className="flex flex-col gap-0.5 rounded-card bg-card p-1.5">
+            <div className="flex flex-col gap-0.5 rounded-card bg-inset p-1.5">
               <p className="text-caption font-semibold text-label-secondary">{ru.habitBuilder.goalSeedSource(selectedGoalSeed.goalTitle)}</p>
               <p className="text-body font-semibold">{selectedGoalSeed.action}</p>
               <p className="text-caption text-label-secondary">{ru.habitBuilder.goalSeedActionHint}</p>
-              <button
-                type="button"
-                onClick={() => onGoalSeed(selectedGoalSeed.action)}
-                className="touch self-start rounded-button bg-accent px-1.5 py-1 text-body font-semibold text-on-accent"
-              >
+              <Button size="small" className="self-start" onClick={() => onGoalSeed(selectedGoalSeed.action)}>
                 {ru.habitBuilder.useGoalSeed}
-              </button>
+              </Button>
             </div>
           )}
         </section>
       )}
       {goalSeeds.length > 0 && (
-        <button
-          type="button"
-          className="touch self-start text-body font-medium text-accent"
-          onClick={() => setCatalogOpen((open) => !open)}
-          aria-expanded={catalogOpen}
-        >
+        <Button size="small" variant="secondary" className="self-start" onClick={() => setCatalogOpen((open) => !open)} aria-expanded={catalogOpen}>
           {catalogOpen ? ru.habitBuilder.closeCatalog : ru.habitBuilder.openCatalog}
-        </button>
+        </Button>
       )}
       {onCustom && !catalogVisible && (
         <button

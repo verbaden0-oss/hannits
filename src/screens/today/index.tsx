@@ -344,7 +344,7 @@ export function TodayScreen() {
             aria-label={ru.today.sosOpen}
             className="touch flex items-center justify-center"
           >
-            <span className="flex h-[var(--stride-chip-height)] items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-bold text-label">
+            <span className="control-soft flex h-[var(--stride-icon-button)] items-center gap-0.5 rounded-full bg-accent-soft px-1.5 text-caption font-bold text-accent">
               <Icon icon={LifeBuoy} size={18} />
               {ru.today.sosQuick}
             </span>
@@ -409,16 +409,9 @@ export function TodayScreen() {
               ))}
           </div>
           {view.others.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                haptic()
-                setShowOthers((v) => !v)
-              }}
-              className="touch self-start px-1 text-caption font-semibold text-accent"
-            >
+            <Button size="small" variant="secondary" className="self-start" aria-expanded={showOthers} onClick={() => setShowOthers((v) => !v)}>
               {showOthers ? ru.today.notTodayHide : ru.today.notTodayShow(view.others.length)}
-            </button>
+            </Button>
           )}
         </section>
       )}
@@ -571,7 +564,6 @@ export function TodayScreen() {
             <HabitPlan habit={detailsRow.habit} />
             <Button
               variant="secondary"
-              className="bg-inset"
               onClick={() => {
                 setReturnToDetailsId(detailsRow.habit.id)
                 setWoopId(detailsRow.habit.id)
@@ -602,7 +594,6 @@ export function TodayScreen() {
             </Button>
             <Button
               variant="secondary"
-              className="bg-inset text-label"
               onClick={() => {
                 const habitId = skipRow.habit.id
                 setSkipHabitId(null)

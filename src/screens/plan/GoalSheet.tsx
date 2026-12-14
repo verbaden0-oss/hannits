@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronDown, ChevronUp, Plus, Trash2, X } from 'lucide-react'
+import { Check, Plus, Trash2, X } from 'lucide-react'
 import type { Goal } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Button, ConfirmSheet, Icon, Sheet } from '../../design/components'
+import { Button, ConfirmSheet, Disclosure, Icon, IconButton, Sheet } from '../../design/components'
 import { goalCreatorSeeds } from '../../engine/creatorSuggestions'
 import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
@@ -191,18 +191,10 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
           </section>
         )}
 
-        <button
-          type="button"
-          onClick={() => setAdvanced((v) => !v)}
-          aria-expanded={advanced}
-          className="touch flex items-center gap-1 self-start text-body font-medium text-accent"
-        >
-          <Icon icon={advanced ? ChevronUp : ChevronDown} size={18} />
-          {moreLabel}
-        </button>
+        <Disclosure open={advanced} onToggle={() => setAdvanced((v) => !v)} label={moreLabel} controls={`${formId}-more`} />
 
         {advanced && (
-          <div className="flex flex-col gap-1.5">
+          <div id={`${formId}-more`} className="flex flex-col gap-1.5">
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.whyLabel}</span>
               <textarea
@@ -286,14 +278,13 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                         </span>
                       </button>
                       <span className={['flex-1 text-body', milestone.done ? 'text-label-secondary line-through' : ''].join(' ')}>{milestone.title}</span>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={X}
+                        tone="muted"
+                        iconSize={16}
+                        label={`${ru.plan.task.delete}: ${milestone.title}`}
                         onClick={() => void removeMilestone(goal.id, milestone.id).catch(() => toast(ru.common.saveError))}
-                        aria-label={`${ru.plan.task.delete}: ${milestone.title}`}
-                        className="touch flex items-center justify-center text-label-secondary"
-                      >
-                        <Icon icon={X} size={18} />
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -306,14 +297,13 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                         <Icon icon={Check} size={15} strokeWidth={3} />
                       </span>
                       <span className="flex-1 text-body">{milestone}</span>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={X}
+                        tone="muted"
+                        iconSize={16}
+                        label={`${ru.plan.task.delete}: ${milestone}`}
                         onClick={() => setDraftMilestones((prev) => [...prev.slice(0, i), ...prev.slice(i + 1)])}
-                        aria-label={`${ru.plan.task.delete}: ${milestone}`}
-                        className="touch flex items-center justify-center text-label-secondary"
-                      >
-                        <Icon icon={X} size={18} />
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -333,7 +323,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                   placeholder={ru.plan.goal.milestonePlaceholder}
                   aria-label={ru.plan.goal.addMilestone}
                 />
-                <Button variant="secondary" className="shrink-0 bg-inset" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
+                <Button variant="secondary" className="shrink-0" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
                   <Icon icon={Plus} size={20} />
                 </Button>
               </div>
@@ -342,35 +332,37 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
         )}
 
         {goal && (
-          <div className="row-separator mt-1 flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
+          <div className="row-separator mt-1 flex flex-wrap items-center gap-1 pt-1.5">
+            <Button
+              size="small"
+              variant="secondary"
+              className="max-w-full"
               onClick={() => {
                 void setStatus(goal.id, done ? 'active' : 'done').then(() => {
                   toast(ru.plan.goal.saved)
                   onDone()
                 }).catch(() => toast(ru.common.saveError))
               }}
-              className="touch text-body font-medium text-accent"
             >
               {done ? ru.plan.goal.reopen : ru.plan.goal.markDone}
-            </button>
+            </Button>
             {onAddTask && (
-              <button
-                type="button"
+              <Button
+                size="small"
+                variant="secondary"
+                className="max-w-full"
                 onClick={() => {
                   onDone()
                   onAddTask(goal)
                 }}
-                className="touch text-body font-medium text-accent"
               >
                 {ru.plan.goal.addTask}
-              </button>
+              </Button>
             )}
-            <button type="button" onClick={() => setConfirmDelete(true)} className="touch ml-auto flex items-center gap-0.5 text-body font-medium text-danger">
+            <Button size="small" variant="danger" className="ml-auto" onClick={() => setConfirmDelete(true)}>
               <Icon icon={Trash2} size={18} />
               {ru.plan.goal.delete}
-            </button>
+            </Button>
           </div>
         )}
       </form>

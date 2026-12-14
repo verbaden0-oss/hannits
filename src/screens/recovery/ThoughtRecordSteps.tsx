@@ -1,7 +1,7 @@
 import { Loader2, ScanSearch, X } from 'lucide-react'
 import type { RecoveryPlan } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Button, Card, Chip, Icon } from '../../design/components'
+import { Button, Card, Chip, Icon, IconButton } from '../../design/components'
 import { DISTORTIONS } from '../../engine/coach/distortions'
 import { CrisisCard } from './CrisisCard'
 import { ThoughtInsight } from './ThoughtInsight'
@@ -94,7 +94,6 @@ export function ThoughtRecordSteps({
               {!analyzing && (
                 <Button
                   variant="secondary"
-                  className="bg-inset text-accent"
                   disabled={!isCrackActive}
                   onClick={onCrackThought}
                 >
@@ -143,14 +142,7 @@ export function ThoughtRecordSteps({
                     <span className="text-body font-semibold">
                       {ru.coachAi.thought.manualDistortionsTitle}
                     </span>
-                    <button
-                      type="button"
-                      onClick={onHideManualChips}
-                      aria-label={ru.common.cancel}
-                      className="touch flex items-center justify-center text-label-secondary"
-                    >
-                      <Icon icon={X} size={16} />
-                    </button>
+                    <IconButton icon={X} iconSize={16} tone="muted" label={ru.common.cancel} onClick={onHideManualChips} />
                   </div>
                   <p className="text-caption text-label-secondary">
                     {ru.coachAi.thought.manualDistortionsHint}

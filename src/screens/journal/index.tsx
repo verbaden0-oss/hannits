@@ -1,12 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { Flame, Plus, RotateCcw, Search, X } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Chip, ConfirmSheet, EntityTile, HabitIcon, Icon, Screen, habitColor } from '../../design/components'
-import { haptic } from '../../design/haptics'
-import { useMotion } from '../../design/motion'
+import { Button, Card, Chip, ConfirmSheet, EntityTile, HabitIcon, Icon, IconButton, Screen, habitColor } from '../../design/components'
 import { addDays, currentHour, today } from '../../engine/dates'
 import { daypartOf } from '../../engine/daypart'
 import { filterJournal, groupJournalByDay, journalAverage, journalMoodTrend, journalStreak, journalTags } from '../../engine/journal'
@@ -22,25 +18,6 @@ import { JOURNAL_TEMPLATES } from './templates'
 
 /** Сколько текста записи уходит Наставнику в разбор. */
 const DISCUSS_LENGTH = 900
-
-function HeaderButton({ icon, size, label, onClick }: { icon: LucideIcon; size: number; label: string; onClick: () => void }) {
-  const m = useMotion()
-  return (
-    <motion.button
-      type="button"
-      whileTap={m.pressIcon.whileTap}
-      transition={m.spring}
-      onClick={() => {
-        haptic()
-        onClick()
-      }}
-      aria-label={label}
-      className="touch flex items-center justify-center text-accent"
-    >
-      <Icon icon={icon} size={size} />
-    </motion.button>
-  )
-}
 
 /** Вкладка «Дневник»: записи о мыслях и днях, настроение за две недели и разбор записи с Наставником. */
 export function JournalScreen() {
@@ -104,9 +81,9 @@ export function JournalScreen() {
       trailing={
         <div className="flex shrink-0 items-center">
           {entries.length > 0 && (
-            <HeaderButton
+            <IconButton
               icon={searchOpen ? X : Search}
-              size={20}
+              tone={searchOpen ? 'muted' : 'accent'}
               label={searchOpen ? ru.common.close : ru.common.search}
               onClick={() => {
                 setSearchOpen(!searchOpen)
@@ -115,7 +92,7 @@ export function JournalScreen() {
             />
           )}
           <ChatButton />
-          <HeaderButton icon={Plus} size={24} label={ru.journal.newEntry} onClick={() => openComposer()} />
+          <IconButton icon={Plus} iconSize={21} label={ru.journal.newEntry} onClick={() => openComposer()} />
         </div>
       }
     >
@@ -174,7 +151,7 @@ export function JournalScreen() {
       )}
 
       {tags.length > 0 && (
-        <div className="no-scrollbar -mx-2 flex gap-1 overflow-x-auto px-2">
+        <div className="no-scrollbar -mx-2 -my-1 flex gap-1 overflow-x-auto px-2 py-1">
           <Chip selected={activeTag === null} onClick={() => setTag(null)} className="text-caption font-semibold">
             {ru.journal.allTags}
           </Chip>
@@ -189,7 +166,7 @@ export function JournalScreen() {
       {failed && (
         <Card className="flex flex-col items-center gap-1 text-center">
           <p role="status" className="text-caption text-label-secondary">{ru.journal.loadError}</p>
-          <Button variant="ghost" onClick={() => void load()}>
+          <Button size="small" variant="secondary" onClick={() => void load()}>
             <Icon icon={RotateCcw} size={17} />
             {ru.common.retry}
           </Button>

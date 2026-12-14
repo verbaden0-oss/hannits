@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { RotateCcw } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { TherapySessionMode } from '../../db/types'
-import { Icon, Screen } from '../../design/components'
-import { haptic } from '../../design/haptics'
-import { useMotion } from '../../design/motion'
+import { IconButton, Screen } from '../../design/components'
 import type { ChatThoughtContext } from '../../design/navigation'
 import { useCoach } from '../../state/coach'
 import { useCoachAiStore } from '../../state/coachAi'
@@ -24,7 +21,6 @@ interface ChatLocationState {
 export function ChatScreen() {
   const navigate = useNavigate()
   const location = useLocation()
-  const m = useMotion()
   const coach = useCoach()
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
@@ -61,19 +57,12 @@ export function ChatScreen() {
       subtitle={ru.coachAi.chat.subtitle}
       back={memoryOpen ? () => setMemoryOpen(false) : '/today'}
       trailing={
-        <motion.button
-          type="button"
-          whileTap={m.pressIcon.whileTap}
-          transition={m.spring}
-          onClick={() => {
-            haptic()
-            void startNewSession(activeMode)
-          }}
-          aria-label={ru.coachAi.chat.therapy.newSession}
-          className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-fill text-label-secondary"
-        >
-          <Icon icon={RotateCcw} size={17} />
-        </motion.button>
+        <IconButton
+          icon={RotateCcw}
+          iconSize={17}
+          label={ru.coachAi.chat.therapy.newSession}
+          onClick={() => void startNewSession(activeMode)}
+        />
       }
     >
       {sessionMissing && (

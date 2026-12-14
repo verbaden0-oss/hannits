@@ -79,7 +79,7 @@ export function AccountForm({ onDone, allowRegistration = false, onBusyChange }:
         <Button onClick={() => void resolve('replace')} disabled={busy}>
           {ru.sync.otherDataReplace}
         </Button>
-        <Button variant="secondary" className="bg-inset" onClick={() => void resolve('merge')} disabled={busy}>
+        <Button variant="secondary" onClick={() => void resolve('merge')} disabled={busy}>
           {ru.sync.otherDataMerge}
         </Button>
         <Toggle checked={includePrivate} onChange={setIncludePrivate} disabled={busy} label={ru.sync.otherDataIncludePrivate}>

@@ -23,9 +23,9 @@ const MAIN_STROKE = 6
 const TICKS = 60
 const TICK_OUTER = 49.5
 const TICK_INNER = 46.5
-const INNER_R = 32
-const INNER_STEP = 6.5
-const INNER_STROKE = 3.2
+const INNER_R = 34.6
+const INNER_STEP = 5
+const INNER_STROKE = 2.8
 
 const clamp = (ratio: number) => Math.max(0, Math.min(1, ratio))
 

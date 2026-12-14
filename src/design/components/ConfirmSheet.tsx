@@ -35,8 +35,8 @@ export function ConfirmSheet({ open, title, message, confirmLabel, danger = fals
           </Button>
         )}
         <Button
-          className={[altLabel ? '' : 'mt-1', danger ? 'bg-danger text-on-accent' : ''].join(' ')}
-          variant={altLabel && !danger ? 'secondary' : 'primary'}
+          className={altLabel ? '' : 'mt-1'}
+          variant={danger ? 'destructive' : altLabel ? 'secondary' : 'primary'}
           onClick={() => {
             onConfirm()
             onClose()

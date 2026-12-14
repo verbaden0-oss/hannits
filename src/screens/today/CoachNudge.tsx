@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon } from '../../design/components'
+import { Button, Card, Icon } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import type { CoachAction, CoachTone } from '../../engine/coach'
 import type { CoachText } from '../../state/coach'
@@ -63,8 +63,8 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
       className="w-full"
     >
       <Card padding={2} className={['flex flex-col gap-1 border shadow-sm', cfg.border].join(' ')}>
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex min-w-0 flex-1 items-start gap-1.5">
+        <div className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5">
+          <div className="flex min-w-[calc(var(--stride-text-body)*7)] flex-1 items-start gap-1.5">
             <span
               className={[
                 'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
@@ -85,7 +85,7 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
               </span>
             </div>
           </div>
-          <div className="-my-1 -mr-1 flex shrink-0 items-center">
+          <div className="-my-1 -mr-1 ml-auto flex shrink-0 items-center">
             {onAsk && (
               <button
                 type="button"
@@ -120,14 +120,10 @@ export function CoachNudge({ line, action, source, hasInbox = false, onAsk, onAc
 
         {action && onAction && (
           <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => onAction(action)}
-              className="touch flex items-center gap-1 rounded-full bg-accent px-2 text-caption font-semibold text-on-accent"
-            >
+            <Button size="small" onClick={() => onAction(action)}>
               <Icon icon={Zap} size={15} />
               <span>{actionLabel(action)}</span>
-            </button>
+            </Button>
           </div>
         )}
       </Card>

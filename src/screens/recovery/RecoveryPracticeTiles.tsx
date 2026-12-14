@@ -38,7 +38,6 @@ const PRACTICE_VISUAL: Record<PracticeKey, { icon: LucideIcon; color: string; ba
 export interface RhythmTileProps {
   view: RecoveryView
   flipped: boolean
-  size?: 'default' | 'compact' | 'mini'
   onToggleFlip: () => void
   onOpenMilestones: () => void
   onOpenSettings: () => void
@@ -48,7 +47,6 @@ export interface RhythmTileProps {
 export function RhythmTile({
   view,
   flipped,
-  size = 'compact',
   onToggleFlip,
   onOpenMilestones,
   onOpenSettings,
@@ -67,8 +65,8 @@ export function RhythmTile({
           <Icon icon={ShieldCheck} size={20} />
         </span>
       </div>
-      <span className="mt-auto truncate text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
-      <span className="truncate text-caption tabular-nums text-label-secondary">
+      <span className="mt-auto line-clamp-2 text-body font-semibold">{ru.plan.recovery.activity.weekTitle}</span>
+      <span className="line-clamp-2 text-caption tabular-nums text-label-secondary">
         {ru.plan.recovery.tile.rhythmMeta(
           view.progress.activeDaysLast7Days,
           view.progress.completedMilestones,
@@ -90,7 +88,7 @@ export function RhythmTile({
         {ru.plan.recovery.cleanTitle}
       </span>
       <span className="mt-auto text-title font-bold tabular-nums">{ru.plan.recovery.cleanDays(view.days)}</span>
-      <span className="truncate text-caption tabular-nums text-label-secondary">
+      <span className="line-clamp-2 text-caption tabular-nums text-label-secondary">
         {money ? money : start ? ru.plan.recovery.cleanSince(formatDate(start)) : ru.plan.recovery.cleanBest(view.best)}
       </span>
     </>
@@ -103,7 +101,6 @@ export function RhythmTile({
   return (
     <FlipTile
       flipped={flipped}
-      size={size}
       color="var(--color-ring-green)"
       label={`${ru.plan.recovery.activity.weekTitle}. ${ru.plan.recovery.cleanDays(view.days)}`}
       onPress={() => {
@@ -119,14 +116,12 @@ export function RhythmTile({
 
 export interface PracticeTileProps {
   summary: PracticeTileSummary
-  wide?: boolean
-  size?: 'default' | 'compact' | 'mini'
   onOpen: () => void
   onAddTask: () => void
 }
 
 /** Плитка практики: переворачивается на «Сделано», если выполнена сегодня. */
-export function PracticeTile({ summary, wide = false, size = 'compact', onOpen, onAddTask }: PracticeTileProps) {
+export function PracticeTile({ summary, onOpen, onAddTask }: PracticeTileProps) {
   const visual = PRACTICE_VISUAL[summary.key]
   const title = ru.plan.recovery.practice[summary.key].title
   const metaText = summary.doneToday
@@ -141,8 +136,6 @@ export function PracticeTile({ summary, wide = false, size = 'compact', onOpen, 
 
   return (
     <EntityTile
-      wide={wide}
-      size={size}
       flipped={summary.doneToday}
       color={visual.color}
       label={`${title}. ${metaText}`}
@@ -163,22 +156,28 @@ export function PracticeTile({ summary, wide = false, size = 'compact', onOpen, 
   )
 }
 
+/** Число и слово в ряд: сколько причин и барьеров записано. */
+function PillarStat({ value, word }: { value: number; word: string }) {
+  return (
+    <span className="flex items-baseline gap-0.5 rounded-button bg-inset px-1 py-0.5">
+      <span className="text-body font-bold tabular-nums">{value}</span>
+      <span className="text-caption text-label-secondary">{word}</span>
+    </span>
+  )
+}
+
 export interface SupportPlanTileProps {
   view: RecoveryView
   flipped: boolean
-  wide?: boolean
-  size?: 'default' | 'compact' | 'mini'
   onToggleFlip: () => void
   onOpenFull: () => void
   onOpenSettings: () => void
 }
 
-/** Плитка личного плана опоры с переворотом на ценности. */
+/** Широкая плитка личного плана опоры с переворотом на ценности. */
 export function SupportPlanTile({
   view,
   flipped,
-  wide = false,
-  size = 'compact',
   onToggleFlip,
   onOpenFull,
   onOpenSettings,
@@ -189,20 +188,27 @@ export function SupportPlanTile({
     : ru.plan.recovery.tile.pillarsEmpty
   const front = (
     <>
-      <div className="flex items-start pr-5">
-        <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-accent/15 text-accent">
+      <div className="flex items-center gap-1 pr-5">
+        <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
           <Icon icon={Sparkles} size={20} />
         </span>
+        <span className="line-clamp-2 text-body font-semibold">{ru.plan.recovery.supportPlanTitle}</span>
       </div>
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{ru.plan.recovery.supportPlanTitle}</span>
-      <span className="truncate text-caption text-label-secondary">{metaText}</span>
+      {pillars.total > 0 ? (
+        <div className="mt-auto grid grid-cols-2 gap-1">
+          <PillarStat value={pillars.values} word={ru.plan.recovery.tile.pillarsValues(pillars.values)} />
+          <PillarStat value={pillars.barriers} word={ru.plan.recovery.tile.pillarsBarriers(pillars.barriers)} />
+        </div>
+      ) : (
+        <span className="mt-auto line-clamp-2 text-caption text-label-secondary">{ru.plan.recovery.supportPlanHint}</span>
+      )}
     </>
   )
   const back = (
     <>
       <span className="text-caption font-semibold uppercase tracking-wide text-accent">{ru.plan.recovery.valuesTitle}</span>
       <span className="mt-auto line-clamp-2 text-body font-semibold">
-        {plan.values.length > 0 ? plan.values.slice(0, 2).join(' · ') : ru.plan.recovery.supportPlanHint}
+        {plan.values.length > 0 ? plan.values.slice(0, 2).join(' · ') : ru.plan.recovery.valuesHint}
       </span>
       <span className="truncate text-caption text-label-secondary">{metaText}</span>
     </>
@@ -214,8 +220,7 @@ export function SupportPlanTile({
 
   return (
     <FlipTile
-      wide={wide}
-      size={size}
+      size="compact"
       flipped={flipped}
       color="var(--color-accent)"
       label={`${ru.plan.recovery.supportPlanTitle}. ${metaText}`}

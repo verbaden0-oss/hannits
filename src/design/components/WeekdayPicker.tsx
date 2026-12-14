@@ -38,7 +38,7 @@ export function WeekdayPicker({ value, onChange }: WeekdayPickerProps) {
               onClick={() => toggle(day)}
               className={[
                 'touch flex size-[var(--stride-touch)] items-center justify-center rounded-full text-caption font-semibold transition-colors',
-                on ? 'bg-accent text-on-accent' : 'bg-card text-label-secondary',
+                on ? 'bg-accent text-on-accent control-primary' : 'bg-fill text-label-secondary control-soft',
               ].join(' ')}
             >
               {ru.weekdaysShort[day - 1]}

@@ -82,6 +82,8 @@
   --stride-ring-gap: 3px;
   --stride-ring-small: 52px; /* кольцо этапа в списке навыков */
   --stride-dial-size: 128px; /* кольцо-циферблат «Орбиты» на «Сегодня» */
+  --stride-dial-size-large: 168px; /* главное кольцо экранов «Прогресс» и «Опора» */
+  --stride-ring-badge: 60px; /* кольцо с процентом или значком на плитке */
   --stride-gate-dial-size: 104px; /* кольцо «Орбиты» вокруг замка на экране входа */
   --stride-chat-chrome: 182px; /* шапка с заголовком и нижний отступ экрана Наставника: поле ввода прижато к низу */
 
@@ -157,11 +159,22 @@
   --stride-control-inset: 2px;
   --stride-radius-segment: 14px;
   --stride-radius-icon: 12px;     /* плашка иконки — скруглённый квадрат, как в «Орбите» */
-  --stride-slider-track: 4px;
+  --stride-slider-track: 6px;
   --stride-slider-thumb: 28px;
   --stride-sheet-handle-height: 5px;
   --stride-progress-height: 4px;
   --stride-field-pad-y: 12px;
+  /* Материал контролов: волосок по краю, градиенты главной кнопки, тумблера и активного сегмента */
+  --stride-icon-button: 36px;    /* видимый круг кнопки-иконки (зона касания — --stride-touch) */
+  --stride-color-control-edge: color-mix(in srgb, var(--stride-color-accent) 16%, transparent);
+  --stride-color-toggle-off: rgba(104, 92, 176, 0.24);
+  --stride-color-segment-label: var(--stride-color-accent);
+  --stride-gradient-primary: linear-gradient(180deg, color-mix(in srgb, var(--stride-color-accent) 88%, var(--stride-color-highlight)), var(--stride-color-accent));
+  --stride-gradient-toggle: linear-gradient(135deg, #7a66ee, #5b46d6);
+  --stride-gradient-segment: linear-gradient(180deg, #ffffff, #fbf9ff);
+  --stride-shadow-control: inset 0 0 0 1px var(--stride-color-control-edge);
+  --stride-shadow-track: inset 0 0 0 1px color-mix(in srgb, var(--stride-color-accent) 9%, transparent), inset 0 1px 2px color-mix(in srgb, var(--stride-color-shadow) 5%, transparent);
+  --stride-shadow-segment: 0 0 0 1px var(--stride-color-control-edge), 0 3px 10px var(--stride-color-glow), inset 0 1px 0 color-mix(in srgb, var(--stride-color-highlight) 20%, transparent);
   --stride-color-knob: #ffffff;
   --stride-color-check-on: #ffffff; /* галочка на цветном кружке привычки */
   --stride-color-segment-active: #ffffff; /* активный сегмент: светлее дорожки */
@@ -229,6 +242,10 @@
   --stride-color-orb-from: #b3a5ff;
   --stride-color-orb-to: #6d4df2;
   --stride-color-segment-active: #34315a;
+  --stride-color-segment-label: #ffffff;
+  --stride-color-toggle-off: rgba(160, 150, 240, 0.26);
+  --stride-gradient-toggle: linear-gradient(135deg, #9a88ff, #6d4df2);
+  --stride-gradient-segment: linear-gradient(180deg, #4d4786, #3a356b);
   --stride-color-fill: rgba(160, 150, 240, 0.15);
   --stride-color-danger: #ff6b6b;
   --stride-color-warning: #ffb347;

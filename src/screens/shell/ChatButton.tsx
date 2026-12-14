@@ -1,8 +1,7 @@
 import { motion } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Icon } from '../../design/components'
-import { haptic } from '../../design/haptics'
+import { IconButton } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import { openChatSheet } from '../../design/navigation'
 import { useHasCoachInbox } from '../../state/coach'
@@ -13,26 +12,21 @@ export function ChatButton() {
   const hasInbox = useHasCoachInbox()
 
   return (
-    <motion.button
-      type="button"
-      whileTap={m.pressIcon.whileTap}
-      transition={m.spring}
-      onClick={() => {
-        haptic()
-        openChatSheet()
-      }}
-      aria-label={ru.coachAi.chat.openAria}
-      className="touch relative flex items-center justify-center text-accent"
-    >
-      <Icon icon={Sparkles} size={21} className="ai-spark" />
-      {hasInbox && (
-        <motion.span
-          className="absolute right-1 top-1 size-1 rounded-full bg-accent"
-          animate={m.reduced ? undefined : { scale: [1, 1.3, 1], opacity: [0.85, 1, 0.85] }}
-          transition={m.reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          aria-hidden="true"
-        />
-      )}
-    </motion.button>
+    <IconButton
+      icon={Sparkles}
+      iconClassName="ai-spark"
+      label={ru.coachAi.chat.openAria}
+      onClick={() => openChatSheet()}
+      badge={
+        hasInbox ? (
+          <motion.span
+            className="absolute right-0.5 top-0.5 size-1 rounded-full bg-accent ring-2 ring-background"
+            animate={m.reduced ? undefined : { scale: [1, 1.3, 1], opacity: [0.85, 1, 0.85] }}
+            transition={m.reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+            aria-hidden="true"
+          />
+        ) : undefined
+      }
+    />
   )
 }

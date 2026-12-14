@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
 import { Brain, ChevronLeft, MessageCircle, MessageCircleQuestionMark, RotateCcw } from 'lucide-react'
 import { ru } from '../../content/ru'
 import type { TherapySessionMode } from '../../db/types'
-import { Icon, Segmented, Sheet } from '../../design/components'
+import { Button, Icon, IconButton, Segmented, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
-import { useMotion } from '../../design/motion'
 import type { ChatOpenLoop, ChatThoughtContext } from '../../design/navigation'
 import type { CoachChatMessage, CoachThoughtPayload } from '../../db/coach'
 import type {
@@ -97,7 +95,6 @@ export function CoachChatPanel({
   onNavigate,
   onRecordBridgeEvent,
 }: CoachChatPanelProps) {
-  const m = useMotion()
   const token = useSyncStore((s) => s.session?.token ?? null)
   const recoveryPlan = useRecoveryStore((s) => s.plan)
   const hasNotesConsent = useCoachAiStore((s) => Boolean(s.settings?.notesAvailable && s.settings.notesConsentAt))
@@ -458,20 +455,15 @@ export function CoachChatPanel({
         <div className="flex shrink-0 items-center justify-between gap-1">
           <div className="flex min-w-0 items-center gap-1.5">
             {(memoryOpen || formulationOpen) && (
-              <motion.button
-                type="button"
-                whileTap={m.pressIcon.whileTap}
-                transition={m.spring}
+              <IconButton
+                icon={ChevronLeft}
+                tone="muted"
+                label={ru.common.back}
                 onClick={() => {
-                  haptic()
                   if (memoryOpen) toggleMemory()
                   if (formulationOpen) setFormulationOpen(false)
                 }}
-                aria-label={ru.common.back}
-                className="touch flex size-7 items-center justify-center rounded-full bg-fill text-label-secondary"
-              >
-                <Icon icon={ChevronLeft} size={18} />
-              </motion.button>
+              />
             )}
             <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Icon icon={memoryOpen ? Brain : MessageCircle} size={20} />
@@ -481,16 +473,13 @@ export function CoachChatPanel({
             </h2>
           </div>
           {!memoryOpen && !formulationOpen && turns.length > 0 && (
-            <motion.button
-              type="button"
-              whileTap={m.pressIcon.whileTap}
-              transition={m.spring}
+            <IconButton
+              icon={RotateCcw}
+              iconSize={17}
+              tone="muted"
+              label={ru.coachAi.chat.therapy.newSession}
               onClick={() => void handleStartNewSession()}
-              aria-label={ru.coachAi.chat.therapy.newSession}
-              className="touch flex size-[var(--stride-touch)] shrink-0 items-center justify-center rounded-full bg-fill text-label-secondary"
-            >
-              <Icon icon={RotateCcw} size={17} />
-            </motion.button>
+            />
           )}
         </div>
       )}
@@ -576,19 +565,9 @@ export function CoachChatPanel({
               {canUseAi && !sending && (
                 <div className="flex flex-wrap gap-1">
                   {ru.coachAi.agent.loopReplies.map((reply) => (
-                    <motion.button
-                      key={reply}
-                      type="button"
-                      whileTap={m.press.whileTap}
-                      transition={m.spring}
-                      onClick={() => {
-                        haptic()
-                        void sendMessageText(reply)
-                      }}
-                      className="touch rounded-full bg-accent/12 px-2 text-caption font-semibold text-accent"
-                    >
+                    <Button key={reply} size="small" variant="secondary" onClick={() => void sendMessageText(reply)}>
                       {reply}
-                    </motion.button>
+                    </Button>
                   ))}
                 </div>
               )}

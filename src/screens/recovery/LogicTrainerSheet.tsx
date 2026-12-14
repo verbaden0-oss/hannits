@@ -165,7 +165,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
 
   const handleSaveSession = async () => {
     if (saving || saved) return
-    haptic()
     setSaving(true)
     try {
       await onComplete()
@@ -198,7 +197,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
   }
 
   const nextDeduction = () => {
-    haptic()
     if (deductionIndex < LOGIC_DEDUCTION_CASES.length - 1) {
       setDeductionIndex((i) => i + 1)
     } else {
@@ -231,7 +229,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
   }
 
   const nextFallacy = () => {
-    haptic()
     if (fallacyIndex < LOGIC_FALLACY_DRILLS.length - 1) {
       setFallacyIndex((i) => i + 1)
     } else {
@@ -259,7 +256,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
   }
 
   const nextRazor = () => {
-    haptic()
     if (razorIndex < LOGIC_RAZOR_ITEMS.length - 1) {
       setRazorIndex((i) => i + 1)
     } else {
@@ -342,10 +338,7 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                 </div>
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    haptic()
-                    setTab('practice')
-                  }}
+                  onClick={() => setTab('practice')}
                 >
                   <span>{copy.theory.goToPracticeCta}</span>
                   <Icon icon={ArrowRight} size={18} />
@@ -471,7 +464,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        haptic()
                         setSelectedConcept(null)
                         setTab('schemas')
                       }}
@@ -480,7 +472,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                     </Button>
                     <Button
                       onClick={() => {
-                        haptic()
                         setSelectedConcept(null)
                         setTab('practice')
                       }}
@@ -518,7 +509,6 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                     key={id}
                     selected={activeSchema === id}
                     onClick={() => {
-                      haptic()
                       setActiveSchema(id)
                       setSchemaMode('valid')
                     }}
@@ -539,10 +529,7 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                 label={copy.schemas.modeLabel}
                 options={SCHEMA_MODES}
                 value={schemaMode}
-                onChange={(next) => {
-                  haptic()
-                  setSchemaMode(next)
-                }}
+                onChange={(next) => setSchemaMode(next)}
               />
 
               <div
@@ -610,10 +597,7 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
 
               <Button
                 variant="secondary"
-                onClick={() => {
-                  haptic()
-                  setTab('practice')
-                }}
+                onClick={() => setTab('practice')}
               >
                 <span>{copy.schemas.trainButton}</span>
                 <Icon icon={ArrowRight} size={18} />
@@ -636,10 +620,7 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
               label={copy.practice.modesLabel}
               options={PRACTICE_MODES}
               value={practiceMode}
-              onChange={(next) => {
-                haptic()
-                setPracticeMode(next)
-              }}
+              onChange={(next) => setPracticeMode(next)}
             />
 
             {/* РЕЖИМ 1: ДЕДУКТИВНЫЙ ВЫВОД И СИЛЛОГИЗМЫ */}

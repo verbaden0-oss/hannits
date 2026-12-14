@@ -5,7 +5,8 @@ import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { MoodTracker } from './MoodTracker'
-import { EnableRecoveryTile, SosTile } from './RecoveryTiles'
+import { RecoveryHero } from './RecoveryHero'
+import { EnableRecoveryTile } from './RecoveryTiles'
 
 export interface RecoverySetupViewProps {
   plan: RecoveryPlan
@@ -34,15 +35,14 @@ export function RecoverySetupView({
       }
       tabbed
     >
-      <div className="grid grid-cols-2 gap-1">
-        <SosTile
-          supportName={plan.supportContact?.name}
-          supportPhone={plan.supportContact?.phone}
-          onOpenSos={onOpenSos}
-          onRecordUrge={onOpenUrge}
-        />
-        <EnableRecoveryTile onEnable={onEnable} />
-      </div>
+      <RecoveryHero
+        resilience={null}
+        supportName={plan.supportContact?.name}
+        supportPhone={plan.supportContact?.phone}
+        onOpenSos={onOpenSos}
+        onRecordUrge={onOpenUrge}
+      />
+      <EnableRecoveryTile onEnable={onEnable} />
       <MoodTracker />
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.intro}</p>
       <p className="px-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>

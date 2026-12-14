@@ -246,7 +246,6 @@ export function CognitiveDistortionsSheet({
   }
 
   const advanceCbtDrill = () => {
-    haptic()
     if (cbtCaseIndex < CBT_REFRAME_EXERCISES.length - 1) {
       setCbtCaseIndex((i) => i + 1)
       setPickedDistortion(null)
@@ -257,7 +256,6 @@ export function CognitiveDistortionsSheet({
   }
 
   const advanceLollapalooza = () => {
-    haptic()
     if (lollaIndex < LOLLAPALOOZA_CASES.length - 1) {
       setLollaIndex((i) => i + 1)
       setPickedLollaDrivers([])

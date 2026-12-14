@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { CalendarCheck, Check, Plus } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Icon } from '../../design/components'
+import { Icon, IconButton } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import { openAddSheet } from '../../design/navigation'
 import { usePlanDay } from '../../state/planView'
@@ -63,14 +63,7 @@ export function PlanCard() {
         </span>
         <span className="truncate text-body font-semibold">{next ? next.title : ru.plan.todayCardEmpty}</span>
       </button>
-      <button
-        type="button"
-        onClick={() => openAddSheet({ create: 'task' })}
-        aria-label={ru.plan.addTask}
-        className="touch -mr-1 flex shrink-0 items-center justify-center text-accent"
-      >
-        <Icon icon={Plus} size={20} />
-      </button>
+      <IconButton icon={Plus} label={ru.plan.addTask} className="-mr-0.5" onClick={() => openAddSheet({ create: 'task' })} />
     </div>
   )
 }

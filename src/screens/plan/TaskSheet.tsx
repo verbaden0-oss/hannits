@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import type { PracticeKey, Task, TaskRepeat } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Button, ConfirmSheet, Icon, Segmented, Sheet, Toggle } from '../../design/components'
+import { Button, ConfirmSheet, Disclosure, Icon, Segmented, Sheet, Toggle } from '../../design/components'
 import { today } from '../../engine/dates'
 import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
@@ -213,18 +213,10 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => setAdvanced((v) => !v)}
-          aria-expanded={advanced}
-          className="touch flex items-center gap-1 self-start text-body font-medium text-accent"
-        >
-          <Icon icon={advanced ? ChevronUp : ChevronDown} size={18} />
-          {moreLabel}
-        </button>
+        <Disclosure open={advanced} onToggle={() => setAdvanced((v) => !v)} label={moreLabel} controls={`${formId}-more`} />
 
         {advanced && (
-          <div className="flex flex-col gap-1.5">
+          <div id={`${formId}-more`} className="flex flex-col gap-1.5">
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.noteLabel}</span>
               <textarea
@@ -334,23 +326,24 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
         )}
 
         {task && (
-          <div className="row-separator mt-1 flex items-center gap-1 pt-1">
-            <button
-              type="button"
+          <div className="row-separator mt-1 flex flex-wrap items-center justify-between gap-1 pt-1.5">
+            <Button
+              size="small"
+              variant="secondary"
+              className="max-w-full"
               onClick={() => {
                 void toggle(task.id).then(() => {
                   toast(done ? ru.plan.task.reopen : ru.plan.task.doneToast)
                   onDone()
                 }).catch(() => toast(ru.common.saveError))
               }}
-              className="touch flex-1 text-left text-body font-medium text-accent"
             >
               {done ? ru.plan.task.reopen : ru.plan.task.markDone}
-            </button>
-            <button type="button" onClick={() => setConfirmDelete(true)} className="touch flex items-center gap-0.5 text-body font-medium text-danger">
+            </Button>
+            <Button size="small" variant="danger" className="ml-auto" onClick={() => setConfirmDelete(true)}>
               <Icon icon={Trash2} size={18} />
               {ru.plan.task.delete}
-            </button>
+            </Button>
           </div>
         )}
       </form>

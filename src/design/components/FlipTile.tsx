@@ -95,12 +95,12 @@ export function FlipTile({
   const resolvedSize = size ?? (tall ? 'tall' : 'default')
   const heightClass =
     resolvedSize === 'mini'
-      ? 'h-[var(--stride-tile-mini)]'
+      ? 'h-[max(var(--stride-tile-mini),calc(var(--stride-text-body-line)+var(--stride-text-caption-line)+var(--stride-space-4)))]'
       : resolvedSize === 'compact'
-        ? 'h-[var(--stride-tile-compact)]'
+        ? 'h-[max(var(--stride-tile-compact),calc(var(--stride-text-body-line)*4.8))]'
         : resolvedSize === 'tall'
-          ? 'h-[var(--stride-tile-tall)]'
-          : 'h-[var(--stride-tile-height)]'
+          ? 'h-[max(var(--stride-tile-tall),calc(var(--stride-text-body-line)*6.5))]'
+          : 'h-[max(var(--stride-tile-height),calc(var(--stride-list-icon)+var(--stride-text-body-line)*2+var(--stride-text-caption-line)+var(--stride-space-4)+var(--stride-space-3)))]'
   const padClass =
     resolvedSize === 'mini'
       ? 'px-2 py-1.5'

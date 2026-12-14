@@ -15,7 +15,6 @@ export function MotivationInterviewTile({
   const meta = copy.tileMeta(progress.sessionCount, progress.latest)
   return (
     <EntityTile
-      size="compact"
       flipped={false}
       color="var(--color-accent)"
       label={`${copy.tileTitle}. ${meta}`}
@@ -25,7 +24,7 @@ export function MotivationInterviewTile({
         </span>
       }
       title={copy.tileTitle}
-      meta={<span className="line-clamp-2">{meta}</span>}
+      meta={<span className="line-clamp-2">{ru.plan.recovery.tile.trainerMotivationMeta(progress.sessionCount)}</span>}
       onPress={() => {
         haptic()
         onOpen()

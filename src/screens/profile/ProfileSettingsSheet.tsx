@@ -398,7 +398,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 <div className="flex w-full gap-1">
                   <Button
                     variant="secondary"
-                    className="flex-1 bg-card"
+                    className="flex-1"
                     disabled={savingAvatar}
                     onClick={() => avatarInput.current?.click()}
                   >
@@ -547,7 +547,6 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 {notify === 'granted' && (
                   <Button
                     variant="secondary"
-                    className="bg-card"
                     onClick={() => {
                       void showNotification(ru.reminders.testTitle, ru.reminders.testBody, 'stride-test').catch(() =>
                         toast(ru.common.saveError),
@@ -559,7 +558,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   </Button>
                 )}
                 {notify === 'denied' && (
-                  <Button variant="secondary" className="bg-card" onClick={() => setShowHow(true)}>
+                  <Button variant="secondary" onClick={() => setShowHow(true)}>
                     {ru.reminders.howEnable}
                   </Button>
                 )}
@@ -616,7 +615,6 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 <p className="text-caption text-label-secondary">{ru.profile.dataHint}</p>
                 <Button
                   variant="secondary"
-                  className="bg-card"
                   onClick={() => {
                     void exportData().then((saved) => { if (saved) toast(ru.profile.exported) }).catch(() => toast(ru.common.saveError))
                   }}
@@ -624,7 +622,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   <Icon icon={Download} size={20} />
                   {ru.profile.export}
                 </Button>
-                <Button variant="secondary" className="bg-card" onClick={() => fileInput.current?.click()}>
+                <Button variant="secondary" onClick={() => fileInput.current?.click()}>
                   <Icon icon={Upload} size={20} />
                   {ru.profile.import}
                 </Button>

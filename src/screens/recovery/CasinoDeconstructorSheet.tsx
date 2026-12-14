@@ -159,7 +159,6 @@ export function CasinoDeconstructorSheet({
 
   const handleSaveSession = async () => {
     if (saving || saved) return
-    haptic()
     setSaving(true)
     try {
       await onComplete()
@@ -200,7 +199,6 @@ export function CasinoDeconstructorSheet({
   }
 
   const nextDrillScenario = () => {
-    haptic()
     if (drillIndex < CASINO_DRILLS.length - 1) {
       setDrillIndex((i) => i + 1)
     } else {
@@ -239,9 +237,7 @@ export function CasinoDeconstructorSheet({
             label={copy.tabsLabel}
             options={METHOD_TABS}
             value={tab}
-            onChange={(next) => {
-              setTab(next)
-            }}
+            onChange={(next) => setTab(next)}
           />
         )}
 
@@ -330,7 +326,6 @@ export function CasinoDeconstructorSheet({
             <Button
               variant="secondary"
               onClick={() => {
-                haptic()
                 setPracticeMode('simulator')
                 setTab('practice')
               }}
@@ -380,10 +375,7 @@ export function CasinoDeconstructorSheet({
                 <p className="text-body leading-relaxed">{copy.traps[selectedTrap].casinoFacade}</p>
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    haptic()
-                    setXrayMode('code')
-                  }}
+                  onClick={() => setXrayMode('code')}
                 >
                   <Icon icon={Cpu} size={18} />
                   {copy.xray.exposeAction}
@@ -418,10 +410,7 @@ export function CasinoDeconstructorSheet({
 
             <Button
               variant="secondary"
-              onClick={() => {
-                haptic()
-                setSelectedTrap(null)
-              }}
+              onClick={() => setSelectedTrap(null)}
             >
               {ru.common.back}
             </Button>
@@ -547,10 +536,7 @@ export function CasinoDeconstructorSheet({
 
               {stageIndex < TAPE_STAGES.length - 1 ? (
                 <Button
-                  onClick={() => {
-                    haptic()
-                    setTapeStage(TAPE_STAGES[stageIndex + 1])
-                  }}
+                  onClick={() => setTapeStage(TAPE_STAGES[stageIndex + 1])}
                 >
                   {copy.tape.nextStageButton}
                   <Icon icon={ArrowRight} size={17} />
@@ -560,7 +546,6 @@ export function CasinoDeconstructorSheet({
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      haptic()
                       setPracticeMode('bridge')
                       setTab('practice')
                     }}
@@ -570,10 +555,7 @@ export function CasinoDeconstructorSheet({
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() => {
-                      haptic()
-                      setTapeStage('bait')
-                    }}
+                    onClick={() => setTapeStage('bait')}
                   >
                     <Icon icon={RotateCcw} size={17} />
                     {copy.tape.resetTapeButton}
@@ -611,10 +593,7 @@ export function CasinoDeconstructorSheet({
                   <Chip
                     key={preset}
                     selected={depositAmount === preset}
-                    onClick={() => {
-                      haptic()
-                      setDepositAmount(preset)
-                    }}
+                    onClick={() => setDepositAmount(preset)}
                   >
                     {preset.toLocaleString('ru-RU')} {currency}
                   </Chip>

@@ -86,7 +86,6 @@ export function SafetyPlanSheet({ open, onClose, onUrge, practiceKey = 'safety' 
         </Button>
         <Button
           variant="secondary"
-          className="bg-inset"
           onClick={() => {
             onClose()
             onUrge()
@@ -96,7 +95,6 @@ export function SafetyPlanSheet({ open, onClose, onUrge, practiceKey = 'safety' 
         </Button>
         <Button
           variant="secondary"
-          className="bg-inset"
           onClick={() => {
             void completePractice(practiceKey)
               .then(() => {

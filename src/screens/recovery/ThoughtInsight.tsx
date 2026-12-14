@@ -102,7 +102,8 @@ export function ThoughtInsight({
           {onTakeCounter && (
             <Button
               variant="secondary"
-              className="self-start text-caption"
+              size="small"
+              className="max-w-full self-start"
               disabled={isCounterTaken}
               onClick={() => onTakeCounter(counter)}
             >
@@ -125,7 +126,8 @@ export function ThoughtInsight({
           {onTakeAction && (
             <Button
               variant="secondary"
-              className="self-start text-caption"
+              size="small"
+              className="max-w-full self-start"
               disabled={isActionAdded}
               onClick={() => onTakeAction(action.text, action.minutes)}
             >

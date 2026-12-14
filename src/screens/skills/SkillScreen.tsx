@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { Check, Gamepad2, Layers, MessageCircle, Pencil, Play, Plus, Sparkles, Target, Trash2, TriangleAlert } from 'lucide-react'
 import { formatDate, formatDecimal, ru } from '../../content/ru'
-import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, Screen, SectionTitle, Sheet } from '../../design/components'
+import { Button, Card, ConfirmSheet, EntityTile, FlipTile, Icon, IconButton, RingBadge, Screen, SectionTitle, Sheet } from '../../design/components'
 import { haptic } from '../../design/haptics'
 import { openChatSheet, useGoBack } from '../../design/navigation'
-import { useMotion } from '../../design/motion'
 import { useUiStore } from '../../state/ui'
 import { today } from '../../engine/dates'
 import { useSkillStore } from '../../state/skills'
@@ -30,7 +28,6 @@ export function SkillScreen() {
   const removeSkill = useSkillStore((s) => s.remove)
   const toast = useUiStore((s) => s.toast)
   const goBack = useGoBack('/plan?tab=skills')
-  const m = useMotion()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [showAllCards, setShowAllCards] = useState(false)
@@ -80,19 +77,7 @@ export function SkillScreen() {
       trailing={
         <div className="flex items-center">
           <ChatButton />
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              setEditing(true)
-            }}
-            className="touch flex items-center justify-center text-accent"
-            aria-label={ru.skill.edit}
-          >
-            <Icon icon={Pencil} size={22} />
-          </motion.button>
+          <IconButton icon={Pencil} label={ru.skill.edit} onClick={() => setEditing(true)} />
         </div>
       }
     >
@@ -103,16 +88,19 @@ export function SkillScreen() {
               wide={!skill.goal}
               flipped={false}
               color="var(--color-ring-green)"
-              label={`${ru.skills.startSession} · ${ru.stages[stage.key]}`}
+              label={`${ru.skills.startSession} · ${ru.stages[stage.key]}. ${ru.skills.sessionsProgress(stageSessions, stage.targetSessions)}`}
               onPress={() => navigate(`/skill/${skill.id}/session`)}
               leading={
-                <span className="flex size-[var(--stride-list-icon)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
-                  <Icon icon={Play} size={20} />
-                </span>
+                <RingBadge
+                  size="var(--stride-list-icon)"
+                  value={{ ratio: stageSessions / Math.max(1, stage.targetSessions), hasPlan: true, color: 'var(--color-ring-green)' }}
+                  label={ru.skills.sessionsProgress(stageSessions, stage.targetSessions)}
+                >
+                  <Icon icon={Play} size={16} className="text-ring-green-label" />
+                </RingBadge>
               }
               title={ru.skills.startSession}
               meta={<span className="truncate tabular-nums">{`${ru.stages[stage.key]} · ${ru.common.minutes(stage.minutes)}`}</span>}
-              progress={stage.targetSessions > 0 ? stageSessions / stage.targetSessions : null}
             />
           )}
           {skill.goal && (
@@ -150,10 +138,10 @@ export function SkillScreen() {
             <Icon icon={TriangleAlert} className="shrink-0 text-warning" />
             {ru.skill.slowDown}
           </p>
-          <Button variant="secondary" className="bg-inset" onClick={() => void applySlowDown(skill.id, 'extend')}>
+          <Button variant="secondary" onClick={() => void applySlowDown(skill.id, 'extend')}>
             {ru.skill.extend}
           </Button>
-          <Button variant="secondary" className="bg-inset" onClick={() => void applySlowDown(skill.id, 'shorten')}>
+          <Button variant="secondary" onClick={() => void applySlowDown(skill.id, 'shorten')}>
             {ru.skill.shorten}
           </Button>
           <Button variant="ghost" onClick={() => void dismissSlowDown(skill.id)}>
@@ -163,101 +151,80 @@ export function SkillScreen() {
       )}
 
       <Card padding={2} className="flex flex-col gap-1.5 border border-ring-green/30 bg-ring-green/5">
-        <div className="flex items-center justify-between gap-1 text-ring-green-label">
-          <span className="flex items-center gap-1 text-caption font-bold uppercase tracking-wider">
-            <Icon icon={Gamepad2} size={15} />
-            <span>{ru.skills.coachGuide.title}</span>
-          </span>
-          <motion.button
-            type="button"
-            whileTap={m.press.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })
-            }}
-            className="touch inline-flex items-center gap-1 rounded-full bg-ring-green/15 px-2 text-tab-label font-semibold text-ring-green-label"
-          >
-            <Icon icon={MessageCircle} size={13} />
-            <span>{ru.skills.coachGuide.askCoach}</span>
-          </motion.button>
-        </div>
+        <p className="flex items-center gap-1 text-caption font-bold text-ring-green-label">
+          <Icon icon={Gamepad2} size={16} className="shrink-0" />
+          <span>{ru.skills.coachGuide.title}</span>
+        </p>
         <div className="flex flex-col gap-1 text-caption leading-relaxed text-label">
-          <p className="flex items-start gap-1">
-            <span className="text-ring-green-label">•</span>
-            <span>{ru.skills.coachGuide.step1}</span>
-          </p>
-          <p className="flex items-start gap-1">
-            <span className="text-ring-green-label">•</span>
-            <span>{ru.skills.coachGuide.step2}</span>
-          </p>
-          <p className="flex items-start gap-1">
-            <span className="text-ring-green-label">•</span>
-            <span>{ru.skills.coachGuide.step3}</span>
-          </p>
+          <p>{ru.skills.coachGuide.step1}</p>
+          <p>{ru.skills.coachGuide.step2}</p>
+          <p>{ru.skills.coachGuide.step3}</p>
         </div>
+        <Button
+          size="small"
+          variant="secondary"
+          className="max-w-full self-start"
+          onClick={() => openChatSheet({ prompt: ru.skills.coachGuide.coachPrompt(skill.title) })}
+        >
+          <Icon icon={MessageCircle} size={16} />
+          {ru.skills.coachGuide.askCoach}
+        </Button>
       </Card>
 
       <SectionTitle>{ru.skill.plan}</SectionTitle>
-      <div className="grid grid-cols-2 gap-1">
-        {skill.stages.map((s, i) => {
-          const isDone = i < skill.currentStage
-          const isCurrent = i === skill.currentStage
-          const stageColor = isDone ? 'var(--color-ring-green)' : 'var(--color-accent)'
-          const stageProgress = isCurrent && s.targetSessions > 0 ? stageSessions / s.targetSessions : isDone ? 1 : null
-          const stageMeta = isCurrent
-            ? `${ru.skills.sessionsProgress(stageSessions, s.targetSessions)}${stageSessions > 0 ? ` · ${ru.skill.avgRating(formatDecimal(stageAvg))}` : ''}`
-            : ru.skillBuilder.planStage(s.weeks, s.minutes, s.targetSessions)
-          return (
-            <EntityTile
-              key={s.key}
-              wide={skill.stages.length % 2 === 1 && i === skill.stages.length - 1}
-              flipped={false}
-              muted={!isDone && !isCurrent}
-              color={stageColor}
-              label={`${ru.stages[s.key]}. ${stageMeta}`}
-              leading={
-                <div className="flex w-full items-center justify-between gap-1">
-                  <span
-                    className={[
-                      'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full text-body font-bold',
-                      isDone ? 'bg-ring-green/15 text-ring-green-label' : isCurrent ? 'bg-accent/15 text-accent' : 'bg-fill text-label-secondary',
-                    ].join(' ')}
-                  >
-                    {isDone ? <Icon icon={Check} size={18} /> : i + 1}
-                  </span>
-                  {isCurrent && (
-                    <span className="rounded-full bg-accent/10 px-1 py-0.5 text-caption font-semibold text-accent">
-                      {ru.skill.current}
-                    </span>
+      <Card padding={2}>
+        <ol className="flex flex-col gap-1.5">
+          {skill.stages.map((s, i) => {
+            const isDone = i < skill.currentStage
+            const isCurrent = i === skill.currentStage
+            const status = isDone ? ru.skill.stageDone : isCurrent ? ru.skill.current : null
+            const stageMeta = isCurrent
+              ? `${ru.skills.sessionsProgress(stageSessions, s.targetSessions)}${stageSessions > 0 ? ` · ${ru.skill.avgRating(formatDecimal(stageAvg))}` : ''}`
+              : ru.skillBuilder.planStage(s.weeks, s.minutes, s.targetSessions)
+            return (
+              <li key={s.key} className="flex items-center gap-1.5" aria-current={isCurrent ? 'step' : undefined}>
+                {/* Пройденный этап — полное кольцо, текущий заполняют сессии, будущий — спокойное серое */}
+                <RingBadge
+                  size="var(--stride-ring-small)"
+                  value={{
+                    ratio: isCurrent ? stageSessions / Math.max(1, s.targetSessions) : 1,
+                    hasPlan: isDone || isCurrent,
+                    color: isDone ? 'var(--color-ring-green)' : 'var(--color-accent)',
+                  }}
+                  label={ru.skills.stageOf(i + 1, skill.stages.length)}
+                >
+                  {isDone ? (
+                    <Icon icon={Check} size={20} className="text-ring-green-label" />
+                  ) : (
+                    <span className={['text-body', isCurrent ? 'text-accent' : 'text-label-secondary'].join(' ')}>{i + 1}</span>
                   )}
+                </RingBadge>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex flex-wrap items-baseline gap-x-1">
+                    <span className={['break-words text-body font-semibold', status ? '' : 'text-label-secondary'].join(' ')}>{ru.stages[s.key]}</span>
+                    {status && (
+                      <span className={['text-caption font-semibold', isDone ? 'text-ring-green-label' : 'text-accent'].join(' ')}>{status}</span>
+                    )}
+                  </span>
+                  <span className="text-caption tabular-nums text-label-secondary">{stageMeta}</span>
                 </div>
-              }
-              title={ru.stages[s.key]}
-              meta={<span className="truncate tabular-nums">{stageMeta}</span>}
-              progress={stageProgress}
-            />
-          )
-        })}
-      </div>
+              </li>
+            )
+          })}
+        </ol>
+      </Card>
       {!stage && <p className="px-1 text-body font-semibold text-success">{ru.skills.finished}</p>}
 
       <SectionTitle
         trailing={
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
+          <IconButton
+            icon={Plus}
+            label={ru.skill.cardAdd}
             onClick={() => {
-              haptic()
               setReturnToAllCards(false)
               setAdding(true)
             }}
-            className="touch flex items-center justify-center text-accent"
-            aria-label={ru.skill.cardAdd}
-          >
-            <Icon icon={Plus} />
-          </motion.button>
+          />
         }
       >
         {ru.skill.cardsTitle}
@@ -291,7 +258,7 @@ export function SkillScreen() {
           </div>
           {revealed && (
             <div className="flex gap-1">
-              <Button variant="secondary" className="flex-1 bg-inset" onClick={() => void review(false)}>
+              <Button variant="secondary" className="flex-1" onClick={() => void review(false)}>
                 {ru.skill.cardForgot}
               </Button>
               <Button className="flex-1" onClick={() => void review(true)}>
@@ -323,7 +290,7 @@ export function SkillScreen() {
         </Card>
       )}
       {skillCards.length > 0 && (
-        <Button variant="ghost" className="w-full text-caption text-label-secondary" onClick={() => setShowAllCards(true)}>
+        <Button size="small" variant="ghost" className="w-full" onClick={() => setShowAllCards(true)}>
           {ru.skill.allCardsTitle} ({skillCards.length})
         </Button>
       )}
@@ -363,7 +330,7 @@ export function SkillScreen() {
         </div>
       )}
 
-      <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
+      <Button variant="danger" className="w-full" onClick={() => setConfirmDelete(true)}>
         <Icon icon={Trash2} size={20} />
         {ru.skill.delete}
       </Button>
@@ -426,21 +393,20 @@ export function SkillScreen() {
             <ul className="flex flex-col gap-1">
               {skillCards.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-2 rounded-card bg-inset p-1.5">
-                  <div className="flex flex-col">
+                  <div className="flex min-w-0 flex-1 flex-col break-words">
                     <span className="text-body font-semibold">{c.front}</span>
                     <span className="text-caption text-label-secondary">{c.back}</span>
                   </div>
-                  <button
-                    type="button"
+                  <IconButton
+                    icon={Trash2}
+                    tone="danger"
+                    iconSize={18}
+                    label={ru.skill.deleteCard}
                     onClick={async () => {
                       await removeCard(c.id)
                       toast(ru.skill.deletedCard)
                     }}
-                    className="touch flex items-center justify-center text-danger"
-                    aria-label={ru.skill.deleteCard}
-                  >
-                    <Icon icon={Trash2} size={18} />
-                  </button>
+                  />
                 </li>
               ))}
             </ul>

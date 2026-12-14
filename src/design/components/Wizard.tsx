@@ -55,7 +55,7 @@ export function Wizard({ step, total, title, hint, info, onBack, onCancel, onNex
   useSwipeBack(onBack ?? null)
 
   return (
-    <div className="flex h-full flex-col bg-inset">
+    <div className="flex h-full flex-col">
       <div className="px-1 pt-[env(safe-area-inset-top)]">
         <div className="flex h-[var(--stride-touch)] items-center gap-1">
           {onBack ? (
@@ -84,7 +84,7 @@ export function Wizard({ step, total, title, hint, info, onBack, onCancel, onNex
             aria-label={ru.common.step(step, total)}
           >
             <motion.div
-              className="h-full rounded-full bg-accent"
+              className="h-full rounded-full bg-accent control-toggle-on"
               initial={false}
               animate={{ width: `${(step / total) * 100}%` }}
               transition={m.spring}

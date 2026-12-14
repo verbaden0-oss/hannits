@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import type {
   CopingCard,
@@ -9,9 +8,7 @@ import type {
   ThoughtRecord,
 } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Icon, Screen } from '../../design/components'
-import { haptic } from '../../design/haptics'
-import { useMotion } from '../../design/motion'
+import { IconButton, Screen } from '../../design/components'
 import { openChatSheet } from '../../design/navigation'
 import { MUNGER_TENDENCIES, type MungerTendencyId } from '../../engine/coach/munger-tendencies'
 import {
@@ -30,6 +27,7 @@ import { AddButton } from '../shell/AddButton'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { MoodTracker } from './MoodTracker'
+import { RecoveryHero } from './RecoveryHero'
 import { RecoveryToolsSection } from './RecoveryToolsSection'
 import { RecoveryPlanSection } from './RecoveryPlanSection'
 import { RecoveryHistorySection } from './RecoveryHistorySection'
@@ -73,13 +71,12 @@ function getMungerQuiz(): MungerQuizQuestion[] {
 
 /**
  * «Восстановление» (вкладка «Опора» в таб-баре):
- * единая плиточная архитектура в стиле привычек и задач, быстрый SOS сверху,
- * 2×3 сетка практик и плана опоры, история в компактных шторках.
+ * сверху герой — кольцо устойчивости и SOS в одно касание, ниже плитки практик
+ * и плана опоры по две в ряд, история в компактных шторках.
  */
 export function RecoveryScreen() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const m = useMotion()
   const view = useRecoveryView()
   const setEnabled = useRecoveryStore((s) => s.setEnabled)
   const completePractice = useRecoveryStore((s) => s.completePractice)
@@ -290,32 +287,24 @@ export function RecoveryScreen() {
             <div className="flex items-center">
               <ChatButton />
               <AddButton />
-              <motion.button
-                type="button"
-                whileTap={m.pressIcon.whileTap}
-                transition={m.spring}
-                onClick={() => {
-                  haptic()
-                  openSettings()
-                }}
-                aria-label={ru.plan.recovery.settingsTitle}
-                className="touch flex items-center justify-center text-accent"
-              >
-                <Icon icon={Settings} size={22} />
-              </motion.button>
+              <IconButton icon={Settings} label={ru.plan.recovery.settingsTitle} onClick={() => openSettings()} />
             </div>
           }
         >
-          <RecoveryToolsSection
-            practicesRef={practicesRef}
+          <RecoveryHero
+            resilience={view.resilience}
             supportName={plan.supportContact?.name}
             supportPhone={plan.supportContact?.phone}
-            thoughtPractice={thoughtPractice}
-            otherPractices={otherPractices}
-            copingCardCount={view.copingCards.length}
             onOpenSos={() => navigate('/sos')}
             onRecordUrge={() => setUrgeOpen(true)}
             onOpenSettings={() => openSettings()}
+          />
+
+          <RecoveryToolsSection
+            practicesRef={practicesRef}
+            thoughtPractice={thoughtPractice}
+            otherPractices={otherPractices}
+            copingCardCount={view.copingCards.length}
             onOpenPractice={openPractice}
             onAddPractice={addPractice}
             onOpenCopingHub={() => setCopingHubOpen(true)}

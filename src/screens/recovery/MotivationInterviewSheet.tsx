@@ -94,7 +94,6 @@ export function MotivationInterviewSheet({
     setMode('interview')
     setQuestionIndex(0)
     setError('')
-    haptic()
   }
 
   const goBack = () => {
@@ -127,7 +126,6 @@ export function MotivationInterviewSheet({
       setMode('saved')
     }
     setError('')
-    haptic()
   }
 
   const save = async () => {

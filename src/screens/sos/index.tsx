@@ -1,106 +1,49 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Activity, CheckCircle2, Timer, Waves, Wind, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Icon, Screen, Slider } from '../../design/components'
+import { Button, Icon, IconButton, Screen, Slider } from '../../design/components'
 import { useMotion } from '../../design/motion'
-import { haptic, hapticSelection, hapticSuccess, playCompletionChime, warmUpAudio } from '../../design/haptics'
+import { warmUpAudio } from '../../design/haptics'
 import { useWakeLock } from '../../design/wakeLock'
 import { useGoBack } from '../../design/navigation'
 import { today } from '../../engine/dates'
-import { breathingPhase } from '../../engine/breathing'
 import { useRecoveryStore } from '../../state/recovery'
 import { addUrge } from '../../state/urges'
+import { BreathWord, BreathingOrb, OrbSpace } from './BreathingOrb'
+import { StepProgress } from './StepProgress'
+import { WaitTimer } from './WaitTimer'
 
 type Phase = 'name' | 'breathe' | 'rate' | 'wait' | 'done'
 
 const DEFAULT_MIN = 3
 const ACTIVE_PHASES: readonly Phase[] = ['name', 'breathe', 'rate', 'wait']
+const MAX_INTENSITY = 10
 
-/** Дышащий круг в духе Apple Mindfulness: 4 с вдох / 4 с задержка / 6 с выдох, с мягкими концентрическими ореолами. */
-function BreathingCircle() {
-  const m = useMotion()
-  const [phase, setPhase] = useState(0)
-  const prevPhaseRef = useRef<number | null>(null)
-  useEffect(() => {
-    const started = Date.now()
-    const tick = () => {
-      const next = breathingPhase(Date.now() - started)
-      if (prevPhaseRef.current === null) {
-        prevPhaseRef.current = next
-      } else if (prevPhaseRef.current !== next) {
-        prevPhaseRef.current = next
-        if (next === 0) haptic('light')
-        else if (next === 1) hapticSelection()
-        else haptic('medium')
-      }
-      setPhase(next)
-    }
-    tick()
-    const id = setInterval(tick, 250)
-    return () => clearInterval(id)
-  }, [])
-  const label = ru.sos.breathePhases[phase]
+/** Всё место под заголовком и отрезками шагов: шар занимает свободное, кнопка стоит у нижнего края. */
+const STAGE_HEIGHT = `calc(${[
+  '100dvh',
+  'env(safe-area-inset-top)',
+  'env(safe-area-inset-bottom)',
+  'var(--stride-touch)',
+  'var(--stride-text-large-title-line)',
+  'var(--stride-text-body-line)',
+  'var(--stride-space-2)',
+  'var(--stride-progress-height)',
+  'var(--stride-space-3)',
+  'var(--stride-space-4)',
+].join(' - ')})`
+
+function StepText({ title, hint }: { title: string; hint: string }) {
   return (
-    <div className="flex flex-col items-center gap-2 py-2">
-      <div className="relative flex size-[var(--stride-timer-size)] items-center justify-center">
-        {!m.reduced && (
-          <motion.span
-            className="pointer-events-none absolute inset-0 rounded-full border border-ring-blue/30 bg-ring-blue/5"
-            animate={{ scale: [0.76, 1.08, 1.08, 0.76], opacity: [0.25, 0.65, 0.65, 0.25] }}
-            transition={{ duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
-            aria-hidden="true"
-          />
-        )}
-        <motion.span
-          className="relative flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-blue/15 text-title font-semibold text-ring-blue-label shadow-inner"
-          animate={{ scale: m.reduced ? 1 : [0.7, 1, 1, 0.7] }}
-          transition={m.reduced ? { duration: 0 } : { duration: 14, times: [0, 4 / 14, 8 / 14, 1], repeat: Infinity, ease: 'easeInOut' }}
-          aria-live="off"
-        >
-          {label}
-        </motion.span>
-      </div>
+    <div className="flex flex-col gap-0.5 text-center">
+      <h2 className="text-title font-bold">{title}</h2>
+      <p className="text-body text-label-secondary">{hint}</p>
     </div>
   )
 }
 
-/** Таймер ожидания спада волны: обратный отсчёт с мягким кольцом. */
-function WaitTimer({ minutes, onDone }: { minutes: number; onDone: () => void }) {
-  const total = minutes * 60
-  const [left, setLeft] = useState(total)
-  const done = useRef(false)
-  useEffect(() => {
-    done.current = false
-    setLeft(total)
-    const started = Date.now()
-    const id = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - started) / 1000)
-      const rest = Math.max(0, total - elapsed)
-      setLeft(rest)
-      if (rest === 0 && !done.current) {
-        done.current = true
-        clearInterval(id)
-        hapticSuccess()
-        playCompletionChime()
-        onDone()
-      }
-    }, 250)
-    return () => clearInterval(id)
-  }, [total, onDone])
-  const mm = String(Math.floor(left / 60)).padStart(2, '0')
-  const ss = String(left % 60).padStart(2, '0')
-  return (
-    <div className="flex flex-col items-center gap-1.5 py-1">
-      <BreathingCircle />
-      <span className="text-[length:var(--stride-text-timer)] font-bold tabular-nums">
-        {mm}:{ss}
-      </span>
-    </div>
-  )
-}
-
-/** Экран «Серфинг тяги»: 4 шага в едином карточном стиле Опоры с пошаговым возвратом и кнопкой быстрого выхода. */
+/** Экран «Серфинг тяги»: 4 шага вокруг дышащего шара, на каждом — одно действие; назад по шагам и быстрый выход. */
 export function SosScreen() {
   const goBack = useGoBack('/recovery')
   const refreshUrges = useRecoveryStore((s) => s.refreshUrges)
@@ -110,6 +53,7 @@ export function SosScreen() {
   const [intensity, setIntensity] = useState(6)
   const [emotion, setEmotion] = useState('')
   const [minutes, setMinutes] = useState(DEFAULT_MIN)
+  const waveOver = useCallback(() => setPhase('done'), [])
 
   useWakeLock(phase === 'breathe' || phase === 'wait')
 
@@ -134,34 +78,9 @@ export function SosScreen() {
       title={ru.sos.title}
       subtitle={stepNumber ? ru.plan.recovery.stepper.step(stepNumber, ACTIVE_PHASES.length) : undefined}
       back={handleBack}
-      trailing={
-        phase !== 'name' ? (
-          <motion.button
-            type="button"
-            whileTap={m.pressIcon.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              goBack()
-            }}
-            aria-label={ru.common.close}
-            className="touch flex items-center justify-center rounded-full text-label-secondary"
-          >
-            <Icon icon={X} size={22} />
-          </motion.button>
-        ) : undefined
-      }
+      trailing={phase !== 'name' ? <IconButton icon={X} label={ru.common.close} tone="muted" onClick={() => goBack()} /> : undefined}
     >
-      {stepNumber !== null && (
-        <div className="h-[var(--stride-progress-height)] w-full overflow-hidden rounded-full bg-fill">
-          <motion.div
-            className="h-full rounded-full bg-ring-blue"
-            initial={false}
-            animate={{ width: `${(stepNumber / ACTIVE_PHASES.length) * 100}%` }}
-            transition={m.spring}
-          />
-        </div>
-      )}
+      <StepProgress step={stepNumber ?? ACTIVE_PHASES.length} total={ACTIVE_PHASES.length} />
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -172,33 +91,23 @@ export function SosScreen() {
           exit="exit"
           transition={m.spring}
           className="flex flex-col gap-2"
+          style={{ minHeight: STAGE_HEIGHT }}
         >
           {phase === 'name' && (
             <>
-              <Card padding={2} className="flex items-start gap-1.5 border border-ring-blue/25 bg-ring-blue/5">
-                <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-                  <Icon icon={Waves} size={20} />
-                </span>
-                <p className="text-body leading-snug">{ru.sos.intro}</p>
-              </Card>
-
-              <Card padding={2} className="flex flex-col gap-1.5">
-                <div>
-                  <h2 className="text-title font-bold">{ru.sos.nameTitle}</h2>
-                  <p className="text-caption text-label-secondary">{ru.sos.nameHint}</p>
-                </div>
-                <input
-                  className="field"
-                  value={urge}
-                  onChange={(e) => setUrge(e.target.value)}
-                  placeholder={ru.sos.namePlaceholder}
-                  aria-label={ru.sos.nameTitle}
-                />
-              </Card>
-
+              <OrbSpace size="var(--stride-dial-size-large)">
+                <BreathingOrb low={0.86} />
+              </OrbSpace>
+              <StepText title={ru.sos.nameTitle} hint={ru.sos.nameHint} />
+              <input
+                className="field"
+                value={urge}
+                onChange={(e) => setUrge(e.target.value)}
+                placeholder={ru.sos.namePlaceholder}
+                aria-label={ru.sos.nameTitle}
+              />
               <Button
                 onClick={() => {
-                  haptic()
                   warmUpAudio()
                   setPhase('breathe')
                 }}
@@ -210,68 +119,42 @@ export function SosScreen() {
 
           {phase === 'breathe' && (
             <>
-              <Card padding={2} className="flex flex-col gap-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-                    <Icon icon={Wind} size={20} />
-                  </span>
-                  <div>
-                    <h2 className="text-title font-bold">{ru.sos.breatheTitle}</h2>
-                    <p className="text-caption text-label-secondary">{ru.sos.breatheHint}</p>
-                  </div>
-                </div>
-                <BreathingCircle />
-              </Card>
-
-              <Button
-                onClick={() => {
-                  haptic()
-                  setPhase('rate')
-                }}
-              >
-                {ru.sos.next}
-              </Button>
+              <OrbSpace size="var(--stride-timer-size)">
+                <BreathingOrb>
+                  <BreathWord className="text-[length:min(var(--stride-text-large-title),calc(var(--stride-timer-size)*0.13))] font-bold leading-none" />
+                </BreathingOrb>
+              </OrbSpace>
+              <StepText title={ru.sos.breatheTitle} hint={ru.sos.breatheHint} />
+              <Button onClick={() => setPhase('rate')}>{ru.sos.next}</Button>
             </>
           )}
 
           {phase === 'rate' && (
             <>
-              <Card padding={2} className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
-                    <Icon icon={Activity} size={20} />
-                  </span>
-                  <div>
-                    <h2 className="text-title font-bold">{ru.sos.rateTitle}</h2>
-                    <p className="text-caption text-label-secondary">{ru.sos.rateHint}</p>
-                  </div>
-                </div>
-
-                <Slider
-                  label={ru.sos.rateTitle}
-                  min={1}
-                  max={10}
-                  value={intensity}
-                  onChange={setIntensity}
-                  valueText={ru.sos.intensity(intensity)}
+              {/* Чем сильнее тяга, тем больше шар */}
+              <OrbSpace size="var(--stride-dial-size-large)">
+                <BreathingOrb still={0.6 + (intensity / MAX_INTENSITY) * 0.4} />
+              </OrbSpace>
+              <StepText title={ru.sos.rateTitle} hint={ru.sos.rateHint} />
+              <Slider
+                label={ru.sos.strengthLabel}
+                min={1}
+                max={MAX_INTENSITY}
+                value={intensity}
+                onChange={setIntensity}
+                valueText={ru.sos.intensity(intensity)}
+              />
+              <label className="flex flex-col gap-0.5">
+                <span className="text-body">{ru.sos.emotionLabel}</span>
+                <input
+                  className="field"
+                  value={emotion}
+                  onChange={(e) => setEmotion(e.target.value)}
+                  placeholder={ru.sos.emotionPlaceholder}
                 />
-
-                <label className="flex flex-col gap-0.5 pt-0.5">
-                  <span className="px-0.5 text-caption font-semibold uppercase text-label-secondary">
-                    {ru.sos.emotionLabel}
-                  </span>
-                  <input
-                    className="field"
-                    value={emotion}
-                    onChange={(e) => setEmotion(e.target.value)}
-                    placeholder={ru.sos.emotionPlaceholder}
-                  />
-                </label>
-              </Card>
-
+              </label>
               <Button
                 onClick={() => {
-                  haptic()
                   warmUpAudio()
                   setPhase('wait')
                 }}
@@ -283,50 +166,34 @@ export function SosScreen() {
 
           {phase === 'wait' && (
             <>
-              <Card padding={2} className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-                    <Icon icon={Timer} size={20} />
-                  </span>
-                  <div>
-                    <h2 className="text-title font-bold">{ru.sos.waitTitle}</h2>
-                    <p className="text-caption text-label-secondary">{ru.sos.waitHint}</p>
-                  </div>
-                </div>
-                <Slider
-                  label={ru.sos.minutesLabel}
-                  min={1}
-                  max={20}
-                  value={minutes}
-                  onChange={setMinutes}
-                  valueText={ru.common.minutes(minutes)}
-                />
-                <WaitTimer minutes={minutes} onDone={() => setPhase('done')} />
-              </Card>
-
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  haptic()
-                  setPhase('done')
-                }}
-              >
+              <WaitTimer minutes={minutes} onDone={waveOver} />
+              <StepText title={ru.sos.waitTitle} hint={ru.sos.waitHint} />
+              <Slider
+                label={ru.sos.minutesLabel}
+                min={1}
+                max={20}
+                value={minutes}
+                onChange={setMinutes}
+                valueText={ru.common.minutes(minutes)}
+              />
+              <Button variant="secondary" onClick={waveOver}>
                 {ru.sos.finishEarly}
               </Button>
             </>
           )}
 
           {phase === 'done' && (
-            <Card padding={3} className="flex flex-col items-center gap-2 text-center">
-              <span className="flex size-[var(--stride-timer-size)] items-center justify-center rounded-full bg-ring-green/15 text-ring-green-label">
-                <Icon icon={CheckCircle2} size={64} />
-              </span>
-              <h2 className="text-title font-bold">{ru.sos.doneTitle}</h2>
-              <p className="text-body text-label-secondary">{ru.sos.doneHint}</p>
-              <Button className="mt-1 w-full" onClick={finish}>
-                {ru.sos.finish}
-              </Button>
-            </Card>
+            <>
+              <OrbSpace size="var(--stride-dial-size-large)">
+                <BreathingOrb still={0.8}>
+                  <motion.span className="flex" variants={m.checkPop} initial="initial" animate="animate" transition={m.springGentle}>
+                    <Icon icon={Check} size={56} />
+                  </motion.span>
+                </BreathingOrb>
+              </OrbSpace>
+              <StepText title={ru.sos.doneTitle} hint={ru.sos.doneHint} />
+              <Button onClick={finish}>{ru.sos.finish}</Button>
+            </>
           )}
         </motion.div>
       </AnimatePresence>

@@ -67,6 +67,7 @@ export function TodayHero({ view, nowStep, nowReason = null, onNowAction }: Toda
       {/* Крупный шрифт и длинный шаг не наезжают на кольцо: блок шага уходит под него */}
       <div className="flex flex-wrap items-center gap-2">
         <OrbitDial
+          size="max(var(--stride-dial-size), calc(var(--stride-text-body) * 7.5))"
           main={{ ...red, color: 'var(--color-accent)' }}
           inner={[
             { ...green, color: 'var(--color-ring-green)' },
@@ -76,11 +77,12 @@ export function TodayHero({ view, nowStep, nowReason = null, onNowAction }: Toda
           center={
             red.hasPlan ? (
               <>
-                <span className="text-large-title font-bold tabular-nums">
+                {/* Двузначные числа мельче: иначе «10 / 12» выходит на внутренние кольца */}
+                <span className={['font-bold leading-none tabular-nums', view.plannedHabits > 9 ? 'text-title' : 'text-large-title'].join(' ')}>
                   {view.doneHabits}
-                  <span className="text-title font-semibold text-label-secondary"> / {view.plannedHabits}</span>
+                  <span className={['font-semibold text-label-secondary', view.plannedHabits > 9 ? 'text-body' : 'text-title'].join(' ')}> / {view.plannedHabits}</span>
                 </span>
-                <span className="text-caption text-label-secondary">{ru.today.dialHabits}</span>
+                <span className="text-tab-label text-label-secondary">{ru.today.dialHabits}</span>
               </>
             ) : (
               <span className="px-2 text-caption text-label-secondary">{ru.today.ringNothing}</span>

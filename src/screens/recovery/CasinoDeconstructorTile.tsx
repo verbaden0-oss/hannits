@@ -14,7 +14,6 @@ export function CasinoDeconstructorTile({
   const meta = copy.tileMeta(completedRounds)
   return (
     <EntityTile
-      size="compact"
       flipped={false}
       color="var(--color-ring-red)"
       label={`${copy.tileTitle}. ${meta}`}

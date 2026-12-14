@@ -1,10 +1,8 @@
 import { useMemo } from 'react'
-import { motion } from 'framer-motion'
 import { CalendarCheck, MessageCircle, Pencil, Sparkles } from 'lucide-react'
 import type { CopingCard } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, Card, HabitIcon, Icon, Sheet } from '../../design/components'
-import { useMotion } from '../../design/motion'
 import { openChatSheet } from '../../design/navigation'
 import { useCoachMemoryStore } from '../../state/coachMemory'
 import { useHabitStore } from '../../state/habits'
@@ -23,7 +21,6 @@ export interface CopingCardViewSheetProps {
 
 /** Просмотр Coping-карты на пол-экрана: быстрая точка опоры и персонализированные подсказки Наставника. */
 export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAddTask }: CopingCardViewSheetProps) {
-  const m = useMotion()
   const notes = useCoachMemoryStore((s) => s.notes)
   const checkins = useHabitStore((s) => s.checkins)
   const tasks = useTaskStore((s) => s.tasks)
@@ -130,18 +127,10 @@ export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAdd
                   </div>
                 ))}
               </div>
-              <div className="pt-0.5">
-                <motion.button
-                  type="button"
-                  whileTap={m.press.whileTap}
-                  transition={m.spring}
-                  onClick={handleDiscussWithCoach}
-                  className="inline-flex h-7 items-center gap-1 rounded-full bg-accent/15 px-2.5 text-caption font-semibold text-accent"
-                >
-                  <Icon icon={MessageCircle} size={13} />
-                  <span>{ru.plan.recovery.coping.coachAdviceDiscuss}</span>
-                </motion.button>
-              </div>
+              <Button variant="secondary" size="small" className="max-w-full self-start" onClick={handleDiscussWithCoach}>
+                <Icon icon={MessageCircle} size={16} />
+                {ru.plan.recovery.coping.coachAdviceDiscuss}
+              </Button>
             </Card>
           )}
         </div>

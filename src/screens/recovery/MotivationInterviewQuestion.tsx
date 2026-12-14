@@ -1,6 +1,6 @@
 import type { MotivationInterviewSession, MotivationNextStep } from '../../db/types'
 import { ru } from '../../content/ru'
-import { Card, Slider } from '../../design/components'
+import { Button, Card, Chip, Slider } from '../../design/components'
 
 export type MotivationQuestionKey =
   | 'focus'
@@ -137,14 +137,13 @@ export function MotivationInterviewQuestion({
               maxLabel={copy.steps.importance.max}
               valueText={draft.importance === null ? '—' : `${draft.importance}/10`}
             />
-            <button
-              type="button"
-              aria-pressed={draft.importance === null}
-              className="touch self-start rounded-full bg-fill px-1.5 text-caption text-label-secondary"
+            <Chip
+              selected={draft.importance === null}
+              className="max-w-full self-start text-caption"
               onClick={() => onChange({ importance: null })}
             >
               {copy.steps.importance.skip}
-            </button>
+            </Chip>
           </Card>
           <TextAnswer
             value={draft.importanceReason}
@@ -168,14 +167,13 @@ export function MotivationInterviewQuestion({
               maxLabel={copy.steps.confidence.max}
               valueText={draft.confidence === null ? '—' : `${draft.confidence}/10`}
             />
-            <button
-              type="button"
-              aria-pressed={draft.confidence === null}
-              className="touch self-start rounded-full bg-fill px-1.5 text-caption text-label-secondary"
+            <Chip
+              selected={draft.confidence === null}
+              className="max-w-full self-start text-caption"
               onClick={() => onChange({ confidence: null })}
             >
               {copy.steps.confidence.skip}
-            </button>
+            </Chip>
           </Card>
           <TextAnswer
             value={draft.confidenceSupport}
@@ -193,19 +191,18 @@ export function MotivationInterviewQuestion({
           )}
           {values.length > 0 && (
             <div className="flex flex-wrap gap-1">
+              {/* Не Chip: ценность бывает длинной фразой, кнопка растёт под две строки */}
               {values.map((value) => (
-                <button
+                <Button
                   key={value}
-                  type="button"
+                  size="small"
+                  variant={draft.value === value ? 'primary' : 'secondary'}
+                  className="max-w-full"
                   aria-pressed={draft.value === value}
                   onClick={() => onChange({ value: draft.value === value ? null : value })}
-                  className={[
-                    'touch min-h-[var(--stride-touch)] rounded-full px-1.5 text-body font-semibold',
-                    draft.value === value ? 'bg-accent text-on-accent' : 'bg-fill text-label-primary',
-                  ].join(' ')}
                 >
                   {value}
-                </button>
+                </Button>
               ))}
             </div>
           )}

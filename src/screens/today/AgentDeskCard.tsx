@@ -189,20 +189,10 @@ export function AgentDeskCard({
             <div className="flex flex-wrap items-center gap-1">
               {desk.instruments.map((instrument) =>
                 showPrimary && instrument.id === primary?.id ? null : (
-                  <motion.button
-                    key={instrument.id}
-                    type="button"
-                    whileTap={m.press.whileTap}
-                    transition={m.spring}
-                    onClick={() => {
-                      haptic()
-                      onApplyInstrument(instrument)
-                    }}
-                    className="touch flex items-center gap-1 rounded-full bg-accent/12 px-2 text-caption font-semibold text-accent"
-                  >
-                    <Icon icon={WandSparkles} size={14} className="shrink-0" />
+                  <Button key={instrument.id} size="small" variant="secondary" onClick={() => onApplyInstrument(instrument)}>
+                    <Icon icon={WandSparkles} size={14} />
                     <span>{instrument.ctaLabel}</span>
-                  </motion.button>
+                  </Button>
                 ),
               )}
             </div>

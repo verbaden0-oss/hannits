@@ -1,11 +1,11 @@
-import { ShieldCheck } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon, SectionTitle } from '../../design/components'
+import { SectionTitle } from '../../design/components'
 import type { RecoveryView } from '../../state/planView'
 import {
   NextStepTile,
   RhythmTile,
   SupportPlanTile,
+  TileGrid,
 } from './RecoveryTiles'
 
 export interface RecoveryPlanSectionProps {
@@ -41,9 +41,8 @@ export function RecoveryPlanSection({
       <SectionTitle>
         <span id="recovery-rhythm-heading">{ru.plan.recovery.tile.rhythmPlanTitle}</span>
       </SectionTitle>
-      <div className="flex flex-col gap-1.5">
+      <TileGrid>
         <RhythmTile
-          size="compact"
           view={view}
           flipped={rhythmFlipped}
           onToggleFlip={onToggleRhythm}
@@ -51,34 +50,20 @@ export function RecoveryPlanSection({
           onOpenSettings={onOpenSettings}
         />
         <NextStepTile
-          size="compact"
           view={view}
           onAction={onRecommendationAction}
           onExplain={onExplainRecommendation}
           onAddStepTask={onAddRecommendationTask}
         />
-        <SupportPlanTile
-          wide
-          size="compact"
-          view={view}
-          flipped={pillarsFlipped}
-          onToggleFlip={onTogglePillars}
-          onOpenFull={onOpenSupportPlan}
-          onOpenSettings={onOpenSettings}
-        />
-      </div>
-      {view.plan.enabled && view.resilience.totalDays > 0 && (
-        <Card padding={1} className="mt-0.5 flex items-center gap-1 text-caption text-on-surface-muted">
-          <Icon icon={ShieldCheck} size={14} className="shrink-0 text-success" />
-          <span>
-            {ru.coachAi.chat.therapy.resilienceLabel(
-              view.resilience.cleanDays,
-              view.resilience.totalDays,
-              view.resilience.ratioPct,
-            )}
-          </span>
-        </Card>
-      )}
+      </TileGrid>
+      {/* На обороте — ценности словами, в половину ширины они не поместятся */}
+      <SupportPlanTile
+        view={view}
+        flipped={pillarsFlipped}
+        onToggleFlip={onTogglePillars}
+        onOpenFull={onOpenSupportPlan}
+        onOpenSettings={onOpenSettings}
+      />
     </section>
   )
 }

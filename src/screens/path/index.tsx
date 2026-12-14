@@ -5,8 +5,6 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   Flame,
   Gamepad2,
   Pencil,
@@ -22,9 +20,11 @@ import {
   Button,
   Card,
   ConfirmSheet,
+  Disclosure,
   EntityTile,
   HabitIcon,
   Icon,
+  IconButton,
   SectionTitle,
   habitColor,
 } from '../../design/components'
@@ -45,6 +45,7 @@ import { GoalSheet } from '../plan/GoalSheet'
 import { generateHabitTileAdvice } from '../../engine/coach/tileAdvice'
 import { requestTileAdvice } from '../../state/coachTileAdvice'
 import { GoalCard } from './GoalCard'
+import { SkillStages } from './SkillStages'
 
 /** Разделы «Цели», «Привычки» и «Навыки» внутри вкладки «План». */
 export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks'> }) {
@@ -172,21 +173,16 @@ export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks
 
             {otherGoalsCount > 0 && (
               <div className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  aria-expanded={showOtherGoals}
-                  onClick={() => {
-                    haptic()
-                    setShowOtherGoals((show) => !show)
-                  }}
-                  className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
-                >
-                  <span>{showOtherGoals ? ru.path.otherGoalsHide : ru.path.otherGoalsShow(otherGoalsCount)}</span>
-                  <Icon icon={showOtherGoals ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-label-secondary" />
-                </button>
+                <Disclosure
+                  open={showOtherGoals}
+                  onToggle={() => setShowOtherGoals((show) => !show)}
+                  label={showOtherGoals ? ru.path.otherGoalsHide : ru.path.otherGoalsShow(otherGoalsCount)}
+                  controls="plan-other-goals"
+                />
                 <AnimatePresence initial={false}>
                   {showOtherGoals && (
                     <motion.div
+                      id="plan-other-goals"
                       variants={motionConfig.fade}
                       initial="initial"
                       animate="animate"
@@ -303,47 +299,44 @@ export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks
 
             {archived.length > 0 && (
               <section className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  aria-expanded={showArchive}
-                  onClick={() => {
-                    haptic()
-                    setShowArchive((show) => !show)
-                  }}
-                  className="touch flex w-full items-center justify-between gap-1 rounded-card bg-fill px-2 py-1 text-left text-body font-semibold"
-                >
-                  <span>{showArchive ? ru.path.archiveHide : ru.path.archiveShow(archived.length)}</span>
-                  <Icon icon={showArchive ? ChevronUp : ChevronDown} size={18} className="shrink-0 text-label-secondary" />
-                </button>
+                <Disclosure
+                  open={showArchive}
+                  onToggle={() => setShowArchive((show) => !show)}
+                  label={showArchive ? ru.path.archiveHide : ru.path.archiveShow(archived.length)}
+                  controls="plan-habit-archive"
+                />
                 <AnimatePresence initial={false}>
                   {showArchive && (
-                    <motion.div variants={motionConfig.fade} initial="initial" animate="animate" exit="exit" transition={motionConfig.spring}>
+                    <motion.div id="plan-habit-archive" variants={motionConfig.fade} initial="initial" animate="animate" exit="exit" transition={motionConfig.spring}>
                       <Card padding={1}>
                         <ul className="flex flex-col">
                           {archived.map((habit, index) => (
-                            <li key={habit.id} className={['flex items-center gap-1 p-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
+                            // Крупный шрифт: кнопки уходят под название, а не сжимают его.
+                            <li key={habit.id} className={['flex flex-wrap items-center gap-x-1 p-1', index > 0 ? 'row-separator-icon' : ''].join(' ')}>
                               <span className="opacity-60">
                                 <HabitIcon name={habit.icon} color={habit.color} size={36} />
                               </span>
-                              <button type="button" onClick={() => setEditingHabitId(habit.id)} className="touch min-w-0 flex-1 truncate text-left text-body text-label-secondary">
-                                {habit.title}
+                              <button type="button" onClick={() => setEditingHabitId(habit.id)} className="touch min-w-1/3 flex-1 text-left text-body text-label-secondary">
+                                <span className="line-clamp-2 break-words">{habit.title}</span>
                               </button>
-                              <button
-                                type="button"
-                                className="touch flex items-center gap-0.5 px-0.5 text-caption font-medium text-accent"
-                                onClick={() => run(restoreHabit(habit.id), ru.path.restored)}
-                              >
-                                <Icon icon={ArchiveRestore} size={18} />
-                                {ru.path.restore}
-                              </button>
-                              <button
-                                type="button"
-                                className="touch flex items-center justify-center text-danger"
-                                aria-label={`${ru.path.removeForever}: ${habit.title}`}
-                                onClick={() => setRemoveHabitId(habit.id)}
-                              >
-                                <Icon icon={Trash2} size={18} />
-                              </button>
+                              <span className="-mr-0.5 ml-auto flex shrink-0 items-center">
+                                <Button
+                                  size="small"
+                                  variant="ghost"
+                                  aria-label={`${ru.path.restore}: ${habit.title}`}
+                                  onClick={() => run(restoreHabit(habit.id), ru.path.restored)}
+                                >
+                                  <Icon icon={ArchiveRestore} size={18} />
+                                  {ru.path.restore}
+                                </Button>
+                                <IconButton
+                                  icon={Trash2}
+                                  tone="danger"
+                                  iconSize={18}
+                                  label={`${ru.path.removeForever}: ${habit.title}`}
+                                  onClick={() => setRemoveHabitId(habit.id)}
+                                />
+                              </span>
                             </li>
                           ))}
                         </ul>
@@ -374,9 +367,11 @@ export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks
                 {skills.map((row) => {
                   const linkedGoals = links.skillGoals[row.skill.id] ?? []
                   const goalRef = linkedGoals[0] ?? null
-                  const stageProgress = row.stage ? row.done / Math.max(1, row.stage.targetSessions) : 1
                   const metaText = row.stage
                     ? ru.path.skillStageShort(row.skill.currentStage + 1, row.skill.stages.length, row.done, row.stage.targetSessions)
+                    : ru.skills.finished
+                  const stagesLabel = row.stage
+                    ? `${ru.skills.stageOf(row.skill.currentStage + 1, row.skill.stages.length)}. ${ru.skills.sessionsProgress(row.done, row.stage.targetSessions)}`
                     : ru.skills.finished
                   const skillAdvice = {
                     fullText: row.skill.title,
@@ -403,7 +398,7 @@ export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks
                       advice={skillAdvice}
                       requestAdvice={() => requestTileAdvice(skillAdviceTarget)}
                       requestAdviceKey={JSON.stringify(skillAdviceTarget)}
-                      label={row.skill.title}
+                      label={`${row.skill.title}. ${stagesLabel}`}
                       onPress={() => {
                         haptic()
                         navigate(`/skill/${row.skill.id}`)
@@ -414,31 +409,38 @@ export function PathSections({ section }: { section: Exclude<PlanSection, 'tasks
                             <Icon icon={BookOpen} size={20} />
                           </span>
                           <div className="flex items-center gap-1">
-                            <motion.button
-                              type="button"
-                              whileTap={motionConfig.pressIcon.whileTap}
-                              transition={motionConfig.spring}
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                haptic()
-                                navigate(`/skill/${row.skill.id}/session`)
-                              }}
-                              aria-label={ru.skills.coachGuide.gameplayIconAria(row.skill.title)}
-                              className="touch flex size-7 items-center justify-center rounded-full bg-ring-green/20 text-ring-green-label"
-                            >
-                              <Icon icon={Gamepad2} size={15} />
-                            </motion.button>
                             <span className="inline-flex items-center gap-0.5 text-caption font-semibold text-ring-green-label">
                               <Icon icon={Timer} size={13} />
                               <span className="tabular-nums">{row.xp}</span>
                             </span>
+                            {/* Зона касания 44 выходит за строку значков и не отнимает место у названия */}
+                            <IconButton
+                              icon={Gamepad2}
+                              label={ru.skills.coachGuide.gameplayIconAria(row.skill.title)}
+                              className="-my-0.5"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                navigate(`/skill/${row.skill.id}/session`)
+                              }}
+                            />
                           </div>
                         </div>
                       }
                       title={row.skill.title}
-                      meta={<span className="truncate">{metaText}</span>}
-                      progress={stageProgress}
+                      meta={
+                        <span className="flex w-full min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 tabular-nums">{metaText}</span>
+                          <SkillStages
+                            total={row.skill.stages.length}
+                            current={row.skill.currentStage}
+                            ratio={row.ratio}
+                            label={stagesLabel}
+                          />
+                        </span>
+                      }
+                      progress={null}
                       menu={{
                         label: ru.today.tileMore(row.skill.title),
                         quickItems: [

@@ -60,7 +60,7 @@ export function ReviewSheet({ open, onClose }: ReviewSheetProps) {
               </div>
               {revealed ? (
                 <div className="flex gap-1">
-                  <Button variant="secondary" className="flex-1 bg-inset" onClick={() => void answer(false)}>
+                  <Button variant="secondary" className="flex-1" onClick={() => void answer(false)}>
                     {ru.skill.cardForgot}
                   </Button>
                   <Button className="flex-1" onClick={() => void answer(true)}>

@@ -1,15 +1,10 @@
 import { ru } from '../../content/ru'
-import { Card } from '../../design/components'
+import { Card, moodColor } from '../../design/components'
 import type { JournalMetric, JournalTrendDay } from '../../engine/journal'
 
 const MAX_MOOD = 5
 
-function barTone(average: number): string {
-  if (average >= 4) return 'bg-ring-green'
-  return average >= 3 ? 'bg-accent' : 'bg-warning'
-}
-
-/** Настроение за две недели столбиками и средние значения одной строкой. */
+/** Настроение за две недели столбиками цвета настроения и средние значения одной строкой. */
 export function JournalTrend({ days, averages, dayLabel }: {
   days: JournalTrendDay[]
   averages: Record<JournalMetric, number | null>
@@ -36,11 +31,14 @@ export function JournalTrend({ days, averages, dayLabel }: {
             className="flex flex-1 flex-col items-center justify-end"
           >
             {day.average === null ? (
-              <div className="size-1 rounded-full bg-fill" />
+              <div className="h-0.5 w-full rounded-full bg-fill" />
             ) : (
               <div
-                className={['w-full rounded-full', barTone(day.average)].join(' ')}
-                style={{ height: `${Math.round((day.average / MAX_MOOD) * 100)}%` }}
+                className="w-full rounded-full"
+                style={{
+                  height: `${Math.round((day.average / MAX_MOOD) * 100)}%`,
+                  backgroundImage: `linear-gradient(${moodColor(day.average)}, color-mix(in srgb, ${moodColor(day.average)} 55%, transparent))`,
+                }}
               />
             )}
           </div>

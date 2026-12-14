@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Icon } from '../../design/components'
+import { Button, Icon } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import type { BridgeDomain, CoachTone } from '../../engine/coach'
 import type { BridgeViewItem, CoachText } from '../../state/coach'
@@ -70,10 +70,10 @@ export function CoachLine({
         transition={m.spring}
         className={[
           'surface flex gap-1.5 rounded-card p-1.5',
-          bridge ? 'flex-col' : 'items-center justify-between',
+          bridge ? 'flex-col' : 'flex-wrap items-center justify-between',
         ].join(' ')}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-1.5">
+        <div className={['flex min-w-0 flex-1 items-start gap-1.5', bridge ? '' : 'min-w-[calc(var(--stride-text-body)*7)]'].join(' ')}>
           <span
             className={[
               'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
@@ -96,15 +96,11 @@ export function CoachLine({
           </div>
         </div>
 
-        <div className={['flex shrink-0 items-center gap-0.5', bridge ? 'justify-end' : ''].join(' ')}>
+        <div className={['ml-auto flex shrink-0 items-center gap-0.5', bridge ? 'justify-end' : ''].join(' ')}>
           {bridge && onBridgeApply && (
-            <button
-              type="button"
-              onClick={() => onBridgeApply(bridge)}
-              className="touch rounded-full bg-accent/12 px-1.5 text-caption font-semibold text-accent"
-            >
+            <Button size="small" variant="secondary" onClick={() => onBridgeApply(bridge)}>
               {bridge.ctaLabel}
-            </button>
+            </Button>
           )}
           {bridge && onBridgeDismiss && (
             <button

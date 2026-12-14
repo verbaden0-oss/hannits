@@ -1,6 +1,6 @@
 import { HeartHandshake, Phone, ShieldAlert, X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon } from '../../design/components'
+import { Card, Icon, IconButton } from '../../design/components'
 import type { SupportContact } from '../../db/types'
 
 export interface CrisisCardProps {
@@ -22,14 +22,7 @@ export function CrisisCard({ supportContact, onClose }: CrisisCardProps) {
           <h3 className="text-body font-bold text-danger">{ru.coachAi.crisis.title}</h3>
         </div>
         {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={ru.common.cancel}
-            className="touch flex items-center justify-center text-label-secondary"
-          >
-            <Icon icon={X} size={18} />
-          </button>
+          <IconButton icon={X} iconSize={18} tone="muted" label={ru.common.cancel} onClick={onClose} />
         )}
       </div>
 

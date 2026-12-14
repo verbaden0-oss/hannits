@@ -46,6 +46,8 @@
   --color-ring-blue-label: var(--stride-color-ring-blue-label);
 
   --color-knob: var(--stride-color-knob);
+  --color-toggle-off: var(--stride-color-toggle-off);
+  --color-segment-label: var(--stride-color-segment-label);
 
   --radius-tile: var(--stride-radius-tile);
   --radius-card: var(--stride-radius-card);
@@ -205,6 +207,39 @@
 /* Главная кнопка «Орбиты»: акцентная пилюля с мягким свечением своего цвета */
 @utility accent-glow {
   box-shadow: var(--stride-shadow-accent);
+}
+
+/* Главная кнопка и выбранный чип: акцент с объёмом; выключенная — спокойная заливка без свечения */
+@utility control-primary {
+  background-image: var(--stride-gradient-primary);
+  box-shadow: var(--stride-shadow-accent);
+  &:disabled {
+    background-color: var(--color-fill);
+    background-image: none;
+    box-shadow: var(--stride-shadow-control);
+    color: var(--color-label-secondary);
+    opacity: 1;
+  }
+}
+
+/* Тональная кнопка, чип и круглая кнопка-иконка: тонкий волосок по краю */
+@utility control-soft {
+  box-shadow: var(--stride-shadow-control);
+}
+
+/* Утопленная дорожка: сегменты и выключенный тумблер */
+@utility control-track {
+  box-shadow: var(--stride-shadow-track);
+}
+
+@utility control-toggle-on {
+  background-image: var(--stride-gradient-toggle);
+  box-shadow: var(--stride-shadow-control);
+}
+
+@utility control-segment {
+  background-image: var(--stride-gradient-segment);
+  box-shadow: var(--stride-shadow-segment);
 }
 
 /* Горизонтальная лента: края мягко тают, обрезанный день не выглядит ошибкой */
@@ -370,7 +405,7 @@
   &::-webkit-slider-runnable-track {
     height: var(--stride-slider-track);
     border-radius: var(--stride-slider-track);
-    background: linear-gradient(to right, var(--color-accent) var(--fill, 50%), var(--color-fill) var(--fill, 50%));
+    background: linear-gradient(to right, var(--color-accent) var(--fill, 50%), var(--color-toggle-off) var(--fill, 50%));
   }
   &::-moz-range-track {
     height: var(--stride-slider-track);

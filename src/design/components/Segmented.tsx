@@ -20,7 +20,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   const m = useMotion()
   const id = useId()
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-fill p-[var(--stride-control-inset)]">
+    <div role="radiogroup" aria-label={label} className="control-track flex rounded-full bg-fill p-0.5">
       {options.map((option) => {
         const active = option.value === value
         return (
@@ -53,14 +53,14 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
             }}
             className={[
               'touch relative min-w-0 flex-1 rounded-full px-0.5 py-0.5 text-caption font-semibold whitespace-normal break-words transition-colors duration-200',
-              active ? 'text-label' : 'text-label-secondary',
+              active ? 'text-segment-label' : 'text-label-secondary',
             ].join(' ')}
           >
             {active && (
               <motion.span
                 layoutId={`seg-${id}`}
                 transition={m.springSnappy}
-                className="absolute inset-0 rounded-full bg-segment-active shadow-sm"
+                className="absolute inset-0 rounded-full bg-segment-active control-segment"
               />
             )}
             <span className="relative">{option.label}</span>

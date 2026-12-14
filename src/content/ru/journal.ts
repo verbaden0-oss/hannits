@@ -16,7 +16,6 @@ export const ruJournal = {
     streak: (days: number) => `${days} дн.`,
     streakAria: (days: number) => `Дней подряд с записями: ${days}`,
 
-    moodFaces: ['😣', '😕', '😐', '🙂', '😄'],
     moodWords: ['Тяжело', 'Так себе', 'Норм', 'Хорошо', 'Отлично'],
     moodTitle: 'Как ты сейчас?',
 

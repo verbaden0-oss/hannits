@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, HeartPulse } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { HeartPulse } from 'lucide-react'
 import type { Reflection } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Button, Card, Chip, Icon, SectionTitle, Sheet } from '../../design/components'
+import { Button, Card, Chip, Disclosure, Icon, MoodFace, moodColor, SectionTitle, Sheet } from '../../design/components'
+import { hapticSelection } from '../../design/haptics'
+import { useMotion } from '../../design/motion'
 import { addDays, today, weekday } from '../../engine/dates'
 import { reflectionsHistory } from '../../state/planView'
 import { useProfileStore } from '../../state/profile'
@@ -60,7 +63,10 @@ function formatEntryDate(date: string): string {
   return formatDate(date, Number(date.slice(0, 4)))
 }
 
+/** «Самочувствие»: отметка за сегодня, неделя в лицах и история. Пока за 7 дней нет отметок — только короткое приглашение. */
 export function MoodTracker() {
+  const copy = ru.plan.recovery.moodTracker
+  const m = useMotion()
   const date = today()
   const reflections = useProfileStore((s) => s.reflections)
   const recordReflection = useProfileStore((s) => s.recordReflection)
@@ -79,6 +85,7 @@ export function MoodTracker() {
   const stress = todayDraft?.stress ?? reflection?.stress
   const byDate = new Map(reflections.map((entry) => [entry.date, entry]))
   const weekDates = Array.from({ length: 7 }, (_, index) => addDays(date, index - 6))
+  const hasWeek = weekDates.some((day) => byDate.has(day))
   const history = reflectionsHistory(reflections, date)
 
   const openEntry = () => {
@@ -109,7 +116,7 @@ export function MoodTracker() {
       .then(() => {
         clearReflectionDraft(date)
         setSheetOpen(false)
-        toast(ru.plan.recovery.moodTracker.saved)
+        toast(copy.saved)
       })
       .catch(() => toast(ru.common.saveError))
   }
@@ -117,121 +124,126 @@ export function MoodTracker() {
   return (
     <section className="flex flex-col gap-1" aria-labelledby="recovery-mood-heading">
       <SectionTitle>
-        <span id="recovery-mood-heading">{ru.plan.recovery.moodTracker.title}</span>
+        <span id="recovery-mood-heading">{copy.title}</span>
       </SectionTitle>
       <Card className="flex flex-col gap-1.5">
-        <div className="flex items-start gap-1">
-          <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
-            <Icon icon={HeartPulse} size={20} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-body font-semibold">
-              {reflection
-                ? `${ru.today.moods[reflection.mood - 1] ?? '😐'} ${entryMoodLabel(reflection)}`
-                : ru.plan.recovery.moodTracker.todayEmpty}
+        {/* Крупный шрифт: кнопка уходит под текст */}
+        <div className="flex flex-wrap items-center gap-1">
+          {reflection ? (
+            <MoodFace score={reflection.mood} size="var(--stride-list-icon)" />
+          ) : (
+            <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-ring-blue/15 text-ring-blue-label">
+              <Icon icon={HeartPulse} size={20} />
+            </span>
+          )}
+          <div className="min-w-[calc(var(--stride-text-body)*8)] flex-1">
+            <p className="text-body font-semibold">{reflection ? entryMoodLabel(reflection) : copy.todayEmpty}</p>
+            <p className="text-caption text-label-secondary">
+              {reflection ? (
+                <>
+                  {copy.value(copy.energyTitle, reflection.energy)}
+                  {' · '}
+                  {copy.value(copy.stressTitle, reflection.stress)}
+                </>
+              ) : history.length > 0 ? (
+                copy.hint
+              ) : (
+                copy.historyEmpty
+              )}
             </p>
-            {reflection && (
-              <p className="text-caption text-label-secondary">
-                {ru.plan.recovery.moodTracker.value(ru.plan.recovery.moodTracker.energyTitle, reflection.energy)}
-                {' · '}
-                {ru.plan.recovery.moodTracker.value(ru.plan.recovery.moodTracker.stressTitle, reflection.stress)}
-              </p>
-            )}
-            <p className="text-caption text-label-secondary">{ru.plan.recovery.moodTracker.hint}</p>
           </div>
-        </div>
-        <div className="flex justify-end">
-          <Button variant="secondary" className="px-2" onClick={openEntry}>
-            {reflection ? ru.plan.recovery.moodTracker.edit : ru.plan.recovery.moodTracker.add}
+          <Button variant="secondary" size="small" className="ml-auto" onClick={openEntry}>
+            {reflection ? copy.edit : copy.add}
           </Button>
         </div>
 
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between gap-1">
-            <p className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.moodTracker.weekTitle}</p>
-            <p className="text-caption text-label-secondary">{ru.plan.recovery.moodTracker.weekLegend}</p>
-          </div>
-          <div className="grid grid-cols-7 gap-0.5" aria-label={ru.plan.recovery.moodTracker.weekTitle}>
-            {weekDates.map((day) => {
-              const entry = byDate.get(day)
-              const moodEmoji = entry ? ru.today.moods[entry.mood - 1] ?? ru.today.moods[2] : '·'
-              return (
-                <div
-                  key={day}
-                  role="group"
-                  aria-label={ru.plan.recovery.moodTracker.weekDayAria(
-                    ru.weekdaysShort[weekday(day) - 1],
-                    entry ? `${moodEmoji} ${entryMoodLabel(entry)}` : ru.plan.recovery.moodTracker.todayEmpty,
-                    entry?.energy,
-                    entry?.stress,
-                  )}
-                  className={[
-                    'flex min-w-0 flex-col items-center gap-0.25 rounded-button px-0.25 py-0.5',
-                    day === date ? 'bg-accent-soft ring-1 ring-accent/40' : 'bg-card-raised',
-                  ].join(' ')}
-                >
-                  <span aria-hidden="true" className="text-caption text-label-secondary">{ru.weekdaysShort[weekday(day) - 1]}</span>
-                  <span aria-hidden="true" className={['text-body font-bold tabular-nums', day === date ? 'text-accent' : ''].join(' ')}>{Number(day.slice(-2))}</span>
-                  <span aria-hidden="true" className={['min-h-[1.4rem] text-[length:var(--stride-text-emoji)] leading-tight', entry ? '' : 'text-label-secondary opacity-50'].join(' ')}>{moodEmoji}</span>
-                  {/* Пустой день: оценки не печатаем «—/—», но место держим, чтобы столбцы были ровными */}
-                  <span aria-hidden="true" className={['text-caption tabular-nums text-label-secondary', entry ? '' : 'invisible'].join(' ')}>
-                    {ru.plan.recovery.moodTracker.weekScores(entry?.energy, entry?.stress)}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-
-        {history.length > 0 ? (
-          <>
-            <button
-              type="button"
-              className="touch flex min-h-[var(--stride-touch)] items-center justify-between gap-1 border-t border-separator pt-0.5 text-left text-caption font-semibold text-accent"
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen((open) => !open)}
-            >
-              <span>{historyOpen ? ru.plan.recovery.moodTracker.historyHide : ru.plan.recovery.moodTracker.historyShow}</span>
-              <span className="flex items-center gap-0.5 text-label-secondary">
-                {history.length}
-                <Icon icon={historyOpen ? ChevronUp : ChevronDown} size={18} />
-              </span>
-            </button>
-            {historyOpen && (
-              <ol className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
-                {history.map((entry) => (
-                  <li key={entry.date} className="flex flex-col gap-0.25 rounded-button bg-inset px-1 py-0.75">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-caption font-semibold">{formatEntryDate(entry.date)}</span>
-                      <span className="text-caption text-label-secondary">
-                        {ru.plan.recovery.moodTracker.moodValue(entryMoodLabel(entry), entry.mood)}
+        {/* Пустую неделю не рисуем: семь колонок без отметок ничего не говорят */}
+        {hasWeek && (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-caption font-semibold text-label-secondary">{copy.weekTitle}</p>
+              <p className="text-caption text-label-secondary">{copy.weekLegend}</p>
+            </div>
+            <div className="grid grid-cols-7 gap-0.5" role="group" aria-label={copy.weekTitle}>
+              {weekDates.map((day) => {
+                const entry = byDate.get(day)
+                const dayName = ru.weekdaysShort[weekday(day) - 1]
+                return (
+                  <div
+                    key={day}
+                    role="group"
+                    aria-label={copy.weekDayAria(
+                      dayName,
+                      entry ? entryMoodLabel(entry) : copy.dayEmpty,
+                      entry?.energy,
+                      entry?.stress,
+                    )}
+                    className={[
+                      'flex min-w-0 flex-col items-center gap-0.25 rounded-button px-0.25 py-0.5',
+                      day === date ? 'bg-accent-soft ring-1 ring-accent/40' : 'bg-card-raised',
+                    ].join(' ')}
+                  >
+                    <span aria-hidden="true" className="text-caption text-label-secondary">{dayName}</span>
+                    <span aria-hidden="true" className={['text-body font-bold tabular-nums', day === date ? 'text-accent' : ''].join(' ')}>{Number(day.slice(-2))}</span>
+                    {entry ? (
+                      <MoodFace score={entry.mood} />
+                    ) : (
+                      <span aria-hidden="true" className="flex size-[var(--stride-text-emoji)] items-center justify-center">
+                        <span className="size-0.5 rounded-full bg-label-secondary/50" />
                       </span>
-                    </div>
-                    <div className="flex flex-wrap gap-x-1 text-caption text-label-secondary">
-                      <span>{ru.plan.recovery.moodTracker.value(ru.plan.recovery.moodTracker.energyTitle, entry.energy)}</span>
-                      <span>{ru.plan.recovery.moodTracker.value(ru.plan.recovery.moodTracker.stressTitle, entry.stress)}</span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </>
-        ) : (
-          <p className="text-caption text-label-secondary">{ru.plan.recovery.moodTracker.historyEmpty}</p>
+                    )}
+                    {/* Пустой день: оценки не печатаем «—/—», но место держим, чтобы столбцы были ровными */}
+                    <span aria-hidden="true" className={['text-caption tabular-nums text-label-secondary', entry ? '' : 'invisible'].join(' ')}>
+                      {copy.weekScores(entry?.energy, entry?.stress)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         )}
-        <p className="text-caption text-label-secondary">{ru.plan.recovery.moodTracker.syncInfo}</p>
       </Card>
 
-      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} label={ru.plan.recovery.moodTracker.title}>
+      {history.length > 0 && (
+        <Disclosure
+          open={historyOpen}
+          onToggle={() => setHistoryOpen((open) => !open)}
+          controls="recovery-mood-history"
+          label={historyOpen ? copy.historyHide : copy.historyShow(history.length)}
+        />
+      )}
+      {history.length > 0 && historyOpen && (
+        <Card id="recovery-mood-history" padding={1}>
+          <ol className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+            {history.map((entry) => (
+              <li key={entry.date} className="flex items-center gap-1 rounded-button bg-inset px-1 py-0.75">
+                <MoodFace score={entry.mood} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.25">
+                  <div className="flex flex-wrap items-center justify-between gap-x-1">
+                    <span className="text-caption font-semibold">{formatEntryDate(entry.date)}</span>
+                    <span className="text-caption text-label-secondary">{copy.moodValue(entryMoodLabel(entry), entry.mood)}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-1 text-caption text-label-secondary">
+                    <span>{copy.value(copy.energyTitle, entry.energy)}</span>
+                    <span>{copy.value(copy.stressTitle, entry.stress)}</span>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} label={copy.title}>
         <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
           <div>
-            <h2 className="text-title font-bold">{ru.plan.recovery.moodTracker.title}</h2>
-            <p className="text-caption text-label-secondary">{ru.plan.recovery.moodTracker.scaleHint}</p>
+            <h2 className="text-title font-bold">{copy.title}</h2>
+            <p className="text-caption text-label-secondary">{copy.scaleHint}</p>
           </div>
 
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-1">
-              <h3 className="text-body font-semibold">{ru.plan.recovery.moodTracker.moodScaleTitle}</h3>
+              <h3 className="text-body font-semibold">{copy.moodScaleTitle}</h3>
               {mood !== undefined && (
                 <span className="text-caption text-label-secondary">
                   {ru.today.moodLabels[mood - 1] ?? ru.today.moodLabels[2]}
@@ -239,53 +251,61 @@ export function MoodTracker() {
               )}
             </div>
             <div className="flex gap-0.5">
-              {ru.today.moods.map((emoji, index) => {
-                const score = index + 1
-                return (
-                  <Chip
-                    key={score}
-                    selected={mood === score}
-                    className="min-h-[var(--stride-touch)] min-w-0 flex-1"
-                    aria-label={ru.plan.recovery.moodTracker.scoreAria(ru.today.moodLabels[index], score)}
-                    onClick={() => updateScore('mood', score)}
-                  >
-                    <span className="text-[length:var(--stride-text-emoji)] leading-none">{emoji}</span>
-                  </Chip>
-                )
-              })}
+              {/* Не Chip: на его акцентной заливке лицо «Нормально» того же цвета не видно */}
+              {SCORES.map((score) => (
+                <motion.button
+                  key={score}
+                  type="button"
+                  aria-pressed={mood === score}
+                  aria-label={copy.scoreAria(ru.today.moodLabels[score - 1], score)}
+                  whileTap={m.press.whileTap}
+                  transition={m.spring}
+                  onTapStart={() => hapticSelection()}
+                  onClick={() => updateScore('mood', score)}
+                  // Рамка и фон выбранного — цвета самого настроения, как в дневнике
+                  style={mood === score ? { color: moodColor(score) } : undefined}
+                  className={[
+                    'touch flex min-w-0 flex-1 items-center justify-center rounded-button py-1 transition-colors',
+                    mood === score ? 'bg-current/15 ring-2 ring-current' : 'control-soft bg-fill',
+                  ].join(' ')}
+                >
+                  <MoodFace score={score} />
+                </motion.button>
+              ))}
             </div>
           </div>
 
           <ScoreRow
-            title={ru.plan.recovery.moodTracker.energyTitle}
-            low={ru.plan.recovery.moodTracker.energyLow}
-            high={ru.plan.recovery.moodTracker.energyHigh}
+            title={copy.energyTitle}
+            low={copy.energyLow}
+            high={copy.energyHigh}
             value={energy}
             onSelect={(score) => updateScore('energy', score)}
           />
           <ScoreRow
-            title={ru.plan.recovery.moodTracker.stressTitle}
-            low={ru.plan.recovery.moodTracker.stressLow}
-            high={ru.plan.recovery.moodTracker.stressHigh}
+            title={copy.stressTitle}
+            low={copy.stressLow}
+            high={copy.stressHigh}
             value={stress}
             onSelect={(score) => updateScore('stress', score)}
           />
 
           <label className="flex flex-col gap-0.5 text-caption font-semibold">
-            {ru.plan.recovery.moodTracker.noteLabel}
+            {copy.noteLabel}
             <textarea
               className="field min-h-16 resize-y bg-inset text-body font-normal"
               value={noteText}
               onChange={(event) =>
                 setReflectionDraft(date, event.target.value, { mood, energy, stress })
               }
-              placeholder={ru.plan.recovery.moodTracker.notePlaceholder}
+              placeholder={copy.notePlaceholder}
               maxLength={500}
             />
           </label>
           <Button onClick={save} disabled={mood === undefined}>
             {ru.common.done}
           </Button>
+          <p className="text-caption text-label-secondary">{copy.syncInfo}</p>
         </div>
       </Sheet>
     </section>

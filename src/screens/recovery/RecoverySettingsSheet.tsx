@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, ConfirmSheet, Icon, Sheet, Toggle } from '../../design/components'
+import { Button, ConfirmSheet, Icon, IconButton, Sheet, Toggle } from '../../design/components'
 import { useRecoveryStore } from '../../state/recovery'
 import { useUiStore } from '../../state/ui'
 
@@ -44,21 +44,20 @@ function ListEditor({
           {items.map((item, i) => (
             <li key={`${item}-${i}`} className="row-separator-icon flex items-center gap-1 py-1">
               <span className="flex-1 text-body">{item}</span>
-              <button
-                type="button"
+              <IconButton
+                icon={X}
+                iconSize={18}
+                tone="muted"
+                label={`${ru.plan.task.delete}: ${item}`}
                 onClick={() => onRemove(i)}
-                aria-label={`${ru.plan.task.delete}: ${item}`}
-                className="touch flex items-center justify-center text-label-secondary"
-              >
-                <Icon icon={X} size={18} />
-              </button>
+              />
             </li>
           ))}
         </ul>
       )}
       <div className="flex items-center gap-1">
         <input className="field flex-1 bg-inset" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={title} />
-        <Button variant="secondary" className="bg-inset" onClick={add} disabled={!text.trim()}>
+        <Button variant="secondary" onClick={add} disabled={!text.trim()}>
           {addLabel}
         </Button>
       </div>
@@ -242,7 +241,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
                   <li key={idea}>
                     <Button
                       variant="secondary"
-                      className="w-full justify-between bg-inset text-left"
+                      className="w-full justify-between text-left"
                       disabled={added}
                       onClick={() => addBarrierIdea(idea)}
                     >
@@ -257,7 +256,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
         </div>
 
         <p className="mt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
-        <Button variant="secondary" className="bg-inset text-danger" onClick={() => setConfirmDelete(true)}>
+        <Button variant="danger" onClick={() => setConfirmDelete(true)}>
           <Icon icon={Trash2} size={20} />
           {ru.plan.recovery.deleteData}
         </Button>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CalendarDays, MessageCircle, NotebookPen, Plus, Trash2 } from 'lucide-react'
 import type { ThoughtRecord } from '../../db/types'
 import { formatDate, ru } from '../../content/ru'
-import { Card, ConfirmSheet, EntityTile, Icon, Sheet } from '../../design/components'
+import { Button, Card, Chip, ConfirmSheet, EntityTile, Icon, IconButton, Sheet } from '../../design/components'
 import { isValidDate } from '../../engine/dates'
 import { thoughtsForFilter } from '../../engine/recovery'
 
@@ -69,8 +69,9 @@ export function ThoughtHubSheet({
           <section className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1 px-0.5">
               <h3 className="text-body font-semibold">{ru.plan.recovery.thoughtHub.myEntriesTitle}</h3>
-              <label className="touch relative flex items-center gap-0.5 rounded-full bg-fill px-1.5 text-caption font-semibold text-accent">
-                <Icon icon={CalendarDays} size={14} />
+              {/* Вид кнопки Button small; сама кнопка не подходит — внутри системный выбор даты */}
+              <label className="touch control-soft relative flex items-center gap-1 rounded-full bg-accent-soft px-2 text-caption font-semibold text-accent">
+                <Icon icon={CalendarDays} size={16} />
                 <span>
                   {selectedDate === 'all'
                     ? ru.plan.recovery.thoughtHub.pickDate
@@ -89,30 +90,13 @@ export function ThoughtHubSheet({
             </div>
 
             <div className="agenda-filter-scroll -mr-2 flex gap-1 overflow-x-auto pr-2">
-              <button
-                type="button"
-                aria-pressed={selectedDate === 'all'}
-                onClick={() => setSelectedDate('all')}
-                className={[
-                  'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-                  selectedDate === 'all' ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-                ].join(' ')}
-              >
+              <Chip className="text-caption" selected={selectedDate === 'all'} onClick={() => setSelectedDate('all')}>
                 {ru.plan.recovery.thoughtHub.allDays}
-              </button>
+              </Chip>
               {thoughtDates.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={selectedDate === d}
-                  onClick={() => setSelectedDate(d)}
-                  className={[
-                    'touch shrink-0 rounded-full border px-1.5 text-caption font-semibold',
-                    selectedDate === d ? 'border-accent bg-accent/10 text-accent' : 'border-separator bg-card text-label-secondary',
-                  ].join(' ')}
-                >
+                <Chip key={d} className="text-caption" selected={selectedDate === d} onClick={() => setSelectedDate(d)}>
                   {formatDate(d, Number(d.slice(0, 4)))}
-                </button>
+                </Chip>
               ))}
             </div>
 
@@ -134,14 +118,13 @@ export function ThoughtHubSheet({
                         <span className="text-caption font-semibold text-label-secondary">
                           {formatDate(thought.date, Number(thought.date.slice(0, 4)))}
                         </span>
-                        <button
-                          type="button"
-                          aria-label={ru.plan.recovery.thoughtHub.deleteAction}
+                        <IconButton
+                          icon={Trash2}
+                          iconSize={16}
+                          tone="muted"
+                          label={ru.plan.recovery.thoughtHub.deleteAction}
                           onClick={() => setDeleteTarget(thought)}
-                          className="touch flex size-[var(--stride-touch)] items-center justify-center rounded-full text-label-secondary"
-                        >
-                          <Icon icon={Trash2} size={16} />
-                        </button>
+                        />
                       </div>
                       <p className="break-words text-body font-semibold text-label">
                         {thought.automaticThought || thought.situation || ru.plan.recovery.tile.thoughtFallbackTitle}
@@ -154,14 +137,15 @@ export function ThoughtHubSheet({
                           {thought.balancedThought}
                         </p>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        className="max-w-full self-start"
                         onClick={() => onDiscussWithCoach(thought)}
-                        className="touch flex items-center justify-center gap-1 self-start rounded-full bg-accent/12 px-2 text-caption font-semibold text-accent"
                       >
-                        <Icon icon={MessageCircle} size={15} />
-                        <span>{ru.plan.recovery.thoughtHub.discussWithCoach}</span>
-                      </button>
+                        <Icon icon={MessageCircle} size={16} />
+                        {ru.plan.recovery.thoughtHub.discussWithCoach}
+                      </Button>
                     </li>
                   ))}
                 </ul>

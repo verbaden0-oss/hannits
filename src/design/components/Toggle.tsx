@@ -37,7 +37,7 @@ export function Toggle({ checked, onChange, label, disabled, describedBy, childr
       <span
         className={[
           'relative flex shrink-0 h-[var(--stride-toggle-height)] w-[var(--stride-toggle-width)] items-center rounded-full p-[var(--stride-control-inset)] transition-colors duration-200',
-          checked ? 'justify-end bg-accent' : 'justify-start bg-fill',
+          checked ? 'justify-end bg-accent control-toggle-on' : 'justify-start bg-toggle-off control-track',
         ].join(' ')}
       >
         <motion.span layout transition={m.springSnappy} className="size-[var(--stride-toggle-knob)] rounded-full bg-knob shadow-md" />

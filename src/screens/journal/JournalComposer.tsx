@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Chip, Icon, Sheet } from '../../design/components'
+import { Button, Chip, Disclosure, Icon, Sheet, moodColor } from '../../design/components'
 import { currentTime, today } from '../../engine/dates'
 import { MAX_JOURNAL_TAG_LENGTH, addJournalTag, cleanJournalTag, toggleJournalTag } from '../../engine/journal'
 import type { JournalDraft, JournalEntry, JournalScore } from '../../state/journal'
@@ -121,17 +121,24 @@ export function JournalComposer({ open, start, onClose, onSave }: {
         <h2 className="text-title font-bold">{heading}</h2>
 
         {!entry && (
-          <div className="no-scrollbar -mx-2 flex shrink-0 gap-1 overflow-x-auto px-2">
+          <div className="no-scrollbar -mx-2 -my-1 flex shrink-0 gap-1 overflow-x-auto px-2 py-1">
             {JOURNAL_TEMPLATES.map(({ key }) => (
-              <TemplateChip key={key} selected={template === key} onClick={() => pickTemplate(key)}>
+              <Chip key={key} selected={template === key} onClick={() => pickTemplate(key)} className="text-caption font-semibold">
                 {ru.journal.templates[key].title}
-              </TemplateChip>
+              </Chip>
             ))}
           </div>
         )}
 
         <div className="flex flex-col gap-1">
-          <span className="text-caption font-semibold text-label-secondary">{ru.journal.moodTitle}</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-caption font-semibold">
+            <span className="text-label-secondary">{ru.journal.moodTitle}</span>
+            {mood && (
+              <span aria-hidden="true" style={{ color: moodColor(mood) }}>
+                {ru.journal.moodWords[mood - 1]}
+              </span>
+            )}
+          </div>
           <MoodPicker value={mood} onPick={(score) => setMood(mood === score ? null : score)} />
         </div>
 
@@ -155,15 +162,7 @@ export function JournalComposer({ open, start, onClose, onSave }: {
           className="field shrink-0 resize-y bg-inset leading-relaxed"
         />
 
-        <button
-          type="button"
-          onClick={() => setDetailsOpen(!detailsOpen)}
-          aria-expanded={detailsOpen}
-          className="touch flex items-center justify-between gap-1 rounded-button bg-inset px-1.5 text-left text-caption font-semibold text-label-secondary"
-        >
-          <span>{ru.journal.details}</span>
-          <Icon icon={detailsOpen ? ChevronUp : ChevronDown} size={16} />
-        </button>
+        <Disclosure open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} label={ru.journal.details} />
 
         {detailsOpen && (
           <div className="flex flex-col gap-2">
@@ -199,7 +198,7 @@ export function JournalComposer({ open, start, onClose, onSave }: {
                 className="field min-w-0 flex-1 bg-inset"
               />
               {cleanJournalTag(tagDraft) && (
-                <Button variant="secondary" onClick={addTag} className="px-1.5 text-caption">
+                <Button size="small" variant="secondary" onClick={addTag}>
                   {ru.journal.addTag}
                 </Button>
               )}
@@ -224,26 +223,5 @@ export function JournalComposer({ open, start, onClose, onSave }: {
         )}
       </div>
     </Sheet>
-  )
-}
-
-/** Чип на белой шторке: невыбранный — на сером фоне, иначе его не видно. */
-function TemplateChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className="touch inline-flex shrink-0 items-center text-caption font-semibold"
-    >
-      <span
-        className={[
-          'inline-flex h-[var(--stride-chip-height)] items-center rounded-full px-2 transition-colors duration-200',
-          selected ? 'bg-accent text-on-accent' : 'bg-inset text-label',
-        ].join(' ')}
-      >
-        {children}
-      </span>
-    </button>
   )
 }

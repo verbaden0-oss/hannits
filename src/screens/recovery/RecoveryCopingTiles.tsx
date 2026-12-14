@@ -13,20 +13,12 @@ import { requestTileAdvice } from '../../state/coachTileAdvice'
 
 export interface CopingHubTileProps {
   count: number
-  wide?: boolean
-  size?: 'default' | 'compact' | 'mini'
   onOpenHub: () => void
   onCreateNew: () => void
 }
 
-/** Компактная плитка-хаб «Coping-карты» на главном экране Опоры. */
-export function CopingHubTile({
-  count,
-  wide = false,
-  size = 'compact',
-  onOpenHub,
-  onCreateNew,
-}: CopingHubTileProps) {
+/** Плитка-хаб «Coping-карты» на главном экране Опоры. */
+export function CopingHubTile({ count, onOpenHub, onCreateNew }: CopingHubTileProps) {
   const metaText = ru.plan.recovery.coping.hubMeta(count)
   const items: ActionMenuItem[] = [
     { id: 'open', icon: ShieldCheck, label: ru.plan.recovery.coping.hubOpenAll, onSelect: onOpenHub },
@@ -35,8 +27,6 @@ export function CopingHubTile({
 
   return (
     <EntityTile
-      wide={wide}
-      size={size}
       flipped={false}
       color="var(--color-ring-green)"
       label={`${ru.plan.recovery.coping.hubTitle}. ${metaText}`}

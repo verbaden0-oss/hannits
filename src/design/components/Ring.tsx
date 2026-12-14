@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useMotion } from '../motion'
 
@@ -69,4 +70,25 @@ export function RingStack({ rings, size, stroke = 13, gap = 3, label }: RingStac
 /** Одно кольцо (таймер сессии, карточки навыков). */
 export function Ring({ value, size, stroke, label }: { value: RingValue; size?: number | string; stroke?: number; label?: string }) {
   return <RingStack rings={[value]} size={size} stroke={stroke} label={label} />
+}
+
+export interface RingBadgeProps {
+  value: RingValue
+  /** Текст для скринридера: всё, что показывает кольцо. */
+  label: string
+  /** Процент, число или значок в центре. */
+  children: ReactNode
+  size?: number | string
+}
+
+/** Небольшое кольцо с подписью в центре: прогресс цели, этапа навыка, достижения. */
+export function RingBadge({ value, label, children, size = 'var(--stride-ring-badge)' }: RingBadgeProps) {
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} role="img" aria-label={label}>
+      <span className="absolute inset-0" aria-hidden="true">
+        <Ring value={value} size="100%" />
+      </span>
+      <span className="relative flex items-center justify-center text-caption font-bold tabular-nums" aria-hidden="true">{children}</span>
+    </span>
+  )
 }

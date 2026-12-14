@@ -11,8 +11,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
-import { Icon } from '../../design/components'
-import { haptic } from '../../design/haptics'
+import { Button, Icon, IconButton } from '../../design/components'
 import { useMotion } from '../../design/motion'
 import type { BridgeAction, BridgeDomain, ChatSnapshotV2 } from '../../engine/coach'
 import type { BridgeCreatedTarget } from '../../state/bridgeExecutor'
@@ -177,53 +176,25 @@ export function ActionProposalCard({
           {(state.target || state.undo) && (
             <div className="flex shrink-0 items-center gap-1">
               {state.target && onInspect && (
-                <motion.button
-                  type="button"
-                  whileTap={m.pressIcon.whileTap}
-                  transition={m.spring}
-                  onClick={() => {
-                    haptic()
-                    onInspect()
-                  }}
-                  aria-label={ru.coachAi.chat.inspectAdded}
-                  className="flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-accent/12 text-accent"
-                >
-                  <Icon icon={Eye} size={12} />
-                </motion.button>
+                <IconButton icon={Eye} iconSize={17} label={ru.coachAi.chat.inspectAdded} onClick={onInspect} />
               )}
               {state.undo && (
-                <motion.button
-                  type="button"
-                  whileTap={m.pressIcon.whileTap}
-                  transition={m.spring}
-                  onClick={() => {
-                    haptic()
-                    onUndo()
-                  }}
-                  aria-label={isEdit ? ru.coachAi.chat.undoEdit : ru.coachAi.chat.deleteAdded}
-                  className="flex size-[var(--stride-touch)] items-center justify-center rounded-full bg-danger/10 text-danger"
-                >
-                  <Icon icon={isEdit ? RotateCcw : Trash2} size={12} />
-                </motion.button>
+                <IconButton
+                  icon={isEdit ? RotateCcw : Trash2}
+                  iconSize={17}
+                  tone="danger"
+                  label={isEdit ? ru.coachAi.chat.undoEdit : ru.coachAi.chat.deleteAdded}
+                  onClick={onUndo}
+                />
               )}
             </div>
           )}
         </div>
       ) : (
         <div className="flex justify-end pt-0.5">
-          <motion.button
-            type="button"
-            disabled={state.status === 'busy'}
-            whileTap={state.status === 'busy' ? undefined : m.press.whileTap}
-            transition={m.spring}
-            onClick={() => {
-              haptic()
-              onApply()
-            }}
-            className="inline-flex min-h-[var(--stride-touch)] min-w-[var(--stride-touch)] items-center justify-center rounded-full bg-accent px-3 py-1 text-tab-label font-medium text-on-accent shadow-sm disabled:opacity-40"
-          >
+          <Button size="small" disabled={state.status === 'busy'} onClick={onApply}>
             {state.status === 'busy' ? '…' : ctaLabel}
-          </motion.button>
+          </Button>
         </div>
       )}
     </motion.div>

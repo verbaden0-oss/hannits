@@ -1,21 +1,21 @@
-import { motion } from 'framer-motion'
 import {
   ArrowDownRight,
   ArrowRight,
   BookOpen,
+  CalendarDays,
+  Check,
   ChevronRight,
   Pencil,
   RotateCcw,
   Snowflake,
-  Target,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { formatDate, ru } from '../../content/ru'
 import type { Goal, Habit } from '../../db/types'
-import { EntityTile, Icon, type ActionMenuItem, type ActionMenuQuickItem } from '../../design/components'
-import { haptic } from '../../design/haptics'
-import { useMotion } from '../../design/motion'
+import { ActionMenu, Button, FlipTile, Icon, type ActionMenuItem, type ActionMenuQuickItem } from '../../design/components'
 import type { GoalView } from '../../state/planView'
 import type { SkillListRow } from '../../state/skillViews'
+import { GoalRing } from './GoalRing'
 
 export type GoalTone = 'green' | 'blue'
 
@@ -57,13 +57,29 @@ function deadlineText(view: GoalView): string {
   return ru.plan.goal.deadline.ok(view.daysLeft)
 }
 
+/** Верхняя строка плитки: срок цели, а у цели на паузе — ещё и сама пауза. */
+function termOf(view: GoalView): { icon: LucideIcon; text: string; tone: string } {
+  const text = deadlineText(view)
+  if (view.goal.status === 'paused') {
+    const paused = ru.plan.goal.status.paused
+    return { icon: Snowflake, text: view.goal.targetDate ? `${paused} · ${text}` : paused, tone: 'text-label-secondary' }
+  }
+  if (view.deadline === 'done') return { icon: Check, text, tone: 'text-success' }
+  const tone = view.deadline === 'overdue' ? 'text-warning' : view.deadline === 'soon' ? 'text-accent' : 'text-label-secondary'
+  return { icon: CalendarDays, text, tone }
+}
+
 function nextStepLabel(view: GoalView): string {
   if (view.next?.kind === 'milestone') return view.next.milestone.title
   if (view.next?.kind === 'task') return view.next.task.title
   return ru.pathLayout.noNextStep
 }
 
-/** Плитка цели на вкладке «Путь»: лицо — прогресс и срок, оборот — следующий шаг и опора. */
+/**
+ * Плитка цели в разделе «Цели»: лицо — срок, кольцо прогресса и название, оборот — следующий шаг и опора.
+ * Собрана на FlipTile, а не на EntityTile: кольцо стоит рядом с названием, и обе строки названия
+ * помещаются даже при крупном шрифте.
+ */
 export function GoalCard({
   view,
   tone,
@@ -78,11 +94,11 @@ export function GoalCard({
   onOpenSkill,
   onOpenNext,
 }: GoalCardProps) {
-  const m = useMotion()
   const goal = view.goal
   const palette = TONE[tone]
-  const pct = Math.round(view.progress.ratio * 100)
   const isMuted = goal.status !== 'active'
+  const term = termOf(view)
+  const nextStep = nextStepLabel(view)
 
   const quickItems: ActionMenuQuickItem[] = [
     { id: 'next', icon: ArrowRight, label: ru.pathLayout.nextStep, onSelect: onOpenNext },
@@ -124,9 +140,9 @@ export function GoalCard({
     })
   }
 
-  const meta = view.progress.hasPlan
-    ? ru.plan.goal.progress(view.progress.done, view.progress.total)
-    : deadlineText(view)
+  const { done, total, hasPlan, ratio } = view.progress
+  // Достигнутую цель без этапов уже незачем просить о плане.
+  const meta = hasPlan ? ru.plan.goal.progress(done, total) : goal.status === 'done' ? null : ru.plan.goal.noPlan
 
   const linkLabel = habit
     ? habit.title
@@ -134,33 +150,38 @@ export function GoalCard({
       ? skill.skill.title
       : goal.why || ru.pathLayout.noLinks
 
+  // Вся плитка — одна кнопка: содержимое видимой стороны скринридер получает из подписи.
+  const progressLabel = hasPlan ? ru.path.goalRingLabel(Math.round(ratio * 100), done, total) : meta
+  const faceLabel = expanded
+    ? `${ru.pathLayout.nextStep}: ${nextStep}`
+    : progressLabel
+      ? `${progressLabel}. ${term.text}`
+      : term.text
+
   return (
-    <EntityTile
+    <FlipTile
       wide={wide}
       muted={isMuted}
       flipped={expanded}
       color={palette.cssColor}
-      label={goal.title}
+      label={`${goal.title}. ${faceLabel}`}
       onPress={onExpand}
-      leading={
-        <div className="flex w-full items-center justify-between gap-1">
-          <span
-            className={[
-              'flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full',
-              palette.badgeBg,
-              palette.badgeText,
-            ].join(' ')}
-          >
-            <Icon icon={Target} size={20} />
+      front={
+        <>
+          {/* Справа место под меню «…» */}
+          <span className={['flex min-w-0 items-center gap-0.5 pr-5 text-caption font-semibold', term.tone].join(' ')}>
+            <Icon icon={term.icon} size={14} className="shrink-0" />
+            <span className="truncate tabular-nums">{term.text}</span>
           </span>
-          <span className={['text-caption font-semibold tabular-nums', palette.badgeText].join(' ')}>
-            {ru.path.goalProgressShort(pct)}
-          </span>
-        </div>
+          <div className="mt-auto flex items-center gap-1.5">
+            <GoalRing progress={view.progress} color={palette.cssColor} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="line-clamp-2 break-words text-body font-semibold">{goal.title}</span>
+              {meta && <span className="truncate text-caption tabular-nums text-label-secondary">{meta}</span>}
+            </div>
+          </div>
+        </>
       }
-      title={goal.title}
-      meta={<span className="truncate">{meta}</span>}
-      progress={view.progress.hasPlan ? view.progress.ratio : null}
       back={
         <>
           <div className="flex items-center gap-1 pr-5">
@@ -177,32 +198,29 @@ export function GoalCard({
               {ru.pathLayout.nextStep}
             </span>
           </div>
-          <span className="mt-auto line-clamp-1 text-body font-semibold">{nextStepLabel(view)}</span>
+          <span className="mt-auto line-clamp-1 text-body font-semibold">{nextStep}</span>
           <div className="flex items-center justify-between gap-1">
             <span className="min-w-0 flex-1 truncate text-caption text-label-secondary">{linkLabel}</span>
-            <motion.button
-              type="button"
-              whileTap={m.pressIcon.whileTap}
-              transition={m.spring}
+            <Button
+              size="small"
+              variant="secondary"
+              // Пока видно лицо, кнопка оборота не ловит ни касания, ни фокус.
+              tabIndex={expanded ? 0 : -1}
+              className={expanded ? '' : 'pointer-events-none'}
               onPointerDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
-                haptic()
                 onOpenNext()
               }}
-              className="inline-flex min-h-3.5 shrink-0 items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-caption font-semibold text-accent shadow-xs"
             >
-              <span>{view.next ? ru.path.openGoalStep : ru.path.actionEdit}</span>
+              {view.next ? ru.path.openGoalStep : ru.path.actionEdit}
               <Icon icon={ChevronRight} size={14} />
-            </motion.button>
+            </Button>
           </div>
         </>
       }
-      menu={{
-        label: ru.today.tileMore(goal.title),
-        quickItems,
-        items,
-      }}
+      corner={<ActionMenu label={ru.today.tileMore(goal.title)} quickItems={quickItems} items={items} />}
     />
   )
 }
