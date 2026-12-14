@@ -55,7 +55,7 @@ export function Wizard({ step, total, title, hint, info, onBack, onCancel, onNex
   useSwipeBack(onBack ?? null)
 
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="flex h-full flex-col bg-inset">
       <div className="px-1 pt-[env(safe-area-inset-top)]">
         <div className="flex h-[var(--stride-touch)] items-center gap-1">
           {onBack ? (

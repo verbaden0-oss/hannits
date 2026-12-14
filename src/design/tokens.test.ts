@@ -96,3 +96,22 @@ describe('glints and glows', () => {
     expect(indexCss).not.toMatch(/color-mix\([^)]*--(stride-)?color-on-accent/)
   })
 })
+
+describe('inset blocks inside cards and sheets', () => {
+  it('stay a soft lavender in the light theme', () => {
+    expect(resolve(light, '--stride-color-inset')).toBe(resolve(light, '--stride-color-background'))
+  })
+
+  it('are lighter than the card in the dark theme, not darker holes', () => {
+    expect(luminance(resolve(dark, '--stride-color-inset'))).toBeGreaterThan(luminance(resolve(dark, '--stride-color-card')))
+  })
+
+  it('are used by screens instead of the page background', () => {
+    const screens = import.meta.glob('../screens/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const components = import.meta.glob('./components/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const offenders = Object.entries({ ...screens, ...components })
+      .filter(([path, source]) => !path.endsWith('.test.tsx') && /\bbg-background\b/.test(source))
+      .map(([path]) => path)
+    expect(offenders).toEqual([])
+  })
+})

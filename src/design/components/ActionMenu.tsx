@@ -148,7 +148,7 @@ export function ActionMenu({ label, quickItems, items }: ActionMenuProps) {
                           setOpen(false)
                           q.onSelect()
                         }}
-                        className="touch flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button bg-background/80 px-1 py-1 text-center"
+                        className="touch flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button bg-inset/80 px-1 py-1 text-center"
                       >
                         <Icon icon={q.icon} size={18} className={q.tone ?? 'text-accent'} />
                         <span className="whitespace-normal break-words text-tab-label font-medium text-label">{q.label}</span>

@@ -52,7 +52,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
               onChange(option.value)
             }}
             className={[
-              'touch relative min-w-0 flex-1 rounded-full px-1 py-0.5 text-caption font-semibold whitespace-normal break-words transition-colors duration-200',
+              'touch relative min-w-0 flex-1 rounded-full px-0.5 py-0.5 text-caption font-semibold whitespace-normal break-words transition-colors duration-200',
               active ? 'text-label' : 'text-label-secondary',
             ].join(' ')}
           >

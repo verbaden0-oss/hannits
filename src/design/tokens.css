@@ -28,6 +28,7 @@
   --stride-color-background: #f3f1fa;
   --stride-color-card: #ffffff;
   --stride-color-card-raised: #f6f4ff; /* вложенный блок внутри карточки */
+  --stride-color-inset: var(--stride-color-background); /* поля, группы и чипы внутри карточек и шторок */
   --stride-color-scrim: rgba(17, 16, 31, 0.45);
   --stride-color-label: #15132b;
   --stride-color-label-secondary: rgba(52, 46, 92, 0.72);
@@ -81,6 +82,8 @@
   --stride-ring-gap: 3px;
   --stride-ring-small: 52px; /* кольцо этапа в списке навыков */
   --stride-dial-size: 128px; /* кольцо-циферблат «Орбиты» на «Сегодня» */
+  --stride-gate-dial-size: 104px; /* кольцо «Орбиты» вокруг замка на экране входа */
+  --stride-chat-chrome: 182px; /* шапка с заголовком и нижний отступ экрана Наставника: поле ввода прижато к низу */
 
   /* Тепловая карта */
   --stride-heat-cell: 12px;
@@ -211,6 +214,7 @@
   --stride-color-background: #11101f;
   --stride-color-card: #1d1b33;
   --stride-color-card-raised: #26243f;
+  --stride-color-inset: var(--stride-color-card-raised); /* в тёмной теме вложенное светлее карточки, а не «дыра» */
   --stride-color-scrim: rgba(5, 4, 14, 0.6);
   --stride-color-label: #ffffff;
   --stride-color-label-secondary: rgba(222, 218, 255, 0.64);

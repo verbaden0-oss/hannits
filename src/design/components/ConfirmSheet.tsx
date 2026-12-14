@@ -44,7 +44,7 @@ export function ConfirmSheet({ open, title, message, confirmLabel, danger = fals
         >
           {confirmLabel}
         </Button>
-        <Button variant="secondary" className="bg-background text-label" onClick={onClose}>
+        <Button variant="secondary" className="bg-inset text-label" onClick={onClose}>
           {ru.common.cancel}
         </Button>
       </div>

@@ -33,8 +33,8 @@ export function ListRow({ icon, iconTone, title, value, onPress, divider = false
       <span className={['flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full', iconTone].join(' ')}>
         <Icon icon={icon} size={19} />
       </span>
-      <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
-      {value && <span className="max-w-[44%] shrink-0 truncate text-caption text-label-secondary tabular-nums">{value}</span>}
+      <span className={['min-w-0 truncate text-body font-medium', value ? 'max-w-[62%] shrink-0' : 'flex-1'].join(' ')}>{title}</span>
+      {value && <span className="min-w-0 flex-1 truncate text-right text-caption text-label-secondary tabular-nums">{value}</span>}
       <Icon icon={ChevronRight} size={17} className="shrink-0 text-label-secondary/70" />
     </motion.button>
   )

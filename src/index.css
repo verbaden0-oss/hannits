@@ -29,6 +29,7 @@
   --color-accent-soft: var(--stride-color-accent-soft);
   --color-highlight: var(--stride-color-highlight);
   --color-card-raised: var(--stride-color-card-raised);
+  --color-inset: var(--stride-color-inset);
   --color-glow: var(--stride-color-glow);
   --color-check-on: var(--stride-color-check-on);
   --color-segment-active: var(--stride-color-segment-active);
