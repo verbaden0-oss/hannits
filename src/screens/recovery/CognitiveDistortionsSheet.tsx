@@ -650,7 +650,7 @@ export function CognitiveDistortionsSheet({
                           ? 'border-ring-green bg-ring-green/10 text-ring-green-label'
                           : wrongPicked
                             ? 'border-warning bg-warning/10 text-warning'
-                            : 'border-separator/40 bg-background',
+                            : 'border-separator/40 bg-inset',
                       ].join(' ')}
                     >
                       <span>{ru.coachAi.distortions[dId].name}</span>
@@ -690,7 +690,7 @@ export function CognitiveDistortionsSheet({
                             ? 'border-ring-green bg-ring-green/10 text-ring-green-label font-semibold'
                             : wrongPicked
                               ? 'border-warning bg-warning/10 text-warning'
-                              : 'border-separator/40 bg-background',
+                              : 'border-separator/40 bg-inset',
                         ].join(' ')}
                       >
                         <span>{reframeText}</span>

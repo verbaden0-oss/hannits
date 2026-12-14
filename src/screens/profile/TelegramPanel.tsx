@@ -36,11 +36,11 @@ export function TelegramPanel({ active }: { active: boolean }) {
               <p className="text-caption text-label-secondary">{ru.telegram.commandsHint}</p>
               {model.settings.daily && <label className="flex flex-col gap-0.5">
                 <span className="text-caption text-label-secondary">{ru.telegram.dailyTime}</span>
-                <input type="time" className="field bg-background" value={model.settings.dailyTime} onChange={(e) => model.setSettings({ ...model.settings, dailyTime: e.target.value })} />
+                <input type="time" className="field" value={model.settings.dailyTime} onChange={(e) => model.setSettings({ ...model.settings, dailyTime: e.target.value })} />
               </label>}
               <label className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-caption text-label-secondary">{ru.telegram.timezone}</span>
-                <input className="field min-w-0 bg-background" value={model.settings.timezone} onChange={(e) => model.setSettings({ ...model.settings, timezone: e.target.value })} autoComplete="off" spellCheck={false} />
+                <input className="field min-w-0 bg-inset" value={model.settings.timezone} onChange={(e) => model.setSettings({ ...model.settings, timezone: e.target.value })} autoComplete="off" spellCheck={false} />
               </label>
               <p className="text-caption text-label-secondary">{ru.telegram.timezoneHint}</p>
               <Button disabled={model.busy} onClick={() => void (connected ? model.save() : model.connect())}>{connected ? ru.telegram.save : ru.telegram.connect}</Button>

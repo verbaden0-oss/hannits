@@ -29,7 +29,7 @@ export function HabitPlan({ habit }: { habit: Habit }) {
   if (habit.identity) lines.push({ icon: UserRound, label: ru.today.planIdentity, value: habit.identity })
   if (lines.length === 0) return null
   return (
-    <ul aria-label={ru.today.planTitle} className="my-1 flex flex-col gap-1 rounded-button bg-background p-1.5">
+    <ul aria-label={ru.today.planTitle} className="my-1 flex flex-col gap-1 rounded-button bg-inset p-1.5">
       {lines.map((l) => (
         <Line key={l.label} {...l} />
       ))}

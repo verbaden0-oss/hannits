@@ -93,7 +93,7 @@ export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAdd
             </div>
           </div>
 
-          <Card padding={2} className="flex flex-col gap-0.5 bg-background">
+          <Card padding={2} className="flex flex-col gap-0.5 bg-inset">
             <span className="text-caption font-semibold uppercase tracking-wide text-label-secondary">
               {ru.plan.recovery.coping.viewTriggerTitle}
             </span>
@@ -107,7 +107,7 @@ export function CopingCardViewSheet({ open, card, onClose, onBack, onEdit, onAdd
             <p className="text-title font-semibold leading-snug text-label">{card.thought}</p>
           </Card>
 
-          <Card padding={2} className="flex flex-col gap-0.5 bg-background">
+          <Card padding={2} className="flex flex-col gap-0.5 bg-inset">
             <span className="text-caption font-semibold uppercase tracking-wide text-ring-green-label">
               {ru.plan.recovery.coping.viewActionTitle}
             </span>

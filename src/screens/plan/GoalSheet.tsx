@@ -133,7 +133,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.titleLabel}</span>
           <input
-            className="field bg-background"
+            className="field"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={ru.plan.goal.titlePlaceholder}
@@ -145,7 +145,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
           <label className="flex flex-col gap-0.5">
             <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.firstStepLabel}</span>
             <input
-              className="field bg-background"
+              className="field"
               value={firstStep}
               onChange={(e) => setFirstStep(e.target.value)}
               placeholder={ru.plan.goal.firstStepPlaceholder}
@@ -206,7 +206,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.whyLabel}</span>
               <textarea
-                className="field resize-none bg-background"
+                className="field resize-none bg-inset"
                 rows={2}
                 value={why}
                 onChange={(e) => setWhy(e.target.value)}
@@ -220,7 +220,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
               <div className="relative flex items-center">
                 <input
                   type="date"
-                  className={['field bg-background', targetDate ? 'pr-5' : ''].join(' ')}
+                  className={['field', targetDate ? 'pr-5' : ''].join(' ')}
                   value={targetDate}
                   onChange={(e) => setTargetDate(e.target.value)}
                   aria-label={ru.plan.goal.dateLabel}
@@ -241,7 +241,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
             <div className="flex gap-1">
               <label className="flex flex-1 flex-col gap-0.5">
                 <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedHabit}</span>
-                <select className="field bg-background" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.goal.linkedHabit}>
+                <select className="field" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.goal.linkedHabit}>
                   <option value="">{ru.plan.goal.none}</option>
                   {habits.map((habit) => (
                     <option key={habit.id} value={habit.id}>
@@ -252,7 +252,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
               </label>
               <label className="flex flex-1 flex-col gap-0.5">
                 <span className="text-caption font-semibold text-label-secondary">{ru.plan.goal.linkedSkill}</span>
-                <select className="field bg-background" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.goal.linkedSkill}>
+                <select className="field" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.goal.linkedSkill}>
                   <option value="">{ru.plan.goal.none}</option>
                   {skills.map((skill) => (
                     <option key={skill.id} value={skill.id}>
@@ -321,7 +321,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
               {goal && goal.milestones.length === 0 && !draftMilestones.length && <p className="text-caption text-label-secondary">{ru.plan.goal.noMilestones}</p>}
               <div className="flex items-center gap-1">
                 <input
-                  className="field flex-1 bg-background"
+                  className="field flex-1 bg-inset"
                   value={milestoneText}
                   onChange={(e) => setMilestoneText(e.target.value)}
                   onKeyDown={(e) => {
@@ -333,7 +333,7 @@ export function GoalForm({ formId, active, goal, onDone, onCanSaveChange, onAddT
                   placeholder={ru.plan.goal.milestonePlaceholder}
                   aria-label={ru.plan.goal.addMilestone}
                 />
-                <Button variant="secondary" className="shrink-0 bg-background" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
+                <Button variant="secondary" className="shrink-0 bg-inset" onClick={addDraftMilestone} disabled={!milestoneText.trim()} aria-label={ru.plan.goal.addMilestone}>
                   <Icon icon={Plus} size={20} />
                 </Button>
               </div>

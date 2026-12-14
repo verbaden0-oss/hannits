@@ -139,7 +139,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.titleLabel}</span>
           <input
-            className="field bg-background"
+            className="field"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={ru.plan.task.titlePlaceholder}
@@ -154,7 +154,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             <div className="relative flex items-center">
               <input
                 type="date"
-                className={['field bg-background', date ? 'pr-5' : ''].join(' ')}
+                className={['field', date ? 'pr-5' : ''].join(' ')}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 aria-label={ru.plan.task.dateLabel}
@@ -177,7 +177,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             <div className="relative flex items-center">
               <input
                 type="time"
-                className={['field bg-background', time ? 'pr-5' : ''].join(' ')}
+                className={['field', time ? 'pr-5' : ''].join(' ')}
                 value={time}
                 onChange={(e) => {
                   const next = e.target.value
@@ -205,7 +205,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
         </div>
 
         {time && (
-          <div className="rounded-card border border-separator bg-background px-1">
+          <div className="rounded-card border border-separator bg-inset px-1">
             <Toggle checked={remind} onChange={setRemind} label={ru.plan.task.remindLabel}>
               {ru.plan.task.remindLabel}
             </Toggle>
@@ -228,7 +228,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.noteLabel}</span>
               <textarea
-                className="field resize-none bg-background"
+                className="field resize-none bg-inset"
                 rows={2}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -244,7 +244,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
                 inputMode="numeric"
                 min={1}
                 max={600}
-                className="field bg-background"
+                className="field"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 placeholder={ru.common.min}
@@ -268,7 +268,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
 
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.repeatLabel}</span>
-              <select className="field bg-background" value={repeat} onChange={(e) => setRepeat(e.target.value as TaskRepeat)} aria-label={ru.plan.task.repeatLabel}>
+              <select className="field" value={repeat} onChange={(e) => setRepeat(e.target.value as TaskRepeat)} aria-label={ru.plan.task.repeatLabel}>
                 {REPEATS.map((key) => (
                   <option key={key} value={key}>
                     {ru.plan.task.repeats[key]}
@@ -279,7 +279,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
 
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.goalLabel}</span>
-              <select className="field bg-background" value={goalId} onChange={(e) => setGoalId(e.target.value)} aria-label={ru.plan.task.goalLabel}>
+              <select className="field" value={goalId} onChange={(e) => setGoalId(e.target.value)} aria-label={ru.plan.task.goalLabel}>
                 <option value="">{ru.plan.task.goalNone}</option>
                 {goals.map((goal) => (
                   <option key={goal.id} value={goal.id}>
@@ -292,7 +292,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             <div className="flex gap-1">
               <label className="flex flex-1 flex-col gap-0.5">
                 <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.habitLabel}</span>
-                <select className="field bg-background" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.task.habitLabel}>
+                <select className="field" value={habitId} onChange={(e) => setHabitId(e.target.value)} aria-label={ru.plan.task.habitLabel}>
                   <option value="">{ru.plan.task.habitNone}</option>
                   {habits.map((habit) => (
                     <option key={habit.id} value={habit.id}>
@@ -303,7 +303,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
               </label>
               <label className="flex flex-1 flex-col gap-0.5">
                 <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.skillLabel}</span>
-                <select className="field bg-background" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.task.skillLabel}>
+                <select className="field" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label={ru.plan.task.skillLabel}>
                   <option value="">{ru.plan.task.skillNone}</option>
                   {skills.map((skill) => (
                     <option key={skill.id} value={skill.id}>
@@ -317,7 +317,7 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.practiceLabel}</span>
               <select
-                className="field bg-background"
+                className="field"
                 value={practiceKey}
                 onChange={(e) => setPracticeKey(e.target.value as PracticeKey | '')}
                 aria-label={ru.plan.task.practiceLabel}

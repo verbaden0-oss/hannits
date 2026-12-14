@@ -117,13 +117,13 @@ export function ThoughtHubSheet({
             </div>
 
             {visibleThoughts.length === 0 ? (
-              <Card padding={2} className="bg-background">
+              <Card padding={2} className="bg-inset">
                 <p className="text-body text-label-secondary">
                   {selectedDate === 'all' ? ru.plan.recovery.thoughtHub.emptyAll : ru.plan.recovery.thoughtHub.emptyDay}
                 </p>
               </Card>
             ) : (
-              <Card padding={1} className="bg-background">
+              <Card padding={1} className="bg-inset">
                 <ul className="flex flex-col">
                   {visibleThoughts.map((thought, index) => (
                     <li

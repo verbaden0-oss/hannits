@@ -117,7 +117,7 @@ export function SkillBuilderScreen() {
                     aria-pressed={selected}
                     className={[
                       'touch flex min-h-[var(--stride-touch)] items-center gap-1 rounded-card border px-1.5 py-1 text-left',
-                      selected ? 'border-accent bg-accent/10' : 'border-separator bg-background',
+                      selected ? 'border-accent bg-accent/10' : 'border-separator bg-inset',
                     ].join(' ')}
                   >
                     <Icon icon={selected ? CheckCircle2 : Circle} size={18} className={selected ? 'text-accent' : 'text-label-secondary'} />
@@ -246,7 +246,7 @@ export function SkillBuilderScreen() {
         <Card className="flex flex-col gap-1">
           <span className="text-body font-semibold">{ru.skillBuilder.goalLead(totalWeeks)}</span>
           <textarea
-            className="field min-h-[var(--stride-textarea-min)] resize-none bg-background"
+            className="field min-h-[var(--stride-textarea-min)] resize-none bg-inset"
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
             placeholder={ru.skillBuilder.goalPlaceholder}

@@ -55,11 +55,11 @@ export function WoopSheet({ habit, onClose, onBack }: WoopSheetProps) {
         {habit && <p className="text-body font-medium">{ru.woop.wish(habit.title)}</p>}
         <label className="flex flex-col gap-0.5">
           <span className="px-1 text-caption text-label-secondary">{ru.woop.obstacleLabel}</span>
-          <input className="field bg-background" value={obstacle} onChange={(e) => setObstacle(e.target.value)} placeholder={ru.woop.obstaclePlaceholder} />
+          <input className="field" value={obstacle} onChange={(e) => setObstacle(e.target.value)} placeholder={ru.woop.obstaclePlaceholder} />
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="px-1 text-caption text-label-secondary">{ru.woop.planLabel}</span>
-          <input className="field bg-background" value={plan} onChange={(e) => setPlan(e.target.value)} placeholder={ru.woop.planPlaceholder} />
+          <input className="field" value={plan} onChange={(e) => setPlan(e.target.value)} placeholder={ru.woop.planPlaceholder} />
         </label>
         <Button onClick={() => void save()} disabled={!obstacle.trim() && !plan.trim()}>
           {ru.common.save}

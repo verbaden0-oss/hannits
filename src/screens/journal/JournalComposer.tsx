@@ -142,7 +142,7 @@ export function JournalComposer({ open, start, onClose, onSave }: {
           placeholder={ru.journal.titlePlaceholder}
           aria-label={ru.journal.titleLabel}
           maxLength={TITLE_LENGTH}
-          className="field bg-background font-semibold"
+          className="field font-semibold"
         />
         <textarea
           value={body}
@@ -152,14 +152,14 @@ export function JournalComposer({ open, start, onClose, onSave }: {
           rows={7}
           maxLength={BODY_LENGTH}
           autoFocus
-          className="field shrink-0 resize-y bg-background leading-relaxed"
+          className="field shrink-0 resize-y bg-inset leading-relaxed"
         />
 
         <button
           type="button"
           onClick={() => setDetailsOpen(!detailsOpen)}
           aria-expanded={detailsOpen}
-          className="touch flex items-center justify-between gap-1 rounded-button bg-background px-1.5 text-left text-caption font-semibold text-label-secondary"
+          className="touch flex items-center justify-between gap-1 rounded-button bg-inset px-1.5 text-left text-caption font-semibold text-label-secondary"
         >
           <span>{ru.journal.details}</span>
           <Icon icon={detailsOpen ? ChevronUp : ChevronDown} size={16} />
@@ -167,11 +167,11 @@ export function JournalComposer({ open, start, onClose, onSave }: {
 
         {detailsOpen && (
           <div className="flex flex-col gap-2">
-            <div className="flex flex-col rounded-card bg-background px-1.5 py-0.5">
+            <div className="flex flex-col rounded-card bg-inset px-1.5 py-0.5">
               <ScoreRow label={ru.journal.energy} value={energy} onSelect={setEnergy} />
               <ScoreRow label={ru.journal.stress} value={stress} onSelect={setStress} />
             </div>
-            <div className="flex flex-wrap gap-x-1 rounded-card bg-background px-1.5 py-0.5">
+            <div className="flex flex-wrap gap-x-1 rounded-card bg-inset px-1.5 py-0.5">
               {shownTags.map((tag) => (
                 <Chip
                   key={tag}
@@ -196,7 +196,7 @@ export function JournalComposer({ open, start, onClose, onSave }: {
                 placeholder={ru.journal.tagPlaceholder}
                 aria-label={ru.journal.tagLabel}
                 maxLength={MAX_JOURNAL_TAG_LENGTH}
-                className="field min-w-0 flex-1 bg-background"
+                className="field min-w-0 flex-1 bg-inset"
               />
               {cleanJournalTag(tagDraft) && (
                 <Button variant="secondary" onClick={addTag} className="px-1.5 text-caption">
@@ -210,14 +210,14 @@ export function JournalComposer({ open, start, onClose, onSave }: {
                 value={date}
                 onChange={(e) => setDate(e.target.value || today())}
                 aria-label={ru.journal.dateLabel}
-                className="field bg-background"
+                className="field"
               />
               <input
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value || currentTime())}
                 aria-label={ru.journal.timeLabel}
-                className="field bg-background"
+                className="field"
               />
             </div>
           </div>
@@ -239,7 +239,7 @@ function TemplateChip({ selected, onClick, children }: { selected: boolean; onCl
       <span
         className={[
           'inline-flex h-[var(--stride-chip-height)] items-center rounded-full px-2 transition-colors duration-200',
-          selected ? 'bg-accent text-on-accent' : 'bg-background text-label',
+          selected ? 'bg-accent text-on-accent' : 'bg-inset text-label',
         ].join(' ')}
       >
         {children}

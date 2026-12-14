@@ -58,6 +58,8 @@ export function ProgressScreen() {
       <SectionTitle>{ru.progress.weekTitle}</SectionTitle>
       <div className="grid grid-cols-2 gap-1">
         <EntityTile
+          wide
+          size="mini"
           flipped={false}
           color="var(--color-ring-red)"
           label={`${ru.progress.weekHabits}: ${week.checkins}`}
@@ -76,6 +78,8 @@ export function ProgressScreen() {
           }
         />
         <EntityTile
+          wide
+          size="mini"
           flipped={false}
           color="var(--color-ring-green)"
           label={`${ru.progress.weekPractice}: ${week.minutes} ${ru.common.min}`}
@@ -95,6 +99,7 @@ export function ProgressScreen() {
         />
         <EntityTile
           wide
+          size="mini"
           flipped={false}
           color="var(--color-ring-blue)"
           label={`${ru.progress.weekMood}: ${moodIndex === null ? ru.progress.weekNoMood : ru.today.moodLabels[moodIndex]}`}

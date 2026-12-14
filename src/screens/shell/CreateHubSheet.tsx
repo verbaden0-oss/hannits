@@ -25,6 +25,7 @@ function AddOption({ icon, tone, color, title, hint, wide = false, onClick }: Ad
     <EntityTile
       flipped={false}
       wide={wide}
+      size={wide ? 'mini' : 'default'}
       color={color}
       label={`${title}. ${hint}`}
       onPress={onClick}

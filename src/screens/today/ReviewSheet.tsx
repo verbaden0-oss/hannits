@@ -53,14 +53,14 @@ export function ReviewSheet({ open, onClose }: ReviewSheetProps) {
         <AnimatePresence mode="wait" initial={false}>
           {current ? (
             <motion.div key={current.card.id} variants={m.screen} initial="initial" animate="animate" exit="exit" transition={m.spring} className="flex flex-col gap-2">
-              <div className="flex flex-col gap-1 rounded-card bg-background p-2">
+              <div className="flex flex-col gap-1 rounded-card bg-inset p-2">
                 <span className="text-caption font-semibold uppercase text-label-secondary">{current.skillTitle}</span>
                 <p className="text-title font-bold">{current.card.front}</p>
                 {revealed && <p className="text-body text-label-secondary">{current.card.back}</p>}
               </div>
               {revealed ? (
                 <div className="flex gap-1">
-                  <Button variant="secondary" className="flex-1 bg-background" onClick={() => void answer(false)}>
+                  <Button variant="secondary" className="flex-1 bg-inset" onClick={() => void answer(false)}>
                     {ru.skill.cardForgot}
                   </Button>
                   <Button className="flex-1" onClick={() => void answer(true)}>

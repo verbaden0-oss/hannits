@@ -451,7 +451,7 @@ export function CoachChatPanel({
       className={
         variant === 'sheet'
           ? 'flex min-h-0 flex-1 flex-col justify-between gap-1.5'
-          : 'flex min-h-[58dvh] flex-col justify-between gap-1.5'
+          : 'flex min-h-[calc(100dvh-var(--stride-chat-chrome)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col justify-between gap-1.5'
       }
     >
       {variant === 'sheet' && (

@@ -188,7 +188,7 @@ export function SosScreen() {
                   <p className="text-caption text-label-secondary">{ru.sos.nameHint}</p>
                 </div>
                 <input
-                  className="field bg-background"
+                  className="field"
                   value={urge}
                   onChange={(e) => setUrge(e.target.value)}
                   placeholder={ru.sos.namePlaceholder}
@@ -261,7 +261,7 @@ export function SosScreen() {
                     {ru.sos.emotionLabel}
                   </span>
                   <input
-                    className="field bg-background"
+                    className="field"
                     value={emotion}
                     onChange={(e) => setEmotion(e.target.value)}
                     placeholder={ru.sos.emotionPlaceholder}

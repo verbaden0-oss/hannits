@@ -1,6 +1,6 @@
 import { Lock } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon } from '../../design/components'
+import { Card, Icon, OrbitDial } from '../../design/components'
 import { useSyncStore } from '../../state/sync'
 import { AccountForm } from './AccountForm'
 
@@ -15,9 +15,18 @@ export function AuthGate() {
     >
       <Card padding={3} className="flex w-full max-w-sm flex-col gap-2">
         <div className="flex flex-col items-center gap-1.5 text-center">
-          <span className="flex size-7 items-center justify-center rounded-full bg-accent/15 text-accent">
-            <Icon icon={Lock} size={26} />
-          </span>
+          <div aria-hidden="true">
+            <OrbitDial
+              size="var(--stride-gate-dial-size)"
+              main={{ ratio: 0.72, hasPlan: true, color: 'var(--color-accent)' }}
+              label={ru.sync.gateTitle}
+              center={
+                <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <Icon icon={Lock} size={24} />
+                </span>
+              }
+            />
+          </div>
           <div className="flex flex-col gap-0.5">
             <h1 className="text-title font-bold text-label">{ru.sync.gateTitle}</h1>
             <p className="text-body text-label-secondary">{expired ? ru.sync.errors.auth : ru.sync.gateHint}</p>

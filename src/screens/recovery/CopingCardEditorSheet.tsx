@@ -101,7 +101,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: C
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.coping.titleLabel}</span>
           <input
-            className="field bg-background"
+            className="field"
             maxLength={60}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -112,7 +112,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: C
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.coping.triggerLabel}</span>
           <textarea
-            className="field resize-none bg-background"
+            className="field resize-none bg-inset"
             rows={2}
             maxLength={140}
             value={trigger}
@@ -124,7 +124,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: C
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.coping.thoughtLabel}</span>
           <textarea
-            className="field resize-none bg-background"
+            className="field resize-none bg-inset"
             rows={3}
             maxLength={200}
             value={thought}
@@ -136,7 +136,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: C
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.coping.actionLabel}</span>
           <textarea
-            className="field resize-none bg-background"
+            className="field resize-none bg-inset"
             rows={2}
             maxLength={140}
             value={action}
@@ -178,7 +178,7 @@ export function CopingCardEditorSheet({ open, card, onClose, onBack, onSave }: C
                 onClick={() => setIcon(ic)}
                 className={[
                   'touch flex size-[var(--stride-touch)] items-center justify-center rounded-card border',
-                  icon === ic ? 'border-accent bg-accent/10' : 'border-transparent bg-background',
+                  icon === ic ? 'border-accent bg-accent/10' : 'border-transparent bg-inset',
                 ].join(' ')}
               >
                 <HabitIcon name={ic} color={color} size={32} />

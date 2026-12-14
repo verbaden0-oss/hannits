@@ -180,7 +180,7 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
           )}
 
           {bulkMoveOpen && (
-            <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-background">
+            <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-inset">
               <div className="flex items-start gap-1">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
                   <Icon icon={CalendarDays} size={18} />
@@ -205,7 +205,7 @@ export function OverdueTasksSheet({ open, tasks, onClose }: OverdueTasksSheetPro
           )}
 
           {dateTask && (
-            <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-background">
+            <Card padding={1} className="flex flex-col gap-1 border border-accent/20 bg-inset">
               <div className="flex items-start gap-1">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
                   <Icon icon={CalendarDays} size={18} />

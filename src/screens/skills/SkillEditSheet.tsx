@@ -54,14 +54,14 @@ export function SkillEditSheet({ skill, onClose }: SkillEditSheetProps) {
         <h2 className="text-title font-bold">{ru.skill.editTitle}</h2>
         <label className="flex flex-col gap-0.5">
           <span className="px-1 text-caption text-label-secondary">{ru.skill.editName}</span>
-          <input className="field bg-background" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="px-1 text-caption text-label-secondary">{ru.skill.goal}</span>
-          <textarea rows={2} className="field resize-none bg-background" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <textarea rows={2} className="field resize-none bg-inset" value={goal} onChange={(e) => setGoal(e.target.value)} />
         </label>
         <WeekdayPicker value={days} onChange={setDays} />
-        <div className="flex flex-col gap-1 rounded-button bg-background p-1.5">
+        <div className="flex flex-col gap-1 rounded-button bg-inset p-1.5">
           <Slider label={ru.skillBuilder.sessionLength} min={10} max={120} step={5} value={minutes} onChange={setMinutes} valueText={ru.common.minutes(minutes)} />
           {skill?.kind === 'skill' && (
             <Slider label={ru.skillBuilder.stageLength} min={2} max={4} value={stageWeeks} onChange={setStageWeeks} valueText={ru.common.weeks(stageWeeks)} />

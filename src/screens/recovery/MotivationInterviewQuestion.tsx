@@ -42,7 +42,7 @@ function TextAnswer({
     <label className="flex flex-col gap-0.5">
       <span className="text-caption font-semibold text-label-secondary">{label}</span>
       <textarea
-        className="field resize-none bg-background"
+        className="field resize-none bg-inset"
         rows={3}
         maxLength={maxLength}
         value={value}

@@ -684,12 +684,12 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                       const chosen = pickedDeduction === idx
                       const isRight = idx === currentDeduction.correctIndex
                       const revealTone = !deductionEval.answered
-                        ? 'border-separator/40 bg-background text-label'
+                        ? 'border-separator/40 bg-inset text-label'
                         : isRight
                           ? 'border-ring-green bg-ring-green/15 text-ring-green-label font-semibold'
                           : chosen
                             ? 'border-ring-red bg-ring-red/15 text-ring-red-label'
-                            : 'border-separator/25 bg-background/50 text-label-secondary opacity-75'
+                            : 'border-separator/25 bg-inset/50 text-label-secondary opacity-75'
 
                       return (
                         <motion.button
@@ -811,12 +811,12 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                       const isRight = fallacyId === currentFallacyDrill.expectedFallacy
                       const tone =
                         pickedFallacy === null
-                          ? 'border-separator/40 bg-background text-label'
+                          ? 'border-separator/40 bg-inset text-label'
                           : isRight
                             ? 'border-ring-green bg-ring-green/15 text-ring-green-label font-semibold'
                             : selected
                               ? 'border-ring-red bg-ring-red/15 text-ring-red-label'
-                              : 'border-separator/25 bg-background/50 text-label-secondary opacity-75'
+                              : 'border-separator/25 bg-inset/50 text-label-secondary opacity-75'
 
                       return (
                         <motion.button
@@ -850,12 +850,12 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                         const isRight = idx === currentFallacyDrill.correctCounterIndex
                         const tone =
                           pickedCounter === null
-                            ? 'border-separator/40 bg-background text-label'
+                            ? 'border-separator/40 bg-inset text-label'
                             : isRight
                               ? 'border-ring-green bg-ring-green/15 text-ring-green-label font-semibold'
                               : chosen
                                 ? 'border-ring-red bg-ring-red/15 text-ring-red-label'
-                                : 'border-separator/25 bg-background/50 text-label-secondary opacity-75'
+                                : 'border-separator/25 bg-inset/50 text-label-secondary opacity-75'
 
                         return (
                           <motion.button
@@ -970,12 +970,12 @@ export function LogicTrainerSheet({ open, onClose, onComplete }: LogicTrainerShe
                       const chosen = pickedRazorKind === kind
                       const isRight = kind === currentRazor.expectedKind
                       const tone = !razorEval.answered
-                        ? 'border-separator/40 bg-background text-label'
+                        ? 'border-separator/40 bg-inset text-label'
                         : isRight
                           ? 'border-ring-green bg-ring-green/15 text-ring-green-label font-semibold'
                           : chosen
                             ? 'border-ring-red bg-ring-red/15 text-ring-red-label'
-                            : 'border-separator/25 bg-background/50 text-label-secondary opacity-75'
+                            : 'border-separator/25 bg-inset/50 text-label-secondary opacity-75'
 
                       return (
                         <motion.button

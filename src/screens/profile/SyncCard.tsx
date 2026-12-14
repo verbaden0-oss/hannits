@@ -33,7 +33,7 @@ export function SyncPanel() {
 
   return (
     <>
-      <Card className="flex flex-col gap-1.5 bg-background">
+      <Card className="flex flex-col gap-1.5 bg-inset">
         {!session ? (
           <>
             <p className="text-caption text-label-secondary">{error === 'auth' ? ru.sync.errors.auth : ru.sync.hint}</p>

@@ -82,7 +82,7 @@ export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.urge.whatLabel}</span>
           <input
-            className="field bg-background"
+            className="field"
             value={urge}
             onChange={(e) => setUrge(e.target.value)}
             placeholder={ru.plan.recovery.urge.whatPlaceholder}
@@ -93,7 +93,7 @@ export function QuickUrgeSheet({ open, onClose }: QuickUrgeSheetProps) {
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.urge.emotionLabel}</span>
           <input
-            className="field bg-background"
+            className="field"
             value={emotion}
             onChange={(e) => setEmotion(e.target.value)}
             placeholder={ru.plan.recovery.urge.emotionPlaceholder}

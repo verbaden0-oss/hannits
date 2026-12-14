@@ -91,17 +91,17 @@ export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
         <h2 className="text-title font-bold">{ru.today.editTitle}</h2>
         <label className="flex flex-col gap-0.5">
           <span className="px-1 text-caption text-label-secondary">{ru.today.editTitleLabel}</span>
-          <input className="field bg-background" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         {custom && (
           <>
             <label className="flex flex-col gap-0.5">
               <span className="px-1 text-caption text-label-secondary">{ru.habitBuilder.miniLabel}</span>
-              <input className="field bg-background" value={mini} onChange={(e) => setMini(e.target.value)} />
+              <input className="field" value={mini} onChange={(e) => setMini(e.target.value)} />
             </label>
             <label className="flex flex-col gap-0.5">
               <span className="px-1 text-caption text-label-secondary">{ru.habitBuilder.fullLabel}</span>
-              <input className="field bg-background" value={full} onChange={(e) => setFull(e.target.value)} />
+              <input className="field" value={full} onChange={(e) => setFull(e.target.value)} />
             </label>
           </>
         )}
@@ -116,10 +116,10 @@ export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
         ).map(([label, value, setValue, placeholder]) => (
           <label key={label} className="flex flex-col gap-0.5">
             <span className="px-1 text-caption text-label-secondary">{label}</span>
-            <input className="field bg-background" value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} />
+            <input className="field" value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} />
           </label>
         ))}
-        <div className="flex flex-col gap-1 rounded-button bg-background p-1.5">
+        <div className="flex flex-col gap-1 rounded-button bg-inset p-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-body">{ru.today.counterToggle}</span>
             <Toggle checked={counterOn} onChange={setCounterOn} label={ru.today.counterToggle} />
@@ -146,7 +146,7 @@ export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
             </div>
           )}
         </div>
-        <div className="flex flex-col gap-1 rounded-button bg-background p-1.5">
+        <div className="flex flex-col gap-1 rounded-button bg-inset p-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-body">{ru.today.weeklyToggle}</span>
             <Toggle checked={weeklyOn} onChange={setWeeklyOn} label={ru.today.weeklyToggle} />
@@ -167,7 +167,7 @@ export function HabitEditSheet({ habit, onClose }: HabitEditSheetProps) {
             </label>
           )}
         </div>
-        <div className="flex flex-col gap-1 rounded-button bg-background p-1.5">
+        <div className="flex flex-col gap-1 rounded-button bg-inset p-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-body">{ru.habitBuilder.reminderToggle}</span>
             <Toggle

@@ -66,7 +66,7 @@ function HowSheet({
     <Sheet open={open} onClose={onClose} label={title}>
       <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
         <h2 className="text-title font-bold">{title}</h2>
-        <Card className="bg-background">
+        <Card className="bg-inset">
           <ol className="flex flex-col gap-1.5">
             {steps.map((step, i) => (
               <li key={step} className="flex items-start gap-1">
@@ -114,7 +114,7 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
       <span className="px-1 text-caption font-semibold uppercase tracking-wide text-label-secondary">
         {title}
       </span>
-      <Card padding={1} className="flex flex-col bg-background px-1.5 py-0.5">
+      <Card padding={1} className="flex flex-col bg-inset px-1.5 py-0.5">
         {children}
       </Card>
     </div>
@@ -281,7 +281,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 }}
                 className="touch w-full text-left"
               >
-                <Card padding={2} className="flex items-center gap-1.5 bg-background">
+                <Card padding={2} className="flex items-center gap-1.5 bg-inset">
                   <span className="relative shrink-0">
                     <UserAvatar src={profile.avatar} name={profile.name} email={session?.email} size="md" />
                     <span
@@ -370,7 +370,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 subtitle={ru.profile.profileCardHint}
               />
 
-              <Card padding={2} className="flex flex-col items-center gap-1.5 bg-background">
+              <Card padding={2} className="flex flex-col items-center gap-1.5 bg-inset">
                 <motion.button
                   type="button"
                   whileTap={m.press.whileTap}
@@ -420,7 +420,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
               </Card>
 
               <form onSubmit={(e) => void onSaveProfile(e)} className="flex flex-col gap-1.5">
-                <Card padding={2} className="flex flex-col gap-1.5 bg-background">
+                <Card padding={2} className="flex flex-col gap-1.5 bg-inset">
                   <label className="flex flex-col gap-0.5">
                     <span className="px-0.5 text-caption font-semibold uppercase text-label-secondary">
                       {ru.profile.nameLabel}
@@ -512,7 +512,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 subtitle={reminderSummary}
               />
               <TelegramPanel active={open && section === 'reminders'} />
-              <Card className="flex flex-col gap-1.5 bg-background">
+              <Card className="flex flex-col gap-1.5 bg-inset">
                 <Toggle
                   checked={settings.reminderTime !== null}
                   onChange={(on) => {
@@ -583,7 +583,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 title={ru.profile.settingsItems.appearance}
                 subtitle={ru.profile.settingsItems.appearanceHint}
               />
-              <Card padding={2} className="flex flex-col gap-1.5 bg-background">
+              <Card padding={2} className="flex flex-col gap-1.5 bg-inset">
                 <span className="px-0.5 text-caption font-semibold uppercase text-label-secondary">
                   {ru.profile.theme}
                 </span>
@@ -612,7 +612,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                 title={ru.profile.settingsItems.data}
                 subtitle={ru.profile.settingsItems.dataShort}
               />
-              <Card padding={2} className="flex flex-col gap-1.5 bg-background">
+              <Card padding={2} className="flex flex-col gap-1.5 bg-inset">
                 <p className="text-caption text-label-secondary">{ru.profile.dataHint}</p>
                 <Button
                   variant="secondary"

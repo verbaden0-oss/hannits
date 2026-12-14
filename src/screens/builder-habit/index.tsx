@@ -460,7 +460,7 @@ export function HabitBuilderScreen() {
                       inputMode="numeric"
                       min={2}
                       max={99}
-                      className="field bg-background"
+                      className="field"
                       value={targetCount}
                       onChange={(e) => setTargetCount(Math.max(2, Math.min(99, Number(e.target.value) || 2)))}
                       aria-label={ru.today.counterTargetLabel}
@@ -468,7 +468,7 @@ export function HabitBuilderScreen() {
                   </label>
                   <label className="flex flex-1 flex-col gap-0.5">
                     <span className="px-1 text-caption text-label-secondary">{ru.today.counterUnitLabel}</span>
-                    <input className="field bg-background" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={ru.today.counterUnitPlaceholder} />
+                    <input className="field" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={ru.today.counterUnitPlaceholder} />
                   </label>
                 </div>
               )}
@@ -488,7 +488,7 @@ export function HabitBuilderScreen() {
               {remind && (
                 <input
                   type="time"
-                  className="field bg-background"
+                  className="field"
                   value={time}
                   onChange={(e) => setTime(e.target.value || DEFAULT_TIME)}
                   aria-label={ru.habitBuilder.timeLabel}

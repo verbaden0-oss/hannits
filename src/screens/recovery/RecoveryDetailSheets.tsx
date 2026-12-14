@@ -57,13 +57,13 @@ export function RecoveryDetailSheets({
           <p className="text-caption text-label-secondary">
             {ru.plan.recovery.activity.summary(view.progress.completedMilestones, view.progress.totalMilestones)}
           </p>
-          <div className="rounded-card bg-background px-1.5 py-1">
+          <div className="rounded-card bg-inset px-1.5 py-1">
             <p className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.activity.nextLabel}</p>
             <p className="text-body">
               {nextMilestone ? ru.plan.recovery.activity.milestones[nextMilestone.key] : ru.plan.recovery.activity.allComplete}
             </p>
           </div>
-          <Card padding={1} className="bg-background">
+          <Card padding={1} className="bg-inset">
             <ul className="flex flex-col">
               {view.progress.milestones.map(({ key, complete }, index) => (
                 <li
@@ -170,7 +170,7 @@ export function RecoveryDetailSheets({
                   {ru.plan.recovery.urgeCount(view.patterns.total)} · {ru.plan.recovery.urgeAverage(String(view.patterns.average).replace('.', ','))}
                 </p>
                 <p className="text-caption text-label-secondary">{ru.plan.recovery.urgeHigh(view.highUrges)}</p>
-                <Card padding={1} className="bg-background">
+                <Card padding={1} className="bg-inset">
                   <ul className="flex flex-col">
                     {view.urges.slice(0, 8).map((entry, index) => (
                       <li key={`${entry.date}-${entry.urge}-${index}`} className={['flex flex-wrap items-center gap-x-1 gap-y-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
@@ -192,7 +192,7 @@ export function RecoveryDetailSheets({
             {latestThoughts.length === 0 ? (
               <p className="text-caption text-label-secondary">{ru.plan.recovery.thoughtsEmpty}</p>
             ) : (
-              <Card padding={1} className="bg-background">
+              <Card padding={1} className="bg-inset">
                 <ul className="flex flex-col">
                   {latestThoughts.map((thought, index) => (
                     <li key={thought.id} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
@@ -217,7 +217,7 @@ export function RecoveryDetailSheets({
             {latestReviews.length === 0 ? (
               <p className="text-caption text-label-secondary">{ru.plan.recovery.reviewsEmpty}</p>
             ) : (
-              <Card padding={1} className="bg-background">
+              <Card padding={1} className="bg-inset">
                 <ul className="flex flex-col">
                   {latestReviews.map((review, index) => (
                     <li key={review.id} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>
@@ -241,7 +241,7 @@ export function RecoveryDetailSheets({
             {view.riskWindows.length === 0 ? (
               <p className="text-body text-label-secondary">{ru.plan.recovery.tile.riskSheetEmpty}</p>
             ) : (
-              <Card padding={1} className="bg-background">
+              <Card padding={1} className="bg-inset">
                 <ul className="flex flex-col">
                   {view.riskWindows.map((win, index) => (
                     <li key={`${win.weekday}-${win.startHour}`} className={['flex flex-col gap-0.5 p-1', index > 0 ? 'row-separator' : ''].join(' ')}>

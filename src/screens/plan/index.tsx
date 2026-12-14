@@ -686,7 +686,7 @@ export function PlanScreen() {
               </div>
             </div>
 
-            <Card padding={1} className="flex flex-col gap-1 bg-background p-1.5">
+            <Card padding={1} className="flex flex-col gap-1 bg-inset p-1.5">
               <div className="h-[var(--stride-progress-height)] overflow-hidden rounded-full bg-fill">
                 <span className="block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${goalView.progress.ratio * 100}%` }} />
               </div>
@@ -702,7 +702,7 @@ export function PlanScreen() {
                 {goalContextTasks.map((task) => row(task, { wide: goalContextTasks.length === 1 }))}
               </div>
             ) : (
-              <Card padding={2} className="bg-background text-center">
+              <Card padding={2} className="bg-inset text-center">
                 <p className="text-caption text-label-secondary">{ru.plan.goal.noPlan}</p>
               </Card>
             )}

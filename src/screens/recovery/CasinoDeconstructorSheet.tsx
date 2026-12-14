@@ -818,7 +818,7 @@ export function CasinoDeconstructorSheet({
                               ? 'border-ring-green bg-ring-green/10 text-ring-green-label'
                               : isWrongPicked
                                 ? 'border-warning bg-warning/10 text-warning'
-                                : 'border-separator/40 bg-background',
+                                : 'border-separator/40 bg-inset',
                           ].join(' ')}
                         >
                           <span>{copy.traps[trapId].title}</span>
@@ -854,7 +854,7 @@ export function CasinoDeconstructorSheet({
                                 ? 'border-ring-green bg-ring-green/10 text-ring-green-label font-semibold'
                                 : isWrongPicked
                                   ? 'border-warning bg-warning/10 text-warning'
-                                  : 'border-separator/40 bg-background',
+                                  : 'border-separator/40 bg-inset',
                             ].join(' ')}
                           >
                             <span>{actionText}</span>

@@ -75,7 +75,7 @@ export function CoachSettings() {
   return (
     <div className="flex flex-col gap-1">
       {!hasSession ? (
-        <Card className="flex items-start gap-1.5 border border-warning/30 bg-background">
+        <Card className="flex items-start gap-1.5 border border-warning/30 bg-inset">
           <span className="flex size-[var(--stride-list-icon)] shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
             <Icon icon={AlertCircle} size={20} />
           </span>
@@ -85,7 +85,7 @@ export function CoachSettings() {
           </div>
         </Card>
       ) : (
-        <Card className="flex flex-col gap-2 bg-background">
+        <Card className="flex flex-col gap-2 bg-inset">
           <Toggle
             checked={enabled}
             disabled={busy}

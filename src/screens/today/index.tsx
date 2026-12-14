@@ -564,14 +564,14 @@ export function TodayScreen() {
         {detailsRow && (
           <div className="flex flex-col gap-1.5 px-2 pb-3 pt-1">
             <h2 className="text-title font-bold">{detailsRow.habit.title}</h2>
-            <Card padding={1} className="flex items-center justify-between bg-background">
+            <Card padding={1} className="flex items-center justify-between bg-inset">
               <span className="text-caption text-label-secondary">{detailsRow.historyLabel}</span>
               <HistoryDots marks={detailsRow.history} color={habitColor(detailsRow.habit.color)} />
             </Card>
             <HabitPlan habit={detailsRow.habit} />
             <Button
               variant="secondary"
-              className="bg-background"
+              className="bg-inset"
               onClick={() => {
                 setReturnToDetailsId(detailsRow.habit.id)
                 setWoopId(detailsRow.habit.id)
@@ -602,7 +602,7 @@ export function TodayScreen() {
             </Button>
             <Button
               variant="secondary"
-              className="bg-background text-label"
+              className="bg-inset text-label"
               onClick={() => {
                 const habitId = skipRow.habit.id
                 setSkipHabitId(null)

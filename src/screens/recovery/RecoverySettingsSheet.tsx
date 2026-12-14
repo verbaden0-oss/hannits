@@ -57,8 +57,8 @@ function ListEditor({
         </ul>
       )}
       <div className="flex items-center gap-1">
-        <input className="field flex-1 bg-background" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={title} />
-        <Button variant="secondary" className="bg-background" onClick={add} disabled={!text.trim()}>
+        <input className="field flex-1 bg-inset" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={title} />
+        <Button variant="secondary" className="bg-inset" onClick={add} disabled={!text.trim()}>
           {addLabel}
         </Button>
       </div>
@@ -116,7 +116,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.startLabel}</span>
           <input
             type="date"
-            className="field bg-background"
+            className="field"
             value={plan.startedAt ?? ''}
             onChange={(e) => void update({ startedAt: e.target.value || null })}
             aria-label={ru.plan.recovery.startLabel}
@@ -130,7 +130,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
               type="number"
               inputMode="decimal"
               min={0}
-              className="field bg-background"
+              className="field"
               value={plan.dailySpend ?? ''}
               onChange={(e) => void update({ dailySpend: e.target.value ? Number(e.target.value) : null })}
               aria-label={ru.plan.recovery.moneyLabel}
@@ -139,7 +139,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
           <label className="flex w-[28%] flex-col gap-0.5">
             <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.currencyLabel}</span>
             <input
-              className="field bg-background"
+              className="field"
               value={plan.currency}
               maxLength={4}
               onChange={(e) => void update({ currency: e.target.value })}
@@ -158,7 +158,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
                 {ru.coachAi.recoverySettings.contactNameLabel}
               </span>
               <input
-                className="field bg-background"
+                className="field"
                 value={plan.supportContact?.name ?? ''}
                 maxLength={60}
                 placeholder={ru.coachAi.recoverySettings.contactNamePlaceholder}
@@ -178,7 +178,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
               </span>
               <input
                 type="tel"
-                className="field bg-background"
+                className="field"
                 value={plan.supportContact?.phone ?? ''}
                 maxLength={30}
                 placeholder={ru.coachAi.recoverySettings.contactPhonePlaceholder}
@@ -242,7 +242,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
                   <li key={idea}>
                     <Button
                       variant="secondary"
-                      className="w-full justify-between bg-background text-left"
+                      className="w-full justify-between bg-inset text-left"
                       disabled={added}
                       onClick={() => addBarrierIdea(idea)}
                     >
@@ -257,7 +257,7 @@ export function RecoverySettingsSheet({ open, onClose, focus = null }: RecoveryS
         </div>
 
         <p className="mt-1 text-caption text-label-secondary">{ru.plan.recovery.disclaimer}</p>
-        <Button variant="secondary" className="bg-background text-danger" onClick={() => setConfirmDelete(true)}>
+        <Button variant="secondary" className="bg-inset text-danger" onClick={() => setConfirmDelete(true)}>
           <Icon icon={Trash2} size={20} />
           {ru.plan.recovery.deleteData}
         </Button>

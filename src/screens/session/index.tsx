@@ -211,7 +211,7 @@ export function SessionScreen() {
             <p className="text-body text-label-secondary">{ru.session.focusHint}</p>
           </div>
           <input
-            className="field bg-background"
+            className="field"
             value={state.focus}
             onChange={(e) => setState((s) => ({ ...s, focus: e.target.value }))}
             placeholder={ru.session.focusPlaceholder}

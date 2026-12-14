@@ -229,7 +229,7 @@ export function CoachFormulationPanel({
                 {ru.coachAi.chat.therapy.hypothesisPrefix} {experiment.hypothesis}
               </span>
               <input
-                className="field bg-background text-caption"
+                className="field text-caption"
                 value={expDrafts[experiment.id] ?? ''}
                 onChange={(e) => setExpDrafts((prev) => ({ ...prev, [experiment.id]: e.target.value }))}
                 placeholder={ru.coachAi.chat.therapy.experimentOutcomePlaceholder}

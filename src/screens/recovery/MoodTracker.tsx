@@ -200,7 +200,7 @@ export function MoodTracker() {
             {historyOpen && (
               <ol className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
                 {history.map((entry) => (
-                  <li key={entry.date} className="flex flex-col gap-0.25 rounded-button bg-background px-1 py-0.75">
+                  <li key={entry.date} className="flex flex-col gap-0.25 rounded-button bg-inset px-1 py-0.75">
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-caption font-semibold">{formatEntryDate(entry.date)}</span>
                       <span className="text-caption text-label-secondary">
@@ -274,7 +274,7 @@ export function MoodTracker() {
           <label className="flex flex-col gap-0.5 text-caption font-semibold">
             {ru.plan.recovery.moodTracker.noteLabel}
             <textarea
-              className="field min-h-16 resize-y bg-background text-body font-normal"
+              className="field min-h-16 resize-y bg-inset text-body font-normal"
               value={noteText}
               onChange={(event) =>
                 setReflectionDraft(date, event.target.value, { mood, energy, stress })

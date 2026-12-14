@@ -175,7 +175,7 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
     <label className="flex flex-col gap-0.5">
       <span className="text-caption font-semibold text-label-secondary">{label}</span>
       <textarea
-        className="field resize-none bg-background"
+        className="field resize-none bg-inset"
         rows={2}
         value={fields[key]}
         onChange={(e) => set(key)(e.target.value)}
@@ -205,7 +205,7 @@ export function LapseReviewSheet({ open, onClose }: LapseReviewSheetProps) {
           <>
             <label className="flex flex-col gap-0.5">
               <span className="text-caption font-semibold text-label-secondary">{ru.plan.recovery.lapse.dateLabel}</span>
-              <input type="date" className="field bg-background" value={date} onChange={(e) => setDate(e.target.value)} aria-label={ru.plan.recovery.lapse.dateLabel} />
+              <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} aria-label={ru.plan.recovery.lapse.dateLabel} />
             </label>
             {input('whatHappened', ru.plan.recovery.lapse.whatLabel, ru.plan.recovery.lapse.whatPlaceholder)}
             {input('triggers', ru.plan.recovery.lapse.triggersLabel, ru.plan.recovery.lapse.triggersPlaceholder)}

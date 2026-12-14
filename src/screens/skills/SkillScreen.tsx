@@ -150,10 +150,10 @@ export function SkillScreen() {
             <Icon icon={TriangleAlert} className="shrink-0 text-warning" />
             {ru.skill.slowDown}
           </p>
-          <Button variant="secondary" className="bg-background" onClick={() => void applySlowDown(skill.id, 'extend')}>
+          <Button variant="secondary" className="bg-inset" onClick={() => void applySlowDown(skill.id, 'extend')}>
             {ru.skill.extend}
           </Button>
-          <Button variant="secondary" className="bg-background" onClick={() => void applySlowDown(skill.id, 'shorten')}>
+          <Button variant="secondary" className="bg-inset" onClick={() => void applySlowDown(skill.id, 'shorten')}>
             {ru.skill.shorten}
           </Button>
           <Button variant="ghost" onClick={() => void dismissSlowDown(skill.id)}>
@@ -291,7 +291,7 @@ export function SkillScreen() {
           </div>
           {revealed && (
             <div className="flex gap-1">
-              <Button variant="secondary" className="flex-1 bg-background" onClick={() => void review(false)}>
+              <Button variant="secondary" className="flex-1 bg-inset" onClick={() => void review(false)}>
                 {ru.skill.cardForgot}
               </Button>
               <Button className="flex-1" onClick={() => void review(true)}>
@@ -405,11 +405,11 @@ export function SkillScreen() {
           <h2 className="text-title font-bold">{ru.skill.cardAdd}</h2>
           <label className="flex flex-col gap-0.5">
             <span className="px-1 text-caption text-label-secondary">{ru.skill.cardFront}</span>
-            <input className="field bg-background" value={front} onChange={(e) => setFront(e.target.value)} placeholder={ru.skill.cardFrontPlaceholder} />
+            <input className="field" value={front} onChange={(e) => setFront(e.target.value)} placeholder={ru.skill.cardFrontPlaceholder} />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="px-1 text-caption text-label-secondary">{ru.skill.cardBack}</span>
-            <input className="field bg-background" value={back} onChange={(e) => setBack(e.target.value)} placeholder={ru.skill.cardBackPlaceholder} />
+            <input className="field" value={back} onChange={(e) => setBack(e.target.value)} placeholder={ru.skill.cardBackPlaceholder} />
           </label>
           <Button onClick={() => void saveCard()} disabled={!front.trim() || !back.trim()}>
             {ru.common.save}
@@ -425,7 +425,7 @@ export function SkillScreen() {
           ) : (
             <ul className="flex flex-col gap-1">
               {skillCards.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-2 rounded-card bg-background p-1.5">
+                <li key={c.id} className="flex items-center justify-between gap-2 rounded-card bg-inset p-1.5">
                   <div className="flex flex-col">
                     <span className="text-body font-semibold">{c.front}</span>
                     <span className="text-caption text-label-secondary">{c.back}</span>

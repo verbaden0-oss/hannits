@@ -27,7 +27,7 @@ export function RecoveryStepNav({ step, total, canContinue, isLast, onBack, onCo
       </div>
       <div className="flex gap-1">
         {step > 1 && (
-          <Button variant="secondary" className="flex-1 bg-background" onClick={onBack}>
+          <Button variant="secondary" className="flex-1 bg-inset" onClick={onBack}>
             {ru.plan.recovery.stepper.back}
           </Button>
         )}
