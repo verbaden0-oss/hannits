@@ -11,15 +11,16 @@
 
 ## Журнал
 
-### 2026-12-14 · Antigravity — Завершена доработка экранов «Орбиты» (локально, без выкладки)
-- Доделана переделка экранов «Орбиты» после передачи работы из `4af935d`:
+### 2026-12-14 · Antigravity — Завершена и выложена переделка экранов «Орбиты» (только сайт)
+- Доделана переделка экранов «Орбиты» после передачи работы (коммит `be70706`, отправлен в ветку `claude/gracious-newton-0lu9nb` без `HANDOFF-ORBITA.txt`):
   - **SOS** (`src/screens/sos/BreathingOrb.tsx`, `WaitTimer.tsx`, `index.tsx`, `sos.test.tsx`): убраны `container-type:size` и `cqw/cqh/cqmin`, размер шара и шрифты завязаны на токены `--stride-dial-size-large` и `--stride-timer-size`. Шар, слово фазы и таймер видны на всех 5 шагах (проверено в 375×667 и 375×844, в обеих темах, при `reducedMotion: reduce` и с анимацией).
-  - **Навык** (`/skill/:id`, `src/screens/skills/SkillScreen.tsx`): проверен с данными навыка, сессиями и карточками в обеих темах и при крупном тексте — экран рисуется без ошибок консоли/страницы (белый снимок в прошлой проверке был связан с ожиданием ленивого чанка/тестовыми данными).
+  - **Навык** (`/skill/:id`, `src/screens/skills/SkillScreen.tsx`): проверен с данными навыка, сессиями и карточками в обеих темах и при крупном тексте — экран рисуется без ошибок консоли/страницы.
   - **Прогресс** (`src/design/components/HeatMap.tsx`, `src/screens/progress/Awards.tsx`): строка «Коснись дня» сделана обычным текстом в одной строке с легендой «Меньше … Больше»; медали переведены на `--stride-color-habit-orange` с исправленным цветом иконки, а 4 закрытые награды выровнены сеткой 2×2.
   - **Кнопки и крупный текст**: убран лишний фон `bg-inset` у второстепенных кнопок (`GoalSheet`, `SkillScreen`, `RecoverySettingsSheet`, `RecoveryStepNav`, `SafetyPlanSheet`, `ThoughtRecordSteps`); циферблат `TodayHero` масштабируется под крупный текст, шапки `CoachLine`/`CoachNudge` переносятся, высоты `FlipTile` адаптированы под крупный текст, удалён неиспользуемый массив `ru.today.moods`.
-- Проверено глазами (375 px, светлая/тёмная/крупный текст): SOS (все 5 шагов), `/skill/:id`, «Сегодня», «Прогресс», «План → Цели» (лицо, оборот, «Пауза и завершённые», шторки цели и задачи), «Дневник» (лица и тренд), «Опора» (с данными, пустое состояние, тренажёры, «План на трудный момент», «Твой шаг из прошлой записи», настройки).
-- Проверено после финальных правок: `bun run test` (99 файлов, 627 из 627), `bun run build` (`tsc -b` + `vite build`), `bun scripts/dev_tools/audit_stride.ts --summary` (375 файлов, 0 ошибок, 0 долга), `bun run test:ui` (114 проверок при 375×844), `bun scripts/dev_tools/gen_agent_map.ts --check` (362 модуля).
-- Ветка `claude/gracious-newton-0lu9nb` на GitHub не отправлена и на сайт не выкладывалась: ждёт отдельного «да» владельца. Сервер, база, синхронизация и зависимости не менялись.
+- Проверено до выкладки: `bun run test` (99 файлов, 627 из 627), `bun run build`, `bun scripts/dev_tools/audit_stride.ts --summary` (375 файлов, 0 ошибок, 0 долга), `bun run test:ui` (114 проверок при 375×844), `bun scripts/dev_tools/gen_agent_map.ts --check` (362 модуля), `eval_gate.ts --no-live` (зелёный).
+- Выложено на `https://hannits.duckdns.org` (только интерфейс, сборка с `VITE_VAPID_PUBLIC_KEY`, `index-C8kDkIHh.js`, `index-Beh0WESK.css`). Серверные программы, база, синхронизация и зависимости не менялись.
+- Резервные копии до выкладки: `/srv/stride/backups/dist-before-orbita-screens-20261214_184251.tgz` и `/srv/stride/backups/nginx-before-orbita-screens-20261214_184251` (также `/srv/stride/dist.old`).
+- Проверено после выкладки: `verify_live.py` — все маршруты, PWA-файлы, ассеты `index-C8kDkIHh.js` и заголовки PASS; `nginx`, `stride-pocketbase`, `stride-telegram`, `stride-bridge` активны; `eval_gate.ts --only=live` — по Stride чисто, единственное прежнее замечание по соседнему `ccpptt.duckdns.org: 502` (не трогали).
 
 ### 2026-12-14 · Claude — Переделка экранов «Орбиты», НЕ ЗАКОНЧЕНА, НЕ ВЫКЛАДЫВАТЬ
 - Полное описание, ошибки и порядок дальнейших шагов: `HANDOFF-ORBITA.txt`.
