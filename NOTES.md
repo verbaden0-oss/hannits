@@ -30,6 +30,10 @@
   - Добавлены регрессионные тесты `src/state/stage3Audit.test.tsx` и `src/screens/stage3Screens.test.tsx`.
   - Пройдены `bun scripts/dev_tools/eval_gate.ts --no-live` (710 тестов, сборка, `audit_stride.ts` — 0 ошибок, PWA-проверка) и `bun scripts/dev_tools/gen_agent_map.ts --check`.
   - Не проверено в этом проходе: визуальная панель `mcp__Claude_Browser__*` (временный rate-limit классификатора) и сборка `.ipa` на реальном iPhone.
+- **Выкладка на GitHub и VPS (`2026-12-15`)**:
+  - Коммиты `b19d949` (Этапы 1–2) и `f9fe0e7` (Этап 3) отправлены на GitHub в ветку `claude/gracious-newton-0lu9nb` (`verbaden0-oss/hannits`).
+  - Выложено на `https://hannits.duckdns.org` через `deploy\deploy.ps1` (сборка с `VITE_VAPID_PUBLIC_KEY`, `index-DAB9_D6L.js`, `index-C8z6Rj4w.css`, `VAPID_OK`). Архив выкладки: `/srv/stride/backups/stride-dist-20261215_131955.tar.gz`, предыдущая версия сохранена в `/srv/stride/dist.old` и `/srv/stride/backups/stride-dist-20261214_203708.tar.gz`.
+  - Проверено после выкладки: `python scripts/verify_live.py` — все маршруты, PWA-файлы, 15 ассетов и заголовки PASS; `nginx`, `stride-pocketbase`, `stride-telegram`, `stride-bridge` — `active`; `eval_gate.ts --only=live` — по Stride чисто (осталось прежнее несвязанное замечание по `ccpptt.duckdns.org: 502`). Замечание при прогоне `deploy.ps1`: `setup-pocketbase.sh` не перезапустился из-за CRLF в файле, сервисы и nginx не пострадали.
 
 ### 2026-12-15 · Claude — Этапы 1–2 аудита OpenEyes (защита данных, UX и нативные доработки iOS `.ipa`)
 - **Этап 1 (P0/P1: защита данных, навыки, рефлексия, привычки-счётчики, черновики)**:
