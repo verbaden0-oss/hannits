@@ -2,7 +2,6 @@ import type { RecoveryPlan } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Screen } from '../../design/components'
 import { AddButton } from '../shell/AddButton'
-import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { RecoveryHero } from './RecoveryHero'
 import { EnableRecoveryTile } from './RecoveryTiles'
@@ -27,7 +26,6 @@ export function RecoverySetupView({
       leading={<ProfileButton />}
       trailing={
         <div className="flex items-center">
-          <ChatButton />
           <AddButton />
         </div>
       }

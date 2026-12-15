@@ -22,7 +22,7 @@ import { useMotion } from '../../design/motion'
 import { AvatarError, processAvatarFile } from '../../state/avatar'
 import { describeImportError, exportData, importData, inspectBackupFile, type BackupPreview } from '../../state/backup'
 import { useCoachAiStore } from '../../state/coachAi'
-import { useDeviceStore } from '../../state/device'
+import { TEXT_SCALES, useDeviceStore, type TextScale } from '../../state/device'
 import { openNativeAppSettings } from '../../state/nativeIos'
 import { useProfileStore } from '../../state/profile'
 import { isNativeRemindersPlatform, refreshNativeNotificationStatus } from '../../state/nativeReminders'
@@ -51,6 +51,13 @@ const THEME_OPTIONS = [
   { value: 'light', label: ru.profile.themes.light },
   { value: 'dark', label: ru.profile.themes.dark },
 ] as const satisfies readonly { value: ThemeSetting; label: string }[]
+
+type TextScaleKey = `${TextScale}`
+
+const TEXT_SCALE_OPTIONS: readonly { value: TextScaleKey; label: string }[] = TEXT_SCALES.map((scale) => ({
+  value: `${scale}` as TextScaleKey,
+  label: `${scale}%`,
+}))
 
 /** Шторка с нумерованными шагами («как включить уведомления»). */
 function HowSheet({
@@ -103,8 +110,8 @@ function SectionHeader({
         <Icon icon={icon} size={20} />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-title font-bold">{title}</h2>
-        {subtitle && <p className="truncate text-caption text-label-secondary">{subtitle}</p>}
+        <h2 className="line-clamp-2 text-title font-bold leading-snug">{title}</h2>
+        {subtitle && <p className="line-clamp-2 text-caption leading-snug text-label-secondary">{subtitle}</p>}
       </div>
     </div>
   )
@@ -140,6 +147,8 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
   const update = useProfileStore((s) => s.update)
   const theme = useDeviceStore((s) => s.theme)
   const setTheme = useDeviceStore((s) => s.setTheme)
+  const textScale = useDeviceStore((s) => s.textScale)
+  const setTextScale = useDeviceStore((s) => s.setTextScale)
   const session = useSyncStore((s) => s.session)
   const syncStatus = useSyncStore((s) => s.status)
   const deleteAccount = useSyncStore((s) => s.deleteAccount)
@@ -617,6 +626,18 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   onChange={setTheme}
                   options={THEME_OPTIONS}
                 />
+              </Card>
+              <Card padding={2} className="flex flex-col gap-1.5 bg-inset">
+                <span className="px-0.5 text-caption font-semibold uppercase text-label-secondary">
+                  {ru.profile.textScale}
+                </span>
+                <Segmented<TextScaleKey>
+                  label={ru.profile.textScale}
+                  value={`${textScale}` as TextScaleKey}
+                  onChange={(value) => setTextScale(Number(value) as TextScale)}
+                  options={TEXT_SCALE_OPTIONS}
+                />
+                <p className="text-caption text-label-secondary">{ru.profile.textScaleHint}</p>
               </Card>
             </motion.div>
           )}

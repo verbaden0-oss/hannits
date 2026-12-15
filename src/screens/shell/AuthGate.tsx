@@ -1,6 +1,5 @@
-import { Lock } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Card, Icon, OrbitDial } from '../../design/components'
+import { Card, OpenEyesMark, OrbitDial } from '../../design/components'
 import { useSyncStore } from '../../state/sync'
 import { AccountForm } from './AccountForm'
 
@@ -18,11 +17,11 @@ export function AuthGate() {
           <div aria-hidden="true">
             <OrbitDial
               size="var(--stride-gate-dial-size)"
-              main={{ ratio: 0.72, hasPlan: true, color: 'var(--color-accent)' }}
+              main={{ ratio: 0.72, hasPlan: true, color: 'var(--color-ring-habits)' }}
               label={ru.sync.gateTitle}
               center={
                 <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-accent">
-                  <Icon icon={Lock} size={24} />
+                  <OpenEyesMark size={28} />
                 </span>
               }
             />

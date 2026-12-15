@@ -176,10 +176,18 @@ function proposalSince(habit: Habit): string | null {
   return a ?? b
 }
 
+/** Нижняя граница окна оценки уровня: дата создания, возврата из архива или смены расписания. */
+function habitWindowStart(habit: Habit): string {
+  let start = habit.createdAt
+  if (habit.restoredAt && habit.restoredAt > start) start = habit.restoredAt
+  if (habit.scheduleChangedAt && habit.scheduleChangedAt > start) start = habit.scheduleChangedAt
+  return start
+}
+
 function suggestionFor(habit: Habit, entries: CheckinEntry[], streak: StreakResult, date: string): LevelSuggestion {
   // Недельные привычки растят уровень не по дневной серии — предложения уровня им не показываем.
   if (habit.weeklyTarget && habit.weeklyTarget >= 1) return null
-  const runs = computeRuns(habit.days, entries, streak.freezeDates, date, proposalSince(habit))
+  const runs = computeRuns(habit.days, entries, streak.freezeDates, date, proposalSince(habit), habitWindowStart(habit))
   return computeLevelSuggestion(runs, habit.progression.length, habit.level)
 }
 
@@ -190,7 +198,10 @@ async function syncHabit(habit: Habit, entries: CheckinEntry[]): Promise<{ strea
   if (habit.weeklyTarget && habit.weeklyTarget >= 1) {
     return { streak: computeWeeklyStreak(entries, habit.weeklyTarget, date, habit.createdAt), froze: false }
   }
-  const streak = computeStreak(habit.days, entries, date, habit.createdAt)
+  const streak = computeStreak(habit.days, entries, date, habit.createdAt, {
+    pausedPeriods: habit.pausedPeriods,
+    scheduleChangedAt: habit.scheduleChangedAt,
+  })
 
   // Архивная привычка заморозки не копит (раньше — по одной в неделю, и всё уходило на сервер).
   // После возврата из архива дни архива тоже не «замораживаются» задним числом.
@@ -305,7 +316,14 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     const habit = get().habits.find((h) => h.id === id)
     if (!habit) return
     const updated = await db.transaction('rw', db.habits, async () => {
-      const next: Habit = { ...((await db.habits.get(id)) ?? habit), ...patch, id }
+      const current = (await db.habits.get(id)) ?? habit
+      const daysChanged = patch.days !== undefined && patch.days.join() !== current.days.join()
+      const next: Habit = {
+        ...current,
+        ...patch,
+        id,
+        ...(daysChanged && patch.scheduleChangedAt === undefined ? { scheduleChangedAt: today() } : {}),
+      }
       await db.habits.put(next)
       return next
     })
@@ -443,7 +461,7 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
   async archive(habitId) {
     const habit = get().habits.find((h) => h.id === habitId)
     if (!habit) return
-    const updated = { ...habit, archived: true }
+    const updated = { ...habit, archived: true, archivedAt: today() }
     await db.habits.put(updated)
     const proposals = { ...get().proposals }
     delete proposals[habitId]
@@ -469,9 +487,22 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
   async restore(habitId) {
     const habit = get().habits.find((h) => h.id === habitId)
     if (!habit) return
+    const date = today()
+    const yesterday = addDays(date, -1)
+    const pausedPeriods = [...(habit.pausedPeriods ?? [])]
+    if (habit.archivedAt && habit.archivedAt <= yesterday) {
+      pausedPeriods.push({ from: habit.archivedAt, to: yesterday })
+    }
     // Возвращённая привычка — в конец списка (новый порядок).
     const sortOrder = get().habits.reduce((m, h) => Math.max(m, h.sortOrder ?? 0), 0) + 1
-    await db.habits.put({ ...habit, archived: false, restoredAt: today(), sortOrder })
+    await db.habits.put({
+      ...habit,
+      archived: false,
+      archivedAt: null,
+      restoredAt: date,
+      pausedPeriods,
+      sortOrder,
+    })
     // Пока привычка была в архиве, дни могли пройти — пересчитываем серии.
     await get().load()
   },

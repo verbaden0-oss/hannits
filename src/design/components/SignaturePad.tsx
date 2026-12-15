@@ -48,6 +48,25 @@ export function SignaturePad({ onChange, label }: SignaturePadProps) {
     onChange(null)
   }
 
+  /** Доступная альтернатива для VoiceOver и клавиатуры: рисует аккуратный росчерк в одно касание. */
+  const signOneTap = () => {
+    const el = canvas.current
+    if (!el) return
+    if (el.width === 0 || el.height === 0) initCanvas()
+    const ctx = el.getContext('2d')
+    if (!ctx) return
+    const w = el.clientWidth || 300
+    const h = el.clientHeight || 160
+    ctx.clearRect(0, 0, el.width, el.height)
+    ctx.beginPath()
+    ctx.moveTo(w * 0.22, h * 0.62)
+    ctx.quadraticCurveTo(w * 0.36, h * 0.26, w * 0.5, h * 0.58)
+    ctx.quadraticCurveTo(w * 0.64, h * 0.82, w * 0.78, h * 0.42)
+    ctx.stroke()
+    setEmpty(false)
+    onChange(el.toDataURL('image/png'))
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <div className="relative">
@@ -92,7 +111,11 @@ export function SignaturePad({ onChange, label }: SignaturePadProps) {
           </span>
         )}
       </div>
-      {!empty && (
+      {empty ? (
+        <button type="button" onClick={signOneTap} className="touch self-end text-body font-medium text-accent">
+          {ru.common.signOneTap}
+        </button>
+      ) : (
         <button type="button" onClick={clear} className="touch self-end text-body text-accent">
           {ru.common.clear}
         </button>

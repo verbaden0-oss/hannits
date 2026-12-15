@@ -41,7 +41,7 @@ import { TodayScreen } from './screens/today'
 import { PlanScreen } from './screens/plan'
 import { JournalScreen } from './screens/journal'
 import { RecoveryScreen } from './screens/recovery/RecoveryScreen'
-import { CoachProvider } from './state/coach'
+import { CoachProvider, useHasCoachInbox } from './state/coach'
 import { retryableInitialization } from './state/initialization'
 import { AppErrorBoundary, AppFailure, AppLoading } from './screens/shell/AppStatus'
 
@@ -129,6 +129,15 @@ function useTheme(): void {
   }, [theme])
 }
 
+/** Масштаб текста устройства → data-text-scale на <html> (100% / 115% / 130% / 150%). */
+function useTextScale(): void {
+  const textScale = useDeviceStore((s) => s.textScale)
+  useEffect(() => {
+    if (textScale === 100) delete document.documentElement.dataset.textScale
+    else document.documentElement.dataset.textScale = String(textScale)
+  }, [textScale])
+}
+
 /** Время суток → data-daypart (цвет живого фона). Обновляется при возвращении в приложение и раз в 10 минут. */
 function useDaypart(): void {
   useEffect(() => {
@@ -151,6 +160,7 @@ function useDaypart(): void {
 /** Каркас с таб-баром и общей шторкой «+». Фон уменьшается, когда шторка открыта (SPEC). */
 function Shell() {
   const onboarded = useProfileStore((s) => s.profile.onboarded)
+  const hasCoachInbox = useHasCoachInbox()
   if (!onboarded) return <Navigate to="/onboarding" replace />
 
   return (
@@ -158,7 +168,7 @@ function Shell() {
       <div className="h-full">
         <Outlet />
       </div>
-      <TabBar tabs={mainTabs} />
+      <TabBar tabs={mainTabs} hasCoachInbox={hasCoachInbox} />
       <CreateHubSheet />
       <ChatHubSheet />
     </div>
@@ -295,6 +305,7 @@ export function App() {
   const [attempt, setAttempt] = useState(0)
   const session = useSyncStore((s) => s.session)
   useTheme()
+  useTextScale()
   useDaypart()
   useVisualViewportCssVars()
   useAppBadge()

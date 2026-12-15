@@ -159,7 +159,7 @@ export function EntityTile({
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
       <div className={muted ? 'shrink-0 saturate-50' : 'shrink-0'}>{leading}</div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={['truncate text-body font-semibold', titleStyle].join(' ')}>
+        <span className={['line-clamp-2 text-body font-semibold leading-tight', titleStyle].join(' ')}>
           {title}
         </span>
         <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
@@ -168,7 +168,7 @@ export function EntityTile({
   ) : (
     <>
       <div className={['flex items-start pr-5', muted ? 'saturate-50' : ''].join(' ')}>{leading}</div>
-      <span className={['mt-auto line-clamp-2 text-body font-semibold', titleStyle].join(' ')}>
+      <span className={['mt-auto line-clamp-2 text-body font-semibold leading-snug', titleStyle].join(' ')}>
         {title}
       </span>
       <span className="flex items-center gap-1 text-caption text-label-secondary">{meta}</span>
@@ -211,14 +211,14 @@ export function EntityTile({
     <div className={['flex h-full items-center gap-1.5', menu ? 'pr-5' : ''].join(' ')}>
       {check}
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body font-semibold">{title}</span>
+        <span className="line-clamp-2 text-body font-semibold leading-tight">{title}</span>
         {doneCaption}
       </div>
     </div>
   ) : (
     <>
       {check}
-      <span className="mt-auto line-clamp-2 text-body font-semibold">{title}</span>
+      <span className="mt-auto line-clamp-2 text-body font-semibold leading-snug">{title}</span>
       {doneCaption}
     </>
   )

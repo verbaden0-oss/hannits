@@ -129,7 +129,7 @@ export function TodayHero({ view, day, nowStep, nowReason = null, onNowAction, o
         {taskId && plan}
         <OrbitDial
           size="max(var(--stride-dial-size), calc(var(--stride-text-body) * 7.5))"
-          main={{ ...red, color: 'var(--color-accent)' }}
+          main={{ ...red, color: 'var(--color-ring-habits)' }}
           inner={[
             { ...green, color: 'var(--color-ring-green)' },
             { ...blue, color: 'var(--color-ring-blue)' },

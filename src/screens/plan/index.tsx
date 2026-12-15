@@ -38,7 +38,6 @@ import { PathSections } from '../path'
 import { GoalRing } from '../path/GoalRing'
 import { DayStrip } from './DayStrip'
 import { GoalSheet } from './GoalSheet'
-import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { TaskSheet } from './TaskSheet'
 import { TaskRow } from './TaskRow'
@@ -327,7 +326,6 @@ export function PlanScreen() {
       trailing={
         <div className="flex items-center">
           <IconButton icon={BarChart3} label={ru.profile.rhythmOpen} onClick={() => navigate('/progress')} />
-          <ChatButton />
           <IconButton icon={Plus} iconSize={22} label={ru.add.button} onClick={() => openAddSheet(section === 'tasks' ? { date: selectedDate } : undefined)} />
         </div>
       }

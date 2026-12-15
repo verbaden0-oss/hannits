@@ -34,6 +34,7 @@
   --color-check-on: var(--stride-color-check-on);
   --color-segment-active: var(--stride-color-segment-active);
   --color-card-edge: var(--stride-color-card-edge);
+  --color-ring-habits: var(--stride-color-ring-habits);
   --color-ring-red: var(--stride-color-ring-red);
   --color-ring-green: var(--stride-color-ring-green);
   --color-ring-blue: var(--stride-color-ring-blue);
@@ -104,7 +105,6 @@
     font-size: var(--stride-text-body);
     line-height: var(--stride-text-body-line);
     -webkit-font-smoothing: antialiased;
-    -webkit-text-size-adjust: 100%;
     overscroll-behavior-y: none;
   }
   button {

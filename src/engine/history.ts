@@ -13,6 +13,8 @@ export interface HistoryHabit {
   id: string
   days: readonly Weekday[]
   createdAt: DateString
+  pausedPeriods?: readonly { from: DateString; to: DateString }[]
+  scheduleChangedAt?: DateString | null
 }
 
 export interface HistoryCheckin {
@@ -50,6 +52,8 @@ export function habitHistory(habit: HistoryHabit, checkins: readonly HistoryChec
     else if (status === 'freeze') marks.push('freeze')
     else if (status === 'miss') marks.push('miss')
     else if (d < habit.createdAt) marks.push('none')
+    else if (habit.pausedPeriods?.some((p) => p.from <= d && d <= p.to)) marks.push('off')
+    else if (habit.scheduleChangedAt && d < habit.scheduleChangedAt) marks.push('off')
     else if (!habit.days.includes(weekday(d))) marks.push('off')
     else marks.push(d === date ? 'pending' : 'miss')
   }
@@ -87,17 +91,18 @@ export function weekStrip(habits: readonly HistoryHabit[], checkins: readonly Hi
 }
 
 /**
- * Предлагать ли «Сделал вчера, забыл отметить» (Z6, аудит 2026-11-19).
- * День открыт, только если: вчера был день по плану, за вчера НЕТ любой отметки
- * (miss и заморозка тоже закрывают день) и привычка уже существовала — с учётом
- * возврата из архива: дни архива пропущенными не считаются.
+ * Предлагать ли «Сделал вчера, забыл отметить» (Z6, аудит 2026-11-19 + P1-8).
+ * День открыт, если вчера был день по плану, привычка уже существовала (с учётом возврата из архива),
+ * и за вчера нет выполненной отметки или явного пропуска. Автозаморозка (`freeze`) оставляет день
+ * открытым, чтобы человек мог отметиться за вчера и вернуть потраченную заморозку.
  */
 export function isYesterdayOpen(
   habit: { createdAt: DateString; restoredAt?: DateString | null; days: readonly Weekday[] },
   date: DateString,
-  markedYesterday: boolean,
+  yesterdayState: CheckinStatus | boolean | null,
 ): boolean {
-  if (markedYesterday) return false
+  if (yesterdayState === true) return false
+  if (yesterdayState === 'done' || yesterdayState === 'mini' || yesterdayState === 'miss') return false
   const yesterday = addDays(date, -1)
   const since = habit.restoredAt && habit.restoredAt > habit.createdAt ? habit.restoredAt : habit.createdAt
   return since <= yesterday && habit.days.includes(weekday(yesterday))

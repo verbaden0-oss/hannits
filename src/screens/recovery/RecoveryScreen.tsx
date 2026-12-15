@@ -24,7 +24,6 @@ import { useSyncStore } from '../../state/sync'
 import { useTaskStore } from '../../state/tasks'
 import { useUiStore } from '../../state/ui'
 import { AddButton } from '../shell/AddButton'
-import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { RecoveryHero } from './RecoveryHero'
 import { RecoveryToolsSection } from './RecoveryToolsSection'
@@ -284,7 +283,6 @@ export function RecoveryScreen() {
           tabbed
           trailing={
             <div className="flex items-center">
-              <ChatButton />
               <AddButton />
               <IconButton icon={Settings} label={ru.plan.recovery.settingsTitle} onClick={() => openSettings()} />
             </div>

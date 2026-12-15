@@ -11,6 +11,26 @@
 
 ## Журнал
 
+### 2026-12-15 · Claude — Этап 3 аудита OpenEyes (визуальная цельность «Орбита × OpenEyes», доступность и краевые случаи привычек)
+- **Визуальная иерархия и разгрузка шапки (P2-1, P2-2)**:
+  - `src/design/components/EntityTile.tsx`, `src/design/components/ListRow.tsx`, `src/screens/profile/ProfileSettingsSheet.tsx`: двухстрочные заголовки (`line-clamp-2 leading-snug`) на лицевой и обратной стороне плиток и в заголовках/строках настроек профиля.
+  - `src/design/components/TabBar.tsx`, `src/App.tsx`, `src/screens/today/index.tsx`, `src/screens/plan/index.tsx`, `src/screens/journal/index.tsx`, `src/screens/recovery/RecoveryScreen.tsx`, `src/screens/recovery/RecoverySetupView.tsx`: единая точка входа в Наставника на основных вкладках через центральную сферу таб-бара с индикатором новых предложений (`hasCoachInbox`); дублирующая кнопка `ChatButton` убрана из шапок основных вкладок и оставлена на внутренних экранах без таб-бара.
+- **Бренд «Орбита × OpenEyes» и тёмная тема (P2-3, P3-2)**:
+  - Создан векторный знак `src/design/components/OpenEyesMark.tsx` и встроен в `AuthGate.tsx` и `AppLockGate.tsx` внутри `OrbitDial`.
+  - В `src/screens/splash/index.tsx` и `src/screens/splash/splash.css` добавлено финальное фиолетово-бирюзовое кольцо «Орбиты» вокруг радужки, кнопка «Пропустить» и пропуск с клавиатуры (`Enter`/`Space`/`Escape`).
+  - В `src/design/tokens.css` и `src/index.css` добавлен семантический токен `--stride-color-ring-habits` / `--color-ring-habits` (применён в `TodayHero.tsx`, `AuthGate.tsx`, `AppLockGate.tsx`) и тонкий верхний блик карточек в тёмной теме (`--stride-shadow-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07)`).
+  - В `scripts/prepare_ios_assets.mjs` добавлена генерация набора иконок iOS 18 (Light / Dark / Tinted 1024×1024).
+  - В `TabBar.tsx` отключены пружинное масштабирование и сдвиг иконок при `prefers-reduced-motion`.
+- **Масштаб текста и доступность (P2-5, P2-6)**:
+  - `src/state/device.ts`, `src/design/tokens.css`, `index.html`, `src/index.css`, `src/App.tsx`, `src/screens/profile/ProfileSettingsSheet.tsx`: добавлен переключатель «Размер текста» (`100% / 115% / 130% / 150%`) в «Профиль → Оформление» с восстановлением до первой отрисовки; сняты `user-scalable=no, maximum-scale=1.0` и `-webkit-text-size-adjust: 100%`.
+  - В `src/design/components/SignaturePad.tsx` добавлена доступная кнопка «Подписать одним касанием» для VoiceOver и клавиатуры.
+- **Уровни привычек, паузы архива и отметка за вчера поверх заморозки (P1-8)**:
+  - `src/engine/levels.ts`, `src/engine/streak.ts`, `src/engine/history.ts`, `src/db/types.ts`, `src/state/habits.ts`, `src/state/today.ts`, `src/screens/today/index.tsx`: окно расчёта `computeRuns` ограничено `minDate = max(createdAt, restoredAt, scheduleChangedAt)`, чтобы новая привычка с `level > 0` не получала предложение упростить в первый день; при архивации/возврате сохраняются `pausedPeriods`, при смене дней недели — `scheduleChangedAt`, не сжигая заморозку и серию; при вчерашней автозаморозке (`freeze`) в меню привычки показывается «Отметить за вчера (вернёт заморозку)».
+- **Проверки**:
+  - Добавлены регрессионные тесты `src/state/stage3Audit.test.tsx` и `src/screens/stage3Screens.test.tsx`.
+  - Пройдены `bun scripts/dev_tools/eval_gate.ts --no-live` (710 тестов, сборка, `audit_stride.ts` — 0 ошибок, PWA-проверка) и `bun scripts/dev_tools/gen_agent_map.ts --check`.
+  - Не проверено в этом проходе: визуальная панель `mcp__Claude_Browser__*` (временный rate-limit классификатора) и сборка `.ipa` на реальном iPhone.
+
 ### 2026-12-15 · Claude — Этапы 1–2 аудита OpenEyes (защита данных, UX и нативные доработки iOS `.ipa`)
 - **Этап 1 (P0/P1: защита данных, навыки, рефлексия, привычки-счётчики, черновики)**:
   - **Резервные копии** (`src/db/backup.ts`, `src/state/backup.ts`, `src/design/components/ConfirmSheet.tsx`, `src/screens/profile/ProfileSettingsSheet.tsx`, `src/content/ru/profile.ts`): для копий схемы `>= 4` таблицы `tasks` и `goals` обязательны; для старых копий `< 4` при `replace` локальные задачи и цели сохраняются; файл копии проверяется через `inspectBackupFile` до подтверждения, в `ConfirmSheet` выводится сводка содержимого и русские названия таблиц в ошибках.

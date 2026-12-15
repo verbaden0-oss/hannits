@@ -13,6 +13,9 @@ import { setNativePrivacyBlur } from './nativeIos'
 import { useProfileStore } from './profile'
 
 export const PRIVACY_BLUR_KEY = 'stride:privacy-blur'
+export const TEXT_SCALE_KEY = 'stride:text-scale'
+export const TEXT_SCALES = [100, 115, 130, 150] as const
+export type TextScale = (typeof TEXT_SCALES)[number]
 const SURPRISE_KEY = 'stride:lastSurpriseAt'
 const ROLL_KEY = 'stride:lastRollWon'
 
@@ -20,9 +23,19 @@ function isTheme(v: unknown): v is ThemeSetting {
   return v === 'system' || v === 'light' || v === 'dark'
 }
 
+function isTextScale(v: unknown): v is TextScale {
+  return v === 100 || v === 115 || v === 130 || v === 150
+}
+
 function readTheme(): ThemeSetting | null {
   const v = readRaw(THEME_KEY)
   return isTheme(v) ? v : null
+}
+
+function readTextScale(): TextScale {
+  const raw = readRaw(TEXT_SCALE_KEY)
+  const parsed = raw ? Number(raw) : 100
+  return isTextScale(parsed) ? parsed : 100
 }
 
 function readPrivacyBlur(): boolean {
@@ -51,6 +64,8 @@ interface DeviceState {
   setTheme(theme: ThemeSetting): void
   /** Перенос темы из профиля (до 2026-11-18), если на устройстве её ещё нет. */
   adoptLegacyTheme(): void
+  textScale: TextScale
+  setTextScale(scale: TextScale): void
   privacyBlur: boolean
   setPrivacyBlur(enabled: boolean): void
   // Сюрприз (Z3)
@@ -70,6 +85,11 @@ export const useDeviceStore = create<DeviceState>()((set) => ({
     if (readTheme() !== null) return
     const legacy = useProfileStore.getState().profile.settings.theme
     if (isTheme(legacy) && legacy !== 'system') useDeviceStore.getState().setTheme(legacy)
+  },
+  textScale: readTextScale(),
+  setTextScale(scale) {
+    writeRaw(TEXT_SCALE_KEY, scale === 100 ? null : String(scale))
+    set({ textScale: scale })
   },
   privacyBlur: readPrivacyBlur(),
   setPrivacyBlur(enabled) {

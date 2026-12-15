@@ -20,6 +20,8 @@ interface Tab {
 
 export interface TabBarProps {
   tabs: Tab[]
+  /** Есть непрочитанные предложения Наставника — показать индикатор на центральной сфере. */
+  hasCoachInbox?: boolean
 }
 
 /**
@@ -27,7 +29,7 @@ export interface TabBarProps {
  * Под активной вкладкой — капсула, которая перетекает пружиной к выбранной (layoutId),
  * иконка активной вкладки чуть подпрыгивает. В центре — круглая кнопка Наставника. Повторное касание активной вкладки прокручивает экран наверх.
  */
-export function TabBar({ tabs }: TabBarProps) {
+export function TabBar({ tabs, hasCoachInbox = false }: TabBarProps) {
   const m = useMotion()
   const bar = useRef<HTMLElement>(null)
 
@@ -53,7 +55,7 @@ export function TabBar({ tabs }: TabBarProps) {
           <NavLink
             key={tab.to}
             to={tab.to}
-            aria-label={tab.orb ? ru.tabs.chatLabel : undefined}
+            aria-label={tab.orb ? (hasCoachInbox ? ru.tabs.chatInboxLabel : ru.tabs.chatLabel) : undefined}
             onClick={(e) => {
               const active = e.currentTarget.getAttribute('aria-current') === 'page'
               hapticSelection()
@@ -81,6 +83,15 @@ export function TabBar({ tabs }: TabBarProps) {
                   <span className="ai-orb flex size-full items-center justify-center rounded-full">
                     <Icon icon={tab.icon} size={18} strokeWidth={2.1} />
                   </span>
+                  {hasCoachInbox && (
+                    <motion.span
+                      data-testid="tabbar-coach-badge"
+                      className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-ring-red ring-2 ring-card"
+                      animate={m.reduced ? undefined : { scale: [1, 1.25, 1], opacity: [0.85, 1, 0.85] }}
+                      transition={m.reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                      aria-hidden="true"
+                    />
+                  )}
                 </motion.span>
                 <span className="stride-tabs-full relative font-semibold" aria-hidden="true">{tab.label}</span>
                 <span className="stride-tabs-short relative font-semibold" aria-hidden="true">{ru.tabs.chat}</span>
@@ -93,7 +104,11 @@ export function TabBar({ tabs }: TabBarProps) {
                 <motion.span
                   className="relative flex"
                   whileTap={m.pressSoft.whileTap}
-                  animate={{ scale: isActive ? 1.16 : 1, y: isActive ? -1.5 : 0, rotate: !m.reduced && isActive && tab.icon === Sun ? 22 : 0 }}
+                  animate={
+                    m.reduced
+                      ? { scale: 1, y: 0, rotate: 0 }
+                      : { scale: isActive ? 1.16 : 1, y: isActive ? -1.5 : 0, rotate: isActive && tab.icon === Sun ? 22 : 0 }
+                  }
                   transition={m.springBounce}
                 >
                   <Icon icon={tab.icon} size={22} strokeWidth={isActive ? 2.35 : 1.85} />

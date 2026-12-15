@@ -235,6 +235,7 @@ describe('Этап 1 аудита: экранные компоненты (чер
       paused: false,
       canFreeze: true,
       yesterdayOpen: false,
+      yesterdayFrozen: false,
       history: ['done'],
       historyLabel: '1/1',
       target: 3,

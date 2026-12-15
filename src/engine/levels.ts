@@ -29,10 +29,11 @@ export function computeRuns(
   freezeDates: DateString[],
   today: DateString,
   since: DateString | null = null,
+  minDate: DateString | null = null,
 ): LevelRuns {
   const scheduled = new Set(scheduleDays)
   if (scheduled.size === 0) return { doneRun: 0, missRun: 0 }
-  const counts = (date: DateString) => since === null || date > since
+  const counts = (date: DateString) => (since === null || date > since) && (minDate === null || date >= minDate)
 
   const status = new Map(checkins.map((c) => [c.date, c.status]))
   const frozen = new Set(freezeDates)

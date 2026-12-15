@@ -41,6 +41,34 @@
   animation: splash-iris-look 2.15s cubic-bezier(0.37, 0, 0.23, 1) forwards;
 }
 
+/* Тонкое фиолетово-бирюзовое кольцо «Орбиты», проявляющееся вокруг радужки в финале заставки. */
+.splash-orbit-ring {
+  position: absolute;
+  left: 50.2%;
+  top: 48.8%;
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%) scale(0.82);
+  background: conic-gradient(from 180deg, var(--stride-color-orb-from), var(--stride-color-ring-blue), var(--stride-color-orb-to), var(--stride-color-orb-from));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  opacity: 0;
+  pointer-events: none;
+  animation: splash-orbit-appear 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1.48s forwards;
+}
+
+@keyframes splash-orbit-appear {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  to {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 .splash-eye-frame {
   position: relative;
   z-index: 1;
@@ -100,6 +128,18 @@
   animation: splash-fade-in 0.36s ease-out 1.66s forwards;
 }
 
+.splash-skip {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + var(--stride-space-3));
+  padding: 0 var(--stride-space-2);
+  border-radius: 9999px;
+  font-size: var(--stride-text-caption);
+  line-height: var(--stride-text-caption-line);
+  color: var(--stride-splash-eye-muted);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 @keyframes splash-fade-in {
   from {
     transform: translateY(var(--stride-space-1));
@@ -115,8 +155,13 @@
     transition: none;
   }
   .splash-eye,
-  .splash-eye-iris {
+  .splash-eye-iris,
+  .splash-orbit-ring {
     animation: none;
+  }
+  .splash-orbit-ring {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(1);
   }
   .splash-title,
   .splash-slogan {

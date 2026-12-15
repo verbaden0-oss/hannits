@@ -9,6 +9,9 @@
 
 ## Недавно завершено
 
+- **Этап 3 аудита OpenEyes (визуальная цельность «Орбита × OpenEyes», доступность и краевые случаи привычек)** —
+  реализованы все пункты Этапа 3 (`P1-8`, `P2-1`, `P2-2`, `P2-3`, `P2-5`, `P2-6`, `P3-2`) из `docs/audit/2026-12-15-openeyes-ui-ipa-audit.txt`, добавлены регрессионные тесты (`stage3Audit`, `stage3Screens`); локально пройдены `eval_gate.ts --no-live` (710 тестов, сборка, `audit_stride.ts` — 0 ошибок, PWA) и `gen_agent_map.ts --check`. Остаются визуальная проверка во встроенном браузере и проверка сборки `.ipa` на реальном iPhone.
+
 - **Этапы 1–2 аудита OpenEyes (P0/P1 защита данных, дизайн/UX и нативный iOS `.ipa`)** —
   реализованы все пункты Этапов 1 и 2 из `docs/audit/2026-12-15-openeyes-ui-ipa-audit.txt`, добавлены регрессионные тесты (`stage1Audit`, `drafts`, `stage1Screens`, `stage2Audit`, `stage2Screens`); локально пройдены `eval_gate.ts --no-live` (700 тестов, сборка, `audit_stride.ts`, PWA), `gen_agent_map.ts --check` и проверка мобильного UI в `mcp__Claude_Browser__*` (светлая/тёмная темы, клавиатура `512px`, текст `150%`). Остаётся проверка сборки `.ipa` на реальном iPhone.
 

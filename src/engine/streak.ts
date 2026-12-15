@@ -47,15 +47,30 @@ function byDate(entries: CheckinEntry[]): Map<DateString, CheckinStatus> {
  * - заморозка: одна на календарную неделю, срабатывает сама при первом пропуске — серия сохраняется, но не растёт;
  * - пропуск без заморозки ставит серию на паузу; второй пропуск подряд обнуляет её.
  */
+export interface StreakOptions {
+  /** Интервалы паузы/архива: дни без выполнения внутри не тратят заморозку и не рвут серию. */
+  pausedPeriods?: readonly { from: DateString; to: DateString }[]
+  /** Дата смены расписания: прошлые дни без отметок до неё не считаются пропусками. */
+  scheduleChangedAt?: DateString | null
+}
+
+function isDatePaused(date: DateString, periods?: readonly { from: DateString; to: DateString }[]): boolean {
+  if (!periods || periods.length === 0) return false
+  return periods.some((p) => p.from <= date && date <= p.to)
+}
+
 export function computeStreak(
   scheduleDays: Weekday[],
   checkins: CheckinEntry[],
   today: DateString,
   startDate: DateString,
+  options?: StreakOptions,
 ): StreakResult {
   const statusByDate = byDate(checkins)
   const scheduled = new Set(scheduleDays)
   const freezesUsed = new Set<DateString>()
+  const pausedPeriods = options?.pausedPeriods
+  const scheduleChangedAt = options?.scheduleChangedAt ?? null
 
   let current = 0
   let best = 0
@@ -88,6 +103,10 @@ export function computeStreak(
       if (isToday) doneToday = true
       continue
     }
+
+    // Дни паузы/архива и дни до смены расписания без отметок не тратят заморозку и не рвут серию.
+    if (isDatePaused(date, pausedPeriods)) continue
+    if (scheduleChangedAt && date < scheduleChangedAt && status === undefined) continue
 
     // Заморозка (ручная или записанная раньше) — только одна на неделю; лишняя считается пропуском.
     if (status === 'freeze' && !freezesUsed.has(key)) {

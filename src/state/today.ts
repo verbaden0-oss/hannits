@@ -23,6 +23,8 @@ export interface TodayHabit {
   canFreeze: boolean
   /** Вчера был день по плану, а отметки «сделано» нет — можно отметить задним числом. */
   yesterdayOpen: boolean
+  /** Вчерашний день закрыт автозаморозкой — отметка за вчера вернёт её. */
+  yesterdayFrozen: boolean
   /** Последние 7 дней привычки (для точек на плитке). */
   history: DayMark[]
   /** Подпись истории для диктора: «За 7 дней: 5 из 6». */
@@ -119,8 +121,8 @@ export function useToday(): TodayView {
     const yesterday = addDays(date, -1)
     const statusByHabit = new Map<string, CheckinStatus>()
     const countByHabit = new Map<string, number>()
-    /** Любая отметка за вчера — день закрыт, «Сделал вчера» не предлагаем (включая явный пропуск и заморозку). */
-    const yesterdayMarked = new Set<string>()
+    /** Статус за вчера: done/mini/miss закрывают день, freeze оставляет возможность вернуть заморозку. */
+    const yesterdayStatusByHabit = new Map<string, CheckinStatus>()
     // Экрану нужны только последние 7 дней: за годы отметок набираются тысячи.
     const recent = recentCheckins(checkins, date)
     const recentByHabit = groupByHabit(recent)
@@ -129,7 +131,7 @@ export function useToday(): TodayView {
         statusByHabit.set(c.habitId, c.status)
         if (c.count !== undefined) countByHabit.set(c.habitId, c.count)
       }
-      if (c.date === yesterday) yesterdayMarked.add(c.habitId)
+      if (c.date === yesterday) yesterdayStatusByHabit.set(c.habitId, c.status)
     }
 
     const rows: TodayHabit[] = habits
@@ -150,8 +152,10 @@ export function useToday(): TodayView {
         const weekDone = weeklyTarget ? doneInWeek(entries, date) : 0
         const weekReached = weeklyTarget !== null && weekDone >= weeklyTarget
         const status = weeklyTarget && weekReached ? 'done' : todayStatus
-        // «Сделал вчера» — только день без ЛЮБОЙ отметки, начиная с max(createdAt, restoredAt) (Z6).
-        const yesterdayOpen = !weeklyTarget && isYesterdayOpen(habit, date, yesterdayMarked.has(habit.id))
+        // «Сделал вчера» — день без done/mini/miss, начиная с max(createdAt, restoredAt); поверх freeze вернёт заморозку.
+        const yesterdayStatus = yesterdayStatusByHabit.get(habit.id) ?? null
+        const yesterdayOpen = !weeklyTarget && isYesterdayOpen(habit, date, yesterdayStatus)
+        const yesterdayFrozen = yesterdayOpen && yesterdayStatus === 'freeze'
         return {
           habit,
           scheduled: weeklyTarget ? true : habit.days.includes(wd),
@@ -160,6 +164,7 @@ export function useToday(): TodayView {
           paused: streak?.paused ?? false,
           canFreeze: streak?.freezeAvailable ?? true,
           yesterdayOpen,
+          yesterdayFrozen,
           history,
           historyLabel: ru.today.weekDone(historyDone, historyPlanned),
           target,

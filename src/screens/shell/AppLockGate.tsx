@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { KeyRound, ScanFace, Wind } from 'lucide-react'
+import { Wind } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Card, Icon } from '../../design/components'
+import { Button, Card, Icon, OpenEyesMark, OrbitDial } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic, warmUpAudio } from '../../design/haptics'
 import { useWakeLock } from '../../design/wakeLock'
 import { useAppLockStore } from '../../state/appLock'
@@ -151,9 +151,18 @@ export function AppLockGate() {
         </Card>
       ) : (
         <Card padding={3} className="flex w-full max-w-sm flex-col items-center gap-2 text-center">
-          <span className="flex size-7 items-center justify-center rounded-full bg-accent/15 text-accent">
-            <Icon icon={biometryKind === 'passcode' ? KeyRound : ScanFace} size={28} />
-          </span>
+          <div aria-hidden="true">
+            <OrbitDial
+              size="var(--stride-gate-dial-size)"
+              main={{ ratio: 0.72, hasPlan: true, color: 'var(--color-ring-habits)' }}
+              label={copy.lockedTitle}
+              center={
+                <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <OpenEyesMark size={28} />
+                </span>
+              }
+            />
+          </div>
           <div className="flex flex-col gap-0.5">
             <h2 className="text-title font-bold text-label">{copy.lockedTitle}</h2>
             <p className="text-body text-label-secondary">{copy.lockedHint}</p>

@@ -41,6 +41,7 @@ export const ruToday = {
     skipAskDoMini: 'Сделаю мини-версию',
     skipAskConfirm: 'Всё равно пропустить',
     actionYesterday: 'Сделал вчера, забыл отметить',
+    actionYesterdayUnfreeze: 'Отметить за вчера (вернёт заморозку)',
     actionYesterdayHint: 'Серия пересчитается, заморозка вернётся',
     yesterdayMarked: 'Вчерашний день отмечен',
     yesterdayOpen: 'Вчера не отмечено',

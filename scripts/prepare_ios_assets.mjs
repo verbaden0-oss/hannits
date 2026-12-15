@@ -4,7 +4,7 @@
  * AppIcon, LaunchScreen без логотипа Capacitor и нативный SceneDelegate.swift.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -352,34 +352,45 @@ if (existsSync(sourceIcon) && existsSync(appIconDir)) {
   // Перевод в BMP удаляет альфа-канал (требование AppIcon без прозрачности в iOS).
   execFileSync('sips', ['-s', 'format', 'bmp', sourceIcon, '--out', flatBmp], { stdio: 'inherit' })
 
-  const contentsPath = join(appIconDir, 'Contents.json')
-  const targets = new Map()
-  if (existsSync(contentsPath)) {
-    const contents = JSON.parse(readFileSync(contentsPath, 'utf8'))
-    for (const img of contents.images ?? []) {
-      if (!img.filename) continue
-      const base = Number.parseFloat(String(img.size ?? '1024').split('x')[0])
-      const scale = Number.parseFloat(String(img.scale ?? '1x').replace('x', '')) || 1
-      const px = Math.max(20, Math.round(base * scale))
-      targets.set(img.filename, px)
-    }
-  }
-  if (targets.size === 0) {
-    for (const file of readdirSync(appIconDir)) {
-      if (file.endsWith('.png')) targets.set(file, 1024)
-    }
-  }
-  if (targets.size === 0) {
-    targets.set('AppIcon-512@2x.png', 1024)
-  }
+  const lightIcon = 'AppIcon-Light.png'
+  const darkIcon = 'AppIcon-Dark.png'
+  const tintedIcon = 'AppIcon-Tinted.png'
 
-  for (const [filename, px] of targets) {
+  // iOS 18 AppIcon: универсальный набор 1024×1024 (Light / Dark / Tinted).
+  for (const filename of [lightIcon, darkIcon, tintedIcon]) {
     execFileSync(
       'sips',
-      ['-s', 'format', 'png', '-z', String(px), String(px), flatBmp, '--out', join(appIconDir, filename)],
+      ['-s', 'format', 'png', '-z', '1024', '1024', flatBmp, '--out', join(appIconDir, filename)],
       { stdio: 'inherit' },
     )
   }
+
+  const contentsJson = {
+    images: [
+      {
+        filename: lightIcon,
+        idiom: 'universal',
+        platform: 'ios',
+        size: '1024x1024',
+      },
+      {
+        appearances: [{ appearance: 'luminosity', value: 'dark' }],
+        filename: darkIcon,
+        idiom: 'universal',
+        platform: 'ios',
+        size: '1024x1024',
+      },
+      {
+        appearances: [{ appearance: 'luminosity', value: 'tinted' }],
+        filename: tintedIcon,
+        idiom: 'universal',
+        platform: 'ios',
+        size: '1024x1024',
+      },
+    ],
+    info: { author: 'xcode', version: 1 },
+  }
+  writeFileSync(join(appIconDir, 'Contents.json'), `${JSON.stringify(contentsJson, null, 2)}\n`, 'utf8')
 }
 
 // Индиго совпадает с фоном заставки OpenEyes.

@@ -9,7 +9,6 @@ import { filterJournal, groupJournalByDay, journalAverage, journalMoodTrend, jou
 import { useJournal, useJournalStore, type JournalDraft, type JournalEntry } from '../../state/journal'
 import { useProfileStore } from '../../state/profile'
 import { useUiStore } from '../../state/ui'
-import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { JournalComposer, type JournalComposerStart } from './JournalComposer'
 import { JournalEntryCard } from './JournalEntryCard'
@@ -134,7 +133,6 @@ export function JournalScreen() {
               }}
             />
           )}
-          <ChatButton />
           <IconButton icon={Plus} iconSize={21} label={ru.journal.newEntry} onClick={() => openComposer()} />
         </div>
       }

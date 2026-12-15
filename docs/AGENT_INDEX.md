@@ -13,13 +13,13 @@
 | `server/mcp` | 4 | 1203 |
 | `server/shared` | 5 | 428 |
 | `server/telegram` | 15 | 2472 |
-| `src/` | 4 | 420 |
-| `src/content` | 16 | 4649 |
-| `src/db` | 15 | 2936 |
-| `src/design` | 37 | 3761 |
-| `src/engine` | 52 | 8596 |
-| `src/screens` | 131 | 22831 |
-| `src/state` | 47 | 10255 |
+| `src/` | 4 | 431 |
+| `src/content` | 16 | 4656 |
+| `src/db` | 15 | 2942 |
+| `src/design` | 38 | 3842 |
+| `src/engine` | 52 | 8621 |
+| `src/screens` | 131 | 22874 |
+| `src/state` | 47 | 10311 |
 
 ## Крупные модули
 
@@ -42,17 +42,17 @@
 | `server/mcp/stride-mcp.js` | 513 | 20.8 KB | STRIDE_MCP_TOOLS, createStrideMcp |
 | `server/mcp/vault-index.js` | 579 | 23.4 KB | openVaultIndex |
 | `server/telegram/assistant-actions.js` | 345 | 12.7 KB | applyTelegramCoachAction, undoTelegramCoachAction |
-| `src/App.tsx` | 354 | 14.9 KB | App |
+| `src/App.tsx` | 365 | 15.4 KB | App |
 | `src/content/ru/casino.ts` | 443 | 34.4 KB | CasinoBridgeStepCopy, CasinoDrillCopy, CasinoTrapCopy, ReframeBeliefCopy, TapeStageCopy, ruCasino |
 | `src/content/ru/coach-ai.ts` | 866 | 60.7 KB | ruCoachAi |
 | `src/content/ru/logic.ts` | 614 | 47.2 KB | LogicConceptCopy, LogicDeductionCaseCopy, LogicFallacyDrillCopy, LogicRazorItemCopy, LogicSchemaCopy, LogicSchemaSideCopy, ruLogic |
 | `src/content/ru/munger.ts` | 456 | 35.3 KB | CbtReframeExerciseCopy, LollapaloozaCaseCopy, ruMunger |
-| `src/content/ru/profile.ts` | 337 | 23.2 KB | ruProfile |
+| `src/content/ru/profile.ts` | 339 | 23.4 KB | ruProfile |
 | `src/content/ru/recovery.ts` | 447 | 31.9 KB | recoveryStrings, ruRecovery |
 | `src/db/backup.ts` | 521 | 26.9 KB | Backup, BackupError, BackupErrorCode, exportBackup, importBackup, isValidRecord, persistStorage, validateBackup |
 | `src/db/coach.ts` | 613 | 21.1 KB | AgentDecisionInput, AgentFeedback, CoachChatMessage, CoachChatResult, CoachChatTurnParams, CoachClientEvent, CoachError, CoachFollowUp, CoachInsightsResult, CoachLapseInput, CoachLapseResult, CoachLineResult, CoachMonthlyResult, CoachSettings, CoachSettingsPatch, CoachSuggestHabitsResult, CoachThoughtPayload, CoachThoughtResult, SuggestedHabitDraft, chatPayload, coachRequest, defaultCoachSettings, deleteCoachSettings, fetchAgentState, fetchCoachDistortionExercise, fetchCoachInsights, fetchCoachLapseAnalysis, fetchCoachLine, fetchCoachMonthly, fetchCoachThought, fetchHabitSuggestions, getCoachSettings, saveAgentDecision, saveCoachSettings, sendAgentFeedback, sendCoachChatTurn, sendCoachEvent, streamCoachChatTurn, updateCoachState |
-| `src/db/types.ts` | 612 | 22.5 KB | BehavioralExperiment, CaseFormulation, CatalogItem, Category, CdMemoryEntry, Checkin, CheckinStatus, CoachMemoryRecord, CoachSource, CopingCard, CoreBeliefItem, GamblingPathwayId, Goal, GoalMilestone, GrcsDomainId, GsasEntry, Habit, HaltKey, IntermediateRuleItem, LapseReview, MotivationFollowUp, MotivationInterviewSession, MotivationNextStep, PersistedProposalStatus, PersonaClaim, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, SchemaModeId, Session, Skill, SkillKind, StageKey, StageOfChange, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, TherapySession, TherapySessionMode, TherapyTurnItem, ThoughtRecord, UrgeEntry, UrgeOutcome, UrgeRecord, UrgeTriggerCategory, Weekday |
-| `src/design/components/EntityTile.tsx` | 325 | 14.0 KB | EntityAdvice, EntityAdviceRequestResult, EntityTile, EntityTileProps |
+| `src/db/types.ts` | 618 | 23.2 KB | BehavioralExperiment, CaseFormulation, CatalogItem, Category, CdMemoryEntry, Checkin, CheckinStatus, CoachMemoryRecord, CoachSource, CopingCard, CoreBeliefItem, GamblingPathwayId, Goal, GoalMilestone, GrcsDomainId, GsasEntry, Habit, HaltKey, IntermediateRuleItem, LapseReview, MotivationFollowUp, MotivationInterviewSession, MotivationNextStep, PersistedProposalStatus, PersonaClaim, PlanStage, PracticeKey, Profile, ProfileSettings, RecoveryPlan, RecoveryPracticeEvent, Reflection, RepCard, SchemaModeId, Session, Skill, SkillKind, StageKey, StageOfChange, SupportContact, Task, TaskRepeat, TaskStatus, ThemeSetting, TherapySession, TherapySessionMode, TherapyTurnItem, ThoughtRecord, UrgeEntry, UrgeOutcome, UrgeRecord, UrgeTriggerCategory, Weekday |
+| `src/design/components/EntityTile.tsx` | 325 | 14.1 KB | EntityAdvice, EntityAdviceRequestResult, EntityTile, EntityTileProps |
 | `src/engine/coach/bridges/select.ts` | 426 | 13.6 KB | selectChatChips, selectDailyBridges |
 | `src/engine/coach/bridges/types.ts` | 444 | 9.9 KB | AiBridgeProposal, BarrierLayerKey, BridgeAction, BridgeCandidate, BridgeDomain, BridgeNavigateTarget, ChatChipKind, ChatWidgetSpec, DailyBridgesResult |
 | `src/engine/coach/bridges/validate.ts` | 847 | 37.0 KB | validateAiProposals, validateChatWidgets, validateMemoryNote, validateMemoryUpdates |
@@ -67,23 +67,23 @@
 | `src/screens/path/index.tsx` | 495 | 22.5 KB | PathSections |
 | `src/screens/plan/GoalSheet.tsx` | 421 | 18.0 KB | GoalForm, GoalFormProps, GoalSheet, GoalSheetProps |
 | `src/screens/plan/TaskSheet.tsx` | 540 | 19.8 KB | TaskForm, TaskFormProps, TaskSheet, TaskSheetProps |
-| `src/screens/plan/index.tsx` | 668 | 29.1 KB | PlanScreen |
-| `src/screens/profile/ProfileSettingsSheet.tsx` | 748 | 29.1 KB | ProfileSettingsSheet, ProfileSettingsSheetProps, SettingsSectionId |
+| `src/screens/plan/index.tsx` | 666 | 29.0 KB | PlanScreen |
+| `src/screens/profile/ProfileSettingsSheet.tsx` | 769 | 30.1 KB | ProfileSettingsSheet, ProfileSettingsSheetProps, SettingsSectionId |
 | `src/screens/recovery/CasinoDeconstructorSheet.tsx` | 1077 | 46.9 KB | CasinoDeconstructorSheet, CasinoDeconstructorSheetProps |
 | `src/screens/recovery/CognitiveDistortionsSheet.tsx` | 872 | 37.5 KB | CognitiveDistortionsSheet, CognitiveDistortionsSheetProps, GeneratedMungerExample, MungerQuizQuestion, MungerTendencyId, MungerTrainingItem |
 | `src/screens/recovery/LogicTrainerSheet.tsx` | 1055 | 46.2 KB | LogicTrainerSheet, LogicTrainerSheetProps |
-| `src/screens/recovery/RecoveryScreen.tsx` | 513 | 20.4 KB | RecoveryScreen |
+| `src/screens/recovery/RecoveryScreen.tsx` | 511 | 20.4 KB | RecoveryScreen |
 | `src/screens/recovery/ThoughtRecordSheet.tsx` | 343 | 11.8 KB | ThoughtRecordSheet, ThoughtRecordSheetProps |
 | `src/screens/session/index.tsx` | 349 | 12.6 KB | SessionScreen |
 | `src/screens/skills/SkillScreen.tsx` | 415 | 17.4 KB | SkillScreen |
 | `src/screens/today/CoachChatSheet.tsx` | 616 | 22.9 KB | CoachChatPanel, CoachChatPanelProps, CoachChatSheet, CoachChatSheetProps |
 | `src/screens/today/CoachFormulationPanel.tsx` | 319 | 13.6 KB | CoachFormulationPanel, CoachFormulationPanelProps |
-| `src/screens/today/index.tsx` | 688 | 26.5 KB | TodayScreen |
+| `src/screens/today/index.tsx` | 686 | 26.5 KB | TodayScreen |
 | `src/state/bridgeExecutor.ts` | 604 | 22.1 KB | BridgeCreatedTarget, BridgeExecutionResult, executeBridgeAction |
 | `src/state/coach.ts` | 952 | 36.5 KB | BridgeViewItem, CoachProvider, CoachText, CoachView, SmartBridgeView, useCoach, useComputeCoach, useHasCoachInbox |
 | `src/state/coachAi.ts` | 794 | 31.5 KB | CachedCoachLine, CachedMonthlySummary, CachedWeeklyInsights, CoachSlot, LastCoachImpression, LeverOutcomeMap, LeverOutcomeStat, THOUGHT_CONSENT_KEY, acceptThoughtConsent, formatAiName, getSlot, hasThoughtConsent, useCoachAiStore |
 | `src/state/coachMemory.ts` | 552 | 20.2 KB | MAX_COACH_MEMORY, StoredChatTurn, dropPrivateMemory, useCoachMemoryStore, withoutPrivateNotes |
-| `src/state/habits.ts` | 540 | 24.4 KB | NewCustomHabit, afterCheckin, checkinId, useHabitStore |
+| `src/state/habits.ts` | 571 | 25.6 KB | NewCustomHabit, afterCheckin, checkinId, useHabitStore |
 | `src/state/nativeReminders.ts` | 433 | 15.8 KB | ACTION_TYPE_COACH, ACTION_TYPE_HABIT, ACTION_TYPE_HABIT_COUNTER, ACTION_TYPE_TASK, enableNativeNotifications, getNativeNotificationStatus, handleNativeNotificationAction, isNativeRemindersPlatform, refreshNativeNotificationStatus, registerNativeNotificationActions, reminderActionDate, resolveReminderScheduledDate, showNativeInstantNotification, syncNativeReminderSchedule, toNotification, useNativeNotificationActions, useNativeReminderSync |
 | `src/state/recovery.ts` | 352 | 12.9 KB | CopingCardInput, defaultRecoveryPlan, useRecoveryStore |
 | `src/state/skills.ts` | 388 | 15.9 KB | NewSessionInput, NewSkillInput, SkillEdit, isCurrentStageSession, previewPlan, useSkillStore |

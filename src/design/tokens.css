@@ -12,17 +12,20 @@
   --stride-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
     Inter, system-ui, sans-serif;
 
+  /* Масштаб текста (100% / 115% / 130% / 150% из настроек оформления) */
+  --stride-text-scale: 1;
+
   /* Размеры текста */
-  --stride-text-large-title: 34px;
-  --stride-text-large-title-line: 41px;
-  --stride-text-title: 22px;
-  --stride-text-title-line: 28px;
-  --stride-text-body: 17px;
-  --stride-text-body-line: 22px;
-  --stride-text-caption: 13px;
-  --stride-text-caption-line: 18px;
-  --stride-text-input: 16px;
-  --stride-text-input-line: 22px;
+  --stride-text-large-title: calc(34px * var(--stride-text-scale));
+  --stride-text-large-title-line: calc(41px * var(--stride-text-scale));
+  --stride-text-title: calc(22px * var(--stride-text-scale));
+  --stride-text-title-line: calc(28px * var(--stride-text-scale));
+  --stride-text-body: calc(17px * var(--stride-text-scale));
+  --stride-text-body-line: calc(22px * var(--stride-text-scale));
+  --stride-text-caption: calc(13px * var(--stride-text-scale));
+  --stride-text-caption-line: calc(18px * var(--stride-text-scale));
+  --stride-text-input: max(16px, calc(16px * var(--stride-text-scale)));
+  --stride-text-input-line: calc(22px * var(--stride-text-scale));
 
   /* «Орбита», светлая тема: молочно-лавандовый фон, белые карточки, фиолетовый акцент */
   --stride-color-background: #f3f1fa;
@@ -52,6 +55,7 @@
   --stride-color-ai: #a78bfa; /* второй цвет градиента Наставника */
   --stride-color-orb-from: #8f7dff; /* шар Наставника: градиент от лаванды к фиолету */
   --stride-color-orb-to: #5b46d6;
+  --stride-color-ring-habits: var(--stride-color-accent);
   --stride-color-ring-red: #ff5c8a;
   --stride-color-ring-green: #34d399;
   --stride-color-ring-blue: #5cc8ff;
@@ -154,8 +158,8 @@
   --stride-sheet-handle-width: 36px;
 
   /* Подпись вкладки таб-бара */
-  --stride-text-tab-label: 11px;
-  --stride-text-tab-label-line: 13px;
+  --stride-text-tab-label: calc(11px * var(--stride-text-scale));
+  --stride-text-tab-label-line: calc(13px * var(--stride-text-scale));
 
   /* Системные контролы iOS: тумблер UISwitch, ползунок, сегменты, шторка */
   --stride-toggle-width: 51px;
@@ -249,6 +253,7 @@
   --stride-color-card-edge: rgba(190, 180, 255, 0.1);
   --stride-color-glow: rgba(124, 104, 255, 0.18);
   --stride-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.42), 0 0 28px rgba(110, 90, 255, 0.06);
+  --stride-shadow-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --stride-ambient-strength: 30%;
   --stride-color-accent: #b4a7ff;
   --stride-color-on-accent: #16142c;
@@ -287,4 +292,15 @@
 :root[data-daypart='night'] {
   --stride-ambient-a: #5b46d6;
   --stride-ambient-b: #3a5bd8;
+}
+
+/* Настройка размера текста из «Профиль → Оформление» */
+:root[data-text-scale='115'] {
+  --stride-text-scale: 1.15;
+}
+:root[data-text-scale='130'] {
+  --stride-text-scale: 1.3;
+}
+:root[data-text-scale='150'] {
+  --stride-text-scale: 1.5;
 }

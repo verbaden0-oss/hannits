@@ -41,7 +41,6 @@ import { useUiStore } from '../../state/ui'
 import { InstallBanner } from '../shell/InstallBanner'
 import { HabitTile, HistoryDots } from './HabitTile'
 import { AddButton } from '../shell/AddButton'
-import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
 import { CoachLine } from './CoachLine'
 import { CoachNudge } from './CoachNudge'
@@ -285,7 +284,7 @@ export function TodayScreen() {
       items.push({
         id: 'yesterday',
         icon: History,
-        label: ru.today.actionYesterday,
+        label: row.yesterdayFrozen ? ru.today.actionYesterdayUnfreeze : ru.today.actionYesterday,
         onSelect: () =>
           runAction(async () => {
             await markYesterday(row.habit.id)
@@ -383,7 +382,6 @@ export function TodayScreen() {
               {ru.today.sosQuick}
             </span>
           </motion.button>
-          <ChatButton />
           <AddButton />
         </div>
       }
