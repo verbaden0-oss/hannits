@@ -130,6 +130,8 @@ export interface Skill {
   currentStage: number
   /** Начало текущего этапа (дата) — для отсчёта недель этапа. */
   stageStartedAt: string | null
+  /** ID сессий дня перехода, завершённых на предыдущем этапе (защита от двойного зачёта). */
+  stagePriorSessionIds?: string[]
   /** Когда пользователь ответил на «сбавить темп» (принял или «позже»): недели до этой даты больше не считаются. Поле без индекса — миграция не нужна. */
   slowDownAt?: string | null
   xp: number
@@ -147,6 +149,8 @@ export interface Session {
   focus: string | null
   /** Самооценка 1–10. */
   rating: number
+  /** Индекс этапа, на котором записана сессия (0..stages.length - 1). */
+  stageIndex?: number
 }
 
 /** Карточка интервального повторения; вынесена из skills (PLAN §6). */

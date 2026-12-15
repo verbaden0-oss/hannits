@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
-import { BiometricAuth, BiometryType } from '@aparajita/capacitor-biometric-auth'
+import { BiometricAuth, BiometryError, BiometryErrorType, BiometryType } from '@aparajita/capacitor-biometric-auth'
 import { create } from 'zustand'
 import { ru } from '../content/ru'
+import { useDeviceStore } from './device'
 import { readRaw, writeRaw } from './local'
 import { setNativePrivacyBlur } from './nativeIos'
 
@@ -11,7 +12,7 @@ export const BIOMETRIC_LOCK_KEY = 'stride:biometric-lock'
 export const RELOCK_AFTER_MS = 15_000
 
 export type BiometryKind = 'faceId' | 'touchId' | 'passcode'
-export type ToggleLockOutcome = 'ok' | 'unavailable' | 'failed'
+export type ToggleLockOutcome = 'ok' | 'unavailable' | 'denied' | 'failed'
 
 function isNativeApp(): boolean {
   return typeof window !== 'undefined' && Capacitor.isNativePlatform()
@@ -23,16 +24,24 @@ function resolveKind(type: BiometryType): BiometryKind {
   return 'passcode'
 }
 
+function isDeniedCode(code: unknown): boolean {
+  return code === BiometryErrorType.biometryNotAvailable || code === BiometryErrorType.biometryLockout
+}
+
 interface AppLockState {
   supported: boolean
   biometryKind: BiometryKind
+  biometryDenied: boolean
   enabled: boolean
   locked: boolean
   authenticating: boolean
   backgroundedAt: number | null
+  emergencySosOpen: boolean
   init(): Promise<void>
   unlock(): Promise<boolean>
   setEnabled(next: boolean): Promise<ToggleLockOutcome>
+  openEmergencySos(): void
+  closeEmergencySos(): void
   noteBackground(nowMs?: number): void
   noteForeground(nowMs?: number): void
 }
@@ -42,25 +51,25 @@ const initialEnabled = isNativeApp() && readRaw(BIOMETRIC_LOCK_KEY) === 'true'
 export const useAppLockStore = create<AppLockState>()((set, get) => ({
   supported: false,
   biometryKind: 'faceId',
+  biometryDenied: false,
   enabled: initialEnabled,
   locked: initialEnabled,
   authenticating: false,
   backgroundedAt: null,
+  emergencySosOpen: false,
 
   async init() {
     if (!isNativeApp()) return
+    void setNativePrivacyBlur(useDeviceStore.getState().privacyBlur)
     try {
       const info = await BiometricAuth.checkBiometry()
       const supported = Boolean(info.isAvailable || info.deviceIsSecure)
       const biometryKind = resolveKind(info.biometryType)
-      set((state) => ({
-        supported,
-        biometryKind,
-        locked: supported ? state.locked : false,
-      }))
-      void setNativePrivacyBlur(supported && get().enabled)
+      const biometryDenied = !info.isAvailable && isDeniedCode(info.code)
+      set({ supported, biometryKind: info.isAvailable ? biometryKind : 'passcode', biometryDenied })
     } catch {
-      set({ supported: false, locked: false })
+      // Ошибка проверки доступности не подтверждает личность.
+      set({ supported: false, biometryDenied: true })
     }
   },
 
@@ -75,7 +84,7 @@ export const useAppLockStore = create<AppLockState>()((set, get) => ({
         cancelTitle: ru.profile.biometrics.cancelTitle,
         allowDeviceCredential: true,
       })
-      set({ locked: false, authenticating: false, backgroundedAt: null })
+      set({ locked: false, authenticating: false, backgroundedAt: null, emergencySosOpen: false })
       return true
     } catch {
       set({ locked: true, authenticating: false })
@@ -94,13 +103,21 @@ export const useAppLockStore = create<AppLockState>()((set, get) => ({
         allowDeviceCredential: true,
       })
       writeRaw(BIOMETRIC_LOCK_KEY, next ? 'true' : 'false')
-      void setNativePrivacyBlur(next)
-      set({ enabled: next, locked: false, authenticating: false, backgroundedAt: null })
+      set({ enabled: next, locked: false, authenticating: false, backgroundedAt: null, biometryDenied: false })
       return 'ok'
-    } catch {
-      set({ authenticating: false })
-      return 'failed'
+    } catch (err) {
+      const denied = err instanceof BiometryError && isDeniedCode(err.code)
+      set((state) => ({ authenticating: false, biometryDenied: denied || state.biometryDenied }))
+      return denied ? 'denied' : 'failed'
     }
+  },
+
+  openEmergencySos() {
+    set({ emergencySosOpen: true })
+  },
+
+  closeEmergencySos() {
+    set({ emergencySosOpen: false })
   },
 
   noteBackground(nowMs = Date.now()) {
@@ -130,8 +147,12 @@ export function useAppLockLifecycle(): void {
     void useAppLockStore.getState().init()
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') useAppLockStore.getState().noteBackground()
-      else if (document.visibilityState === 'visible') useAppLockStore.getState().noteForeground()
+      if (document.visibilityState === 'hidden') {
+        useAppLockStore.getState().noteBackground()
+      } else if (document.visibilityState === 'visible') {
+        useAppLockStore.getState().noteForeground()
+        void useAppLockStore.getState().init()
+      }
     }
     document.addEventListener('visibilitychange', onVisibility)
 
@@ -140,8 +161,12 @@ export function useAppLockLifecycle(): void {
     void import('@capacitor/app')
       .then(({ App }) =>
         App.addListener('appStateChange', ({ isActive }) => {
-          if (isActive) useAppLockStore.getState().noteForeground()
-          else useAppLockStore.getState().noteBackground()
+          if (isActive) {
+            useAppLockStore.getState().noteForeground()
+            void useAppLockStore.getState().init()
+          } else {
+            useAppLockStore.getState().noteBackground()
+          }
         }),
       )
       .then((handle) => {

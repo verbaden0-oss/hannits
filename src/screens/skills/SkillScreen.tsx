@@ -137,7 +137,7 @@ export function SkillScreen() {
         </Card>
       )}
 
-      {slowDown && stage && (
+      {slowDown && !stageReady && stage && (
         <Card className="flex flex-col gap-1.5 border border-warning">
           <p className="flex items-start gap-1 text-body">
             <Icon icon={TriangleAlert} className="shrink-0 text-warning" />

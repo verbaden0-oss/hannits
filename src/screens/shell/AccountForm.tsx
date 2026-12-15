@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { ru } from '../../content/ru'
-import { Button, Toggle } from '../../design/components'
+import { Button, Icon, Toggle } from '../../design/components'
 import { describeSyncError, useSyncStore } from '../../state/sync'
 
 export interface AccountFormProps {
@@ -17,6 +18,7 @@ export function AccountForm({ onDone, allowRegistration = false, onBusyChange }:
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [includePrivate, setIncludePrivate] = useState(false)
@@ -112,16 +114,32 @@ export function AccountForm({ onDone, allowRegistration = false, onBusyChange }:
         placeholder={ru.sync.email}
         aria-label={ru.sync.email}
       />
-      <input
-        className="field"
-        type="password"
-        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-        disabled={busy}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        placeholder={mode === 'register' ? `${ru.sync.password} · ${ru.sync.passwordHint}` : ru.sync.password}
-        aria-label={ru.sync.password}
-      />
+      <div className="relative flex items-center">
+        <input
+          className="field w-full pr-[var(--stride-touch)]"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          type={showPassword ? 'text' : 'password'}
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+          disabled={busy}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={mode === 'register' ? `${ru.sync.password} · ${ru.sync.passwordHint}` : ru.sync.password}
+          aria-label={ru.sync.password}
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setShowPassword((prev) => !prev)}
+          aria-label={showPassword ? ru.sync.hidePassword : ru.sync.showPassword}
+          aria-pressed={showPassword}
+          className="touch absolute right-0 flex size-[var(--stride-touch)] items-center justify-center rounded-button text-label-secondary"
+        >
+          <Icon icon={showPassword ? EyeOff : Eye} size={19} />
+        </button>
+      </div>
       {error && (
         <p role="alert" className="px-1 text-caption text-danger">
           {error}

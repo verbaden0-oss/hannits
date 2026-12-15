@@ -53,6 +53,8 @@ export const ruJournal = {
 
     newEntry: 'Новая запись',
     editEntry: 'Редактировать запись',
+    draftRestored: 'Черновик восстановлен',
+    discardDraft: 'Очистить черновик',
     titlePlaceholder: 'Заголовок (необязательно)',
     titleLabel: 'Заголовок',
     bodyPlaceholder: 'О чём сейчас думаешь? Что произошло, что заметил?',

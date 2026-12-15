@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { db } from '../db/schema'
 import type { Checkin, CheckinStatus, Habit, Weekday } from '../db/types'
-import { addDays, today } from '../engine/dates'
+import { addDays, isValidDate, today } from '../engine/dates'
 import { computeStreak, computeWeeklyStreak, type CheckinEntry, type StreakResult } from '../engine/streak'
 import { computeLevelSuggestion, computeRuns, type LevelSuggestion } from '../engine/levels'
 import { rollSurprise } from '../engine/rewards'
@@ -55,9 +55,9 @@ interface HabitState {
   update(id: string, patch: Partial<Habit>): Promise<void>
   /** Одно действие для экрана «Сегодня»: отметить сделано или снять отметку. */
   toggleCheckin(habitId: string): Promise<void>
-  mark(habitId: string, status: CheckinStatus): Promise<void>
+  mark(habitId: string, status: CheckinStatus, forDate?: string): Promise<void>
   /** Привычка-счётчик: +1 за день (например, стакан воды). При достижении цели — «сделано». */
-  bumpCount(habitId: string): Promise<void>
+  bumpCount(habitId: string, forDate?: string): Promise<void>
   /** «Сделал вчера, забыл отметить» — только вчерашний день, без сюрприза. */
   markYesterday(habitId: string): Promise<void>
   acceptProposal(habitId: string): Promise<void>
@@ -118,7 +118,25 @@ export function checkinId(habitId: string, date: string): string {
  */
 async function writeCheckin(habitId: string, date: string, status: CheckinStatus): Promise<void> {
   const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
-  await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status })
+  const habit = useHabitStore.getState().habits.find((h) => h.id === habitId)
+  const target = habit?.targetCount && habit.targetCount >= 2 ? habit.targetCount : null
+  const count =
+    target === null
+      ? undefined
+      : status === 'done'
+        ? target
+        : status === 'mini'
+          ? Math.max(1, existing?.count ?? 0)
+          : existing?.count && existing.count > 0
+            ? existing.count
+            : undefined
+  await db.checkins.put({
+    id: existing?.id ?? checkinId(habitId, date),
+    habitId,
+    date,
+    status,
+    ...(count !== undefined ? { count } : {}),
+  })
   if (status === 'done' || status === 'mini') {
     useCoachAiStore.getState().recordHabitCheckinOutcome(habitId)
   }
@@ -317,21 +335,34 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
     if (!wasDone) await afterPaint(() => afterCheckin(date))
   },
 
-  async mark(habitId, status) {
+  async mark(habitId, status, forDate) {
     const habit = get().habits.find((h) => h.id === habitId)
     if (!habit) return
-    const date = today()
+    const currentToday = today()
+    const date = forDate && isValidDate(forDate) && forDate <= currentToday ? forDate : currentToday
+    if (date < currentToday) {
+      const availableSince = habit.restoredAt && habit.restoredAt > habit.createdAt ? habit.restoredAt : habit.createdAt
+      if (availableSince > date) return
+    }
     if (status === 'freeze' && !(get().streaks[habitId]?.freezeAvailable ?? true)) return
     await writeCheckin(habitId, date, status)
-    await recompute(habit, date)
-    if (status === 'done' || status === 'mini') await afterPaint(() => afterCheckin(date))
+    await recompute(habit, currentToday)
+    if (status === 'done' || status === 'mini') {
+      if (date === currentToday) await afterPaint(() => afterCheckin(currentToday))
+      else await useProfileStore.getState().grantAchievements()
+    }
   },
 
-  async bumpCount(habitId) {
+  async bumpCount(habitId, forDate) {
     const habit = get().habits.find((h) => h.id === habitId)
     const target = habit?.targetCount ?? 0
     if (!habit || target < 2) return
-    const date = today()
+    const currentToday = today()
+    const date = forDate && isValidDate(forDate) && forDate <= currentToday ? forDate : currentToday
+    if (date < currentToday) {
+      const availableSince = habit.restoredAt && habit.restoredAt > habit.createdAt ? habit.restoredAt : habit.createdAt
+      if (availableSince > date) return
+    }
     // Чтение и запись — одной транзакцией: быстрые касания подряд не теряются.
     const { prev, next } = await db.transaction('rw', db.checkins, async () => {
       const existing = await db.checkins.where('[habitId+date]').equals([habitId, date]).first()
@@ -341,9 +372,12 @@ export const useHabitStore = create<HabitState>()((set, get) => ({
       await db.checkins.put({ id: existing?.id ?? checkinId(habitId, date), habitId, date, status, count: after })
       return { prev: before, next: after }
     })
-    await recompute(habit, date)
+    await recompute(habit, currentToday)
     // Награда — только в момент достижения цели дня, а не на каждом шаге.
-    if (next >= target && prev < target) await afterPaint(() => afterCheckin(date))
+    if (next >= target && prev < target) {
+      if (date === currentToday) await afterPaint(() => afterCheckin(currentToday))
+      else await useProfileStore.getState().grantAchievements()
+    }
   },
 
   async markYesterday(habitId) {

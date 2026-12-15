@@ -2,6 +2,12 @@
 
 export type NowStepKind = 'habit' | 'task' | 'practice' | 'reflection' | 'rest'
 
+export interface NowStepCounter {
+  count: number
+  target: number
+  unit: string | null
+}
+
 export interface NowStep {
   kind: NowStepKind
   id: string | null
@@ -10,11 +16,19 @@ export interface NowStep {
   at: string | null
   /** false — время ещё не подошло, это следующий шаг. */
   due: boolean
+  /** Для привычки-счётчика — текущий прогресс за день. */
+  counter?: NowStepCounter | null
 }
 
 export interface NowStepInput {
   hour: number
-  habits: ReadonlyArray<{ id: string; title: string; time: string | null; done: boolean }>
+  habits: ReadonlyArray<{
+    id: string
+    title: string
+    time: string | null
+    done: boolean
+    counter?: NowStepCounter | null
+  }>
   tasks: ReadonlyArray<{ id: string; title: string; time: string | null }>
   practice: ReadonlyArray<{ id: string; title: string; done: boolean }>
   reflectionDone: boolean
@@ -30,6 +44,7 @@ interface Candidate {
   title: string
   minutes: number | null
   at: string | null
+  counter?: NowStepCounter | null
 }
 
 function toMinutes(time: string | null): number | null {
@@ -40,9 +55,20 @@ function toMinutes(time: string | null): number | null {
   return hours > 23 || minutes > 59 ? null : hours * 60 + minutes
 }
 
-function candidate(kind: Candidate['kind'], item: { id: string; title: string }, time: string | null): Candidate {
+function candidate(
+  kind: Candidate['kind'],
+  item: { id: string; title: string; counter?: NowStepCounter | null },
+  time: string | null,
+): Candidate {
   const minutes = toMinutes(time)
-  return { kind, id: item.id, title: item.title, minutes, at: minutes === null ? null : time }
+  return {
+    kind,
+    id: item.id,
+    title: item.title,
+    minutes,
+    at: minutes === null ? null : time,
+    ...(item.counter ? { counter: item.counter } : {}),
+  }
 }
 
 /** Дела со временем — по порядку, затем всё без времени. */
@@ -63,7 +89,16 @@ export function selectNowStep(input: NowStepInput): NowStep | null {
   ].sort(compare)
   const ready = open.find((c) => c.minutes === null || Math.floor(c.minutes / 60) <= input.hour)
   const next = ready ?? open[0]
-  if (next) return { kind: next.kind, id: next.id, title: next.title, at: next.at, due: ready !== undefined }
+  if (next) {
+    return {
+      kind: next.kind,
+      id: next.id,
+      title: next.title,
+      at: next.at,
+      due: ready !== undefined,
+      ...(next.counter ? { counter: next.counter } : {}),
+    }
+  }
   if (input.hour >= REFLECTION_HOUR && !input.reflectionDone) return { kind: 'reflection', id: null, title: '', at: null, due: true }
   const hadPlans = input.habits.length + input.tasks.length + input.practice.length > 0 || input.reflectionDone
   return hadPlans ? { kind: 'rest', id: null, title: '', at: null, due: true } : null

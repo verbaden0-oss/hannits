@@ -6,7 +6,7 @@ import { doneInWeek } from '../engine/streak'
 import { ru } from '../content/ru'
 import type { CheckinStatus, Habit, PlanStage, Reflection, Skill } from '../db/types'
 import { useHabitStore } from './habits'
-import { useSkillStore } from './skills'
+import { isCurrentStageSession, useSkillStore } from './skills'
 import { useProfileStore } from './profile'
 import { useDayStore } from './day'
 
@@ -142,7 +142,9 @@ export function useToday(): TodayView {
         const historyPlanned = history.filter((m) => m !== 'off' && m !== 'none').length
         const todayStatus = statusByHabit.get(habit.id) ?? null
         const target = habit.targetCount && habit.targetCount >= 2 ? habit.targetCount : null
-        const count = target ? (countByHabit.get(habit.id) ?? (todayStatus === 'done' ? target : 0)) : 0
+        const count = target
+          ? (countByHabit.get(habit.id) ?? (todayStatus === 'done' ? target : todayStatus === 'mini' ? 1 : 0))
+          : 0
         // «N раз в неделю»: цель — N выполнений за неделю в любые дни; при достижении — «сделано» на всю неделю.
         const weeklyTarget = habit.weeklyTarget && habit.weeklyTarget >= 1 ? habit.weeklyTarget : null
         const weekDone = weeklyTarget ? doneInWeek(entries, date) : 0
@@ -176,12 +178,22 @@ export function useToday(): TodayView {
 
     const todaySessions = sessions.filter((s) => s.date === date)
     const practice: TodayPractice[] = []
+    let plannedMinutes = 0
     for (const skill of skills) {
+      if (!skill.days.includes(wd)) continue
+      const skillToday = todaySessions.filter((s) => s.skillId === skill.id)
       const stage = skill.stages[skill.currentStage]
-      if (!stage || !skill.days.includes(wd)) continue
-      practice.push({ skill, stage, done: todaySessions.some((s) => s.skillId === skill.id) })
+      const switchedAfterTodaySession =
+        skill.stageStartedAt === date &&
+        skill.currentStage > 0 &&
+        skillToday.length > 0 &&
+        !skillToday.some((s) => isCurrentStageSession(skill, s))
+      if (stage) {
+        practice.push({ skill, stage, done: skillToday.length > 0 })
+      }
+      const ringStage = switchedAfterTodaySession ? skill.stages[skill.currentStage - 1] ?? stage : stage
+      if (ringStage) plannedMinutes += ringStage.minutes
     }
-    const plannedMinutes = practice.reduce((sum, p) => sum + p.stage.minutes, 0)
     const doneMinutes = todaySessions.reduce((sum, s) => sum + s.minutes, 0)
     const minutesBySkill: Record<string, number> = {}
     for (const s of todaySessions) minutesBySkill[s.skillId] = (minutesBySkill[s.skillId] ?? 0) + s.minutes

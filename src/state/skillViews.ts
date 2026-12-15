@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import type { PlanStage, RepCard, Session, Skill } from '../db/types'
 import { today } from '../engine/dates'
 import { averageRating } from '../engine/plan'
-import { useSkillStore } from './skills'
+import { isCurrentStageSession, useSkillStore } from './skills'
 
 /** Опыт навыка — минуты всех его сессий. */
 export function skillXp(sessions: readonly Session[], skillId: string): number {
@@ -33,8 +33,7 @@ export function useSkillList(): SkillListRow[] {
     const date = today()
     return skills.map((skill) => {
       const stage = skill.stages[skill.currentStage] ?? null
-      const started = skill.stageStartedAt ?? skill.createdAt
-      const done = sessions.filter((s) => s.skillId === skill.id && s.date >= started).length
+      const done = sessions.filter((s) => isCurrentStageSession(skill, s)).length
       const due = cards.filter((c) => c.skillId === skill.id && c.dueDate <= date).length
       return { skill, stage, done, due, ratio: stage ? Math.min(1, done / Math.max(1, stage.targetSessions)) : 1, xp: skillXp(sessions, skill.id) }
     })
@@ -82,9 +81,8 @@ export function useSkillView(id: string): SkillView | null {
   return useMemo(() => {
     if (!skill) return null
     const date = today()
-    const started = skill.stageStartedAt ?? skill.createdAt
     const history = sessions.filter((s) => s.skillId === skill.id).sort((a, b) => b.date.localeCompare(a.date))
-    const onStage = history.filter((s) => s.date >= started)
+    const onStage = history.filter((s) => isCurrentStageSession(skill, s))
     const skillCards = cards.filter((c) => c.skillId === skill.id)
     return {
       skill,

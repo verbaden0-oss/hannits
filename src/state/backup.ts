@@ -1,12 +1,24 @@
 import { Capacitor } from '@capacitor/core'
-import { BackupError, exportBackup, importBackup, validateBackup } from '../db/backup'
-import { today } from '../engine/dates'
+import { BackupError, exportBackup, importBackup, validateBackup, type Backup } from '../db/backup'
+import { isValidDate, today } from '../engine/dates'
 import { ru } from '../content/ru'
 import { useCoachMemoryStore } from './coachMemory'
 import { reloadSyncedStores } from './reload'
 import { useRecoveryStore } from './recovery'
 import { useTherapyStore } from './therapy'
 import { addMissingUrges, importUrges, urgeLog } from './urges'
+
+export interface BackupPreview {
+  exportedDate: string | null
+  schemaVersion: number
+  habits: number
+  tasks: number
+  goals: number
+  skills: number
+  reflections: number
+  hasPlanTables: boolean
+  hasPrivateData: boolean
+}
 
 /**
  * Сохранить копию всех данных одним JSON-файлом. false — человек закрыл окно «Поделиться».
@@ -44,8 +56,7 @@ export async function createBackup() {
   return exportBackup(urgeLog())
 }
 
-/** Загрузить копию (заменить всё или добавить к текущим) и перечитать хранилища. */
-export async function importData(file: File, mode: 'replace' | 'merge'): Promise<void> {
+async function readValidatedBackup(file: File): Promise<Backup> {
   const text = await file.text()
   let parsed: unknown
   try {
@@ -53,7 +64,31 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
   } catch {
     throw new BackupError('not-json')
   }
-  const backup = validateBackup(parsed)
+  return validateBackup(parsed)
+}
+
+/** Проверить файл копии до показа окна замены и собрать сводку содержимого. */
+export async function inspectBackupFile(file: File): Promise<BackupPreview> {
+  const backup = await readValidatedBackup(file)
+  const rawDay = typeof backup.exportedAt === 'string' ? backup.exportedAt.slice(0, 10) : ''
+  const exportedDate = isValidDate(rawDay) ? rawDay : null
+  const data = backup.data
+  return {
+    exportedDate,
+    schemaVersion: backup.schemaVersion,
+    habits: Array.isArray(data?.habits) ? data.habits.length : 0,
+    tasks: Array.isArray(data?.tasks) ? data.tasks.length : 0,
+    goals: Array.isArray(data?.goals) ? data.goals.length : 0,
+    skills: Array.isArray(data?.skills) ? data.skills.length : 0,
+    reflections: Array.isArray(data?.reflections) ? data.reflections.length : 0,
+    hasPlanTables: Array.isArray(data?.tasks) && Array.isArray(data?.goals),
+    hasPrivateData: Boolean(backup.privateData),
+  }
+}
+
+/** Загрузить копию (заменить всё или добавить к текущим) и перечитать хранилища. */
+export async function importData(file: File, mode: 'replace' | 'merge'): Promise<void> {
+  const backup = await readValidatedBackup(file)
   const oldUrges = urgeLog()
   if (backup.privateData && !importUrges(backup.privateData.urges, mode)) {
     throw new BackupError('local-storage')
@@ -66,7 +101,7 @@ export async function importData(file: File, mode: 'replace' | 'merge'): Promise
     }
     throw error
   }
-  if (mode === 'replace' && backup.data.coachMemory) useCoachMemoryStore.getState().resetAll()
+  if (mode === 'replace' && backup.data?.coachMemory) useCoachMemoryStore.getState().resetAll()
   await reloadSyncedStores()
   if (backup.privateData) {
     // В старых копиях журнал тяги лежит только списком из localStorage: переносим его в базу.

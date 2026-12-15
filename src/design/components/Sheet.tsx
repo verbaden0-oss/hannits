@@ -70,10 +70,25 @@ export function Sheet({ open, onClose, onExitComplete, children, label, footer, 
             tabIndex={-1}
             className={
               fullScreen
-                ? 'absolute inset-0 flex h-[100dvh] flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                ? 'absolute inset-x-0 bottom-[var(--stride-kb-offset)] flex flex-col bg-card pt-[env(safe-area-inset-top)] shadow-2xl outline-none'
                 : centered
-                  ? 'absolute left-1/2 top-1/2 flex max-h-[80dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-card bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
-                  : 'absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-card border-t border-card-edge bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none'
+                  ? 'absolute left-1/2 top-1/2 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-card bg-card shadow-2xl outline-none'
+                  : 'absolute inset-x-0 flex flex-col rounded-t-card border-t border-card-edge bg-card shadow-2xl outline-none'
+            }
+            style={
+              fullScreen
+                ? { height: 'var(--stride-vvh)', paddingBottom: 'var(--stride-safe-bottom-kb)' }
+                : centered
+                  ? {
+                      top: 'calc(100% - var(--stride-kb-offset) - var(--stride-vvh) / 2)',
+                      maxHeight: 'calc(var(--stride-vvh) * 0.85)',
+                      paddingBottom: 'var(--stride-safe-bottom-kb)',
+                    }
+                  : {
+                      bottom: 'var(--stride-kb-offset)',
+                      maxHeight: 'calc(var(--stride-vvh) * 0.92)',
+                      paddingBottom: 'var(--stride-safe-bottom-kb)',
+                    }
             }
             variants={centered ? m.sheetCenter : m.sheet}
             initial="initial"

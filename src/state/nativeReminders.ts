@@ -8,7 +8,7 @@ import {
   type Schedule,
 } from '@capacitor/local-notifications'
 import type { Weekday } from '../db/types'
-import { today } from '../engine/dates'
+import { addDays, diffDays, isValidDate, localDateTime, today, weekday, type DateString } from '../engine/dates'
 import { planReminders, type PlannedReminder, type ReminderTrigger } from '../engine/reminderPlan'
 import { ru } from '../content/ru'
 import { countOpenTodayHabits } from './badge'
@@ -26,6 +26,7 @@ const MAX_PENDING_IOS = 60
 const SNOOZE_DELAY_MS = 30 * 60_000
 
 export const ACTION_TYPE_HABIT = 'STRIDE_HABIT'
+export const ACTION_TYPE_HABIT_COUNTER = 'STRIDE_HABIT_COUNTER'
 export const ACTION_TYPE_TASK = 'STRIDE_TASK'
 export const ACTION_TYPE_COACH = 'STRIDE_COACH'
 
@@ -91,6 +92,13 @@ export async function registerNativeNotificationActions(): Promise<void> {
           ],
         },
         {
+          id: ACTION_TYPE_HABIT_COUNTER,
+          actions: [
+            { id: 'done', title: ru.reminders.actions.stepOne, foreground: false },
+            { id: 'snooze30', title: ru.reminders.actions.snooze30, foreground: false },
+          ],
+        },
+        {
           id: ACTION_TYPE_TASK,
           actions: [
             { id: 'done', title: ru.reminders.actions.done, foreground: false },
@@ -135,12 +143,34 @@ function hashTag(tag: string): number {
   return (Math.abs(h) % 89_000) + 1
 }
 
+function formatLocalDay(dt: Date): DateString {
+  const y = dt.getFullYear()
+  const m = String(dt.getMonth() + 1).padStart(2, '0')
+  const d = String(dt.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** Вычисляет локальную дату ближайшего срабатывания триггера — чтобы действие после полуночи знало день пуша. */
+export function resolveReminderScheduledDate(trigger: ReminderTrigger, baseDate: DateString, nowMs: number): DateString {
+  if (trigger.type === 'once') return formatLocalDay(trigger.at)
+  if (trigger.type === 'daily') {
+    const todayAt = localDateTime(baseDate, trigger.hour, trigger.minute)
+    return todayAt && todayAt.getTime() > nowMs ? baseDate : addDays(baseDate, 1)
+  }
+  const currentWd = weekday(baseDate)
+  let delta = (trigger.weekday - currentWd + 7) % 7
+  const candidateAt = localDateTime(baseDate, trigger.hour, trigger.minute, delta)
+  if (delta === 0 && (!candidateAt || candidateAt.getTime() <= nowMs)) delta = 7
+  return addDays(baseDate, delta)
+}
+
 export async function showNativeInstantNotification(title: string, body: string, tag: string): Promise<void> {
   if (!isNativeRemindersPlatform()) return
   const status = await refreshNativeNotificationStatus()
   if (status !== 'granted') return
   const { habits, checkins } = useHabitStore.getState()
-  const openCount = countOpenTodayHabits(habits, checkins, today())
+  const date = today()
+  const openCount = countOpenTodayHabits(habits, checkins, date)
   await LocalNotifications.schedule({
     notifications: [
       {
@@ -148,8 +178,8 @@ export async function showNativeInstantNotification(title: string, body: string,
         title,
         body,
         sound: 'default',
-        badge: Math.max(1, openCount),
-        extra: { kind: 'daily', route: '/today' },
+        badge: openCount,
+        extra: { kind: 'daily', route: '/today', scheduledDate: date },
         schedule: { at: new Date(Date.now() + 400) },
       },
     ],
@@ -174,32 +204,47 @@ function reminderText(item: PlannedReminder): { title: string; body: string } {
   }
 }
 
-function reminderMeta(item: PlannedReminder): Pick<LocalNotificationSchema, 'actionTypeId' | 'extra'> {
+function reminderMeta(
+  item: PlannedReminder,
+  baseDate: DateString,
+  nowMs: number,
+): Pick<LocalNotificationSchema, 'actionTypeId' | 'extra'> {
+  const scheduledDate = resolveReminderScheduledDate(item.trigger, baseDate, nowMs)
   if (item.kind === 'habit') {
+    const isCounter = Boolean(item.habit.targetCount && item.habit.targetCount >= 2)
     return {
-      actionTypeId: ACTION_TYPE_HABIT,
-      extra: { kind: 'habit', id: item.habit.id, route: '/today' },
+      actionTypeId: isCounter ? ACTION_TYPE_HABIT_COUNTER : ACTION_TYPE_HABIT,
+      extra: {
+        kind: 'habit', id: item.habit.id, route: '/today', scheduledDate,
+        ...(item.trigger.type === 'once' ? {} : { recurrence: item.trigger }),
+      },
     }
   }
   if (item.kind === 'task') {
     return {
       actionTypeId: ACTION_TYPE_TASK,
-      extra: { kind: 'task', id: item.task.id, route: `/plan?task=${encodeURIComponent(item.task.id)}` },
+      extra: { kind: 'task', id: item.task.id, route: `/plan?task=${encodeURIComponent(item.task.id)}`, scheduledDate },
     }
   }
   return {
-    extra: { kind: 'daily', route: '/today' },
+    extra: { kind: 'daily', route: '/today', scheduledDate },
   }
 }
 
-/** Без поля sound iOS показывает напоминание беззвучно; badge обновляет счётчик даже когда приложение закрыто. */
-function toNotification(item: PlannedReminder, id: number, badgeCount: number): LocalNotificationSchema {
+/** Без поля sound iOS показывает напоминание беззвучно; badge честно отражает число незакрытых привычек (0 гасит бейдж). */
+export function toNotification(
+  item: PlannedReminder,
+  id: number,
+  badgeCount: number,
+  baseDate: DateString,
+  nowMs: number,
+): LocalNotificationSchema {
   return {
     id,
     ...reminderText(item),
-    ...reminderMeta(item),
+    ...reminderMeta(item, baseDate, nowMs),
     sound: 'default',
-    badge: badgeCount,
+    badge: Math.max(0, Math.floor(badgeCount)),
     schedule: toSchedule(item.trigger),
   }
 }
@@ -220,9 +265,9 @@ export async function syncNativeReminderSchedule(): Promise<void> {
 
     const { habits, checkins } = useHabitStore.getState()
     const date = today()
+    const nowMs = Date.now()
     const openCount = countOpenTodayHabits(habits, checkins, date)
     void setNativeAppBadge(openCount)
-    const badgeForReminder = Math.max(1, openCount)
 
     const items = planReminders({
       habits,
@@ -230,9 +275,9 @@ export async function syncNativeReminderSchedule(): Promise<void> {
       tasks: useTaskStore.getState().tasks,
       reminderTime: useProfileStore.getState().profile.settings.reminderTime,
       date,
-      nowMs: Date.now(),
+      nowMs,
       limit: MAX_PENDING_IOS,
-    }).map((item, index) => toNotification(item, SCHEDULE_ID_MIN + index, badgeForReminder))
+    }).map((item, index) => toNotification(item, SCHEDULE_ID_MIN + index, openCount, date, nowMs))
     if (items.length > 0) {
       await LocalNotifications.schedule({ notifications: items })
     }
@@ -245,9 +290,24 @@ interface NotificationExtra {
   kind?: string
   id?: string
   route?: string
+  scheduledDate?: string
+  recurrence?: Exclude<ReminderTrigger, { type: 'once' }>
 }
 
-/** Обрабатывает кнопки уведомлений iOS («Выполнить», «Через 30 мин») и переход по нажатию. */
+/** iOS повторяет статичный extra. До следующего сигнала действие относится к предыдущему. */
+export function reminderActionDate(extra: NotificationExtra, nowMs: number): string {
+  const current = formatLocalDay(new Date(nowMs))
+  const { scheduledDate, recurrence } = extra
+  if (!scheduledDate || !isValidDate(scheduledDate)) return current
+  if (!recurrence || scheduledDate >= current) return scheduledDate
+  const interval = recurrence.type === 'weekly' ? 7 : 1
+  const days = diffDays(scheduledDate, current)
+  const candidate = addDays(current, -(days % interval))
+  const at = localDateTime(candidate, recurrence.hour, recurrence.minute)
+  return at && at.getTime() > nowMs ? addDays(candidate, -interval) : candidate
+}
+
+/** Обрабатывает кнопки уведомлений iOS («Выполнить», «+1 шаг», «Через 30 мин») и переход по нажатию. */
 export async function handleNativeNotificationAction(
   event: ActionPerformed,
   onNavigate: (route: string) => void,
@@ -258,16 +318,27 @@ export async function handleNativeNotificationAction(
 
   if (actionId === 'done') {
     if (extra.kind === 'habit' && extra.id) {
-      const date = today()
+      const currentToday = today()
+      const targetDate = reminderActionDate(extra, nowMs)
+      if (targetDate > currentToday) return
       const habitStore = useHabitStore.getState()
-      const alreadyDone = habitStore.checkins.some(
-        (c) => c.habitId === extra.id && c.date === date && (c.status === 'done' || c.status === 'mini'),
-      )
+      const habit = habitStore.habits.find((h) => h.id === extra.id)
+      const isCounter = Boolean(habit?.targetCount && habit.targetCount >= 2)
+      const checkin = habitStore.checkins.find((c) => c.habitId === extra.id && c.date === targetDate)
+      const alreadyDone = isCounter
+        ? Boolean(
+            checkin &&
+              (checkin.status === 'done' ||
+                checkin.status === 'mini' ||
+                (checkin.count ?? 0) >= (habit?.targetCount ?? 0)),
+          )
+        : Boolean(checkin && (checkin.status === 'done' || checkin.status === 'mini'))
       if (!alreadyDone) {
-        await habitStore.mark(extra.id, 'done')
+        if (isCounter) await habitStore.bumpCount(extra.id, targetDate)
+        else await habitStore.mark(extra.id, 'done', targetDate)
       }
       const next = useHabitStore.getState()
-      await setNativeAppBadge(countOpenTodayHabits(next.habits, next.checkins, date))
+      await setNativeAppBadge(countOpenTodayHabits(next.habits, next.checkins, currentToday))
       return
     }
     if (extra.kind === 'task' && extra.id) {
@@ -284,8 +355,10 @@ export async function handleNativeNotificationAction(
     const title = event.notification?.title || ru.reminders.dailyTitle
     const body = event.notification?.body || ru.reminders.dailyNativeBody
     const { habits, checkins } = useHabitStore.getState()
-    const openCount = countOpenTodayHabits(habits, checkins, today())
+    const currentToday = today()
+    const openCount = countOpenTodayHabits(habits, checkins, currentToday)
     const snoozeId = SNOOZE_ID_MIN + (Math.abs(event.notification?.id ?? 1) % 8_000)
+    const scheduledDate = reminderActionDate(extra, nowMs)
     await LocalNotifications.schedule({
       notifications: [
         {
@@ -293,9 +366,9 @@ export async function handleNativeNotificationAction(
           title,
           body,
           sound: 'default',
-          badge: Math.max(1, openCount),
+          badge: openCount,
           actionTypeId: event.notification?.actionTypeId,
-          extra,
+          extra: { kind: extra.kind, id: extra.id, route: extra.route, scheduledDate },
           schedule: { at: new Date(nowMs + SNOOZE_DELAY_MS), allowWhileIdle: true },
         },
       ],

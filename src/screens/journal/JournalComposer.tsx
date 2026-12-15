@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Save } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Chip, Disclosure, Icon, Sheet, moodColor } from '../../design/components'
 import { currentTime, today } from '../../engine/dates'
 import { MAX_JOURNAL_TAG_LENGTH, addJournalTag, cleanJournalTag, toggleJournalTag } from '../../engine/journal'
+import { clearJournalDraft, readJournalDraft, writeJournalDraft } from '../../state/drafts'
 import type { JournalDraft, JournalEntry, JournalScore } from '../../state/journal'
 import { MoodPicker } from './MoodPicker'
 import { JOURNAL_TEMPLATES, isTemplateTag, isUntouchedTemplate, type JournalTemplateKey } from './templates'
@@ -45,32 +46,143 @@ function ScoreRow({ label, value, onSelect }: {
   )
 }
 
-/** Форма записи. Состояние живёт до закрытия: экран монтирует форму заново на каждое открытие (key). */
+interface InitialJournalState {
+  date: string
+  time: string
+  title: string
+  body: string
+  mood: JournalScore | null
+  energy: JournalScore | null
+  stress: JournalScore | null
+  tags: string[]
+  tagDraft: string
+  template: JournalTemplateKey | null
+  detailsOpen: boolean
+  restored: boolean
+}
+
+function buildFreshJournalState(start: JournalComposerStart): InitialJournalState {
+  const { entry } = start
+  const initialTemplate = start.template ? ru.journal.templates[start.template] : null
+  const tags = entry?.tags ?? (initialTemplate ? [initialTemplate.tag] : [])
+  return {
+    date: entry?.date || today(),
+    time: entry?.time || currentTime(),
+    title: entry?.title ?? '',
+    body: entry?.body ?? initialTemplate?.prefill ?? '',
+    mood: entry?.mood ?? start.mood ?? null,
+    energy: entry?.energy ?? null,
+    stress: entry?.stress ?? null,
+    tags,
+    tagDraft: '',
+    template: start.template ?? null,
+    detailsOpen: Boolean(entry && (entry.energy || entry.stress || entry.tags.length > 0)),
+    restored: false,
+  }
+}
+
+function buildInitialJournalState(start: JournalComposerStart, open: boolean): InitialJournalState {
+  if (!open || start.entry) return buildFreshJournalState(start)
+  const saved = readJournalDraft()
+  if (!saved) return buildFreshJournalState(start)
+  const hasCustomTags = saved.tags.some((t) => !isTemplateTag(t))
+  return {
+    date: saved.date,
+    time: saved.time || currentTime(),
+    title: saved.title,
+    body: saved.body,
+    mood: start.mood ?? saved.mood,
+    energy: saved.energy,
+    stress: saved.stress,
+    tags: saved.tags,
+    tagDraft: saved.tagDraft,
+    template: saved.template,
+    detailsOpen: Boolean(saved.energy || saved.stress || hasCustomTags || saved.tagDraft),
+    restored: true,
+  }
+}
+
+/** Форма записи. Несохранённый черновик новой записи переживает случайное закрытие шторки. */
 export function JournalComposer({ open, start, onClose, onSave }: {
   open: boolean
   start: JournalComposerStart
   onClose: () => void
-  onSave: (draft: JournalDraft) => Promise<void>
+  onSave: (draft: JournalDraft) => Promise<void | false>
 }) {
   const { entry } = start
-  const initialTemplate = start.template ? ru.journal.templates[start.template] : null
+  const [initial] = useState(() => buildInitialJournalState(start, open))
   // Номер записи — с самого начала: повтор после обрыва связи обновит её, а не создаст вторую.
   const [id] = useState(() => entry?.id ?? crypto.randomUUID())
-  const [date, setDate] = useState(() => entry?.date || today())
-  const [time, setTime] = useState(() => entry?.time || currentTime())
-  const [title, setTitle] = useState(entry?.title ?? '')
-  const [body, setBody] = useState<string>(entry?.body ?? initialTemplate?.prefill ?? '')
-  const [mood, setMood] = useState<JournalScore | null>(entry?.mood ?? start.mood ?? null)
-  const [energy, setEnergy] = useState<JournalScore | null>(entry?.energy ?? null)
-  const [stress, setStress] = useState<JournalScore | null>(entry?.stress ?? null)
-  const [tags, setTags] = useState<string[]>(entry?.tags ?? (initialTemplate ? [initialTemplate.tag] : []))
-  const [tagDraft, setTagDraft] = useState('')
-  const [template, setTemplate] = useState<JournalTemplateKey | null>(start.template ?? null)
-  const [detailsOpen, setDetailsOpen] = useState(Boolean(entry && (entry.energy || entry.stress || entry.tags.length > 0)))
+  const [date, setDate] = useState(initial.date)
+  const [time, setTime] = useState(initial.time)
+  const [title, setTitle] = useState(initial.title)
+  const [body, setBody] = useState<string>(initial.body)
+  const [mood, setMood] = useState<JournalScore | null>(initial.mood)
+  const [energy, setEnergy] = useState<JournalScore | null>(initial.energy)
+  const [stress, setStress] = useState<JournalScore | null>(initial.stress)
+  const [tags, setTags] = useState<string[]>(initial.tags)
+  const [tagDraft, setTagDraft] = useState(initial.tagDraft)
+  const [template, setTemplate] = useState<JournalTemplateKey | null>(initial.template)
+  const [detailsOpen, setDetailsOpen] = useState(initial.detailsOpen)
+  const [restoredDraft, setRestoredDraft] = useState(initial.restored)
   const [saving, setSaving] = useState(false)
+  const wasOpenRef = useRef(open)
+  const hydratingRef = useRef(false)
+  const savedRef = useRef(false)
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false
+      return
+    }
+    if (wasOpenRef.current) return
+    wasOpenRef.current = true
+    savedRef.current = false
+    hydratingRef.current = true
+    const next = buildInitialJournalState(start, true)
+    setDate(next.date)
+    setTime(next.time)
+    setTitle(next.title)
+    setBody(next.body)
+    setMood(next.mood)
+    setEnergy(next.energy)
+    setStress(next.stress)
+    setTags(next.tags)
+    setTagDraft(next.tagDraft)
+    setTemplate(next.template)
+    setDetailsOpen(next.detailsOpen)
+    setRestoredDraft(next.restored)
+  }, [open, start])
+
+  useEffect(() => {
+    if (!open || entry) return
+    if (hydratingRef.current) {
+      hydratingRef.current = false
+      return
+    }
+    if (savedRef.current) return
+    writeJournalDraft({ date, time, title, body, mood, energy, stress, tags, tagDraft, template })
+  }, [open, entry, date, time, title, body, mood, energy, stress, tags, tagDraft, template])
 
   const heading = entry ? ru.journal.editEntry : template ? ru.journal.templates[template].title : ru.journal.newEntry
   const shownTags = [...new Set<string>([...ru.journal.presetTags, ...tags])]
+
+  const discardDraft = () => {
+    clearJournalDraft()
+    const fresh = buildFreshJournalState(start)
+    setDate(fresh.date)
+    setTime(fresh.time)
+    setTitle(fresh.title)
+    setBody(fresh.body)
+    setMood(fresh.mood)
+    setEnergy(fresh.energy)
+    setStress(fresh.stress)
+    setTags(fresh.tags)
+    setTagDraft(fresh.tagDraft)
+    setTemplate(fresh.template)
+    setDetailsOpen(fresh.detailsOpen)
+    setRestoredDraft(false)
+  }
 
   const pickTemplate = (key: JournalTemplateKey) => {
     const next = template === key ? null : key
@@ -89,7 +201,7 @@ export function JournalComposer({ open, start, onClose, onSave }: {
     if (!body.trim() || saving) return
     setSaving(true)
     try {
-      await onSave({
+      const result = await onSave({
         id,
         date,
         time,
@@ -100,6 +212,10 @@ export function JournalComposer({ open, start, onClose, onSave }: {
         stress,
         tags: addJournalTag(tags, tagDraft),
       })
+      if (!entry && result !== false) {
+        savedRef.current = true
+        clearJournalDraft()
+      }
     } finally {
       setSaving(false)
     }
@@ -118,7 +234,14 @@ export function JournalComposer({ open, start, onClose, onSave }: {
       }
     >
       <div className="flex flex-col gap-2 px-2 pb-2">
-        <h2 className="text-title font-bold">{heading}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h2 className="text-title font-bold">{heading}</h2>
+          {!entry && restoredDraft && (
+            <Button size="small" variant="ghost" onClick={discardDraft}>
+              {ru.journal.discardDraft}
+            </Button>
+          )}
+        </div>
 
         {!entry && (
           <div className="no-scrollbar -mx-2 -my-1 flex shrink-0 gap-1 overflow-x-auto px-2 py-1">

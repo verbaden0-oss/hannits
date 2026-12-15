@@ -50,7 +50,7 @@ export function HabitTile({ row, muted = false, wide = false, onToggle, onCount,
   const isCounter = target !== null
   const weekly = row.weeklyTarget !== null
   const weekTarget = row.weeklyTarget ?? 0
-  const done = isCounter ? count >= (target ?? 0) : status === 'done' || status === 'mini'
+  const done = status === 'done' || status === 'mini' || (isCounter && count >= (target ?? 0))
   const color = habitColor(habit.color)
 
   const metaText =
@@ -87,7 +87,9 @@ export function HabitTile({ row, muted = false, wide = false, onToggle, onCount,
     <>
       <span className="truncate">
         {isCounter
-          ? ru.today.counterDone(target ?? 0, row.unit)
+          ? status === 'mini' && count < (target ?? 0)
+            ? `${ru.today.tileMini} · ${ru.today.counter(count, target ?? 0, row.unit)}`
+            : ru.today.counterDone(target ?? 0, row.unit)
           : weekly
             ? ru.today.weeklyDone(weekTarget)
             : status === 'mini'

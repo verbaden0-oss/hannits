@@ -48,7 +48,10 @@ export function ChatScreen() {
   }, [sessionId, sessionMissing, selectSession])
 
   return (
-    <div className="flex h-full min-h-0 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div
+      className="absolute inset-x-0 bottom-[var(--stride-kb-offset)] flex min-h-0 flex-col pt-[env(safe-area-inset-top)]"
+      style={{ height: 'var(--stride-vvh)', paddingBottom: 'var(--stride-safe-bottom-kb)' }}
+    >
       {sessionMissing && (
         <p role="status" className="mx-auto w-full max-w-2xl px-2 pt-1 text-caption text-label-secondary">
           {ru.coachAi.sources.sessionMissing}

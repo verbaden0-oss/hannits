@@ -10,6 +10,7 @@ import { AppLockGate } from './screens/shell/AppLockGate'
 import { AuthGate } from './screens/shell/AuthGate'
 import { backdropScale, useMotion } from './design/motion'
 import { SheetDepthProvider, useSheetDepth } from './design/sheetDepth'
+import { useVisualViewportCssVars } from './design/visualViewport'
 import { maybeApplyUpdate, setUpdateGuard } from './pwa'
 import { Splash } from './screens/splash'
 import { initStride } from './db/seed'
@@ -25,8 +26,13 @@ import { useReminderScheduler } from './state/reminders'
 import { useSyncScheduler, useSyncStore } from './state/sync'
 import { useDeviceStore } from './state/device'
 import { useAppBadge } from './state/badge'
-import { useAppLockLifecycle } from './state/appLock'
-import { consumePendingNativeRoute, setNativeAppearance, subscribeNativeShortcuts } from './state/nativeIos'
+import { useAppLockLifecycle, useAppLockStore } from './state/appLock'
+import {
+  consumePendingNativeRoute,
+  peekPendingNativeRoute,
+  setNativeAppearance,
+  subscribeNativeShortcuts,
+} from './state/nativeIos'
 import { useNativeNotificationActions } from './state/nativeReminders'
 import { loadCatalog } from './state/catalog'
 import { currentHour } from './engine/dates'
@@ -218,10 +224,26 @@ function AnimatedRoutes() {
   useNativeNotificationActions(navigate)
 
   useEffect(() => {
-    void consumePendingNativeRoute().then((route) => {
-      if (route) navigate(route)
+    let active = true
+    void peekPendingNativeRoute().then((route) => {
+      if (!active || !route) return
+      void consumePendingNativeRoute()
+      if (route !== '/sos' || !useAppLockStore.getState().emergencySosOpen) {
+        navigate(route, { state: { shortcut: true } })
+      }
     })
-    return subscribeNativeShortcuts((route) => navigate(route))
+    const unsubscribe = subscribeNativeShortcuts((route) => {
+      const lock = useAppLockStore.getState()
+      if (route === '/sos' && (lock.locked || lock.enabled && lock.backgroundedAt !== null)) {
+        lock.noteForeground()
+        if (useAppLockStore.getState().locked) return lock.openEmergencySos()
+      }
+      navigate(route, { state: { shortcut: true } })
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [navigate])
   // Назад: системный жест/кнопка (POP) или переход «вернуться» после сохранения (state.dir = 'back').
   const isBack = navType === 'POP' || (location.state as { dir?: string } | null)?.dir === 'back'
@@ -264,18 +286,36 @@ function AnimatedRoutes() {
 }
 
 export function App() {
-  const [showSplash, setShowSplash] = useState(true)
+  const [showSplash, setShowSplash] = useState(
+    () => !(typeof window !== 'undefined' && window.location.pathname === '/sos'),
+  )
+  const [shortcutReady, setShortcutReady] = useState(false)
   const [ready, setReady] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const session = useSyncStore((s) => s.session)
   useTheme()
   useDaypart()
+  useVisualViewportCssVars()
   useAppBadge()
   useAppLockLifecycle()
   useReminderScheduler(ready && Boolean(session))
   useSyncScheduler(ready)
   useDayRollover(ready)
+
+  useEffect(() => {
+    let active = true
+    void peekPendingNativeRoute().then((route) => {
+      if (!active) return
+      if (route) setShowSplash(false)
+      if (route === '/sos' && useAppLockStore.getState().locked) {
+        useAppLockStore.getState().openEmergencySos()
+        void consumePendingNativeRoute()
+      }
+      setShortcutReady(true)
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -292,10 +332,10 @@ export function App() {
 
   return (
     <SheetDepthProvider>
-      {showSplash && <Splash onDone={() => setShowSplash(false)} />}
+      {shortcutReady && showSplash && <Splash onDone={() => setShowSplash(false)} />}
       <ToastHost />
       <Confetti />
-      {ready ? (
+      {ready && shortcutReady ? (
         session ? (
           <AppErrorBoundary>
             <BrowserRouter>
@@ -308,7 +348,7 @@ export function App() {
           <AuthGate />
         )
       ) : loadFailed ? <AppFailure startup onRetry={() => setAttempt((value) => value + 1)} /> : <AppLoading />}
-      <AppLockGate />
+      {shortcutReady && <AppLockGate />}
     </SheetDepthProvider>
   )
 }

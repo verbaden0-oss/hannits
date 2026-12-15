@@ -24,6 +24,7 @@ import type {
 import { migrateStages } from './migrations'
 import { isPrivateTable, type PrivateTable } from './changeTracking'
 import { isDistortionId } from '../engine/coach/distortions'
+import { isValidDate } from '../engine/dates'
 
 export interface Backup {
   app: 'stride'
@@ -38,9 +39,9 @@ export interface Backup {
     cards: unknown[]
     reflections: unknown[]
     profile: unknown[]
-    /** Нет в копиях версий < 4 — при чтении подставляется пустой список. */
-    tasks: unknown[]
-    goals: unknown[]
+    /** Нет в копиях версий < 4 — для схемы >= 4 списки обязательны. */
+    tasks?: unknown[]
+    goals?: unknown[]
     /** Нет в копиях версий < 5 — при чтении подставляется пустой список. */
     coachMemory?: CoachMemoryRecord[]
   }
@@ -113,7 +114,7 @@ const scale1to5 = (v: unknown): v is number =>
 const strOrNull = (v: unknown) => v === null || typeof v === 'string'
 const strArr = (v: unknown) => Array.isArray(v) && v.every(str)
 const dayArr = (v: unknown) => Array.isArray(v) && v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)
-const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const date = (v: unknown): v is string => typeof v === 'string' && isValidDate(v)
 const dateOrNull = (v: unknown) => v === null || date(v)
 const numOrNull = (v: unknown) => v === null || num(v)
 const STATUSES: readonly unknown[] = ['done', 'mini', 'miss', 'freeze', 'progress']
@@ -287,16 +288,28 @@ const shape: Record<keyof Backup['data'], (r: Rec) => boolean> = {
   catalog: (r) => str(r.id) && str(r.title) && str(r.icon) && strArr(r.progression),
   habits: (r) =>
     str(r.id) && str(r.title) && str(r.mini) && dayArr(r.days) && strArr(r.progression) && num(r.level) &&
-    date(r.createdAt) && typeof r.archived === 'boolean' && strOrNull(r.time),
-  checkins: (r) => str(r.id) && str(r.habitId) && date(r.date) && STATUSES.includes(r.status),
+    date(r.createdAt) && typeof r.archived === 'boolean' && strOrNull(r.time) &&
+    (r.targetCount === undefined || r.targetCount === null || (Number.isInteger(r.targetCount) && (r.targetCount as number) >= 1)),
+  checkins: (r) =>
+    str(r.id) && str(r.habitId) && date(r.date) && STATUSES.includes(r.status) &&
+    (r.count === undefined || (Number.isInteger(r.count) && (r.count as number) >= 0)),
   skills: (r) =>
     str(r.id) && str(r.title) && dayArr(r.days) && Array.isArray(r.stages) &&
     r.stages.every((s) => isRecord(s) && str(s.key) && num(s.minutes) && num(s.weeks) && num(s.targetSessions)) &&
-    num(r.currentStage) && num(r.xp) && date(r.createdAt),
-  sessions: (r) => str(r.id) && str(r.skillId) && date(r.date) && num(r.minutes) && num(r.rating),
-  cards: (r) => str(r.id) && str(r.skillId) && str(r.front) && str(r.back) && num(r.intervalDays) && date(r.dueDate),
+    Number.isInteger(r.currentStage) && (r.currentStage as number) >= 0 && num(r.xp) && date(r.createdAt) &&
+    (r.stageStartedAt === undefined || dateOrNull(r.stageStartedAt)) &&
+    (r.stagePriorSessionIds === undefined || strArr(r.stagePriorSessionIds)),
+  sessions: (r) =>
+    str(r.id) && str(r.skillId) && date(r.date) &&
+    num(r.minutes) && (r.minutes as number) > 0 &&
+    num(r.rating) && (r.rating as number) >= 1 && (r.rating as number) <= 10 &&
+    (r.stageIndex === undefined || (Number.isInteger(r.stageIndex) && (r.stageIndex as number) >= 0)),
+  cards: (r) =>
+    str(r.id) && str(r.skillId) && str(r.front) && str(r.back) &&
+    num(r.intervalDays) && (r.intervalDays as number) >= 0 && date(r.dueDate) &&
+    (r.createdAt === undefined || date(r.createdAt)),
   reflections: (r) =>
-    date(r.date) && num(r.mood) &&
+    date(r.date) && scale1to5(r.mood) &&
     (r.energy === undefined || scale1to5(r.energy)) &&
     (r.stress === undefined || scale1to5(r.stress)),
   profile: (r) =>
@@ -341,32 +354,45 @@ export function isValidRecord(table: keyof Backup['data'] | PrivateTable, value:
   return validPrivateData({ version: 1, recoveryPlan: [], lapseReviews: [], thoughtRecords: [], urges: [], [table]: [value] })
 }
 
+function uniqueDates(rows: unknown[]): boolean {
+  const dates = rows.map((row) => (isRecord(row) && str(row.date) ? row.date : null))
+  return dates.every((d): d is string => d !== null) && new Set(dates).size === dates.length
+}
+
 function parseBackup(value: unknown): Backup {
   if (!isRecord(value)) throw new BackupError('not-object')
   if (value.app !== 'stride') throw new BackupError('not-stride')
-  if (typeof value.schemaVersion !== 'number') throw new BackupError('no-version')
+  if (typeof value.schemaVersion !== 'number' || !Number.isInteger(value.schemaVersion) || value.schemaVersion < 1) {
+    throw new BackupError('no-version')
+  }
   if (value.schemaVersion > SCHEMA_VERSION) throw new BackupError('newer-version', String(value.schemaVersion))
-  const data = value.data
-  if (!isRecord(data)) throw new BackupError('no-data')
+  const rawData = value.data
+  if (!isRecord(rawData)) throw new BackupError('no-data')
+  const data: Rec = { ...rawData }
   // Копии старых версий: этапы навыков с русскими названиями → ключи.
   if (value.schemaVersion < 2 && Array.isArray(data.skills)) {
     data.skills = data.skills.map((s: unknown) => (isRecord(s) ? { ...s, stages: migrateStages(s.stages) } : s))
   }
-  // Копии версий < 4 не знают о «Плане»: это не повреждение, просто пустые списки.
-  if (data.tasks === undefined) data.tasks = []
-  if (data.goals === undefined) data.goals = []
   const keys = Object.keys(shape) as (keyof Backup['data'])[]
   for (const key of keys) {
+    // Старые копии (< v4) не содержали «Плана» (задачи/цели); при схеме >= 4 эти таблицы обязательны.
+    if ((key === 'tasks' || key === 'goals') && value.schemaVersion < 4 && data[key] === undefined) continue
     // Старые копии не содержат памяти. Явный пустой список очищает её при замене.
     if (key === 'coachMemory' && data[key] === undefined) continue
     const rows = data[key]
     if (!Array.isArray(rows) || !rows.every((r) => isRecord(r) && shape[key](r))) throw new BackupError('corrupt-table', key)
+    const unique = key === 'reflections' ? uniqueDates(rows) : uniqueIds(rows)
+    if (!unique) throw new BackupError('corrupt-table', key)
+  }
+  const skillIds = new Set((data.skills as Rec[]).map((s) => s.id as string))
+  if (!(data.cards as Rec[]).every((c) => skillIds.has(c.skillId as string))) {
+    throw new BackupError('corrupt-table', 'cards')
   }
   if (value.privateData !== undefined && !validPrivateData(value.privateData)) {
     throw new BackupError('corrupt-private-data')
   }
   // audit-allow: double-cast — каждая запись проверена по shape выше
-  return value as unknown as Backup
+  return { ...value, data } as unknown as Backup
 }
 
 /** Проверить полный файл до изменения локальных таблиц или журнала тяги. */
@@ -390,7 +416,7 @@ export async function importBackup(value: unknown, mode: 'replace' | 'merge' = '
 async function mergeBackup(value: unknown): Promise<void> {
   const backup = parseBackup(value)
   // audit-allow: double-cast — формы записей проверены в parseBackup
-  const data = backup.data as unknown as { habits: Habit[]; checkins: Checkin[]; skills: Skill[]; sessions: Session[]; cards: RepCard[]; reflections: Reflection[]; tasks: Task[]; goals: Goal[] }
+  const data = backup.data as unknown as { habits: Habit[]; checkins: Checkin[]; skills: Skill[]; sessions: Session[]; cards: RepCard[]; reflections: Reflection[]; tasks?: Task[]; goals?: Goal[] }
   const apply = async () => {
     await db.habits.bulkPut(data.habits)
     // Одна отметка на привычку в день: запись из файла заменяет существующую за тот же день.
@@ -403,8 +429,8 @@ async function mergeBackup(value: unknown): Promise<void> {
     await db.sessions.bulkPut(data.sessions)
     await db.cards.bulkPut(data.cards)
     await db.reflections.bulkPut(data.reflections)
-    await db.goals.bulkPut(data.goals)
-    await db.tasks.bulkPut(data.tasks)
+    if (data.goals) await db.goals.bulkPut(data.goals)
+    if (data.tasks) await db.tasks.bulkPut(data.tasks)
     for (const row of backup.data.coachMemory ?? []) {
       await db.coachMemory.put(mergeMemory(await db.coachMemory.get(row.id), row))
     }
@@ -437,8 +463,8 @@ async function replaceBackup(value: unknown): Promise<void> {
     cards: RepCard[]
     reflections: Reflection[]
     profile: Profile[]
-    tasks: Task[]
-    goals: Goal[]
+    tasks?: Task[]
+    goals?: Goal[]
   }
   const privateData = backup.privateData
   await db.transaction(
@@ -454,8 +480,8 @@ async function replaceBackup(value: unknown): Promise<void> {
         db.cards.clear(),
         db.reflections.clear(),
         db.profile.clear(),
-        db.tasks.clear(),
-        db.goals.clear(),
+        ...(data.tasks !== undefined ? [db.tasks.clear()] : []),
+        ...(data.goals !== undefined ? [db.goals.clear()] : []),
         ...(backup.data.coachMemory ? [db.coachMemory.clear()] : []),
         ...(privateData
           ? [db.recoveryPlan.clear(), db.lapseReviews.clear(), db.thoughtRecords.clear(), db.urgesLog.clear(), db.caseFormulation.clear(), db.therapySessions.clear()]
@@ -469,8 +495,8 @@ async function replaceBackup(value: unknown): Promise<void> {
       await db.cards.bulkAdd(data.cards)
       await db.reflections.bulkAdd(data.reflections)
       await db.profile.bulkAdd(data.profile)
-      await db.goals.bulkAdd(data.goals)
-      await db.tasks.bulkAdd(data.tasks)
+      if (data.goals !== undefined) await db.goals.bulkAdd(data.goals)
+      if (data.tasks !== undefined) await db.tasks.bulkAdd(data.tasks)
       if (backup.data.coachMemory) await db.coachMemory.bulkAdd(backup.data.coachMemory)
       if (privateData) {
         await db.recoveryPlan.bulkAdd(privateData.recoveryPlan)

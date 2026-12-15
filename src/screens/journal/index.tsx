@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, RotateCcw, Search, X } from 'lucide-react'
 import { ru } from '../../content/ru'
 import { Button, Card, Chip, ConfirmSheet, Icon, IconButton, Screen } from '../../design/components'
@@ -7,6 +7,7 @@ import { addDays, currentHour, today } from '../../engine/dates'
 import { daypartOf } from '../../engine/daypart'
 import { filterJournal, groupJournalByDay, journalAverage, journalMoodTrend, journalStreak, journalTags } from '../../engine/journal'
 import { useJournal, useJournalStore, type JournalDraft, type JournalEntry } from '../../state/journal'
+import { useProfileStore } from '../../state/profile'
 import { useUiStore } from '../../state/ui'
 import { ChatButton } from '../shell/ChatButton'
 import { ProfileButton } from '../shell/ProfileButton'
@@ -22,6 +23,7 @@ const DISCUSS_LENGTH = 900
 /** Вкладка «Дневник»: записи о мыслях и днях, настроение за две недели и разбор записи с Наставником. */
 export function JournalScreen() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const toast = useUiStore((s) => s.toast)
   const { entries, loading, failed } = useJournal()
   const load = useJournalStore((s) => s.load)
@@ -55,11 +57,41 @@ export function JournalScreen() {
   const openComposer = (start: JournalComposerStart = {}) => setComposer((prev) => ({ open: true, key: prev.key + 1, start }))
   const closeComposer = () => setComposer((prev) => ({ ...prev, open: false }))
 
+  const newParam = searchParams.get('new')
+  useEffect(() => {
+    if (!newParam) return
+    const start: JournalComposerStart =
+      newParam === 'day' || newParam === 'evening'
+        ? { template: 'day' }
+        : newParam === 'thought' || newParam === 'thanks' || newParam === 'trigger'
+          ? { template: newParam }
+          : {}
+    setComposer((prev) => ({ open: true, key: prev.key + 1, start }))
+    const next = new URLSearchParams(searchParams)
+    next.delete('new')
+    setSearchParams(next, { replace: true })
+  }, [newParam, searchParams, setSearchParams])
+
   const save = async (draft: JournalDraft) => {
     const outcome = await saveEntry(draft)
-    if (outcome === 'signed-out') toast(ru.journal.signedOut)
-    else if (outcome === 'failed') toast(ru.common.saveError)
-    else {
+    if (outcome === 'signed-out' || outcome === 'failed') {
+      toast(outcome === 'signed-out' ? ru.journal.signedOut : ru.common.saveError)
+      return false as const
+    } else {
+      if (!composer.start.entry && draft.date === date && draft.mood !== null) {
+        const metrics = {
+          ...(draft.energy !== null ? { energy: draft.energy } : {}),
+          ...(draft.stress !== null ? { stress: draft.stress } : {}),
+        }
+        await useProfileStore
+          .getState()
+          .recordReflection(
+            draft.mood,
+            draft.body.trim() || null,
+            Object.keys(metrics).length > 0 ? metrics : undefined,
+          )
+          .catch(() => undefined)
+      }
       // Новая запись может не пройти текущий фильтр. При правке остаёмся в результатах.
       if (!composer.start.entry) {
         setQuery(null)

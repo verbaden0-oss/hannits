@@ -24,6 +24,7 @@ import { useSyncStore } from '../../state/sync'
 import { useUiStore } from '../../state/ui'
 import { UserAvatar } from '../shell/UserAvatar'
 import { BiometricLockRow } from './BiometricLockRow'
+import { PrivacyBlurRow } from './PrivacyBlurRow'
 import { ProfileSettingsSheet, type SettingsSectionId } from './ProfileSettingsSheet'
 
 /**
@@ -210,6 +211,7 @@ export function ProfileScreen() {
           value={ru.profile.settingsItems.dataShort}
           onPress={() => openSettings('data')}
         />
+        <PrivacyBlurRow divider />
         <BiometricLockRow divider />
       </Card>
 

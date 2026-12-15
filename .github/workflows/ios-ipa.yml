@@ -78,12 +78,12 @@ jobs:
           mkdir -p "$STAGE/Payload"
           cp -R "$APP_PATH" "$STAGE/Payload/App.app"
           rm -rf "$STAGE/Payload/App.app/_CodeSignature" "$STAGE/Payload/App.app/embedded.mobileprovision"
-          (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/Stride-ios-unsigned.ipa" Payload)
-          ls -lh "$GITHUB_WORKSPACE/Stride-ios-unsigned.ipa"
+          (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/OpenEyes-ios-unsigned.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/OpenEyes-ios-unsigned.ipa"
 
       - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Stride-ios-unsigned-ipa
-          path: Stride-ios-unsigned.ipa
+          name: OpenEyes-ios-unsigned-ipa
+          path: OpenEyes-ios-unsigned.ipa
           retention-days: 30

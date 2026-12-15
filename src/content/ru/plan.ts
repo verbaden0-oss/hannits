@@ -86,6 +86,8 @@ export const ruPlan = {
     task: {
       newTitle: 'Новая задача',
       editTitle: 'Задача',
+      draftRestored: 'Черновик восстановлен',
+      discardDraft: 'Очистить черновик',
       titleLabel: 'Что сделать',
       titlePlaceholder: 'Позвонить, купить, написать…',
       noteLabel: 'Заметка',

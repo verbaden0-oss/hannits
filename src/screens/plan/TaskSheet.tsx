@@ -4,6 +4,7 @@ import type { PracticeKey, Task, TaskRepeat } from '../../db/types'
 import { ru } from '../../content/ru'
 import { Button, ConfirmSheet, Disclosure, Icon, Segmented, Sheet, Toggle } from '../../design/components'
 import { today } from '../../engine/dates'
+import { clearTaskDraft, readTaskDraft, writeTaskDraft } from '../../state/drafts'
 import { useGoalStore } from '../../state/goals'
 import { useHabitStore } from '../../state/habits'
 import { useSkillStore } from '../../state/skills'
@@ -35,6 +36,60 @@ export interface TaskFormProps {
   hideTitle?: boolean
 }
 
+interface InitialTaskFormState {
+  title: string
+  note: string
+  date: string
+  time: string
+  remind: boolean
+  duration: string
+  priority: '1' | '2' | '3'
+  repeat: TaskRepeat
+  goalId: string
+  habitId: string
+  skillId: string
+  practiceKey: PracticeKey | ''
+  restored: boolean
+}
+
+function buildFreshTaskState(
+  task: Task | null,
+  defaultDate?: string | null,
+  defaultGoalId?: string | null,
+): InitialTaskFormState {
+  return {
+    title: task?.title ?? '',
+    note: task?.note ?? '',
+    date: task ? (task.date ?? '') : defaultDate === null ? '' : (defaultDate ?? today()),
+    time: task?.time ?? '',
+    remind: task ? (task.remindConfigured === true ? task.remind : Boolean(task.time)) : false,
+    duration: task?.durationMin ? String(task.durationMin) : '',
+    priority: task ? (String(task.priority) as '1' | '2' | '3') : '1',
+    repeat: task?.repeat ?? 'none',
+    goalId: task?.goalId ?? defaultGoalId ?? '',
+    habitId: task?.habitId ?? '',
+    skillId: task?.skillId ?? '',
+    practiceKey: task?.practiceKey ?? '',
+    restored: false,
+  }
+}
+
+function buildInitialTaskState(
+  active: boolean,
+  task: Task | null,
+  defaultDate?: string | null,
+  defaultGoalId?: string | null,
+): InitialTaskFormState {
+  if (!active || task) return buildFreshTaskState(task, defaultDate, defaultGoalId)
+  const saved = readTaskDraft()
+  if (!saved) return buildFreshTaskState(null, defaultDate, defaultGoalId)
+  return {
+    ...saved,
+    goalId: saved.goalId || defaultGoalId || '',
+    restored: true,
+  }
+}
+
 export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onDone, onCanSaveChange, hideTitle = false }: TaskFormProps) {
   const add = useTaskStore((s) => s.add)
   const update = useTaskStore((s) => s.update)
@@ -47,38 +102,95 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
 
-  const [title, setTitle] = useState('')
-  const [note, setNote] = useState('')
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
-  const [remind, setRemind] = useState(false)
-  const [duration, setDuration] = useState('')
-  const [priority, setPriority] = useState<'1' | '2' | '3'>('1')
-  const [repeat, setRepeat] = useState<TaskRepeat>('none')
-  const [goalId, setGoalId] = useState('')
-  const [habitId, setHabitId] = useState('')
-  const [skillId, setSkillId] = useState('')
-  const [practiceKey, setPracticeKey] = useState<PracticeKey | ''>('')
+  const [initial] = useState(() => buildInitialTaskState(active, task, defaultDate, defaultGoalId))
+  const [title, setTitle] = useState(initial.title)
+  const [note, setNote] = useState(initial.note)
+  const [date, setDate] = useState(initial.date)
+  const [time, setTime] = useState(initial.time)
+  const [remind, setRemind] = useState(initial.remind)
+  const [duration, setDuration] = useState(initial.duration)
+  const [priority, setPriority] = useState<'1' | '2' | '3'>(initial.priority)
+  const [repeat, setRepeat] = useState<TaskRepeat>(initial.repeat)
+  const [goalId, setGoalId] = useState(initial.goalId)
+  const [habitId, setHabitId] = useState(initial.habitId)
+  const [skillId, setSkillId] = useState(initial.skillId)
+  const [practiceKey, setPracticeKey] = useState<PracticeKey | ''>(initial.practiceKey)
+  const [restoredDraft, setRestoredDraft] = useState(initial.restored)
   const [advanced, setAdvanced] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
+  const sessionKey = active ? (task ? `edit:${task.id}` : 'new') : 'closed'
+  const loadedSessionRef = useRef(active ? sessionKey : 'closed')
+  const hydratingRef = useRef(false)
+  const savedRef = useRef(false)
+
   useEffect(() => {
-    if (!active) return
-    setTitle(task?.title ?? '')
-    setNote(task?.note ?? '')
-    setDate(task ? (task.date ?? '') : defaultDate === null ? '' : (defaultDate ?? today()))
-    setTime(task?.time ?? '')
-    setRemind(task ? (task.remindConfigured === true ? task.remind : Boolean(task.time)) : false)
-    setDuration(task?.durationMin ? String(task.durationMin) : '')
-    setPriority(task ? (String(task.priority) as '1' | '2' | '3') : '1')
-    setRepeat(task?.repeat ?? 'none')
-    setGoalId(task?.goalId ?? defaultGoalId ?? '')
-    setHabitId(task?.habitId ?? '')
-    setSkillId(task?.skillId ?? '')
-    setPracticeKey(task?.practiceKey ?? '')
+    if (!active) {
+      loadedSessionRef.current = 'closed'
+      return
+    }
+    if (loadedSessionRef.current === sessionKey) return
+    loadedSessionRef.current = sessionKey
+    savedRef.current = false
+    hydratingRef.current = true
+    const next = buildInitialTaskState(true, task, defaultDate, defaultGoalId)
+    setTitle(next.title)
+    setNote(next.note)
+    setDate(next.date)
+    setTime(next.time)
+    setRemind(next.remind)
+    setDuration(next.duration)
+    setPriority(next.priority)
+    setRepeat(next.repeat)
+    setGoalId(next.goalId)
+    setHabitId(next.habitId)
+    setSkillId(next.skillId)
+    setPracticeKey(next.practiceKey)
+    setRestoredDraft(next.restored)
     setAdvanced(false)
     setConfirmDelete(false)
-  }, [active, task, defaultDate, defaultGoalId])
+  }, [active, sessionKey, task, defaultDate, defaultGoalId])
+
+  useEffect(() => {
+    if (!active || task !== null) return
+    if (hydratingRef.current) {
+      hydratingRef.current = false
+      return
+    }
+    if (savedRef.current) return
+    writeTaskDraft({
+      title,
+      note,
+      date,
+      time,
+      remind,
+      duration,
+      priority,
+      repeat,
+      goalId,
+      habitId,
+      skillId,
+      practiceKey,
+    })
+  }, [active, task, title, note, date, time, remind, duration, priority, repeat, goalId, habitId, skillId, practiceKey])
+
+  const discardDraft = () => {
+    clearTaskDraft()
+    const fresh = buildFreshTaskState(null, defaultDate, defaultGoalId)
+    setTitle(fresh.title)
+    setNote(fresh.note)
+    setDate(fresh.date)
+    setTime(fresh.time)
+    setRemind(fresh.remind)
+    setDuration(fresh.duration)
+    setPriority(fresh.priority)
+    setRepeat(fresh.repeat)
+    setGoalId(fresh.goalId)
+    setHabitId(fresh.habitId)
+    setSkillId(fresh.skillId)
+    setPracticeKey(fresh.practiceKey)
+    setRestoredDraft(false)
+  }
 
   useEffect(() => {
     onCanSaveChange(title.trim().length > 0 && !saving)
@@ -116,8 +228,13 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
       practiceKey: practiceKey || null,
     }
     try {
-      if (task) await update(task.id, payload)
-      else await add(payload)
+      if (task) {
+        await update(task.id, payload)
+      } else {
+        await add(payload)
+        savedRef.current = true
+        clearTaskDraft()
+      }
       toast(ru.plan.task.saved)
       onDone()
     } catch {
@@ -135,6 +252,15 @@ export function TaskForm({ formId, active, task, defaultDate, defaultGoalId, onD
     <>
       <form id={formId} onSubmit={(e) => void save(e)} aria-busy={saving} className="flex flex-col gap-1.5">
         {!hideTitle && <h2 className="text-title font-bold">{task ? ru.plan.task.editTitle : ru.plan.task.newTitle}</h2>}
+
+        {!task && restoredDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-1 rounded-card bg-inset px-1.5 py-0.5">
+            <span className="text-caption text-label-secondary">{ru.plan.task.draftRestored}</span>
+            <Button size="small" variant="ghost" onClick={discardDraft}>
+              {ru.plan.task.discardDraft}
+            </Button>
+          </div>
+        )}
 
         <label className="flex flex-col gap-0.5">
           <span className="text-caption font-semibold text-label-secondary">{ru.plan.task.titleLabel}</span>

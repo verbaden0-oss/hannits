@@ -18,6 +18,7 @@ import { assessCrisisTrajectory } from '../../engine/coach/crisis'
 import { selectPreviousSession } from '../../engine/coach/previousSession'
 import { today } from '../../engine/dates'
 import { sendChatMessage, useChatRunStore, watchChatRun } from '../../state/chatRun'
+import { useDraftStore } from '../../state/drafts'
 import type { BridgeViewItem } from '../../state/coach'
 import { useCoachAgentStore } from '../../state/coachAgent'
 import { executeBridgeAction, type BridgeCreatedTarget } from '../../state/bridgeExecutor'
@@ -158,7 +159,9 @@ export function CoachChatPanel({
     return map
   }, [activeSession])
 
-  const [draft, setDraft] = useState('')
+  const draft = useDraftStore((s) => s.coachDraft)
+  const setDraft = useDraftStore((s) => s.setCoachDraft)
+  const clearDraftIfMatches = useDraftStore((s) => s.clearCoachDraftIfMatches)
 
   const [crisisActive, setCrisisActive] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
@@ -209,7 +212,6 @@ export function CoachChatPanel({
       return
     }
     if (variant === 'sheet') {
-      setDraft('')
       setCrisisActive(false)
       setMemoryOpen(false)
       setFormulationOpen(false)
@@ -298,7 +300,7 @@ export function CoachChatPanel({
         ...(attachThought ? { thoughtContext: attachThought } : {}),
       },
       onStored: () => {
-        setDraft((current) => current === rawText ? '' : current)
+        clearDraftIfMatches(rawText)
       },
     })
   }

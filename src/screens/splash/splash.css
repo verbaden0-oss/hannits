@@ -24,6 +24,7 @@
   position: relative;
   width: var(--stride-splash-eye-width);
   aspect-ratio: 478 / 381;
+  mix-blend-mode: screen;
   overflow: hidden;
   animation: splash-eye-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

@@ -53,6 +53,8 @@ import { useCoachAiStore } from '../../state/coachAi'
 import { useSyncStore } from '../../state/sync'
 import { usePlanDay } from '../../state/planView'
 import { useTaskStore } from '../../state/tasks'
+import { useProfileStore } from '../../state/profile'
+import { useJournalStore, type JournalDraft, type JournalScore } from '../../state/journal'
 import type { CoachAction } from '../../engine/coach'
 import type { AgentInstrument, AgentLoop } from '../../engine/coach/agentDesk'
 import { AgentDeskCard } from './AgentDeskCard'
@@ -64,6 +66,7 @@ import { HabitPlan } from './HabitPlan'
 import { ReviewSheet } from './ReviewSheet'
 import { OverdueTasksNotice } from './OverdueTasksNotice'
 import { OverdueTasksSheet } from './OverdueTasksSheet'
+import { JournalComposer } from '../journal/JournalComposer'
 
 function greeting(h: number): string {
   if (h < 5) return ru.today.greetingNight
@@ -97,10 +100,13 @@ export function TodayScreen() {
   const [editId, setEditId] = useState<string | null>(null)
   const [woopId, setWoopId] = useState<string | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [reflectionComposer, setReflectionComposer] = useState<{ open: boolean; key: number }>({ open: false, key: 0 })
   const [showOthers, setShowOthers] = useState(false)
 
   const [tipOpen, setTipOpen] = useState(false)
   const [overdueOpen, setOverdueOpen] = useState(false)
+  const recordReflection = useProfileStore((s) => s.recordReflection)
+  const saveJournalEntry = useJournalStore((s) => s.save)
   const aiEnabled = useCoachAiStore((s) => Boolean(s.settings?.enabled))
   const hasSession = useSyncStore((s) => Boolean(s.session?.token))
   const canOpenChat = aiEnabled && hasSession
@@ -111,10 +117,35 @@ export function TodayScreen() {
     nowStep && !isUrgentActive ? nowStepReason(nowStep, coach.line?.text ?? null, coach.plan?.action ?? null) : null
 
   const runNowStep = (step: NowStep) => {
-    if (step.kind === 'habit' && step.id) void view.toggle(step.id)
-    else if (step.kind === 'task' && step.id) openTask(step.id)
+    if (step.kind === 'habit' && step.id) {
+      const row = view.habits.find((h) => h.habit.id === step.id)
+      if (row && row.target !== null) void view.bump(step.id)
+      else void view.toggle(step.id)
+    } else if (step.kind === 'task' && step.id) openTask(step.id)
     else if (step.kind === 'practice' && step.id) navigate(`/skill/${step.id}/session`)
-    else if (step.kind === 'reflection') setReviewOpen(true)
+    else if (step.kind === 'reflection') setReflectionComposer((prev) => ({ open: true, key: prev.key + 1 }))
+  }
+
+  const saveEveningReflection = async (draft: JournalDraft) => {
+    const metrics = {
+      ...(draft.energy !== null ? { energy: draft.energy } : {}),
+      ...(draft.stress !== null ? { stress: draft.stress } : {}),
+    }
+    await recordReflection(
+      draft.mood ?? 3,
+      draft.body.trim() || null,
+      Object.keys(metrics).length > 0 ? metrics : undefined,
+    )
+    if (hasSession) {
+      const outcome = await saveJournalEntry(draft).catch(() => 'failed')
+      if (outcome === 'failed' || outcome === 'signed-out') {
+        toast(outcome === 'signed-out' ? ru.journal.signedOut : ru.common.saveError)
+        return false as const
+      }
+    }
+    setReflectionComposer((prev) => ({ ...prev, open: false }))
+    toast(ru.today.reflectionDone)
+    if (view.allHabitsDone && view.rings.green.complete) celebrate()
   }
 
   const openChatWith = (prompt: string | null = null) => {
@@ -620,6 +651,19 @@ export function TodayScreen() {
       </Sheet>
 
       <ReviewSheet open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <JournalComposer
+        key={reflectionComposer.key}
+        open={reflectionComposer.open}
+        start={{
+          template: 'day',
+          mood:
+            view.reflection && view.reflection.mood >= 1 && view.reflection.mood <= 5
+              ? (view.reflection.mood as JournalScore)
+              : undefined,
+        }}
+        onClose={() => setReflectionComposer((prev) => ({ ...prev, open: false }))}
+        onSave={saveEveningReflection}
+      />
       <OverdueTasksSheet open={overdueOpen} tasks={planDay.overdue} onClose={() => setOverdueOpen(false)} />
       <HabitEditSheet habit={habits.find((h) => h.id === editId) ?? null} onClose={() => setEditId(null)} />
       <WoopSheet

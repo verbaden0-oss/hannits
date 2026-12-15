@@ -108,7 +108,7 @@
 
 .mentor-composer textarea {
   font-size: max(1rem, var(--stride-text-body));
-  max-height: max(var(--stride-touch), min(26dvh, 9rem));
+  max-height: max(var(--stride-touch), min(calc(var(--stride-vvh) * 0.26), 9rem));
   touch-action: manipulation;
 }
 

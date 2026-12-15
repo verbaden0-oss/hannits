@@ -15,14 +15,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ThemeSetting } from '../../db/types'
-import { ru } from '../../content/ru'
+import { formatDate, ru } from '../../content/ru'
 import { Button, Card, ConfirmSheet, Icon, ListRow, Segmented, Sheet, Toggle } from '../../design/components'
 import { HAPTIC_SUCCESS, haptic } from '../../design/haptics'
 import { useMotion } from '../../design/motion'
 import { AvatarError, processAvatarFile } from '../../state/avatar'
-import { describeImportError, exportData, importData } from '../../state/backup'
+import { describeImportError, exportData, importData, inspectBackupFile, type BackupPreview } from '../../state/backup'
 import { useCoachAiStore } from '../../state/coachAi'
 import { useDeviceStore } from '../../state/device'
+import { openNativeAppSettings } from '../../state/nativeIos'
 import { useProfileStore } from '../../state/profile'
 import { isNativeRemindersPlatform, refreshNativeNotificationStatus } from '../../state/nativeReminders'
 import {
@@ -37,6 +38,7 @@ import { useUiStore } from '../../state/ui'
 import { UserAvatar } from '../shell/UserAvatar'
 import { BiometricLockRow } from './BiometricLockRow'
 import { CoachSettings } from './CoachSettings'
+import { PrivacyBlurRow } from './PrivacyBlurRow'
 import { SyncPanel } from './SyncCard'
 import { TelegramPanel } from './TelegramPanel'
 
@@ -148,7 +150,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
   const avatarInput = useRef<HTMLInputElement>(null)
   const [section, setSection] = useState<SettingsSectionId>(initialSection)
   const [notify, setNotify] = useState<NotificationStatus>(() => notificationStatus())
-  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [pendingImport, setPendingImport] = useState<{ file: File; preview: BackupPreview } | null>(null)
   const [showHow, setShowHow] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [nameDraft, setNameDraft] = useState(profile.name)
@@ -179,6 +181,17 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
+
+  const onFilePicked = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const preview = await inspectBackupFile(file)
+      setPendingImport({ file, preview })
+    } catch (e) {
+      setPendingImport(null)
+      toast(describeImportError(e))
+    }
+  }
 
   const onImport = async (file: File | undefined, mode: 'replace' | 'merge') => {
     if (!file) return
@@ -349,6 +362,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   value={ru.profile.settingsItems.dataShort}
                   onPress={() => setSection('data')}
                 />
+                <PrivacyBlurRow divider />
                 <BiometricLockRow divider />
               </SettingsGroup>
             </motion.div>
@@ -558,9 +572,20 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
                   </Button>
                 )}
                 {notify === 'denied' && (
-                  <Button variant="secondary" onClick={() => setShowHow(true)}>
-                    {ru.reminders.howEnable}
-                  </Button>
+                  <div className="flex flex-col gap-1">
+                    {isNativeRemindersPlatform() && (
+                      <Button
+                        onClick={() => {
+                          void openNativeAppSettings().then((ok) => { if (!ok) setShowHow(true) })
+                        }}
+                      >
+                        {ru.reminders.openIosSettings}
+                      </Button>
+                    )}
+                    <Button variant="secondary" onClick={() => setShowHow(true)}>
+                      {ru.reminders.howEnable}
+                    </Button>
+                  </div>
                 )}
                 <p className="text-caption text-label-secondary">{isNativeRemindersPlatform() ? ru.reminders.nativeLimits : ru.reminders.limits}</p>
               </Card>
@@ -655,7 +680,7 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
         accept="application/json,.json"
         className="hidden"
         onChange={(e) => {
-          setPendingFile(e.target.files?.[0] ?? null)
+          void onFilePicked(e.target.files?.[0])
           e.target.value = ''
         }}
       />
@@ -670,16 +695,45 @@ export function ProfileSettingsSheet({ open, initialSection = 'root', onClose }:
         }}
       />
       <ConfirmSheet
-        open={pendingFile !== null}
+        open={pendingImport !== null}
         title={ru.profile.importTitle}
         message={signedIn ? ru.profile.importConfirmSynced : ru.profile.importConfirm}
         altLabel={ru.profile.importMerge}
-        onAlt={() => void onImport(pendingFile ?? undefined, 'merge')}
+        onAlt={() => void onImport(pendingImport?.file, 'merge')}
         confirmLabel={signedIn ? ru.profile.importReplaceAll : ru.profile.importAction}
         danger
-        onClose={() => setPendingFile(null)}
-        onConfirm={() => void onImport(pendingFile ?? undefined, 'replace')}
-      />
+        onClose={() => setPendingImport(null)}
+        onConfirm={() => void onImport(pendingImport?.file, 'replace')}
+      >
+        {pendingImport && (
+          <Card padding={2} className="flex flex-col gap-0.5 bg-inset">
+            <p className="text-caption font-semibold text-label">
+              {ru.profile.importPreviewTitle(
+                pendingImport.preview.exportedDate
+                  ? formatDate(pendingImport.preview.exportedDate, new Date().getFullYear())
+                  : null,
+              )}
+            </p>
+            <p className="text-caption tabular-nums text-label-secondary">
+              {ru.profile.importPreviewCounts(
+                pendingImport.preview.habits,
+                pendingImport.preview.tasks,
+                pendingImport.preview.goals,
+                pendingImport.preview.skills,
+                pendingImport.preview.reflections,
+              )}
+            </p>
+            <p className="text-caption text-label-secondary">
+              {pendingImport.preview.hasPrivateData
+                ? ru.profile.importPreviewPrivate
+                : ru.profile.importPreviewNoPrivate}
+            </p>
+            {!pendingImport.preview.hasPlanTables && (
+              <p className="text-caption text-label-secondary">{ru.profile.importPreviewLegacyPlan}</p>
+            )}
+          </Card>
+        )}
+      </ConfirmSheet>
       <ConfirmSheet
         open={confirmDelete}
         title={ru.sync.deleteTitle}

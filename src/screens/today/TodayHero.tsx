@@ -68,7 +68,11 @@ export function TodayHero({ view, day, nowStep, nowReason = null, onNowAction, o
   const label = !nowStep ? ru.today.heroIdleLabel : rest ? ru.today.heroDoneLabel : nowStep.due ? ru.today.nowTitle : ru.today.nowLaterTitle
   const title = nowStep ? stepTitle(nowStep) : ru.today.heroIdleTitle
   const hint = nowStep ? stepHint(nowStep) : null
-  const action = nowStep ? STEP_ACTION[nowStep.kind] : null
+  const action = nowStep
+    ? nowStep.kind === 'habit' && nowStep.counter
+      ? ru.today.nowCounterAction(nowStep.counter.count, nowStep.counter.target, nowStep.counter.unit)
+      : STEP_ACTION[nowStep.kind]
+    : null
   const taskId = nowStep?.kind === 'task' ? nowStep.id : null
   const plan = <PlanCard day={day} currentTaskId={taskId} onOpenTask={onOpenTask} />
 

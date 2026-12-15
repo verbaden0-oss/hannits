@@ -11,9 +11,9 @@ export function AuthGate() {
     <div
       role="main"
       aria-label={ru.sync.gateTitle}
-      className="ambient fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto px-3 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      className="ambient fixed inset-x-0 bottom-[var(--stride-kb-offset)] z-50 flex h-[var(--stride-vvh)] flex-col items-center justify-center-safe overflow-y-auto px-3 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
     >
-      <Card padding={3} className="flex w-full max-w-sm flex-col gap-2">
+      <Card padding={3} className="flex w-full max-w-sm shrink-0 flex-col gap-2">
         <div className="flex flex-col items-center gap-1.5 text-center">
           <div aria-hidden="true">
             <OrbitDial

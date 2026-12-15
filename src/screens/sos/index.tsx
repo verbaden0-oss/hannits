@@ -46,9 +46,11 @@ function StepText({ title, hint }: { title: string; hint: string }) {
 export function SosScreen() {
   const goBack = useGoBack('/recovery')
   const navigate = useNavigate()
-  const fromRecovery = (useLocation().state as { from?: string } | null)?.from === '/recovery'
+  const source = useLocation().state as { from?: string; shortcut?: boolean } | null
+  const fromRecovery = source?.from === '/recovery'
   const m = useMotion()
   const [phase, setPhase] = useState<Phase>('name')
+  const [quickPause, setQuickPause] = useState(Boolean(source?.shortcut))
   const [urge, setUrge] = useState('')
   const [intensity, setIntensity] = useState(6)
   const [emotion, setEmotion] = useState('')
@@ -57,7 +59,18 @@ export function SosScreen() {
     setPhase((current) => current === 'wait' ? 'done' : current)
   }, [])
 
-  useWakeLock(phase === 'breathe' || phase === 'wait')
+  const finishQuickPause = useCallback(() => setQuickPause(false), [])
+  useWakeLock(quickPause || phase === 'breathe' || phase === 'wait')
+
+  if (quickPause) {
+    return (
+      <Screen title={ru.profile.biometrics.emergencySosAction} back={goBack}>
+        <WaitTimer minutes={DEFAULT_MIN} onDone={finishQuickPause} />
+        <Button onClick={finishQuickPause}>{ru.sos.next}</Button>
+        <Button variant="ghost" onClick={goBack}>{ru.sos.closeWithoutSaving}</Button>
+      </Screen>
+    )
+  }
 
   const closeToRecovery = () => {
     if (fromRecovery) goBack()

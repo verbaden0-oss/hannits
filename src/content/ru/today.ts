@@ -101,6 +101,8 @@ export const ruToday = {
     nowAt: (time: string) => `по плану в ${time}`,
     nowAnytime: "в любое время дня",
     nowHabitAction: "Отметить",
+    nowCounterAction: (count: number, target: number, unit: string | null) =>
+      `+1 · сейчас ${count} из ${target}${unit ? ` ${unit}` : ''}`,
     nowTaskAction: 'Открыть задачу',
     nowTaskDone: 'Выполнить',
     nowTaskTime: (label: string, time: string) => `${label} · ${time}`,

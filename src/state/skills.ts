@@ -32,6 +32,15 @@ function clampStageWeeks(kind: SkillKind, weeks: number): number {
   return Math.min(4, Math.max(2, Math.round(weeks)))
 }
 
+/** Принадлежит ли сессия текущему этапу навыка (без двойного зачёта сессий дня перехода). */
+export function isCurrentStageSession(skill: Skill, session: Session): boolean {
+  if (session.skillId !== skill.id) return false
+  if (session.stageIndex !== undefined) return session.stageIndex === skill.currentStage
+  if (skill.stagePriorSessionIds?.includes(session.id)) return false
+  const started = skill.stageStartedAt ?? skill.createdAt
+  return session.date >= started
+}
+
 /** Готов ли переход на следующий этап: навык — пороги 80% и 7, хобби — по сроку этапа. */
 function computeStageReady(skill: Skill, sessions: readonly Session[], date: string): boolean {
   const stage = skill.stages[skill.currentStage]
@@ -41,7 +50,7 @@ function computeStageReady(skill: Skill, sessions: readonly Session[], date: str
   if (skill.kind === 'hobby') {
     return Math.floor(diffDays(started, date) / 7) >= stage.weeks
   }
-  const stageSessions = sessions.filter((s) => s.skillId === skill.id && s.date >= started && s.date <= date)
+  const stageSessions = sessions.filter((s) => isCurrentStageSession(skill, s) && s.date <= date)
   const done = stageSessions.length
   const avg = done > 0 ? stageSessions.reduce((sum, s) => sum + s.rating, 0) / done : 0
   return shouldAdvanceStage('skill', done, stage.targetSessions, avg)
@@ -55,7 +64,7 @@ function slowDownNeeded(skill: Skill, sessions: readonly Session[], date: string
   if (!skill.stages[skill.currentStage]) return false
   const stageStart = skill.stageStartedAt ?? skill.createdAt
   const from = skill.slowDownAt && skill.slowDownAt > stageStart ? skill.slowDownAt : stageStart
-  const dates = sessions.filter((s) => s.skillId === skill.id).map((s) => s.date)
+  const dates = sessions.filter((s) => isCurrentStageSession(skill, s)).map((s) => s.date)
   return shouldSlowDown(weeklyCompletion(dates, skill.days.length, from, date))
 }
 
@@ -194,6 +203,7 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
       minutes: Math.max(1, Math.round(minutes)),
       focus: input.focus ?? null,
       rating: Math.min(10, Math.max(1, Math.round(input.rating))),
+      stageIndex: skill.currentStage,
     }
     await db.sessions.add(session)
 
@@ -244,12 +254,23 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
   async advanceStage(skillId) {
     const skill = get().skills.find((s) => s.id === skillId)
     if (!skill) return
+    const date = today()
     const nextStage = Math.min(skill.stages.length, skill.currentStage + 1)
-    const updated: Skill = { ...skill, currentStage: nextStage, stageStartedAt: today() }
+    const priorIds = get()
+      .sessions
+      .filter((s) => s.skillId === skillId && s.date >= date)
+      .map((s) => s.id)
+    const updated: Skill = {
+      ...skill,
+      currentStage: nextStage,
+      stageStartedAt: date,
+      stagePriorSessionIds: priorIds,
+    }
     await db.skills.put(updated)
     set({
       skills: get().skills.map((s) => (s.id === skillId ? updated : s)),
       stageReady: { ...get().stageReady, [skillId]: false },
+      slowDown: { ...get().slowDown, [skillId]: false },
     })
     if (nextStage >= skill.stages.length) {
       await useProfileStore.getState().grantAchievements()
@@ -265,16 +286,18 @@ export const useSkillStore = create<SkillState>()((set, get) => ({
     const skill = get().skills.find((s) => s.id === skillId)
     const stage = skill?.stages[skill.currentStage]
     if (!skill || !stage) return
+    const date = today()
     const days = skill.days.length
     const changed: PlanStage =
       option === 'extend'
         ? { ...stage, weeks: stage.weeks + 1, targetSessions: days * (stage.weeks + 1) }
         : { ...stage, minutes: Math.max(SHORTEN_STEP, stage.minutes - SHORTEN_STEP) }
     const stages = skill.stages.map((s, i) => (i === skill.currentStage ? changed : s))
-    const updated: Skill = { ...skill, stages, slowDownAt: today() }
+    const updated: Skill = { ...skill, stages, slowDownAt: date }
     await db.skills.put(updated)
     set({
       skills: get().skills.map((s) => (s.id === skillId ? updated : s)),
+      stageReady: { ...get().stageReady, [skillId]: computeStageReady(updated, get().sessions, date) },
       slowDown: { ...get().slowDown, [skillId]: false },
     })
   },

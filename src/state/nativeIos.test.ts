@@ -153,7 +153,7 @@ describe('nativeIos & app badge', () => {
       })
 
       await handleNativeNotificationAction(event, navigate)
-      expect(mark).toHaveBeenCalledWith('h1', 'done')
+      expect(mark).toHaveBeenCalledWith('h1', 'done', date)
       expect(setBadgeMock).toHaveBeenCalledWith({ count: 0 })
       expect(navigate).not.toHaveBeenCalled()
 

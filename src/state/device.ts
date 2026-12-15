@@ -1,6 +1,7 @@
 /**
  * Настройки этого устройства — не синхронизируются с аккаунтом.
  * Тема: тёмная на iPad не должна переключать iPhone (раньше тема жила в профиле и ездила между устройствами).
+ * privacyBlur: скрытие экрана в переключателе задач iOS (включено по умолчанию независимо от Face ID).
  * lastSurpriseAt / lastRollWon: "горячие" поля профиля, которые менялись после каждой отметки и затирали
  * имя/идентичность/напоминание при слиянии с сервера (Z3 аудит 2026-11-19). Перенесены на устройство.
  */
@@ -8,8 +9,10 @@
 import { create } from 'zustand'
 import type { ThemeSetting } from '../db/types'
 import { THEME_KEY, readRaw, writeRaw } from './local'
+import { setNativePrivacyBlur } from './nativeIos'
 import { useProfileStore } from './profile'
 
+export const PRIVACY_BLUR_KEY = 'stride:privacy-blur'
 const SURPRISE_KEY = 'stride:lastSurpriseAt'
 const ROLL_KEY = 'stride:lastRollWon'
 
@@ -20,6 +23,10 @@ function isTheme(v: unknown): v is ThemeSetting {
 function readTheme(): ThemeSetting | null {
   const v = readRaw(THEME_KEY)
   return isTheme(v) ? v : null
+}
+
+function readPrivacyBlur(): boolean {
+  return readRaw(PRIVACY_BLUR_KEY) !== 'false'
 }
 
 function readSurprise(): string | null {
@@ -44,6 +51,8 @@ interface DeviceState {
   setTheme(theme: ThemeSetting): void
   /** Перенос темы из профиля (до 2026-11-18), если на устройстве её ещё нет. */
   adoptLegacyTheme(): void
+  privacyBlur: boolean
+  setPrivacyBlur(enabled: boolean): void
   // Сюрприз (Z3)
   lastSurpriseAt: string | null
   setLastSurpriseAt(date: string | null): void
@@ -61,6 +70,12 @@ export const useDeviceStore = create<DeviceState>()((set) => ({
     if (readTheme() !== null) return
     const legacy = useProfileStore.getState().profile.settings.theme
     if (isTheme(legacy) && legacy !== 'system') useDeviceStore.getState().setTheme(legacy)
+  },
+  privacyBlur: readPrivacyBlur(),
+  setPrivacyBlur(enabled) {
+    writeRaw(PRIVACY_BLUR_KEY, enabled ? 'true' : 'false')
+    set({ privacyBlur: enabled })
+    void setNativePrivacyBlur(enabled)
   },
   lastSurpriseAt: readSurprise(),
   setLastSurpriseAt(date) {

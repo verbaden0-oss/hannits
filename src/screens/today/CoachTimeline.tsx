@@ -15,6 +15,7 @@ export function CoachTimeline({ children, hasMessages, sending, sessionId }: Tim
   const scroll = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const touchStartY = useRef<number | null>(null)
   const [showLatest, setShowLatest] = useState(false)
 
   const toLatest = () => {
@@ -51,6 +52,23 @@ export function CoachTimeline({ children, hasMessages, sending, sessionId }: Tim
       <div
         ref={scroll}
         className="h-full overflow-y-auto overscroll-contain px-2"
+        onTouchStart={(event) => {
+          touchStartY.current = event.touches[0]?.clientY ?? null
+        }}
+        onTouchMove={(event) => {
+          if (touchStartY.current === null) return
+          const currentY = event.touches[0]?.clientY
+          if (currentY !== undefined && currentY - touchStartY.current > 28) {
+            touchStartY.current = null
+            const active = document.activeElement
+            if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+              active.blur()
+            }
+          }
+        }}
+        onTouchEnd={() => {
+          touchStartY.current = null
+        }}
         onScroll={(event) => {
           if (!hasMessages) return
           const el = event.currentTarget
